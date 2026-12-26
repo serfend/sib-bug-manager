@@ -1,0 +1,225 @@
+import { useState, useRef } from 'react'
+import { flushSync } from 'react-dom'
+import { ArrowRight, AtSign, Link, Pencil, RotateCcw, Send, Star } from 'lucide-react'
+import { actions, canMove, issueKey, transitions } from '../../../../shared/workspace.mjs'
+import { relative, stamp } from '../../core/time'
+import { targets, useApp, type Issue } from '../../core/workspace'
+import { IconButton, MenuItem, Modal, Popup } from '../../ui/controls'
+import { display, fields, Picker, Priority, Status } from '../../ui/issue-fields'
+import { Avatar } from '../../ui/people'
+import { appendMention } from '../notifications/notifications.mjs'
+import { Attachments, useAttachmentQueue } from './attachments'
+import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
+import { Editor } from './editor'
+
+export function Detail({ issue: i, close }: { issue: Issue; close: () => void }) {
+  const { members, directory, user, change, toast } = useApp()
+  const [edit, start] = useState<Issue>()
+  const [tab, switchTo] = useState('全部动态')
+  const [text, set] = useState('')
+  const [sending, send] = useSubmission()
+  const content = useRef<HTMLTextAreaElement>(null)
+  const queue = useAttachmentQueue()
+  const hasComment = !!text.trim()
+  const status = {
+    busy: sending || !!queue.progress,
+    attachments: queue.pending.length > 0,
+    comment: hasComment,
+  }
+  usePageGuard(edit ? undefined : status)
+  const watching = i.followers.includes(user.id)
+  const reporter = directory.find((m) => m.id === i.reporter)
+  const next = transitions[i.state].at(-1)!
+  const allowed = canMove(i, next, user)
+  const history = i.history
+    .filter((h) => tab === '全部动态' || (tab === '评论' ? !!h.text : !h.text))
+    .slice()
+    .reverse()
+  const changeState = (state: number) =>
+    change({ kind: 'edit', targets: targets([i]), fields: { state } }, '状态已更新')
+  function mention(name: string, dismiss: () => void) {
+    dismiss()
+    const input = content.current
+    if (!input) return
+    const { selectionStart, selectionEnd, maxLength } = input
+    const prefix = appendMention(text.slice(0, selectionStart), name)
+    const next = prefix + text.slice(selectionEnd)
+    input.focus()
+    if (next.length > maxLength) {
+      toast(`无法提及成员，评论将超过 ${maxLength} 个字符`)
+      return
+    }
+    // Commit the controlled value before positioning the caret.
+    flushSync(() => set(next))
+    input.setSelectionRange(prefix.length, prefix.length)
+  }
+  function comment() {
+    if (!hasComment) return
+    return send(async () => {
+      const result = await change({ kind: 'comment', targets: targets([i]), text }, '评论已发送')
+      if (result === undefined) return
+      set((current) => (current === text ? '' : current))
+      switchTo('全部动态')
+    })
+  }
+  if (edit) return <Editor existing={edit} background={status} close={() => start(undefined)} />
+  return (
+    <Modal
+      drawer
+      title={
+        <>
+          <span>{issueKey(i.id)}</span>
+          <span className="grow" />
+          <button
+            className={'icon-btn' + (watching ? ' starred' : '')}
+            title={watching ? '取消关注' : '关注缺陷'}
+            aria-label={watching ? '取消关注' : '关注缺陷'}
+            onClick={() =>
+              change(
+                { kind: 'watch', targets: targets([i]), watch: !watching },
+                watching ? '已取消关注' : '已关注',
+              )
+            }
+          >
+            <Star size={17} fill={watching ? 'currentColor' : 'none'} />
+          </button>
+          <IconButton
+            icon={Link}
+            name="复制链接"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(location.href)
+                toast('已复制缺陷链接')
+              } catch {
+                toast('复制失败，请从地址栏复制链接')
+              }
+            }}
+          />
+          <IconButton
+            icon={Pencil}
+            name="编辑缺陷"
+            disabled={status.busy}
+            onClick={() => start(i)}
+          />
+        </>
+      }
+      close={() => {
+        if (canDiscard(status)) close()
+      }}
+      footer={
+        <div className="comment-box">
+          <textarea
+            ref={content}
+            maxLength={2000}
+            value={text}
+            onChange={(e) => set(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                if (!e.repeat) comment()
+              }
+            }}
+            placeholder="添加评论…"
+          />
+          <div>
+            <Popup name="提及成员" tip="提及成员" className="icon-btn" trigger={<AtSign size={18} />}>
+              {(dismiss) =>
+                members.map((m) => (
+                  <MenuItem key={m.id} onClick={() => mention(m.name, dismiss)}>
+                    <Avatar member={m} />
+                    {m.name}
+                  </MenuItem>
+                ))
+              }
+            </Popup>
+            <div className="grow" />
+            <button
+              className="btn primary"
+              aria-label="发送评论"
+              aria-busy={sending}
+              disabled={!hasComment || sending}
+              onClick={comment}
+            >
+              <Send size={14} />
+              {sending ? '发送中…' : '发送评论'}
+            </button>
+          </div>
+        </div>
+      }
+    >
+      <h2 className="issue-title">{i.title}</h2>
+      <div className="byline">
+        <Avatar member={reporter} size={20} />
+        {reporter?.name ?? '成员 #' + i.reporter} 创建于 {stamp(i.created)}
+      </div>
+      <div className="flow">
+        <Status value={i.state} />
+        <div className="grow" />
+        {i.state === 2 && (
+          <button className="btn" onClick={() => changeState(1)}>
+            <RotateCcw size={15} />
+            退回
+          </button>
+        )}
+        <button
+          className="btn primary"
+          disabled={!allowed}
+          title={!allowed ? '仅测试、创建人或管理员可以验收' : ''}
+          onClick={() => changeState(next)}
+        >
+          {actions[i.state]}
+          <ArrowRight size={15} />
+        </button>
+      </div>
+      {!allowed && <small>等待测试工程师、创建人或项目管理员验收</small>}
+      <div className="properties">
+        {(['priority', 'owner', 'module', 'version', 'environment'] as const).map((k) => (
+          <div key={k}>
+            {fields[k]}
+            <Picker
+              field={k}
+              value={i[k]}
+              choices={k === 'owner' && i.state === 1 ? members.map((m) => m.id) : undefined}
+              className="quick"
+              trigger={k === 'priority' ? <Priority value={i.priority} full /> : display(k, i[k])}
+              onChange={(v) =>
+                change({ kind: 'edit', targets: targets([i]), fields: { [k]: v } }, '已更新' + fields[k])
+              }
+            />
+          </div>
+        ))}
+      </div>
+      {i.tags.length > 0 && (
+        <div className="tags">
+          {i.tags.map((t) => (
+            <span key={t}>{display('tag', t)}</span>
+          ))}
+        </div>
+      )}
+      <h3>缺陷描述</h3>
+      <p className="description">{i.description || '暂无描述'}</p>
+      <Attachments issue={i} queue={queue} />
+      <div className="tabs">
+        {['全部动态', '评论', '变更记录'].map((t) => (
+          <button key={t} className={tab === t ? 'active' : ''} onClick={() => switchTo(t)}>
+            {t}
+          </button>
+        ))}
+      </div>
+      {!history.length && <div className="empty">暂无{tab}</div>}
+      {history.map((h, j) => {
+        const member = directory.find((m) => m.id === h.user)
+        return (
+          <div className="activity" key={j}>
+            <Avatar member={member} size={29} />
+            <div>
+              <strong>{member?.name ?? '成员 #' + h.user}</strong> {h.action}
+              <small title={stamp(h.time)}>{relative(h.time)}</small>
+              {h.text && <p>{h.text}</p>}
+            </div>
+          </div>
+        )
+      })}
+    </Modal>
+  )
+}
