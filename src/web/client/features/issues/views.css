@@ -1,0 +1,349 @@
+/* Size the controls by the space left after the navigation and scrollbar. */
+.issue-tools {
+  container-type: inline-size;
+}
+.issue-tools .toolbar {
+  display: flex;
+}
+.issue-tools .settings {
+  display: inline-flex;
+  flex: none;
+}
+.issue-tools .filters {
+  flex-wrap: nowrap;
+  flex: none;
+}
+.issue-tools .filter {
+  max-width: 138px;
+}
+.issue-tools .view-toggle {
+  position: relative;
+  padding: 0 10px;
+  gap: 6px;
+  max-width: 154px;
+  flex: none;
+}
+.view-toggle > svg:last-child {
+  color: var(--muted);
+}
+.view-toggle i {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--blue);
+}
+.view-menu .menu-label {
+  display: flex;
+  justify-content: space-between;
+}
+.view-menu .view-item {
+  display: flex;
+  align-items: center;
+  border-radius: 5px;
+  padding-right: 3px;
+}
+.view-menu .view-item:hover {
+  background: var(--subtle);
+}
+.view-menu .view-item.selected {
+  color: var(--blue);
+  background: var(--soft);
+}
+.view-item .view-apply {
+  flex: 1;
+  min-width: 0;
+  gap: 9px;
+  text-align: left;
+  padding: 7px 10px;
+  font-size: 13px;
+}
+.view-apply strong {
+  font-weight: 500;
+  margin-bottom: 2px;
+}
+.view-item .icon-btn {
+  color: var(--muted);
+}
+.view-item .icon-btn:last-child:hover {
+  background: #fff0ef;
+  color: #d54242;
+}
+.view-actions {
+  background: white;
+  position: sticky;
+  bottom: -5px;
+  margin: 4px 0 -5px;
+  padding: 4px 0 5px;
+  border-top: 1px solid var(--line);
+}
+.view-actions .menu-item {
+  color: var(--blue);
+}
+#view-editor {
+  overflow-wrap: anywhere;
+}
+#view-editor .field {
+  margin: 0;
+}
+#view-editor [role='alert'] {
+  color: #c03838;
+  font-size: 13px;
+  margin-top: 6px;
+}
+.view-summary {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 12px;
+}
+.view-criteria {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.view-criteria:not(:empty) {
+  margin-top: 9px;
+}
+.view-criteria > span {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: var(--subtle);
+  color: var(--body);
+  font-size: 12px;
+  max-width: 100%;
+  white-space: nowrap;
+}
+.view-criteria .avatar {
+  display: none;
+}
+.view-criteria .status {
+  padding: 0;
+  background: none;
+}
+.btn.view-delete {
+  color: white;
+  background: #d54242;
+  border-color: #ca3939;
+}
+.btn.view-delete:hover:not(:disabled) {
+  background: #bf3333;
+}
+.view-sort {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 3px 4px 10px;
+  color: var(--body);
+  font-size: 13px;
+}
+.view-sort select {
+  flex: 1;
+  border: 1px solid var(--edge);
+  background: white;
+  padding: 5px;
+  border-radius: 5px;
+}
+.view-sort select:focus {
+  border-color: var(--blue);
+}
+.board section.blocked {
+  border-color: #f4bbbb;
+  background: #fff6f5;
+}
+.board button[draggable='true'] {
+  cursor: grab;
+}
+.board button[draggable='true']:active {
+  cursor: grabbing;
+}
+
+@container (max-width: 1040px) {
+  .issue-tools .toolbar,
+  .issue-tools .filters {
+    gap: 7px;
+  }
+  .issue-tools .filters .btn {
+    padding: 0 9px;
+    gap: 6px;
+    max-width: 122px;
+  }
+  .issue-tools .more span {
+    display: none;
+  }
+  .issue-tools .view-toggle {
+    max-width: 132px;
+  }
+  .issue-tools .switcher button {
+    padding: 0 9px;
+  }
+}
+@container (max-width: 880px) {
+  .issue-tools .toolbar,
+  .issue-tools .filters {
+    gap: 6px;
+  }
+  .issue-tools .switcher button {
+    width: 32px;
+    padding: 0;
+  }
+  .issue-tools .switcher span,
+  .issue-tools .filters .avatar {
+    display: none;
+  }
+  .issue-tools .filters .btn {
+    padding: 0 7px;
+    gap: 4px;
+    max-width: 96px;
+  }
+  .issue-tools .view-toggle {
+    max-width: 108px;
+    padding: 0 8px;
+  }
+  .issue-tools .search {
+    width: 26%;
+    min-width: 158px;
+    padding: 0 8px;
+    gap: 5px;
+  }
+}
+@container (max-width: 740px) {
+  .issue-tools .toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto 36px;
+    gap: 8px;
+  }
+  .issue-tools .toolbar > .grow {
+    display: none;
+  }
+  .issue-tools .search {
+    width: auto;
+    min-width: 0;
+    max-width: none;
+  }
+  .issue-tools .view-toggle {
+    max-width: 135px;
+  }
+  .issue-tools .switcher {
+    grid-column: 3/-1;
+    grid-row: 1;
+  }
+  .issue-tools .switcher button {
+    width: auto;
+    padding: 0 10px;
+  }
+  .issue-tools .switcher svg,
+  .issue-tools .switcher span,
+  .issue-tools .more span {
+    display: inline;
+  }
+  .issue-tools .filters {
+    grid-column: 1/4;
+    min-width: 0;
+    grid-row: 2;
+    gap: 8px;
+  }
+  .issue-tools .filters .btn {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: none;
+    min-height: 36px;
+    padding: 0 5px;
+  }
+  .issue-tools .settings {
+    grid-column: 4;
+    grid-row: 2;
+  }
+}
+@container (max-width: 480px) {
+  .issue-tools .toolbar {
+    column-gap: 6px;
+  }
+  .issue-tools .switcher span {
+    display: none;
+  }
+  .issue-tools .switcher button {
+    width: 32px;
+    padding: 0;
+  }
+  .issue-tools .view-toggle {
+    max-width: 100px;
+    font-size: 12px;
+  }
+  .issue-tools .filters {
+    gap: 5px;
+  }
+  .issue-tools .filters .btn {
+    padding: 0 3px;
+    gap: 3px;
+  }
+  .issue-tools .filters .more {
+    flex: 0 0 40px;
+  }
+  .issue-tools .more span {
+    display: none;
+  }
+}
+@container (max-width: 360px) {
+  .issue-tools .view-toggle {
+    max-width: 74px;
+    gap: 4px;
+  }
+  .issue-tools .view-toggle > svg:last-child {
+    display: none;
+  }
+}
+@container (max-width: 324px) {
+  .issue-tools .view-toggle {
+    width: 36px;
+  }
+  .issue-tools .view-toggle span {
+    display: none;
+  }
+  .issue-tools .view-toggle i {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+  }
+  .issue-tools .filters .btn {
+    padding: 0 2px;
+    gap: 2px;
+  }
+  .issue-tools .filters .priority {
+    gap: 3px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 1050px) {
+  .view-column-module {
+    display: none;
+  }
+}
+@media (min-width: 701px) and (max-width: 800px) {
+  .view-column-updated {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .list-frame.dense tbody tr {
+    padding-block: 5px;
+    row-gap: 1px;
+  }
+  .list-frame.dense td {
+    height: auto;
+  }
+}
+@media (max-width: 350px) {
+  main .bulk {
+    padding: 4px;
+    gap: 4px;
+  }
+  main .bulk .select {
+    padding: 0 4px;
+    gap: 2px;
+  }
+  main .bulk .icon-btn {
+    width: 26px;
+  }
+}
