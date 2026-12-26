@@ -1,0 +1,215 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { startService } from '../../api/service.mjs'
+
+async function fixture(t) {
+  const service = await startService({ filename: ':memory:', port: 0 })
+  t.after(() => service.close())
+  return function client(prefix = '/team/api') {
+    let cookie = ''
+    return async function call(path, body, status = 200) {
+      const file = Buffer.isBuffer(body)
+      const response = await fetch(service.url + prefix + '/' + path, {
+        method: body ? 'POST' : 'GET',
+        headers: {
+          cookie,
+          'content-type': file ? 'application/octet-stream' : 'application/json',
+          'X-Sib-Filename': 'example.log',
+        },
+        body: file ? body : JSON.stringify(body),
+      })
+      if (status === null) return response
+      const data = await response.text()
+      assert.equal(response.status, status, path + ' : ' + data.slice(0, 120))
+      const set = response.headers.get('set-cookie')
+      if (set) cookie = set.split(';')[0]
+      return response.headers.get('content-type')?.includes('application/json') ? JSON.parse(data) : data
+    }
+  }
+}
+
+const password = 'test-only-password-42'
+const owner = { login: 'owner', name: '周燕', password, project: '支付平台' }
+
+test('only the team file is used, even with the old opt-out and an existing unsuffixed file', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'sib-team-'))
+  const filename = join(dir, 'sib.sqlite')
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  writeFileSync(filename, 'untouched')
+  const service = await startService({ filename, port: 0, teamOnly: false })
+  try {
+    assert.equal(existsSync(filename + '.team'), true)
+    const health = await (await fetch(service.url + '/api/health')).json()
+    assert.equal(health.teamOnly, true)
+    for (const prefix of ['/api/', '/team/api/']) {
+      for (const path of ['workspace', 'sync', 'events', 'issues/1/attachments?actor=1']) {
+        const res = await fetch(service.url + prefix + path, { headers: { 'X-Sib-Actor': '1' } })
+        assert.equal(res.status, 401, prefix + path)
+      }
+    }
+    const status = await (await fetch(service.url + '/team/api/auth/status')).json()
+    assert.equal(status.initialized, false)
+  } finally {
+    await service.close()
+  }
+  assert.equal(readFileSync(filename, 'utf8'), 'untouched')
+})
+
+test('team credentials, isolated projects, attachment access, assignment and revocation', async (t) => {
+  const client = await fixture(t)
+  const admin = client(),
+    dev = client(),
+    guest = client(),
+    legacy = client('/api')
+  await guest('workspace', undefined, 401)
+  await guest('events', undefined, 401)
+  await admin('auth/register', owner)
+  const account = (await admin('workspace')).actor
+  assert.ok(account)
+  await admin('changes', { kind: 'project', name: '未公开项目' })
+  const { result: id } = await admin('changes', {
+    kind: 'create',
+    project: 2,
+    fields: { title: '未公开数据' },
+  })
+  const { result: visible } = await admin('changes', {
+    kind: 'create',
+    project: 1,
+    fields: { title: '可协作数据' },
+  })
+  const { code } = await admin('admin/invites', { project: 1, role: '开发工程师' })
+  const invite = { login: 'dev', name: '方杰', password, code }
+  const { member } = await dev('auth/register', invite)
+  await guest('auth/register', { ...invite, login: 'dev2', name: '方圆' }, 403)
+  await guest('auth/login', { login: 'dev', password: 'incorrect' }, 401)
+  const snapshot = await dev('workspace')
+  assert.deepEqual(snapshot.projects, [{ id: 1, name: '支付平台' }])
+  assert.deepEqual(
+    snapshot.issues.map((i) => i.id),
+    [visible],
+  )
+  await legacy('workspace', undefined, 401)
+  await legacy('changes', { actor: member, kind: 'create', project: 1, fields: { title: '隔离' } }, 401)
+  await admin('changes', { kind: 'member', name: '测试', role: '开发工程师' }, 403)
+  await dev('changes', { actor: account, kind: 'project', name: '另一个' }, 409)
+  await dev('admin/member', { id: member, role: '测试工程师', projects: [2] }, 403)
+  await dev('changes', { kind: 'member', name: '测试', role: '开发工程师' }, 403)
+  await dev(
+    'changes',
+    {
+      kind: 'edit',
+      fields: { priority: 0 },
+      targets: [
+        { id: visible, rev: 1 },
+        { id, rev: 1 },
+      ],
+    },
+    404,
+  )
+  assert.equal((await dev('workspace')).issues[0].rev, 1)
+  await dev('changes', { kind: 'create', project: 2, fields: { title: '禁止新建' } }, 403)
+  await admin('changes', { kind: 'edit', fields: { owner: member }, targets: [{ id, rev: 1 }] }, 400)
+  await admin('issues/' + id + '/attachments', Buffer.from('service log'), 201)
+  await dev('issues/' + id + '/attachments', undefined, 404)
+  await dev('issues/' + id + '/attachments/1', undefined, 404)
+  await dev('issues/' + id + '/attachments', Buffer.from('service log'), 404)
+  await admin('admin/member', { id: member, role: '测试工程师', projects: [1, 2] })
+  assert.equal(await dev('issues/' + id + '/attachments/1'), 'service log')
+  await dev('changes', { kind: 'edit', targets: [{ id, rev: 1 }], fields: { state: 1 } })
+  const issue = (await dev('workspace')).issues.find((i) => i.id === id)
+  assert.equal(issue.history.at(-1).fromState, 0)
+  assert.equal(issue.history.at(-1).toState, 1)
+  assert.equal(issue.owner, member)
+  await admin('admin/member', { id: member, role: '开发工程师', projects: [1] }, 409)
+  await admin('changes', { kind: 'edit', targets: [{ id, rev: 2 }], fields: { owner: account } })
+  await admin('admin/member', { id: member, role: '开发工程师', projects: [] })
+  await dev('workspace', undefined, 401)
+  await dev('auth/login', { login: 'dev', password })
+  assert.deepEqual((await dev('workspace')).issues, [])
+  await admin('auth/logout', {})
+  await admin('workspace', undefined, 401)
+})
+
+test('concurrent permission edits compare the original role and project set inside the write', async (t) => {
+  const client = await fixture(t)
+  const a = client(),
+    b = client(),
+    dev = client()
+  await a('auth/register', owner)
+  await b('auth/login', { login: owner.login, password })
+  await a('changes', { kind: 'project', name: '第二个项目' })
+  const base = { role: '开发工程师', projects: [1] }
+  const { code } = await a('admin/invites', { project: 1, role: base.role })
+  const { member: id } = await dev('auth/register', { login: 'dev', name: '方杰', password, code })
+  async function access() {
+    const { role, projects } = (await a('workspace')).members.find((m) => m.id === id)
+    return { role, projects }
+  }
+
+  const changes = [
+    { role: '测试工程师', projects: [1] },
+    { role: base.role, projects: [2] },
+  ]
+  const results = await Promise.all(
+    [a, b].map((send, i) => send('admin/member', { id, base, ...changes[i] }, null)),
+  )
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409])
+  const winner = results.findIndex((r) => r.ok)
+  const loser = results.findIndex((r) => !r.ok)
+  assert.deepEqual(await results[winner].json(), { ok: true })
+  const conflict = await results[loser].json()
+  assert.match(conflict.message, /成员权限已变更/)
+  assert.equal(conflict.code, 'MEMBER_ACCESS_CHANGED')
+  const saved = changes[winner]
+  assert.deepEqual(await access(), saved)
+
+  // A stale revocation must neither change the winner nor invalidate the member's session.
+  const revoke = { id, role: '产品经理', projects: [] }
+  await b('admin/member', { ...revoke, base: { ...saved, role: '产品经理' } }, 409)
+  await b('admin/member', { ...revoke, base: { ...saved, projects: changes[loser].projects } }, 409)
+  for (const invalid of [null, { role: saved.role }, { ...saved, projects: ['1'] }]) {
+    await b('admin/member', { ...revoke, base: invalid }, 400)
+  }
+  assert.deepEqual(await access(), saved)
+  await dev('workspace')
+
+  await a('admin/member', { id, role: saved.role, projects: [1, 2] })
+  await b('admin/member', { id, base: { role: saved.role, projects: [2, 1, 2] }, ...base })
+  assert.deepEqual(await access(), base)
+})
+
+test('team-only mode, single administrator setup and revoked invites', async (t) => {
+  const client = await fixture(t)
+  const a = client(),
+    b = client()
+  await client('/api')('workspace', undefined, 401)
+  const results = await Promise.allSettled([
+    a('auth/register', owner),
+    b('auth/register', { ...owner, name: '另一个', login: 'second' }),
+  ])
+  assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1)
+  const admin = results[0].status === 'fulfilled' ? a : b
+  const invite = await admin('admin/invites', { project: 1, role: '产品经理' })
+  await admin('admin/revoke', { id: invite.id })
+  await client()('auth/register', { name: '无效', login: 'invalid', password, code: invite.code }, 403)
+  assert.deepEqual(await admin('admin/invites'), [])
+})
+
+test('changing a password rotates the current login and invalidates other devices', async (t) => {
+  const client = await fixture(t)
+  const admin = client(),
+    other = client()
+  await admin('auth/register', owner)
+  await other('auth/login', { login: owner.login, password })
+  const updated = password + '-changed'
+  await admin('auth/password', { oldPassword: 'wrong', password: updated }, 400)
+  await other('workspace')
+  await admin('auth/password', { oldPassword: password, password: updated })
+  await admin('workspace')
+  await other('workspace', undefined, 401)
+  await other('auth/login', { login: owner.login, password }, 401)
+  await other('auth/login', { login: owner.login, password: updated })
+})

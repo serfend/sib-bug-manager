@@ -1,0 +1,208 @@
+import { randomBytes, scrypt, timingSafeEqual, createHash } from 'node:crypto'
+import { promisify } from 'node:util'
+import { roles } from '../../shared/workspace.mjs'
+import { check } from '../workspace/workspace-rules.mjs'
+import { sqliteAccounts } from '../sqlite/sqlite-accounts.mjs'
+
+const derive = promisify(scrypt)
+const token = () => randomBytes(32).toString('base64url')
+const digest = (text) => createHash('sha256').update(text).digest('hex')
+const hashPassword = (password, salt) =>
+  derive(password, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 })
+const ttl = 7 * 86400000
+const loginId = (v) => (typeof v === 'string' ? v.trim().toLowerCase() : '')
+const label = (s) => typeof s === 'string' && s.trim().length > 0 && s.trim().length <= 18
+
+export function installAccounts(router, store, broadcast) {
+  const accounts = store.accounts ?? sqliteAccounts(store)
+  const cookie = 'sib_' + accounts.cookieId
+  const crossSite = process.env.SIB_CROSS_SITE_COOKIE === '1'
+  const cookieOptions = {
+    path: '/team/api',
+    httpOnly: true,
+    sameSite: crossSite ? 'none' : 'strict',
+    secure: crossSite || process.env.SIB_SECURE_COOKIE === '1',
+  }
+  function ticket(req) {
+    return req.headers.cookie
+      ?.split(';')
+      .map((v) => v.trim())
+      .find((v) => v.startsWith(cookie + '='))
+      ?.slice(cookie.length + 1)
+  }
+  function current(req) {
+    const sid = ticket(req)
+    if (sid) return accounts.current(digest(sid))
+  }
+  async function issueSession(req, res, work) {
+    const secret = token()
+    const member = await work({
+      previous: digest(ticket(req) || ''),
+      digest: digest(secret),
+      expires: Date.now() + ttl,
+    })
+    res.cookie(cookie, secret, { ...cookieOptions, maxAge: ttl })
+    res.json({ member })
+  }
+
+  // Bound concurrent password work as well as repeated sign-in attempts.
+  const attempts = new Map()
+  let busy = 0
+  async function passwordWork(key, work) {
+    const now = Date.now()
+    for (const [k, item] of attempts) if (item.until <= now) attempts.delete(k)
+    const entry = attempts.get(key) || { until: now + 60000, count: 0 }
+    check(busy < 3 && entry.count < 8 && attempts.size < 500, '尝试次数过多，请稍后重试', 429)
+    busy++
+    entry.count++
+    attempts.set(key, entry)
+    try {
+      await work()
+      attempts.delete(key)
+    } finally {
+      busy--
+    }
+  }
+  router.get('/api/auth/status', async (req, res) => {
+    res.json({
+      initialized: await accounts.initialized(),
+      member: (await current(req))?.id,
+      setupKey: !!process.env.SIB_SETUP_KEY,
+      teamOnly: true,
+    })
+  })
+  router.use('/api/auth', (req, res, next) => {
+    if (req.method !== 'GET') check(req.is('application/json') && req.body, '请求格式不正确')
+    next()
+  })
+  router.post('/api/auth/register', async (req, res) => {
+    const { name, password, code, project, key } = req.body
+    const login = loginId(req.body.login)
+    const first = !await accounts.initialized()
+    if (first) {
+      check(!process.env.SIB_SETUP_KEY || key === process.env.SIB_SETUP_KEY, '初始化密钥不正确', 403)
+      check(label(project), '请输入首个项目名称')
+    } else check(typeof code === 'string' && await accounts.invite(digest(code)), '邀请无效、已使用或已过期', 403)
+    check(label(name) && /^[a-z0-9_.@-]{3,80}$/.test(login), '账号请使用 3 到 80 位字母、数字或 . _ - @')
+    check(
+      typeof password === 'string' && password.length >= 12 && password.length <= 128,
+      '密码需为 12 到 128 个字符',
+    )
+    await passwordWork('register', async () => {
+      const salt = token()
+      const hash = await hashPassword(password, salt)
+      // Recheck setup / consume the invite atomically after password derivation.
+      await issueSession(req, res, (session) => accounts.register({
+        first, code: first ? null : digest(code), name: name.trim(),
+        project: first ? project.trim() : null, login, salt, hash,
+      }, session))
+      broadcast()
+    })
+  })
+  router.post('/api/auth/login', async (req, res) => {
+    const login = loginId(req.body.login)
+    const { password } = req.body
+    check(
+      login && login.length <= 80 && typeof password === 'string' && password.length <= 128,
+      '请输入账号和密码',
+    )
+    await passwordWork('login:' + login, async () => {
+      const row = await accounts.byLogin(login)
+      const hash = await hashPassword(password, row?.salt ?? token())
+      check(row && timingSafeEqual(row.hash, hash), '账号或密码不正确', 401)
+      // A password change during the asynchronous verification must invalidate this attempt too.
+      const rotating = !!ticket(req)
+      await issueSession(req, res, async (session) => {
+        await accounts.login(row, { ...session, rotating })
+        return row.member
+      })
+      if (rotating) broadcast()
+    })
+  })
+  router.post('/api/auth/logout', async (req, res) => {
+    await accounts.logout(digest(ticket(req) || ''))
+    res.clearCookie(cookie, cookieOptions)
+    res.json({ ok: true })
+    broadcast()
+  })
+  router.use('/api', async (req, res, next) => {
+    req.sibSession = digest(ticket(req) || '')
+    req.sibActor = await current(req)
+    if (!req.sibActor) return res.status(401).json({ message: '请登录团队账号' })
+    const requested = req.headers['x-sib-actor'] ?? req.body?.actor
+    check(requested === undefined || Number(requested) === req.sibActor.id, '登录身份已变化，请刷新页面', 409)
+    next()
+  })
+  router.post('/api/auth/password', async (req, res) => {
+    const { oldPassword, password } = req.body
+    const id = req.sibActor.id
+    check(typeof oldPassword === 'string' && oldPassword.length <= 128, '请输入当前密码')
+    check(
+      typeof password === 'string' && password.length >= 12 && password.length <= 128,
+      '新密码需为 12 到 128 个字符',
+    )
+    check(oldPassword !== password, '新密码不能与当前密码相同')
+    await passwordWork('password:' + id, async () => {
+      const row = await accounts.byMember(id)
+      const verified = await hashPassword(oldPassword, row.salt)
+      check(timingSafeEqual(row.hash, verified), '当前密码不正确', 400)
+      const salt = token()
+      const hash = await hashPassword(password, salt)
+      await issueSession(req, res, async (session) => {
+        await accounts.password(id, salt, hash, session)
+        return id
+      })
+      broadcast()
+    })
+  })
+  router.use('/api/admin', (req, res, next) => {
+    check(req.sibActor.role === roles[0], '需要管理员权限', 403)
+    if (req.method !== 'GET') check(req.is('application/json') && req.body, '请求格式不正确')
+    next()
+  })
+  router.get('/api/admin/invites', async (req, res) => {
+    res.json(await accounts.invites(req.sibSession))
+  })
+  router.post('/api/admin/invites', async (req, res) => {
+    const { project, role } = req.body
+    check(roles.slice(1).includes(role))
+    const code = token()
+    const expires = Date.now() + 86400000
+    const id = await accounts.createInvite(req.sibSession, { code: digest(code), project, role, expires })
+    res.json({ id, code, expires })
+  })
+  router.post('/api/admin/revoke', async (req, res) => {
+    check(Number.isSafeInteger(req.body.id))
+    await accounts.revoke(req.sibSession, req.body.id)
+    res.json({ ok: true })
+  })
+  router.post('/api/admin/member', async (req, res) => {
+    const { id, role, projects, base } = req.body
+    await accounts.changeMember(req.sibSession, (members, items) => {
+      const target = members.find((m) => m.id === id)
+      check(target && target.role !== roles[0] && roles.slice(1).includes(role), '不能更改管理员权限', 403)
+      if (base !== undefined) {
+        check(
+          roles.slice(1).includes(base?.role) && Array.isArray(base.projects) &&
+            base.projects.every(Number.isSafeInteger),
+          '原始成员权限不正确',
+        )
+        const original = new Set(base.projects)
+        const current = new Set(target.projects)
+        check(
+          target.role === base.role && original.size === current.size &&
+            [...current].every((project) => original.has(project)),
+          '成员权限已变更，请重新载入最新权限',
+          409,
+          'MEMBER_ACCESS_CHANGED',
+        )
+      }
+      const allowed = items.map((p) => p.id)
+      check(Array.isArray(projects) && projects.every((p) => allowed.includes(p)))
+      return { id, role, projects: [...new Set(projects)] }
+    })
+    res.json({ ok: true })
+    broadcast()
+  })
+  return { current }
+}
