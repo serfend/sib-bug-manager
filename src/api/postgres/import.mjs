@@ -1,0 +1,60 @@
+import { DatabaseSync } from 'node:sqlite'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { issueSchemaVersion, migrateIssues } from '../sqlite/issue-migration.mjs'
+import { issueCodec } from '../workspace/issue-codec.mjs'
+import { directorySources, table, transfer } from './transfer.mjs'
+import { attachmentSource } from './import-attachments.mjs'
+import { openPostgres } from './connection.mjs'
+
+function sources(sqlite) {
+  const sql = (name, columns, order = 'issue_id,position', start) =>
+    table(name, columns, () => sqlite.prepare('SELECT * FROM ' + name + ' ORDER BY ' + order).iterate(), order, start)
+  return [
+    ...directorySources(sqlite),
+    sql('issues', issueCodec.issueFields.join(' ') + ' extra', 'id', 1),
+    sql('issue_history', 'issue_id position ' + issueCodec.eventFields.join(' ') + ' extra'),
+    sql('issue_followers', 'issue_id position member'),
+    sql('issue_tags', 'issue_id position tag'),
+    attachmentSource(sqlite),
+  ]
+}
+
+// Offline only. Never open a source via the service: it would upgrade it in place
+// and could seed a missing file. Legacy JSON upgrades run on a private copy.
+export async function migrateTeam({ filename, url, importing = false }) {
+  let sqlite = new DatabaseSync(filename, { readOnly: true })
+  let temporary, db
+  try {
+    const { user_version } = sqlite.prepare('PRAGMA user_version').get()
+    if (!sqlite.prepare("SELECT 1 FROM sqlite_schema WHERE name='accounts' AND type='table'").get()) {
+      throw Error('PostgreSQL: 源文件不是 SQLite 团队库')
+    }
+    if (user_version >= 0 && user_version < issueSchemaVersion) {
+      temporary = await mkdtemp(join(tmpdir(), 'sibtrack-convert-'))
+      const copy = join(temporary, 'team.sqlite')
+      sqlite.prepare('VACUUM INTO ?').run(copy)
+      sqlite.close()
+      sqlite = null
+      sqlite = new DatabaseSync(copy)
+      sqlite.exec('BEGIN')
+      migrateIssues(sqlite)
+      sqlite.exec('COMMIT')
+    } else if (user_version !== issueSchemaVersion) {
+      throw Error('PostgreSQL: 不支持的 SQLite 团队库版本')
+    }
+    sqlite.exec('PRAGMA query_only=ON; BEGIN')
+    if (sqlite.prepare('PRAGMA quick_check').get().quick_check !== 'ok' ||
+        sqlite.prepare('PRAGMA foreign_key_check').get()) {
+      throw Error('PostgreSQL: SQLite 完整性检查失败')
+    }
+    const tables = sources(sqlite)
+    db = await openPostgres(url, { migrate: importing })
+    return await transfer(db, tables, importing)
+  } finally {
+    sqlite?.close()
+    await db?.close()
+    if (temporary) await rm(temporary, { recursive: true, force: true, maxRetries: 3 })
+  }
+}
