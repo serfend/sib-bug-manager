@@ -1,0 +1,139 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { roles } from '../../shared/workspace.mjs'
+import { createWorkspaceService } from '../../api/workspace/workspace-service.mjs'
+
+// Deliberately no db, SQL, key/value API or store imports.
+function fixture() {
+  let state = {
+    members: [
+      { id: 1, name: '管理员', role: roles[0], projects: [] },
+      { id: 2, name: '开发', role: roles[1], projects: [1] },
+      { id: 3, name: '测试', role: roles[2], projects: [1, 2] },
+      { id: 4, name: '产品', role: roles[3], projects: [2] },
+    ],
+    projects: [{ id: 1, name: '一组' }, { id: 2, name: '二组' }],
+    issues: new Map(),
+    seen: {},
+  }
+  const repository = {
+    transaction(fn) {
+      const before = structuredClone(state)
+      try {
+        return fn()
+      } catch (error) {
+        state = before
+        throw error
+      }
+    },
+    getMembers: () => structuredClone(state.members),
+    saveMembers: (members) => { state.members = members },
+    getProjects: () => structuredClone(state.projects),
+    saveProjects: (projects) => { state.projects = projects },
+    getSeen: (id) => state.seen[id],
+    listSeen: () => ({ ...state.seen }),
+    setSeen: (id, time) => { state.seen[id] = time },
+    nextIssueId: () => state.issues.size + 1,
+    getIssue: (id) => structuredClone(state.issues.get(id)),
+    listIssues: () => structuredClone([...state.issues.values()].reverse()),
+    saveIssue: (issue) => state.issues.set(issue.id, structuredClone(issue)),
+  }
+  let time = 100
+  const { snapshot, mutate } = createWorkspaceService(repository, { now: () => ++time })
+  const create = (project = 1, fields = {}) =>
+    mutate({ actor: 1, kind: 'create', project, fields: { title: '示例', ...fields } })
+  const edit = (actor, targets, fields) => mutate({ actor, kind: 'edit', targets, fields })
+  return { snapshot, mutate, create, edit, getIssue: repository.getIssue }
+}
+
+test('workspace scopes members, projects, issues and seen times independently of storage', () => {
+  const { create, snapshot, mutate } = fixture()
+  const first = create()
+  create(2)
+  const [admin, dev, tester] = snapshot().members
+  assert.deepEqual(snapshot(dev).seen, { 2: undefined })
+  mutate({ actor: 1, kind: 'seen' })
+  assert.equal(mutate({ actor: 2, kind: 'seen' }), undefined)
+  const view = snapshot(dev)
+  assert.equal(view.actor, 2)
+  assert.deepEqual(view.projects, [{ id: 1, name: '一组' }])
+  assert.deepEqual(view.members, [admin, dev, { ...tester, projects: [1] }])
+  assert.deepEqual(view.issues.map((issue) => issue.id), [first])
+  assert.deepEqual(view.seen, { 2: 104 })
+  assert.deepEqual(snapshot().seen, { 1: 103, 2: 104 })
+  assert.deepEqual(snapshot(admin).members[2].projects, [1, 2])
+  assert.throws(() => mutate({ actor: 99, kind: 'seen' }), { status: 403, message: '成员不存在' })
+  assert.throws(() => mutate({ actor: 2, kind: 'create', project: 2, fields: { title: '不可见' } }), {
+    status: 403,
+  })
+})
+
+test('only admins manage projects and team members must join by invitation', () => {
+  const { mutate, snapshot } = fixture()
+  const project = { actor: 1, kind: 'project', name: ' 三组 ' }
+  assert.throws(() => mutate({ ...project, actor: 2 }), { status: 403 })
+  assert.throws(() => mutate({ ...project, kind: 'member', role: roles[1] }), {
+    status: 403,
+    message: '请使用邀请链接添加成员',
+  })
+  assert.equal(mutate(project), 3)
+  assert.throws(() => mutate(project), { status: 400 })
+  assert.equal(mutate({ actor: 1, kind: 'rename', project: 1, name: ' 新组 ' }), 3)
+  assert.deepEqual(snapshot().projects.map((p) => p.name), ['新组', '二组', '三组'])
+})
+
+test('issue input rejects non-editable fields, invalid values and out-of-project owners', () => {
+  const { create, edit, snapshot, getIssue } = fixture()
+  for (const fields of [
+    { title: ' ' }, { title: 'a'.repeat(121) }, { description: 'a'.repeat(5001) },
+    { owner: 4 }, { tags: [-1] }, { priority: '1' }, { state: 1 }, { reporter: 2 },
+  ]) assert.throws(() => create(1, fields), { status: 400 })
+  assert.deepEqual(snapshot().issues, [])
+  const issue = getIssue(create(1, { owner: 2, tags: [1, 0] }))
+  assert.equal(issue.history[0].assignedTo, 2)
+  assert.throws(() => edit(1, [issue], { title: '不保存', owner: 4 }), { status: 400 })
+  assert.throws(() => edit(2, [issue], { rev: 4 }), { status: 400 })
+  assert.throws(() => edit(2, Array(101).fill(issue), { priority: 0 }), { status: 400 })
+  edit(2, [issue], { tags: [1, 0], owner: 2 })
+  assert.deepEqual(getIssue(issue.id), issue)
+})
+
+test('transition history, sign-off, comments and watch have distinct revision and time rules', () => {
+  const { create, getIssue, edit, mutate } = fixture()
+  const id = create()
+  const target = { id, rev: 1 }
+  edit(2, [target], { state: 1 })
+  assert.equal(getIssue(id).owner, 2)
+  assert.deepEqual(getIssue(id).history.at(-1), {
+    user: 2, time: 102, action: '将状态修改为 处理中，领取了缺陷', assignedTo: 2, fromState: 0, toState: 1,
+  })
+  assert.throws(() => edit(2, [target], { state: 2 }), { status: 409 })
+  const move = (actor, state) => edit(actor, [getIssue(id)], { state })
+  move(2, 2)
+  assert.throws(() => move(2, 3), { status: 403 })
+  move(3, 3)
+  move(1, 0)
+  assert.match(getIssue(id).history.at(-1).action, /重新打开/)
+  mutate({ actor: 2, kind: 'comment', targets: [target], text: ' 确认 ' })
+  const commented = getIssue(id)
+  assert.equal(commented.rev, 5)
+  assert.deepEqual(commented.history.at(-1), { user: 2, time: 108, text: '确认' })
+  assert.equal(commented.updated, 108)
+  mutate({ actor: 2, kind: 'watch', targets: [target], watch: true })
+  assert.deepEqual(getIssue(id), { ...commented, followers: [1, 2] })
+})
+
+test('the entire batch rolls back on a late stale, inaccessible or invalid target', () => {
+  const { create, edit, snapshot, getIssue } = fixture()
+  const first = getIssue(create())
+  const second = getIssue(create(2))
+  const before = snapshot()
+  const targets = [first, second]
+  assert.throws(() => edit(2, targets, { priority: 0 }), { status: 404 })
+  assert.throws(() => edit(1, targets, { owner: 2 }), { status: 400 })
+  assert.throws(() => edit(1, [first, { ...second, rev: 0 }], { priority: 0 }), { status: 409 })
+  assert.deepEqual(snapshot(), before)
+  assert.equal(edit(1, targets, { owner: 3 }), undefined)
+  assert.equal(getIssue(first.id).updated, getIssue(second.id).updated)
+  assert.deepEqual(snapshot().issues.map((issue) => [issue.owner, issue.rev]), [[3, 2], [3, 2]])
+})
