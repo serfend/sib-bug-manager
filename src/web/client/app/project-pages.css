@@ -1,0 +1,91 @@
+.secondary h3 {
+  margin: 28px 0 12px;
+}
+.flat-row {
+  display: flex;
+  width: 100%;
+  gap: 25px;
+  padding: 16px 8px;
+  border-bottom: 1px solid var(--line);
+  color: #46536a;
+  text-align: left;
+  font-size: 13px;
+}
+.flat-row:hover {
+  background: var(--subtle);
+}
+.flat-row strong {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.flat-row .person {
+  width: 112px;
+  flex: none;
+}
+.member-row .person {
+  width: 30%;
+}
+.member-row > span:nth-last-of-type(1) {
+  width: 80px;
+}
+.charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 64px;
+}
+.chart,
+.version {
+  border-top: 1px solid var(--line);
+  padding: 0 0 28px;
+}
+.chart button {
+  display: grid;
+  grid-template-columns: 80px 1fr 36px;
+  text-align: left;
+  gap: 8px;
+  width: 100%;
+  height: 36px;
+  color: var(--body);
+  font-size: 13px;
+}
+.chart button:hover {
+  background: var(--subtle);
+}
+.chart button span:last-child {
+  text-align: right;
+}
+.bar {
+  flex: 1;
+  border-radius: 6px;
+  height: 10px;
+  background: var(--subtle);
+  overflow: hidden;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  background: #5484ff;
+  border-radius: 6px;
+}
+.chart:nth-child(2) i {
+  background: #f4a842;
+}
+.chart:nth-child(3) i {
+  background: #966cef;
+}
+.chart:nth-child(4) i,
+.version .bar i {
+  background: #22bc95;
+}
+.version h2 {
+  margin: 24px 0 16px;
+}
+.version .bar {
+  height: 8px;
+}
+.version p {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 14px 0;
+}

@@ -1,0 +1,670 @@
+@media (min-width: 1600px) {
+  :root {
+    --side: 244px;
+    --gutter: 36px;
+  }
+  .metric {
+    min-height: 116px;
+    padding: 19px 22px;
+  }
+  .spark {
+    height: 46px;
+  }
+  table {
+    --row: 60px;
+  }
+  td,
+  .col-id,
+  .col-updated,
+  .btn,
+  .search input,
+  th {
+    font-size: 14px;
+  }
+  .col-title button {
+    font-size: 15px;
+  }
+  .status {
+    font-size: 13px;
+    height: 26px;
+  }
+}
+@media (max-height: 898px) {
+  .brand {
+    height: 68px;
+  }
+  .account {
+    height: 68px;
+  }
+  nav {
+    padding-top: 16px;
+    gap: 2px;
+  }
+  nav button {
+    height: 38px;
+  }
+  .nav-title {
+    margin-top: 12px;
+    padding-top: 14px;
+  }
+  nav .tag-link {
+    height: 32px;
+  }
+}
+@media (max-height: 803px) {
+  .account {
+    height: 61px;
+  }
+  .brand {
+    height: 63px;
+  }
+  .nav-title {
+    margin-top: 9px;
+    padding-top: 10px;
+    margin-bottom: 1px;
+  }
+  nav {
+    padding-top: 13px;
+    padding-bottom: 6px;
+  }
+  nav button {
+    height: 34px;
+  }
+  nav .tag-link {
+    height: 30px;
+  }
+  .nav-space {
+    min-height: 4px;
+  }
+  .topbar {
+    height: 57px;
+  }
+  main {
+    --main-top: 20px;
+  }
+  .heading {
+    margin-bottom: 17px;
+  }
+  .metrics {
+    margin-bottom: 20px;
+  }
+  .metric {
+    min-height: 96px;
+    padding-block: 12px;
+    gap: 6px;
+  }
+  .spark {
+    height: 35px;
+    bottom: 12px;
+  }
+  table {
+    --row: 52px;
+  }
+}
+@media (max-width: 1320px) {
+  :root {
+    --side: 204px;
+    --gutter: 24px;
+  }
+  aside {
+    padding: 0 12px;
+  }
+  .brand {
+    gap: 7px;
+    padding-left: 6px;
+  }
+  .brand strong {
+    font-size: 22px;
+  }
+  .metric {
+    padding-inline: 15px;
+  }
+  .metrics {
+    gap: 12px;
+  }
+  th,
+  td {
+    padding: 0 6px;
+  }
+  .check {
+    padding-left: 15px;
+    width: 41px;
+  }
+  .end {
+    padding-right: 6px;
+    width: 42px;
+  }
+  .col-owner {
+    width: 12%;
+  }
+  .col-state {
+    width: 11%;
+  }
+  .col-module {
+    width: 10%;
+  }
+  .col-id {
+    width: 10%;
+  }
+  .toolbar,
+  .filters {
+    gap: 8px;
+  }
+  .search {
+    width: 22%;
+  }
+  .filter,
+  .more {
+    padding: 0 10px;
+    gap: 7px;
+  }
+  .switcher button {
+    padding: 0 10px;
+  }
+}
+@media (max-width: 1170px) {
+  :root {
+    --gutter: 20px;
+    --side: 192px;
+  }
+  .brand strong {
+    font-size: 20px;
+  }
+  .brand img {
+    width: 29px;
+  }
+  .metrics {
+    gap: 9px;
+  }
+  .metric {
+    padding-inline: 13px;
+  }
+  .spark {
+    height: 31px;
+    width: 42%;
+    right: 7%;
+  }
+  .metric b {
+    font-size: 27px;
+  }
+  .metric > span {
+    font-size: 13px;
+  }
+  .col-priority {
+    width: 77px;
+  }
+  .col-state {
+    width: 94px;
+  }
+  .col-id {
+    width: 82px;
+  }
+  .col-module {
+    width: 78px;
+  }
+  .col-owner {
+    width: 104px;
+  }
+  .col-updated {
+    width: 88px;
+  }
+  .col-title button {
+    font-size: 13.5px;
+  }
+  .comments {
+    gap: 2px;
+  }
+  .col-title > div {
+    gap: 6px;
+  }
+  .person {
+    gap: 6px;
+  }
+  .toolbar,
+  .filters {
+    gap: 6px;
+  }
+  .filter {
+    gap: 6px;
+    max-width: 120px;
+  }
+  .more span {
+    display: none;
+  }
+  .switcher button {
+    padding: 0 8px;
+  }
+  .chart button {
+    grid-template-columns: 66px 1fr 34px;
+  }
+  .charts {
+    column-gap: 30px;
+  }
+}
+@media (max-width: 1050px) {
+  .col-module,
+  .settings {
+    display: none;
+  }
+  .search {
+    min-width: 158px;
+  }
+}
+@media (max-width: 920px) {
+  .desktop {
+    display: none;
+  }
+  aside {
+    display: none;
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: 228px;
+    z-index: 28;
+  }
+  .show-nav aside,
+  .show-nav .scrim {
+    display: flex;
+  }
+  .mobile {
+    display: inline-flex;
+    margin-left: -8px;
+  }
+  .settings {
+    display: inline-flex;
+  }
+}
+@media (max-width: 800px) {
+  .toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 10px;
+  }
+  .toolbar > .grow {
+    display: none;
+  }
+  .filters {
+    grid-row: 2;
+    grid-column: 1/-1;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .more span {
+    display: inline;
+  }
+  .search {
+    max-width: none;
+    width: auto;
+    min-width: 0;
+  }
+  .metrics {
+    gap: 7px;
+  }
+  .metric {
+    padding: 10px;
+    min-height: 83px;
+    gap: 4px;
+  }
+  .metric > span {
+    gap: 5px;
+    font-size: 12px;
+  }
+  .metric i {
+    width: 21px;
+    height: 21px;
+  }
+  .metric b {
+    font-size: 23px;
+  }
+  .spark {
+    width: 38%;
+    height: 26px;
+  }
+  .col-updated {
+    display: none;
+  }
+  .topbar {
+    height: 54px;
+  }
+  .flat-row {
+    gap: 12px;
+  }
+  .flat-row .dim {
+    display: none;
+  }
+  .charts {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 700px) {
+  :root {
+    --gutter: 15px;
+  }
+  .group,
+  .divide,
+  .crumbs button svg,
+  .settings {
+    display: none;
+  }
+  .topbar {
+    gap: 6px;
+  }
+  .crumbs {
+    gap: 7px;
+    font-size: 13px;
+  }
+  main {
+    --main-top: 16px;
+  }
+  h1 {
+    font-size: 22px;
+    line-height: 32px;
+  }
+  .heading {
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .heading .btn {
+    height: 34px;
+    min-height: 34px;
+    font-size: 13px;
+    padding: 0 10px;
+  }
+  .heading .export {
+    width: 34px;
+    padding: 0;
+  }
+  .heading .export span {
+    display: none;
+  }
+  .metrics {
+    border: 1px solid var(--line);
+    padding: 13px 0;
+    gap: 0;
+    border-radius: 8px;
+    margin-bottom: 16px;
+  }
+  .metric {
+    border: 0;
+    border-radius: 0;
+    min-height: 0;
+    align-items: center;
+    padding: 0;
+    gap: 4px;
+  }
+  .metric:not(:first-child) {
+    border-left: 1px solid var(--line);
+  }
+  .metric > span {
+    line-height: 18px;
+    color: var(--body);
+  }
+  .metric b {
+    font-size: 21px;
+    line-height: 25px;
+    color: var(--accent);
+  }
+  .metric i,
+  .metric .spark {
+    display: none;
+  }
+  .metric.active {
+    background: var(--tint);
+  }
+  .toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    margin-bottom: 14px;
+    gap: 9px 7px;
+  }
+  .filters {
+    gap: 6px;
+  }
+  .filters .btn {
+    min-height: 32px;
+    flex: 1;
+    font-size: 12px;
+    padding: 0 6px;
+    gap: 4px;
+  }
+  .filters .btn .avatar {
+    display: none;
+  }
+  .filters .status {
+    height: 20px;
+    font-size: 12px;
+  }
+  .filters .status svg {
+    display: none;
+  }
+  .switcher button {
+    font-size: 12px;
+    padding: 0 7px;
+    gap: 4px;
+  }
+  .search {
+    padding: 0 9px;
+    gap: 5px;
+  }
+  .search input {
+    font-size: 12px;
+  }
+  .bulk {
+    gap: 5px;
+    padding: 5px;
+    min-height: 44px;
+  }
+  .bulk .select {
+    padding: 0 6px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .bulk strong {
+    font-size: 12px;
+  }
+  .bulk .grow {
+    display: none;
+  }
+  .bulk .icon-btn {
+    margin-left: auto;
+  }
+  .list-frame {
+    border-radius: 0;
+    border: none;
+    border-top: 1px solid var(--line);
+  }
+  table,
+  tbody {
+    display: block;
+    width: 100%;
+  }
+  thead {
+    display: none;
+  }
+  table tbody tr {
+    display: grid;
+    grid-template-columns: 22px auto 1fr max-content max-content;
+    align-items: center;
+    gap: 4px;
+    padding: 9px 0 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  /* The mobile grid owns column sizes, not the tablet table's fixed widths. */
+  .list-frame tbody td {
+    height: auto;
+    padding: 0;
+    border: none;
+    width: auto;
+    min-width: 0;
+  }
+  td.check {
+    grid-row: 2;
+    grid-column: 1;
+    justify-self: start;
+  }
+  td.col-id {
+    grid-row: 1;
+    grid-column: 2;
+    color: var(--muted);
+    font-size: 12px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  td.col-priority {
+    grid-row: 1;
+    grid-column: 3;
+    min-width: min-content;
+    margin-left: 8px;
+  }
+  td.col-state {
+    grid-row: 1;
+    grid-column: 4;
+  }
+  td.end {
+    grid-row: 1;
+    grid-column: 5;
+    display: flex;
+    justify-self: end;
+  }
+  td.col-title {
+    grid-row: 2;
+    grid-column: 2/-1;
+  }
+  .col-title button {
+    white-space: normal;
+    line-height: 1.6;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  td.col-owner {
+    grid-row: 3;
+    grid-column: 2/4;
+    font-size: 12px;
+  }
+  td.col-updated {
+    display: block;
+    grid-row: 3;
+    grid-column: 4/6;
+    font-size: 12px;
+    justify-self: end;
+  }
+  td.col-module {
+    display: none;
+  }
+  td .avatar {
+    width: 21px !important;
+    height: 21px !important;
+  }
+  td .quick {
+    padding: 2px;
+    margin: 0;
+    max-width: 100%;
+  }
+  td .status {
+    font-size: 12px;
+    line-height: 22px;
+    height: 22px;
+  }
+  .pagination {
+    font-size: 12px;
+    padding: 0;
+    gap: 2px;
+  }
+  .pagination .size {
+    display: none;
+  }
+  .pagination button {
+    min-width: 24px;
+    font-size: 12px;
+    height: 26px;
+  }
+  .backdrop:not(.to-right) {
+    padding: 8px;
+  }
+  .drawer,
+  .dialog {
+    --pad: 17px;
+  }
+  .form-grid {
+    column-gap: 9px;
+  }
+  .properties {
+    grid-template-columns: 1fr 1fr;
+    gap: 0 6px;
+  }
+  .properties > div {
+    height: 34px;
+    grid-template-columns: 54px minmax(0, 1fr);
+    font-size: 12px;
+  }
+  .flat-row {
+    gap: 9px;
+    font-size: 12px;
+    padding: 12px 0;
+  }
+  .flat-row .person {
+    width: auto;
+    max-width: 100px;
+  }
+  .flat-row:not(.member-row) .person span.truncate,
+  .flat-row > svg,
+  .member-row > span:nth-last-of-type(1) {
+    display: none;
+  }
+  .flat-row strong {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 13px;
+  }
+  .member-row .person {
+    max-width: 40%;
+  }
+  .version h2 {
+    font-size: 16px;
+  }
+  .guide {
+    font-size: 13px;
+  }
+  .comment-box textarea {
+    height: 45px;
+  }
+}
+@media (max-width: 399px) {
+  .filters .more {
+    max-width: 36px;
+  }
+  .more span {
+    display: none;
+  }
+  .switcher button svg {
+    display: none;
+  }
+  .switcher button {
+    padding: 0 10px;
+  }
+  .filter .person {
+    max-width: 58px;
+  }
+  .pagination .page-position {
+    display: block;
+    font-variant-numeric: tabular-nums;
+    padding: 0 7px;
+  }
+  .pagination .page-number,
+  .pagination .page-gap {
+    display: none;
+  }
+  .dialog,
+  .drawer {
+    --pad: 13px;
+  }
+}
+@media (max-width: 370px) {
+  .properties {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
