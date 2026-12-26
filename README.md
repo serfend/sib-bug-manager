@@ -65,7 +65,15 @@ npm run desktop
 | [db-backup.bat](scripts/db-backup.bat) | 备份内联附件的 SQLite 团队库（`SIB_DB` 基名加 `.team`）。默认写入 `.data/backups/`，也可传新快照文件路径，不覆盖已有文件。 |
 | [db-migrate.bat](scripts/db-migrate.bat) | 打开迁移菜单，支持 PostgreSQL 初始化、团队库导入与核对、SQLite 附件复制与核对。 |
 
-`start.bat` 和 `start-frontend.bat` 只在缺少 `dist/index.html` 时自动构建。源码更新后请先运行 `release.bat frontend`，或用 `dev.bat` 热更新。分开启动时，两个终端需设置一致的 `PORT` 和 `SIB_WEB_PORT`；默认仅为本机补全前端地址和跨域来源，显式设置的 `SIB_API_HOST`、`SIB_CORS_ORIGINS` 优先。使用 PostgreSQL 请启动独立后端。
+`start.bat` 和 `start-frontend.bat` 只在缺少 `dist/index.html` 时自动构建。源码更新后请先运行 `release.bat frontend`，或用 `dev.bat` 热更新。分开启动时，两个终端需设置一致的 `PORT` 和 `SIB_WEB_PORT`；默认仅为本机补全前端地址和跨域来源，显式设置的 `SIB_API_HOST`、`SIB_CORS_ORIGINS` 优先。使用 PostgreSQL 请启动独立后端或下方的服务端发布包。
+
+### 服务端一键启动
+
+发布包已带 `runtime/node.exe`，无需管理员权限、联网或执行 `npm install`。启动器先检查运行时、网页文件和监听端口，服务就绪后打开浏览器。请保持窗口开启，按 Ctrl+C 停止。内置运行时缺失时会尝试本机 Node.js 22.13+。其他系统可在解压目录用本机 Node.js 执行 `node server.cjs`；`postgres.cjs` 仅供运维使用。
+
+- **数据**：Windows 默认使用 `%LOCALAPPDATA%\SibTrack\Server\sib.sqlite.team`，同一用户换版本目录仍可沿用。解压目录已有 `.data/sib.sqlite.team` 时优先使用该旧库。升级前请停服并备份；若从旧版换目录，请显式指定旧库基名，核对启动窗口显示的实际路径。不要将数据库或附件放入 `dist/`。
+- **配置**：需要调整时，在包内复制 `server.env.example` 为 `server.env`，取消相关注释后重启。系统环境变量优先。可指定 `PORT`、`SIB_DB`（不含 `.team`）、`SIB_NO_BROWSER=1` 等。使用 [PostgreSQL](docs/operations/postgresql.md) 时设置 `SIB_TEAM_POSTGRES_URL`。请单独保管配置和凭据。
+- **端口**：默认仅监听本机 `127.0.0.1:18423`。检测到同端口已有同版本网页服务时只打开页面，不启动第二个实例。其他程序或旧版本占用时请先停服，或在 `server.env` 中指定空闲端口。通过 `/version.json` 可核对版本。
 
 ### 数据迁移
 

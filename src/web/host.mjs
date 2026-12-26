@@ -1,8 +1,8 @@
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import express from 'express'
 import { httpOrigin } from '../shared/http.mjs'
 
-export function webFrontend(assets = express.static(fileURLToPath(new URL('../../dist/', import.meta.url)))) {
+export function webFrontend(assets = express.static(join(import.meta.dirname, '../../dist'))) {
   const router = express.Router()
   // Serve the SPA directly: the desktop shell intentionally rejects redirects.
   router.get('/team', (req, _res, next) => {
