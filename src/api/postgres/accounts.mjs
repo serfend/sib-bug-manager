@@ -1,0 +1,104 @@
+import { roles } from '../../shared/workspace.mjs'
+import { check } from '../workspace/workspace-rules.mjs'
+import { current, members, projects, requireSession, teamWriter } from './team.mjs'
+
+const initialized = async (tx) => !!await tx.one('SELECT 1 FROM accounts LIMIT 1')
+const invite = (tx, digest) =>
+  tx.one('SELECT * FROM invites WHERE digest=$1 AND expires>$2', [digest, Date.now()])
+
+async function replaceSession(tx, member, { previous, digest, expires }) {
+  await tx.query('DELETE FROM sessions WHERE expires<=$1 OR digest=$2', [Date.now(), previous])
+  await tx.query('INSERT INTO sessions(digest,member,expires) VALUES ($1,$2,$3)', [digest, member, expires])
+}
+
+async function grant(tx, id, ids) {
+  await tx.query(`INSERT INTO member_projects(member,project,position)
+    SELECT $1, project, position-1 FROM unnest($2::int[]) WITH ORDINALITY AS p(project,position)`, [id, ids])
+}
+
+export function postgresAccounts(db) {
+  const write = teamWriter(db)
+  const admin = (digest, work, changed = false) => write(async (tx) => {
+    const actor = await requireSession(tx, digest)
+    check(actor.role === roles[0], '需要管理员权限', 403)
+    return work(tx)
+  }, { directory: true, changed })
+
+  return {
+    cookieId: db.cookieId,
+    initialized: () => db.read(initialized),
+    current: (digest) => db.read((tx) => current(tx, digest)),
+    invite: (digest) => db.read((tx) => invite(tx, digest)),
+    byLogin: (login) => db.read((tx) => tx.one('SELECT * FROM accounts WHERE login=$1', [login])),
+    byMember: (member) => db.read((tx) => tx.one('SELECT * FROM accounts WHERE member=$1', [member])),
+
+    register({ first, code, name, project, login, salt, hash }, session) {
+      return write(async (tx) => {
+        if (first) check(!await initialized(tx), '团队已初始化，请登录', 409)
+        const row = first ? null : await invite(tx, code)
+        check(first || row, '邀请无效、已使用或已过期', 403)
+        check(!await tx.one(`SELECT 1 FROM members WHERE name=$1
+          UNION ALL SELECT 1 FROM accounts WHERE login=$2`, [name, login]), '姓名或账号已使用', 409)
+        if (first) await tx.query('INSERT INTO projects(name) VALUES ($1)', [project])
+        const { id } = await tx.one('INSERT INTO members(name,role) VALUES ($1,$2) RETURNING id',
+          [name, row?.role ?? roles[0]])
+        if (row) {
+          await grant(tx, id, [row.project])
+          await tx.query('DELETE FROM invites WHERE id=$1', [row.id])
+        }
+        await tx.query('INSERT INTO accounts(member,login,salt,hash) VALUES ($1,$2,$3,$4)', [id, login, salt, hash])
+        await replaceSession(tx, id, session)
+        return id
+      }, { directory: true })
+    },
+
+    login({ member, salt }, session) {
+      return write(async (tx) => {
+        check(await tx.one('SELECT 1 FROM accounts WHERE member=$1 AND salt=$2', [member, salt]),
+          '密码已更新，请重新登录', 401)
+        await replaceSession(tx, member, session)
+      }, { directory: true, changed: !!session.rotating })
+    },
+    logout(digest) {
+      return write((tx) => tx.query('DELETE FROM sessions WHERE digest=$1', [digest]), { directory: true })
+    },
+    password(id, salt, hash, session) {
+      return write(async (tx) => {
+        check((await requireSession(tx, session.previous)).id === id, '登录已失效，请重新登录', 401)
+        await tx.query('UPDATE accounts SET salt=$1,hash=$2 WHERE member=$3', [salt, hash, id])
+        await tx.query('DELETE FROM sessions WHERE member=$1', [id])
+        await replaceSession(tx, id, session)
+      }, { directory: true })
+    },
+    invites(digest) {
+      return db.read(async (tx) => {
+        check((await requireSession(tx, digest)).role === roles[0], '需要管理员权限', 403)
+        return tx.all('SELECT id,project,role,expires FROM invites WHERE expires>$1 ORDER BY expires DESC', [Date.now()])
+      })
+    },
+    createInvite(digest, { code, project, role, expires }) {
+      return admin(digest, async (tx) => {
+        check((await projects(tx)).some((p) => p.id === project))
+        await tx.query('DELETE FROM invites WHERE expires<=$1', [Date.now()])
+        const { id } = await tx.one(`INSERT INTO invites(digest,project,role,expires)
+          VALUES ($1,$2,$3,$4) RETURNING id`, [code, project, role, expires])
+        return id
+      })
+    },
+    revoke(digest, id) {
+      return admin(digest, (tx) => tx.query('DELETE FROM invites WHERE id=$1', [id]))
+    },
+    changeMember(digest, change) {
+      return admin(digest, async (tx) => {
+        const { id, role, projects: allowed } = change(await members(tx), await projects(tx))
+        check(!await tx.one(`SELECT 1 FROM issues WHERE owner=$1 AND state<>3 AND
+          NOT (project=ANY($2::int[])) LIMIT 1`, [id, allowed]),
+          '请先转交该成员在移除项目中的未关闭缺陷', 409)
+        await tx.query('UPDATE members SET role=$1 WHERE id=$2', [role, id])
+        await tx.query('DELETE FROM member_projects WHERE member=$1', [id])
+        await grant(tx, id, allowed)
+        if (!allowed.length) await tx.query('DELETE FROM sessions WHERE member=$1', [id])
+      }, true)
+    },
+  }
+}
