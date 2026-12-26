@@ -1,0 +1,106 @@
+import { mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
+import express from 'express'
+import { httpOrigin } from '../shared/http.mjs'
+import { openStore } from './store.mjs'
+import { mountWorkspace } from './http/workspace-routes.mjs'
+
+export async function startService({
+  filename,
+  port,
+  host = '127.0.0.1',
+  allowedOrigins = '',
+  frontend,
+  teamPostgresUrl,
+  teamEventTransport,
+}) {
+  const origins = new Set(allowedOrigins.split(',').map((s) => s.trim()).filter(Boolean).map(httpOrigin))
+  const app = express()
+  app.use(['/api', '/team/api'], (req, res, next) => {
+    res.set('Cache-Control', 'no-store')
+    res.vary('Origin')
+    const origin = req.headers.origin
+    // TLS can terminate at a reverse proxy that preserves the public Host.
+    if (!origin || origin === 'http://' + req.headers.host || origin === 'https://' + req.headers.host)
+      return next()
+    if (!origins.has(origin)) return res.sendStatus(403)
+    res.set({
+      'Access-Control-Allow-Origin': origin,
+      'Access-Control-Allow-Credentials': 'true',
+    })
+    // Browsers send the preflight without the team session cookie.
+    if (req.method === 'OPTIONS') {
+      res.set({
+        'Access-Control-Allow-Methods': 'GET, POST, DELETE',
+        'Access-Control-Allow-Headers': 'Content-Type, X-Sib-Actor, X-Sib-Filename',
+      })
+      return res.status(204).end()
+    }
+    next()
+  })
+  app.use(express.json({ limit: '128kb' }))
+  app.get('/api/health', (_, res) =>
+    res.json({ service: 'SibTrack', protocol: 1, teamOnly: true, frontend: !!frontend }),
+  )
+  const usePostgres = teamPostgresUrl !== undefined
+  if (teamEventTransport && (!usePostgres || typeof teamEventTransport.listen !== 'function' ||
+    typeof teamEventTransport.publish !== 'function')) throw Error('团队事件分发需要 PostgreSQL 和有效的监听与发布接口')
+  // Keep the existing team filename. Never open the unsuffixed legacy database.
+  const teamFile = filename === ':memory:' ? filename : filename + '.team'
+  if (!usePostgres && teamFile !== ':memory:') mkdirSync(dirname(teamFile), { recursive: true })
+  const store = usePostgres
+    ? await (await import('./postgres/store.mjs')).openTeamPostgres(teamPostgresUrl)
+    : openStore(teamFile)
+  let workspace
+  try {
+    workspace = await mountWorkspace(app, store, teamEventTransport)
+  } catch (error) {
+    await store.close()
+    throw error
+  }
+  // Older clients use this response to switch to authenticated routes.
+  app.use('/api', (_, res) => res.status(401).json({ teamOnly: true }))
+  app.use('/team/api', (_, res) => res.sendStatus(404))
+  app.use((error, _req, res, next) => {
+    if (res.headersSent) return next(error)
+    if (!error.status) console.error(error)
+    const message = error.type
+      ? '请求格式或大小不正确'
+      : error.status
+        ? error.message
+        : '保存失败，请稍后重试'
+    res.status(error.status || 500).json({ message, code: error.clientCode })
+  })
+  if (frontend) app.use(frontend)
+  return new Promise((resolve, reject) => {
+    const server = app.listen(port, host, (error) => {
+      if (error) return reject(error)
+      let closing
+      resolve({
+        url: 'http://' + (host.includes(':') ? '[' + host + ']' : host) + ':' + server.address().port,
+        close({ drain = false } = {}) {
+          if (!server.listening) return closing
+          // Finish long-lived responses first so they don't hold the server open.
+          workspace.endStreams()
+          if (!drain) {
+            // Embedded callers rely on SQLite files being released before returning.
+            server.close()
+            server.closeAllConnections()
+            return closing = Promise.resolve(workspace.close())
+          }
+          closing = new Promise((done) => {
+            const timeout = setTimeout(() => server.closeAllConnections(), 5000)
+            server.close(() => {
+              clearTimeout(timeout)
+              done()
+            })
+          }).then(workspace.close)
+          return closing
+        },
+      })
+    })
+  }).catch(async (error) => {
+    await workspace.close()
+    throw error
+  })
+}
