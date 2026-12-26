@@ -1,0 +1,78 @@
+/** @import { Member, Project } from '../../shared/workspace-types.js' */
+/** @import { Transaction, TeamWriter } from './transaction.js' */
+import { check, hasAccess } from '../workspace/workspace-rules.mjs'
+
+const memberFields = `
+  m.id, m.name, m.role,
+  ARRAY(SELECT project FROM member_projects WHERE member=m.id ORDER BY position) AS projects`
+
+/** @param {Transaction} tx @returns {Promise<Member[]>} */
+export const members = (tx) => tx.all('SELECT ' + memberFields + ' FROM members m ORDER BY m.id')
+/** @param {Transaction} tx @returns {Promise<Project[]>} */
+export const projects = (tx) => tx.all('SELECT id,name FROM projects ORDER BY id')
+
+/** @param {Transaction} tx @param {string} digest @returns {Promise<Member | undefined>} */
+export function current(tx, digest) {
+  return tx.one(`SELECT ${memberFields} FROM members m JOIN sessions s ON m.id=s.member
+    WHERE s.digest=$1 AND s.expires>$2`, [digest, Date.now()])
+}
+
+/** @param {Transaction} tx @param {string} digest @returns {Promise<Member>} */
+export async function requireSession(tx, digest) {
+  const actor = await current(tx, digest)
+  check(actor, '登录已失效，请重新登录', 401)
+  return actor
+}
+
+// A membership change must not race an assignment or a session recheck. Ordinary
+// edits share this lock and serialize only on the selected issues, in id order.
+/** @returns {TeamWriter} */
+export function teamWriter(db) {
+  return (work, { directory = false, changed = true, change = () => ({ directory: true }) } = {}) => db.write(async (tx) => {
+    await tx.query(directory
+      ? 'SELECT pg_advisory_xact_lock(1936286324, 2)'
+      : 'SELECT pg_advisory_xact_lock_shared(1936286324, 2)')
+    const result = await work(tx)
+    if (changed) {
+      // Unlike a sequence, this row advances in commit order and rolls back with the write.
+      const { revision } = await tx.one('UPDATE settings SET revision=revision+1 RETURNING revision')
+      await tx.query('INSERT INTO workspace_changes(revision,change) VALUES ($1,$2)', [revision, change(result)])
+      await tx.query('DELETE FROM workspace_changes WHERE revision<=$1', [revision - 1024])
+    }
+    return result
+  })
+}
+
+// Recheck the whole SSE audience in one read snapshot, not one transaction per
+// stream. Missing history or directory changes require a refresh for all sessions.
+async function eventAudience(tx, sessions, before, through) {
+  const actors = await tx.all(`SELECT s.digest, ${memberFields}
+    FROM members m JOIN sessions s ON m.id=s.member
+    WHERE s.digest=ANY($1::text[]) AND s.expires>$2`, [sessions, Date.now()])
+  const active = new Map(actors.map((actor) => [actor.digest, { id: actor.id, notify: true }]))
+  if (!active.size || before === undefined) return active
+  const changes = await tx.all(
+    'SELECT change FROM workspace_changes WHERE revision>$1 AND revision<=$2', [before, through])
+  if (changes.length !== through - before || changes.some(({ change }) => !change || change.directory))
+    return active
+  const seen = new Set(changes.map(({ change }) => change.seen))
+  const ids = new Set(changes.flatMap(({ change }) => change.issues ?? []))
+  const affected = ids.size
+    ? await tx.all('SELECT DISTINCT project FROM issues WHERE id=ANY($1::int[])', [[...ids]])
+    : []
+  for (const actor of actors) {
+    active.get(actor.digest).notify = seen.has(actor.id) || affected.some(({ project }) => hasAccess(actor, project))
+  }
+  return active
+}
+
+// The event distributor calls publish only after a successful write. Lost hints
+// can be reconciled against the version committed in the same transaction.
+export function eventTransport(db) {
+  return {
+    version: () => db.read(async (tx) => (await tx.one('SELECT revision FROM settings')).revision),
+    audience: (...args) => db.read((tx) => eventAudience(tx, ...args)),
+    listen: db.listen,
+    publish: (origin) => db.write((tx) => tx.query("SELECT pg_notify('sibtrack_changes', $1)", [origin])),
+  }
+}
