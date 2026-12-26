@@ -1,0 +1,120 @@
+.sign-page {
+  height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: #f7f9fc;
+  padding: 26px 18px;
+  overflow-y: auto;
+}
+.sign-page section {
+  width: min(408px, 100%);
+  min-width: 0;
+  background: white;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 32px 34px;
+  box-shadow: 0 6px 24px #192b5208;
+}
+.sign-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 22px;
+  font-weight: 750;
+}
+.sign-page h1 {
+  font-size: 22px;
+  margin: 22px 0 18px;
+  line-height: 1.45;
+}
+.sign-page p {
+  margin: 0 0 16px;
+  color: var(--body);
+}
+.sign-page p[role='alert'] {
+  color: #ba3737;
+  font-size: 13px;
+}
+.sign-page .btn {
+  min-height: 40px;
+  font-size: 14px;
+  width: 100%;
+  margin-top: 6px;
+}
+.sign-page .field {
+  margin-bottom: 15px;
+}
+.sign-page .field input:disabled {
+  background: var(--subtle);
+  cursor: not-allowed;
+}
+.sign-actions {
+  display: flex;
+  gap: 14px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 20px;
+}
+.sign-actions button:disabled {
+  text-decoration: none;
+}
+.invite-project {
+  margin-left: 16px;
+  overflow-wrap: anywhere;
+}
+.dialog-body p.invite-caption {
+  font-size: 12px;
+  color: var(--muted);
+}
+.invite-row,
+.access-row,
+.grant-project {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.invite-row small,
+.access-row small {
+  margin-left: auto;
+}
+.grant-project {
+  cursor: pointer;
+  border: 0;
+  overflow-wrap: anywhere;
+}
+.grant-project input {
+  flex: none;
+}
+.access-row {
+  padding: 14px 4px;
+}
+.access-row strong {
+  width: 24%;
+}
+.access-row > svg {
+  color: var(--muted);
+  margin: 8px;
+}
+@media (max-width: 700px) {
+  .sign-page section {
+    padding: 23px;
+  }
+  .access-row {
+    gap: 6px;
+    font-size: 12px;
+  }
+  .access-row small {
+    font-size: 11px;
+  }
+  .access-row strong {
+    width: auto;
+    flex: 1;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
