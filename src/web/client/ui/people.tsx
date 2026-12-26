@@ -9,13 +9,23 @@ export function Avatar({ member, size = 24 }: { member?: Member; size?: number }
     </span>
   )
 }
-export function Person({ id, size = 24 }: { id: number; size?: number }) {
-  const { members } = useApp()
-  const member = members.find((m) => m.id === id)
+export function Person({
+  id,
+  size = 24,
+  source = 'members',
+}: {
+  id: number
+  size?: number
+  source?: 'members' | 'directory'
+}) {
+  const member = useApp()[source].find((m) => m.id === id)
+  const name = member?.name ?? (id ? '前成员 #' + id : '未分配')
   return (
     <span className="person">
       <Avatar member={member} size={size} />
-      <span className="truncate">{member?.name ?? (id ? '前成员 #' + id : '未分配')}</span>
+      <span className="truncate" title={name}>
+        {name}
+      </span>
     </span>
   )
 }

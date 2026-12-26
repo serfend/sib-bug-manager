@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react'
 import type { Change, Issue, Member, Project } from '../../../shared/workspace-types'
 
 export type { Activity, Draft, Issue, Member, Project, Workspace } from '../../../shared/workspace-types'
-export type Field = 'state' | 'priority' | 'owner' | 'module' | 'version' | 'tag' | 'environment'
+export type Field = 'state' | 'priority' | 'owner' | 'module' | 'version' | 'tag' | 'environment' | 'reporter'
 export type Filter = Partial<Record<Field, number>>
 export const targets = (issues: Issue[]) => issues.map(({ id, rev }) => ({ id, rev }))
 

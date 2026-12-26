@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { ChevronDown, CircleCheck, CircleDashed, CircleDot, CircleStar, Clock3 } from 'lucide-react'
 import { states, priorities, modules, environments, versions, tags } from '../../../shared/workspace.mjs'
-import { useApp, type Field } from '../core/workspace'
+import { useApp, type Field, type Issue } from '../core/workspace'
 import { MenuItem, Popup } from './controls'
 import { Person } from './people'
 
@@ -9,6 +9,7 @@ export const fields: Record<Field, string> = {
   state: '状态',
   priority: '优先级',
   owner: '负责人',
+  reporter: '创建人',
   module: '所属模块',
   version: '版本',
   environment: '环境',
@@ -39,6 +40,14 @@ export function Priority({ value, full = false }: { value: number; full?: boolea
   )
 }
 
+function reporterIds(issues: Issue[]) {
+  const ids = new Set<number>()
+  for (const { reporter } of issues) {
+    if (Number.isSafeInteger(reporter) && reporter > 0) ids.add(reporter)
+  }
+  return [...ids]
+}
+
 export function display(field: Field, v: number, full = false): ReactNode {
   switch (field) {
     case 'state':
@@ -47,6 +56,8 @@ export function display(field: Field, v: number, full = false): ReactNode {
       return <Priority value={v} full={full} />
     case 'owner':
       return <Person id={v} />
+    case 'reporter':
+      return <Person id={v} source="directory" />
     case 'module':
       return modules[v]
     case 'version':
@@ -83,7 +94,7 @@ export function Picker({
   label?: string
   align?: 'left' | 'right'
 }) {
-  const { members } = useApp()
+  const { members, issues } = useApp()
   const values = {
     state: states,
     priority: priorities,
@@ -93,11 +104,17 @@ export function Picker({
     tag: tags,
   }
   const options =
-    choices ?? (field === 'owner' ? [0, ...members.map((m) => m.id)] : values[field].map((_, i) => i))
+    choices ??
+    (field === 'owner'
+      ? [0, ...members.map((m) => m.id)]
+      : field === 'reporter'
+        ? reporterIds(issues)
+        : values[field].map((_, i) => i))
   return (
     <Popup
       name={label || fields[field]}
       align={align}
+      wide={field === 'reporter' || field === 'owner' ? 240 : undefined}
       className={className ?? (filter ? 'btn filter' + (value === undefined ? '' : ' chosen') : 'select')}
       trigger={
         trigger ?? (

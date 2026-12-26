@@ -36,6 +36,7 @@ export function nameError(name, views, exceptId) {
 
 function validFilter([key, value]) {
   if (!Number.isSafeInteger(value) || value < 0) return false
+  if (key === 'reporter') return value > 0
   return key === 'owner' || (Object.hasOwn(options, key) && value < options[key].length)
 }
 

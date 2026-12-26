@@ -120,7 +120,7 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
     if (selection.length !== selectedIds.length) select(selection.map((i) => i.id))
     if (pageNo !== current) jump(current)
   }, [selection, selectedIds, pageNo, current])
-  const extra = ['module', 'version', 'environment', 'tag'] as const
+  const extra = ['module', 'version', 'environment', 'tag', 'reporter'] as const
   const active = Object.keys(filters) as Field[]
   const details = active.filter((k) => extra.some((v) => k === v))
   function clearPage() {
@@ -504,7 +504,7 @@ function Row({
   const { open, change, user, members } = useApp()
   const comments = i.history.filter((h) => h.text).length
   const watching = i.followers.includes(user.id)
-  const update = (k: Field, v: number) =>
+  const update = (k: Exclude<Field, 'reporter'>, v: number) =>
     change({ kind: 'edit', targets: targets([i]), fields: { [k]: v } }, '已更新 ' + issueKey(i.id))
   function openRow() {
     open(i.id)

@@ -27,6 +27,28 @@ test('round trips the exact source, zero-valued filters and list preferences in 
   assert.deepEqual(parseViews(JSON.stringify(records), pages), records)
 })
 
+test('reporter filters coexist with legacy views and changing or clearing them marks a view dirty', () => {
+  const filters = { ...view.filters, reporter: 42 }
+  const scoped = { ...view, filters }
+  const records = [saved, { id: 'two', name: '历史创建人', view: scoped }]
+  const parsed = parseViews(JSON.stringify(records), pages)
+  assert.deepEqual(parsed, records)
+  assert.equal(sameView(scoped, parsed[1].view), true)
+  assert.equal(sameView(scoped, { ...view, filters: { ...filters, reporter: 43 } }), false)
+  assert.equal(sameView(scoped, view), false)
+})
+
+test('an invalid reporter rejects the whole snapshot without affecting neighboring views', () => {
+  for (const reporter of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, '42', null, false, [42], {}]) {
+    const invalid = {
+      id: 'invalid',
+      name: '损坏的视图',
+      view: { ...view, filters: { ...view.filters, reporter } },
+    }
+    assert.deepEqual(parseViews(JSON.stringify([invalid, saved]), pages), [saved])
+  }
+})
+
 test('ignores corrupt storage and invalid snapshots without widening filters or hiding the title', () => {
   for (const raw of [null, '{}', '{', 'null', '[null,42]']) assert.deepEqual(parseViews(raw, pages), [])
   const invalid = [
