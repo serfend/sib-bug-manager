@@ -1,0 +1,61 @@
+import { BrowserWindow, shell } from 'electron'
+
+export function createMainWindow({ origin, icon, preload }) {
+  const win = new BrowserWindow({
+    title: 'SibTrack',
+    width: 1440,
+    height: 935,
+    minWidth: 800,
+    minHeight: 560,
+    show: false,
+    icon,
+    backgroundColor: '#ffffff',
+    webPreferences: {
+      preload,
+      nodeIntegration: false,
+      sandbox: true,
+      contextIsolation: true,
+      backgroundThrottling: false,
+    },
+  })
+
+  const contents = win.webContents
+  contents.session.setPermissionRequestHandler((_contents, _permission, reply) => reply(false))
+  const allowed = (url) =>
+    url.origin === origin &&
+    ['/', '/team', '/team/'].includes(url.pathname) &&
+    !url.search &&
+    !url.username &&
+    !url.password
+  contents.on('will-navigate', (e, url) => {
+    if (!allowed(new URL(url))) e.preventDefault()
+  })
+  contents.on('will-redirect', (e) => e.preventDefault())
+  contents.setWindowOpenHandler(({ url }) => {
+    const next = new URL(url)
+    if (allowed(next) && /^#\d+$/.test(next.hash)) {
+      // Related issue links open separately so an unfinished draft survives.
+      void shell.openExternal(next.href)
+    }
+    return { action: 'deny' }
+  })
+
+  function reveal() {
+    if (win.isDestroyed()) return
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+  }
+
+  function activate(target) {
+    reveal()
+    if (!win.isDestroyed()) win.webContents.send('sib:activate', target)
+  }
+
+  function openInBrowser() {
+    const url = new URL(contents.getURL() || origin)
+    return shell.openExternal(allowed(url) ? url.origin + url.pathname : origin)
+  }
+
+  return { win, reveal, activate, openInBrowser }
+}
