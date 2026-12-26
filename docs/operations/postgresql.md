@@ -1,10 +1,10 @@
 # 独立团队 API 使用 PostgreSQL
 
-只有独立 API 入口（`npm run start:backend`、`node release/backend/server.cjs`）读取
+独立 API 入口（`npm run start:backend`、`node release/backend/server.cjs`）和[含网页的服务端发布包](../../README.md#打包发布)（`node server.cjs`）读取
 `SIB_TEAM_POSTGRES_URL`。不设置时默认使用 SQLite：团队库实际路径为 `SIB_DB` 加 `.team`。
 设置后 `/team/api` 只读写指定 PostgreSQL；空值、无效配置、
 驱动或连接失败、版本不兼容都不能切回 SQLite。启用 PostgreSQL 后不会再打开 SQLite 文件。
-一体化 Web 与 Electron 本地服务仍用 SQLite；远程客户端只配置 API 地址，不下发数据库凭据。
+从源码运行的 `npm start`、`npm run dev` 与 Electron 本地服务仍用 SQLite；远程客户端只配置服务地址，不下发数据库凭据。
 
 ## 建库和启动
 

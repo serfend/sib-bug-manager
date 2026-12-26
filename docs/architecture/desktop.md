@@ -2,7 +2,7 @@
 
 ## 交付与启动
 
-- **推荐安装版**：`release/SibTrack-Setup-1.2.0-x64.exe`。NSIS 安装器创建带有应用 ID 的开始菜单快捷方式，首次运行补全通知激活标识。安装包未签名。
+- **推荐安装版**：`release/SibTrack-Setup-<版本>-x64.exe`。NSIS 安装器创建带有应用 ID 的开始菜单快捷方式，首次运行补全通知激活标识。安装包未签名。
 - **加入团队**：启动后直接创建首个项目或登录。受邀人可在登录页选择“使用邀请码加入”，粘贴邀请链接或邀请码。请确认桌面连接到发出邀请的同一个服务。首次初始化、权限与部署见[组队指南](../../README.md)。
 - **免安装试用**：在 `release/win-unpacked` 目录运行 `SibTrack.exe`，保留同目录的 DLL 和资源文件。不要只复制单个 exe。
 - **关闭与退出**：关闭按钮隐藏窗口，保留托盘和事件流；点击托盘图标或再次启动应用会恢复窗口。托盘右键可打开消息中心、进入浏览器或完全退出。完全退出或电脑休眠期间不保证实时通知；重新启动后在消息中心查看历史。
@@ -53,7 +53,8 @@ flowchart LR
 | --- | --- |
 | `npm run desktop` | 构建共享前端并启动桌面。 |
 | `npm run dev`，另开终端运行 `npm run desktop:dev` | Web 与桌面同时连接 Vite，支持前端热更新。 |
-| `npm run desktop:pack` | 在 Windows x64 构建安装器和解包目录。 |
+| [`scripts/release.bat`](../../scripts/release.bat) | 同版本发布服务端（含网页）和 Windows 安装包。传 `desktop` 只发布 PC 端。成功后补丁版本加一。 |
+| `npm run desktop:pack` | 在 Windows x64 按当前版本构建安装器和解包目录，不升版。 |
 | `npm test` | 业务规则、通知去重、过滤、静音与摘要。 |
 | `npm run build` 后运行 `npm run test:ui` 和 `npm run test:desktop` | 需要 Playwright Chromium。独立内存库，端口 18424、18425。桌面测试在系统投递边界模拟点击，实际使用预加载、IPC、托盘收起及恢复流程。 |
 | PowerShell 设置 `$env:SIB_TEST_EXE = (Resolve-Path 'release/win-unpacked/SibTrack.exe').Path` 后运行 `npm run test:desktop` | 将同一套桌面测试跑在已打包的程序上。 |

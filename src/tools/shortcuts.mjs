@@ -10,12 +10,13 @@ const tasks = {
   'start-backend': '启动独立 API',
   'start-frontend': '启动独立前端',
   'start-desktop': '构建并打开桌面端',
-  release: '发布前端和后端到本机',
-  'release desktop': '生成 Windows 安装包',
+  release: '递增版本，发布服务端（含网页）和 Windows 安装包',
+  'release desktop': '递增版本，只发布 Windows 安装包',
   'db-backup': '备份 SQLite 团队库（内联附件）',
   'db-migrate': '数据库及附件迁移',
   test: '运行 Node 测试',
   install: '按锁文件重新安装依赖（npm ci）',
+  'release backend': '递增版本，只发布服务端（含网页）',
 }
 const migrations = {
   init: '初始化或升级 PostgreSQL 表结构',
@@ -65,9 +66,9 @@ function run(command, args, overrides = {}) {
   }
 }
 
-// Only fixed npm commands go through cmd.exe. Database paths are passed directly to Node.
+// Only internal npm arguments go through cmd.exe. Database paths are passed directly to Node.
 function npm(script, env) {
-  const args = script === 'ci' ? ['ci'] : ['run', script]
+  const args = Array.isArray(script) ? script : script === 'ci' ? ['ci'] : ['run', script]
   if (process.platform === 'win32') run('cmd.exe', ['/d', '/c', 'npm.cmd', ...args], env)
   else run('npm', args, env)
 }
@@ -127,7 +128,8 @@ async function migrate(action, filename) {
 async function main(task, option, file, ...extra) {
   if ([task, option].includes('--help')) {
     list(tasks)
-    console.log('dev.bat [frontend|backend]   release.bat [frontend|backend|desktop]')
+    console.log('dev.bat [frontend|backend]   release.bat [all|backend|desktop|frontend]')
+    console.log('默认同时发布服务端（含网页）和 Windows 安装包，成功后补丁版本加一。frontend 仅构建网页，不改版本。')
     console.log('db-backup.bat [快照路径]   db-migrate.bat [操作] [SQLite 文件路径]')
     list(migrations)
     return
@@ -163,13 +165,13 @@ async function main(task, option, file, ...extra) {
       if (task === 'start') return npm('start')
       return npm('start:frontend', { SIB_API_HOST: process.env.SIB_API_HOST ?? apiHost })
     case 'release frontend': return npm('build:frontend')
-    case 'release backend': return npm('build:backend')
-    case 'release desktop': return npm('desktop:pack')
     case 'release':
-      npm('build:frontend')
-      npm('build:backend')
-      console.log('发布完成：dist/ 和 release/backend/')
-      return
+    case 'release all':
+    case 'release backend':
+    case 'release desktop': {
+      const { release } = await import('./release.mjs')
+      return release(option || 'all', npm)
+    }
     default: throw Error('未知命令或参数。请运行 menu.bat --help 查看用法。')
   }
 }

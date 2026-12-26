@@ -28,7 +28,7 @@
 
 ## 运行
 
-**Windows x64**：运行 `npm run desktop:pack` 生成未签名的安装包和解包目录。可安装 `release/SibTrack-Setup-1.2.0-x64.exe`，也可直接运行 `release/win-unpacked/SibTrack.exe`。两种方式在使用时均不依赖本机 Node.js。
+**Windows x64**：运行 `npm run desktop:pack` 按当前版本生成未签名的安装包和解包目录。可安装 `release/SibTrack-Setup-<版本>-x64.exe`，也可直接运行 `release/win-unpacked/SibTrack.exe`。两种方式在使用时均不依赖本机 Node.js。
 
 **从源码运行**需要 Node.js 22.13+（已在 22.17 验证）和 npm。项目依赖中包含字体，页面不依赖外部图片或字体服务。
 
@@ -60,12 +60,25 @@ npm run desktop
 | [start.bat](scripts/start.bat) | 一体化启动已构建的 Web 与 API，使用 SQLite。 |
 | [start-backend.bat](scripts/start-backend.bat) / [start-frontend.bat](scripts/start-frontend.bat) | 分开运行时先开后端，再开前端，保留两个窗口，访问 `http://127.0.0.1:18429`。 |
 | [start-desktop.bat](scripts/start-desktop.bat) | 构建前端并启动 Electron。 |
-| [release.bat](scripts/release.bat) | 默认依次构建前端和后端。可传 `frontend`、`backend` 或 `desktop` 单独构建，桌面安装包在 `release/`。只生成本地产物，不上传。 |
+| [release.bat](scripts/release.bat) | 默认[同时发布服务端和 PC 端](#打包发布)，成功后递增一次补丁版本。可传 `backend`、`desktop` 或 `frontend`。 |
 | [test.bat](scripts/test.bat) | 运行 `npm test`。 |
 | [db-backup.bat](scripts/db-backup.bat) | 备份内联附件的 SQLite 团队库（`SIB_DB` 基名加 `.team`）。默认写入 `.data/backups/`，也可传新快照文件路径，不覆盖已有文件。 |
 | [db-migrate.bat](scripts/db-migrate.bat) | 打开迁移菜单，支持 PostgreSQL 初始化、团队库导入与核对、SQLite 附件复制与核对。 |
 
 `start.bat` 和 `start-frontend.bat` 只在缺少 `dist/index.html` 时自动构建。源码更新后请先运行 `release.bat frontend`，或用 `dev.bat` 热更新。分开启动时，两个终端需设置一致的 `PORT` 和 `SIB_WEB_PORT`；默认仅为本机补全前端地址和跨域来源，显式设置的 `SIB_API_HOST`、`SIB_CORS_ORIGINS` 优先。使用 PostgreSQL 请启动独立后端或下方的服务端发布包。
+
+### 打包发布
+
+在 Windows x64 上首次构建先运行 `npm ci`。双击 `scripts/release.bat` 或执行 `.\scripts\release.bat all`，共用一次网页构建，生成两个同版本的本地发布包：
+
+| 交付物 | 使用方式 |
+| --- | --- |
+| `release/SibTrack-Server-<版本>.zip` | Windows x64：完整解压，双击与 `server.cjs` 同级的 [start.bat](src/deploy/server/start.bat)，自动打开[团队空间](http://127.0.0.1:18423/team)。网页与 API 共用端口。 |
+| `release/SibTrack-Setup-<版本>-x64.exe` | Windows 安装包。连接共享服务时，按[桌面端说明](docs/architecture/desktop.md)设置 `SIB_SERVER_URL` 后启动。 |
+
+默认或 `all` 同时发布两端；`backend` 只发布服务端（含网页），`desktop` 只发布 PC 端。每次成功后按 `npm version patch` 规则更新 `package.json` 和 `package-lock.json` 一次，失败不升版，不提交 Git、不打标签、不上传。仅刷新网页用 `frontend`，仅构建独立 API 用 `npm run build:backend`，这两项不升版。
+
+构建机首次打包服务端时会下载并校验 Windows x64 运行时。离线构建可提前将 [Node.js 原始 ZIP](https://nodejs.org/dist/v22.24.0/node-v22.24.0-win-x64.zip) 放入 `node_modules/.cache/sibtrack/`（在 `npm ci` 之后），保留原文件名。校验失败时请重新获取文件。
 
 ### 服务端一键启动
 
@@ -111,7 +124,7 @@ $env:SIB_ATTACHMENT_ROOT = 'D:\SibData\attachments'
 
 **部署与迁移**：[团队部署与恢复](docs/operations/team-operations.md) · [SQLite 升级](docs/operations/sqlite-issues.md) · [PostgreSQL 迁移](docs/operations/postgresql.md) · [附件存储](docs/operations/attachment-storage.md)
 
-`node_modules/` 由 `npm ci` 安装，`dist/` 存放静态站点，`release/` 存放独立 API 和桌面发布包。**`.data/` 是本地持久化数据，不是构建缓存**，清理构建产物时请保留。
+`node_modules/` 由 `npm ci` 安装，`dist/` 存放静态站点，`release/` 存放独立 API、服务端压缩包和桌面发布包。**`.data/` 是本地持久化数据，不是构建缓存**，清理构建产物时请保留。
 
 ## 前后端独立发布
 
