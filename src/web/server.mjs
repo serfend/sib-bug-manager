@@ -1,0 +1,16 @@
+import { startService } from '../api/service.mjs'
+import { webFrontend } from './host.mjs'
+
+let assets
+if (process.argv.includes('--dev')) {
+  const { createServer } = await import('vite')
+  const vite = await createServer({ root: import.meta.dirname, server: { middlewareMode: true } })
+  assets = vite.middlewares
+}
+const service = await startService({
+  filename: process.env.SIB_DB || '.data/sib.sqlite',
+  port: Number(process.env.PORT || 18423),
+  frontend: webFrontend(assets),
+  allowedOrigins: process.env.SIB_CORS_ORIGINS,
+})
+console.log('SibTrack: ' + service.url)
