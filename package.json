@@ -1,0 +1,80 @@
+{
+  "name": "sib-bug-manager",
+  "productName": "SibTrack",
+  "version": "1.2.0",
+  "author": "SibTrack",
+  "description": "SibTrack 多人协作缺陷管理",
+  "main": "src/desktop/main.mjs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node src/web/server.mjs --dev",
+    "dev:frontend": "vite src/web",
+    "dev:backend": "node --watch src/api/server.mjs",
+    "build": "tsc -p src/web && vite build src/web",
+    "build:frontend": "npm run build",
+    "typecheck:backend": "tsc -p src/api",
+    "build:backend": "npm run typecheck:backend && esbuild server=src/api/server.mjs postgres=src/api/postgres/cli.mjs --bundle --platform=node --target=node22 --format=cjs --out-extension:.js=.cjs --outdir=release/backend",
+    "postgres": "node src/api/postgres/cli.mjs",
+    "start": "node src/web/server.mjs",
+    "start:backend": "node src/api/server.mjs",
+    "start:frontend": "node src/web/standalone.mjs",
+    "desktop": "npm run build && electron .",
+    "desktop:dev": "electron .",
+    "desktop:pack": "npm run build && install-electron && electron-builder --win nsis --x64 --publish never",
+    "test": "node --test src/tests/*/*.test.mjs",
+    "test:postgres": "node --test src/tests/postgres/*.test.mjs",
+    "test:ui": "playwright test --config=src/tests/playwright.config.ts",
+    "test:split": "npm run build:backend && playwright test --config=src/tests/playwright.split.config.ts",
+    "test:desktop": "playwright test --config=src/tests/playwright.desktop.config.ts"
+  },
+  "build": {
+    "appId": "com.sibtrack.desktop",
+    "directories": { "output": "release" },
+    "electronDist": "node_modules/electron/dist",
+    "files": [
+      "dist/**/*",
+      "src/desktop/**/*.mjs",
+      "src/desktop/preload/bridge.cjs",
+      "src/desktop/assets/sib.ico",
+      "src/api/**/*.mjs",
+      "!src/api/postgres/**",
+      "!src/api/{server,migrate-attachments}.mjs",
+      "src/shared/*.mjs",
+      "src/web/host.mjs"
+    ],
+    "win": { "icon": "src/desktop/assets/sib.ico", "target": "nsis" },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "SibTrack",
+      "artifactName": "SibTrack-Setup-${version}-x64.exe"
+    }
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource-variable/noto-sans-sc": "^5.3.2",
+    "express": "^5.1.0",
+    "lucide-react": "^0.545.0",
+    "pg": "^8.23.1",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.57.0",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.1.10",
+    "@types/react-dom": "^19.1.9",
+    "@vitejs/plugin-react": "^5.0.4",
+    "electron": "45.8.2",
+    "electron-builder": "26.8.1",
+    "esbuild": "^0.28.2",
+    "typescript": "~5.9.3",
+    "vite": "^7.1.9"
+  }
+}
