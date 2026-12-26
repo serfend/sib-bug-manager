@@ -61,6 +61,11 @@ async function exercise(store, clock) {
     { status: 400 },
   )
   assert.deepEqual(await admin.snapshot(), before)
+  await admin.change({ kind: 'watch', targets: [{ id: other }], watch: false })
+  assert.deepEqual((await admin.snapshot()).issues.find((issue) => issue.id === other).followers, [])
+  // Keep the admin first on A1 while restoring their subscription to B1.
+  await admin.change({ kind: 'watch', targets: [{ id }, { id: other }], watch: true })
+  assert.deepEqual(await admin.snapshot(), before)
   const view = await member.snapshot()
   assert.deepEqual(view.projects.map((item) => item.id), [1])
   assert.deepEqual(view.issues.map((item) => item.id), [id])

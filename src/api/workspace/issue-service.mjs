@@ -181,8 +181,9 @@ export function mutateIssues(repository, input, context) {
     } else {
       const { watch } = input
       check(typeof watch === 'boolean')
-      issue.followers = issue.followers.filter((id) => id !== user.id)
+      if (issue.followers.includes(user.id) === watch) continue
       if (watch) issue.followers.push(user.id)
+      else issue.followers = issue.followers.filter((id) => id !== user.id)
     }
     if (kind !== 'watch') issue.updated = time
     changes.saveIssue(issue)

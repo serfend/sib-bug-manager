@@ -146,7 +146,7 @@ window.SIB_CONFIG = { apiHost: 'https://api.example.com' }
 | 范围 | 当前实现 |
 | --- | --- |
 | 业务规则 | [src/shared/workspace.mjs](src/shared/workspace.mjs) 定义优先级、模块、环境、版本与流转。处理中的缺陷必须有主责人；开始处理时自动领取未分配事项。 |
-| 接口与存储 | [HTTP 路由](src/api/http/workspace-routes.mjs)处理请求与 SSE；[工作空间服务](src/api/workspace/workspace-service.mjs)负责校验、角色限制和批量事务。属性写入检查修订号，评论、关注独立追加或切换。 |
+| 接口与存储 | [HTTP 路由](src/api/http/workspace-routes.mjs)处理请求与 SSE；[工作空间服务](src/api/workspace/workspace-service.mjs)负责校验、角色限制和批量事务。属性写入检查修订号，评论独立追加。重复关注或取消关注不会重写缺陷或改变关注者顺序。 |
 | 身份与同步 | [账号接口](src/api/http/accounts.mjs)管理团队账号、邀请和会话。服务端按账号裁剪可见项目并检查写入权限；SSE 仅通知刷新，客户端按游标拉取授权范围内的变更。已读时间按成员记录。 |
 | 截图与日志 | [附件接口](src/api/http/attachments.mjs)支持 PNG、JPEG 和 UTF-8 的 .txt、.log，单文件最多 5 MB，每条缺陷最多 10 个、合计 20 MB。可粘贴、拖入、预览图片、下载或重试失败文件。上传者或管理员可删除。 |
 | 个人视图 | [个人视图控件](src/web/client/features/issues/view-controls.tsx) 保存范围、搜索、筛选、排序、列设置和列表或看板模式。按空间、成员和项目保存在本地，不跨设备同步。 |
