@@ -1,0 +1,116 @@
+import { useLayoutEffect, useRef, useState, type DragEvent } from 'react'
+import { canMove, issueKey, modules, states } from '../../../../shared/workspace.mjs'
+import { targets, useApp, type Filter, type Issue } from '../../core/workspace'
+import { Priority, Status } from '../../ui/issue-fields'
+import { Person } from '../../ui/people'
+
+export function Board({
+  items,
+  filters,
+  q,
+  clearState,
+}: {
+  items: Issue[]
+  filters: Filter
+  q: string
+  clearState: () => void
+}) {
+  const { open, user, change, toast } = useApp()
+  const board = useRef<HTMLDivElement>(null)
+  const search = useRef<{ filters: Filter; q: string; lane?: number }>({ filters, q })
+  const [drag, start] = useState<Issue>()
+  const [hover, over] = useState(-1)
+  const current = drag && items.find((item) => item.id === drag.id && item.rev === drag.rev)
+  useLayoutEffect(() => {
+    const target = search.current.lane
+    search.current = { filters, q }
+    const el = board.current
+    if (!el || el.scrollWidth <= el.clientWidth) return
+    const state = filters.state ?? target ?? states.findIndex((_, s) => items.some((i) => i.state === s))
+    const lane = el.children[Math.max(0, state)]
+    el.scrollLeft += lane.getBoundingClientRect().left - el.getBoundingClientRect().left
+  }, [filters, q])
+  async function drop(e: DragEvent, s: number) {
+    e.preventDefault()
+    start(undefined)
+    over(-1)
+    if (!drag || drag.state === s) return
+    if (!current) {
+      toast('缺陷已更新，请重新选择')
+      return
+    }
+    if (!canMove(current, s, user)) {
+      toast('无法移至此状态，请检查处理流程和验收权限')
+      return
+    }
+    const result = await change({ kind: 'edit', targets: targets([current]), fields: { state: s } })
+    if (result === undefined || !board.current) return
+    const moved = '已移至' + states[s]
+    // A delayed response must not undo a new search or a newer filter selection.
+    if (search.current.filters !== filters || search.current.q !== q) return toast(moved)
+    if (filters.owner === 0 && s === 1) return toast(moved + '，已不符合负责人筛选')
+    if (filters.state !== undefined) {
+      search.current.lane = s
+      clearState()
+      return toast(moved + '，已清除状态筛选')
+    }
+    toast(moved)
+  }
+  return (
+    <div className="board" ref={board}>
+      {states.map((_, s) => {
+        const rows = items.filter((i) => i.state === s)
+        return (
+          <section
+            key={s}
+            className={
+              hover === s && current && current.state !== s
+                ? canMove(current, s, user)
+                  ? 'drop'
+                  : 'blocked'
+                : ''
+            }
+            onDragOver={(e) => {
+              if (!drag) return
+              e.preventDefault()
+              over(s)
+            }}
+            onDrop={(e) => drop(e, s)}
+          >
+            <h3>
+              <Status value={s} />
+              {rows.length}
+            </h3>
+            {rows.map((i) => (
+              <button
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.effectAllowed = 'move'
+                  e.dataTransfer.setData('text/plain', String(i.id))
+                  start(i)
+                }}
+                onDragEnd={() => {
+                  start(undefined)
+                  over(-1)
+                }}
+                onClick={() => open(i.id)}
+                key={i.id}
+              >
+                <span className="line">
+                  {issueKey(i.id)}
+                  <Priority value={i.priority} />
+                </span>
+                <strong>{i.title}</strong>
+                <span className="line">
+                  <Person id={i.owner} size={21} />
+                  {modules[i.module]}
+                </span>
+              </button>
+            ))}
+            {!rows.length && <div className="empty">暂无缺陷</div>}
+          </section>
+        )
+      })}
+    </div>
+  )
+}
