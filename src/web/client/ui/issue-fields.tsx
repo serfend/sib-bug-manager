@@ -1,0 +1,140 @@
+import type { ReactNode } from 'react'
+import { ChevronDown, CircleCheck, CircleDashed, CircleDot, CircleStar, Clock3 } from 'lucide-react'
+import { states, priorities, modules, environments, versions, tags } from '../../../shared/workspace.mjs'
+import { useApp, type Field } from '../core/workspace'
+import { MenuItem, Popup } from './controls'
+import { Person } from './people'
+
+export const fields: Record<Field, string> = {
+  state: '状态',
+  priority: '优先级',
+  owner: '负责人',
+  module: '所属模块',
+  version: '版本',
+  environment: '环境',
+  tag: '标签',
+}
+export const tagColors = ['#f26360', '#4387fa', '#9771ef', '#f4a836', '#20b889', '#e967a7']
+
+export function Status({ value }: { value: number }) {
+  const Icon = [CircleDashed, CircleDot, Clock3, CircleCheck][value] || CircleStar
+  return (
+    <span className={'status s' + value}>
+      <Icon size={14} strokeWidth={2.3} />
+      {states[value]}
+    </span>
+  )
+}
+export function Priority({ value, full = false }: { value: number; full?: boolean }) {
+  return (
+    <span className={'priority p' + value} title={priorities[value]}>
+      <span className="signal">
+        <i />
+        <i />
+        <i />
+      </span>
+      P{value}
+      {full && ' ' + priorities[value]}
+    </span>
+  )
+}
+
+export function display(field: Field, v: number, full = false): ReactNode {
+  switch (field) {
+    case 'state':
+      return <Status value={v} />
+    case 'priority':
+      return <Priority value={v} full={full} />
+    case 'owner':
+      return <Person id={v} />
+    case 'module':
+      return modules[v]
+    case 'version':
+      return versions[v]
+    case 'environment':
+      return environments[v]
+    case 'tag':
+      return (
+        <span className="tag-text">
+          <i style={{ background: tagColors[v] }} />
+          {tags[v]}
+        </span>
+      )
+  }
+}
+export function Picker({
+  field,
+  value,
+  onChange,
+  filter = false,
+  trigger,
+  className,
+  choices,
+  label,
+  align,
+}: {
+  field: Field
+  value?: number
+  onChange: (v: number) => void
+  filter?: boolean
+  trigger?: ReactNode
+  className?: string
+  choices?: number[]
+  label?: string
+  align?: 'left' | 'right'
+}) {
+  const { members } = useApp()
+  const values = {
+    state: states,
+    priority: priorities,
+    module: modules,
+    version: versions,
+    environment: environments,
+    tag: tags,
+  }
+  const options =
+    choices ?? (field === 'owner' ? [0, ...members.map((m) => m.id)] : values[field].map((_, i) => i))
+  return (
+    <Popup
+      name={label || fields[field]}
+      align={align}
+      className={className ?? (filter ? 'btn filter' + (value === undefined ? '' : ' chosen') : 'select')}
+      trigger={
+        trigger ?? (
+          <>
+            {value === undefined ? fields[field] : display(field, value, !filter)}
+            <ChevronDown size={14} />
+          </>
+        )
+      }
+    >
+      {(close) => (
+        <>
+          {filter && (
+            <MenuItem
+              selected={value === undefined}
+              onClick={() => {
+                onChange(-1)
+                close()
+              }}
+            >
+              全部{fields[field]}
+            </MenuItem>
+          )}
+          {options.map((v) => (
+            <MenuItem
+              key={v}
+              selected={v === value}
+              onClick={() => {
+                onChange(v)
+                close()
+              }}
+            >
+              {display(field, v, true)}
+            </MenuItem>
+          ))}
+        </>
+      )}
+    </Popup>
+  )
+}

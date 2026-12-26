@@ -1,0 +1,22 @@
+import { createContext, useContext } from 'react'
+import type { Change, Issue, Member, Project } from '../../../shared/workspace-types'
+
+export type { Activity, Draft, Issue, Member, Project, Workspace } from '../../../shared/workspace-types'
+export type Field = 'state' | 'priority' | 'owner' | 'module' | 'version' | 'tag' | 'environment'
+export type Filter = Partial<Record<Field, number>>
+export const targets = (issues: Issue[]) => issues.map(({ id, rev }) => ({ id, rev }))
+
+export const Context = createContext<{
+  user: Member
+  members: Member[]
+  directory: Member[]
+  projects: Project[]
+  project: Project
+  issues: Issue[]
+  canLeaveDialog: React.RefObject<(() => boolean) | null>
+  change: (input: Change, success?: string, onConflict?: () => void) => Promise<number | undefined>
+  toast: (text: string) => void
+  open: (id: number) => void
+  go: (page: string, filter?: Filter) => void
+}>(null!)
+export const useApp = () => useContext(Context)
