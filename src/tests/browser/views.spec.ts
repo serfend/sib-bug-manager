@@ -248,15 +248,15 @@ test('a successful board move releases only the blocking state filter, not the s
   await card.dragTo(lanes.nth(3))
   await expect(page.locator('.toast')).toContainText('无法移至')
   await expect(page.locator('.applied')).toContainText('待处理')
-  await page.route(
-    '**/api/changes',
-    (route) => route.fulfill({ status: 409, json: { message: '缺陷已被更新' } }),
-    { times: 1 },
+  // Keep interception active while the 409 triggers its immediate sync request.
+  await page.route(api + 'changes', (route) =>
+    route.fulfill({ status: 409, json: { message: '缺陷已被更新' } }),
   )
   const refreshed = page.waitForResponse('**/team/api/sync?*')
   await card.dragTo(lanes.nth(1))
   await expect(page.locator('.toast')).toContainText('缺陷已被更新')
-  await refreshed
+  expect((await refreshed).ok()).toBeTruthy()
+  await page.unroute(api + 'changes')
   await expect(page.locator('.applied')).toContainText('待处理')
   await expect(views(page)).toHaveAttribute('title', '待处理分诊')
   await card.dragTo(lanes.nth(1))
