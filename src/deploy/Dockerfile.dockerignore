@@ -1,0 +1,10 @@
+**
+!src/deploy/scripts/check.mjs
+!src/deploy/scripts/database.mjs
+!src/deploy/scripts/setup.mjs
+!src/deploy/nginx/nginx.conf
+!release/backend/server.cjs
+!dist/index.html
+!dist/config.js
+!dist/sib.svg
+!dist/assets/**

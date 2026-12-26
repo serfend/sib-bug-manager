@@ -1,0 +1,74 @@
+name: sibtrack
+
+x-service: &service
+  pull_policy: never
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs:
+    - /tmp:rw,nosuid,nodev,noexec,mode=1777
+  logging:
+    driver: local
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  api:
+    <<: *service
+    build:
+      context: ../..
+      dockerfile: src/deploy/Dockerfile
+      target: api
+      args:
+        NODE_IMAGE: ${SIB_NODE_IMAGE:-node:22-bookworm-slim}
+    image: sibtrack-api:${SIB_RELEASE:-local}
+    init: true
+    environment:
+      HOST: 0.0.0.0
+      PORT: "18423"
+      SIB_DB: /var/lib/sibtrack/db/sib.sqlite
+      SIB_SECURE_COOKIE: "${SIB_SECURE_COOKIE:-0}"
+    secrets: [setup_key]
+    volumes:
+      - data:/var/lib/sibtrack
+    healthcheck:
+      test: ["CMD", "node", "check.mjs", "http://127.0.0.1:18423"]
+      interval: 15s
+      timeout: 8s
+      start_period: 10s
+      retries: 3
+    stop_grace_period: 30s
+
+  web:
+    <<: *service
+    build:
+      context: ../..
+      dockerfile: src/deploy/Dockerfile
+      target: web
+      args:
+        NGINX_IMAGE: ${SIB_NGINX_IMAGE:-nginx:stable-alpine}
+    image: sibtrack-web:${SIB_RELEASE:-local}
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - target: 8080
+        host_ip: 127.0.0.1
+        published: "${SIB_HTTP_PORT:-18080}"
+        protocol: tcp
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/health"]
+      interval: 15s
+      timeout: 5s
+      start_period: 5s
+      retries: 3
+    stop_grace_period: 20s
+
+volumes:
+  data:
+
+secrets:
+  setup_key:
+    file: ${SIB_SETUP_FILE:-./secrets/setup-key}

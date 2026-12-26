@@ -1,0 +1,13 @@
+# Optional override for a shared PostgreSQL team. Never scale the SQLite service.
+services:
+  api:
+    deploy:
+      replicas: 2
+    environment:
+      SIB_TEAM_POSTGRES_FILE: /run/secrets/team_postgres_url
+    secrets:
+      - team_postgres_url
+
+secrets:
+  team_postgres_url:
+    file: ${SIB_TEAM_POSTGRES_FILE:-./secrets/team-postgres-url}

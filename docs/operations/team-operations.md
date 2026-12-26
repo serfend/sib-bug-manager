@@ -1,0 +1,70 @@
+# SibTrack 团队集中部署与恢复
+
+单机、单 API 实例、SQLite WAL、内置附件。沿用独立发布产物，Nginx 同源提供 Web 和 API；只发布 `127.0.0.1:18080`，不修改防火墙或系统服务。以下以 Linux、Docker Engine 28+（[回环端口注意事项](https://docs.docker.com/engine/network/port-publishing/)）、Compose v2.24+、Node 22.13+ 为例。使用本地磁盘，不把 WAL 库放在网络共享盘上。
+
+## 首次部署
+
+在干净的构建工作区执行，保留锁文件。使用默认 `src/web/public/config.js`，不要配置 `VITE_API_HOST` 或改写 `apiHost`。不需要构建桌面安装包。
+
+```sh
+npm ci
+npm run build:backend
+npm run build:frontend
+node --test src/tests/ops/ops-smoke.test.mjs
+cd src/deploy
+```
+
+镜像只消费 `release/backend/server.cjs`、`dist/` 中的 Web 文件和部署配置。下列命令均在 `src/deploy/` 执行。首次创建密钥（仅一次，不覆盖旧文件）；密钥文件须可供 API 镜像的 `node` 用户（默认 UID 1000）读取，备份目录须可供该用户写入。示例假定宿主操作者也是该 UID，否则由管理员预配权限，不要开放给所有用户。
+
+```sh
+mkdir -p secrets backups
+node -e "require('node:fs').writeFileSync('secrets/setup-key',require('node:crypto').randomBytes(32).toString('hex'),{flag:'wx',mode:0o600})"
+export SIB_RELEASE=r1
+docker compose config --quiet
+docker compose build
+docker compose up -d --no-build --pull never --wait --wait-timeout 90
+docker compose ps
+node scripts/check.mjs http://127.0.0.1:18080 --web
+```
+
+- 访问 [团队空间](http://127.0.0.1:18080/team)，私下把密钥交给建队人，完成管理员注册。随后执行 `node scripts/check.mjs http://127.0.0.1:18080 --web --initialized`。检查只读、无需账号，验证协议、纯 API、团队库可查询、匿名访问被拒及前端资源；空库必须有密钥保护。失败返回非零。
+- `SIB_RELEASE` 使用唯一镜像标签，`SIB_HTTP_PORT` 可改回环端口，`SIB_SETUP_FILE` 可指向其他密钥文件。日常在 `src/deploy/.env` 固定这些**非密**参数（含密钥路径，不含内容），或每次导出同样的环境变量。可用 `SIB_NODE_IMAGE`、`SIB_NGINX_IMAGE` 指定带摘要的已审核基础镜像；发布时留存两份成品镜像和对应部署文件。
+- 多人访问只经受控 HTTPS 入口转发到该回环端口，设置 `SIB_SECURE_COOKIE=1` 并重新 `up`，从 HTTPS 域名登录、生成邀请。外层同样要保留原始 Host（含非默认端口）、Origin、Cookie 和路径，禁用 API 缓冲与缓存，读取超时至少 90 秒，单请求允许 5 MiB。不要改端口映射为公网监听。Electron 连接同一 HTTPS 根地址，参见项目 README。
+- API 在容器内监听 `0.0.0.0:18423`，不发布端口，只提供团队接口和健康检查。`SIB_DB=/var/lib/sibtrack/db/sib.sqlite` 是基名，团队库实际为 `sib.sqlite.team`。Compose 卷 `<项目名>_data` 挂载整个 `/var/lib/sibtrack`，默认项目名 `sibtrack`。只运行一个写实例，不用 `down -v`，不要将数据库放到 Web 目录。
+
+## 启停和核验
+
+```sh
+docker compose logs --tail 80 api web
+docker compose stop
+docker compose ps -a
+docker compose up -d --no-build --pull never --wait --wait-timeout 90
+node scripts/check.mjs http://127.0.0.1:18080 --web --initialized
+```
+
+停机先停 Web，再停 API。检查 `ps -a` 正常退出、原地址检查失败；启动后用同一账号确认缺陷与附件仍可读取，双窗口修改缺陷确认推送。容器异常退出有重启策略，健康检查失败本身不会重启；先查日志、磁盘与卷权限、密钥可读性、端口和镜像标签。不要以强杀代替正常停机。
+
+## 快照、恢复和升级
+
+[WAL](https://www.sqlite.org/wal.html) 可能仍含已提交记录，运行时不能单拷主库或分次复制三个文件。以下用 [VACUUM INTO](https://sqlite.org/lang_vacuum.html) 生成一致的单文件快照，再做 `integrity_check` 和团队表检查；只支持默认 SQLite 内置附件。不要用于外置附件或 PostgreSQL。备份目录使用支持硬链接的本地文件系统，预留足够空间，快照含账号、会话和附件，限制访问并加密异机留存。
+
+```sh
+docker compose run --rm --no-deps -v "$PWD/backups:/backup" api node database.mjs backup /backup/pre-r2.sqlite
+node scripts/database.mjs verify backups/pre-r2.sqlite
+```
+
+每次使用新文件名。日常可在线备份；升级前先用新标签构建新版本，暂停入口写入，停止原服务后用旧版本再备一份。切换 `SIB_RELEASE` 到新标签，同项目名执行上面的 `up` 和核验；确认后才恢复写入。
+
+回滚时停止新版本，保留故障卷、日志和变更后快照。使用旧版本的部署文件和镜像，**把升级前快照恢复到新项目的空卷**，不要用旧代码直接打开已迁移的库。示例（原服务已停，快照与密钥仍在相同路径）：
+
+```sh
+export SIB_RELEASE=r1
+export COMPOSE_PROJECT_NAME=sibtrack_recovered
+docker compose run --rm --no-deps -v "$PWD/backups:/backup:ro" api node database.mjs restore /backup/pre-r2.sqlite
+docker compose up -d --no-build --pull never --wait --wait-timeout 90
+node scripts/check.mjs http://127.0.0.1:18080 --web --initialized
+```
+
+恢复拒绝覆盖现有主库或残留的 `-wal`、`-shm`、`-journal`；失败时不要启动空库。核对账号权限、变更、附件和 SSE 后再切流，持久记录新的项目名和标签。恢复到备份时点会丢失之后的写入，并还原旧会话与邀请状态，需评估并撤销失效授权。
+
+无 Docker 引擎时，在项目根运行 `node --test src/tests/ops/ops-smoke.test.mjs`。测试用独立临时目录、随机密钥、系统分配的回环端口和实际后端构建命令；Windows 在测试子进程内触发 SIGTERM 事件，其他系统发送真实信号。它不能代替容器、卷权限、Nginx 与外层 TLS 的实机验收。
