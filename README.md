@@ -1,0 +1,177 @@
+# SibTrack 1.2 · 多人协作缺陷管理
+
+[团队空间](http://127.0.0.1:18423/team) · [桌面端设计与验证](docs/architecture/desktop.md) · [1.0 产品与架构设计方案（PDF）](docs/design/SibTrack-Design.pdf)
+
+以同一条缺陷贯穿分诊、修复、回归与验收。浏览器与 Windows 桌面共用 React + TypeScript 前端，Node.js 提供页面、接口和 SSE 事件流。`/` 和 `/team` 进入同一个团队空间。新库没有预置账号、项目或缺陷；首次使用时创建管理员和首个项目，后续成员通过邀请加入。
+
+## 第一次组队
+
+1. 打开 [团队空间](http://127.0.0.1:18423/team)，或启动桌面端。首位注册者输入项目、姓名、账号和密码后成为管理员。账号为 3 至 80 位英文字母、数字或 `. _ - @`，密码为 12 至 128 个字符。
+2. 管理员在“团队成员 → 邀请成员”选择角色，生成并私下发送邀请链接。链接仅限当前项目，可撤销、限用一次、24 小时有效。受邀人打开链接或在登录页输入邀请码加入。
+3. 在一台电脑上体验双人协作，可用桌面端登录管理员、浏览器打开邀请。普通浏览器同一配置文件的标签页共享登录状态，不要用两个普通标签页同时扮演不同账号。
+4. 成员创建缺陷并附上截图，指派给同事。对方从“我负责的”或桌面通知进入详情，评论、提交验证，测试人员或创建者验收。管理者可从版本页点开未关闭的 P0、P1 缺陷检查发布阻塞项。
+5. 管理员从“团队成员 → 全部账号”管理普通成员的工作空间角色和可访问项目。移除项目前须转交该成员在其中负责的未关闭缺陷。取消所有项目会使该成员的现有会话失效。个人可从账号菜单修改密码，其他设备随即退出。
+
+## 日常协作
+
+- **定位与导出**：输入完整编号（如 `SIB-123` 或 `#123`）可精确定位缺陷，其他筛选仍然生效。未勾选时导出全部匹配结果，勾选后只导出本页所选记录。详情与 CSV 中同一标签只显示一次，按首次出现的顺序排列。
+- **按状态分诊**：缺陷页的状态卡和趋势会计入搜索词、标签、负责人等条件。再次点击选中的状态，或点击缺陷总数，只移除状态限制。要重置全部条件，请用“清空筛选”。
+- **个人视图**：同一浏览器的其他标签页更新视图后，旧页面不能直接覆盖新版，也不能用旧的确认框将它删除。重新选择该视图可应用最新条件，自己的筛选可以另存为新视图。
+- **项目切换与改名**：从当前项目打开缺陷再返回，保留原来的页面和筛选。若其他窗口先改了项目名，当前草稿会保留。核对并确认最新名称后，再决定是否保存。
+- **批量修改**：提交期间暂停勾选和重复提交，成功后显示实际更新条数。遇到版本冲突会撤销整批修改并清空选择。等待同步时无需重复操作，恢复勾选后请先核对最新内容。
+- **成员权限**：若其他窗口先保存了角色或项目变更，重新载入最新权限后再编辑。若仅因存在未转交的缺陷而保存失败，当前权限草稿仍可修改。成员离开项目后，已关闭缺陷保留原分派记录；重开时若原负责人已无权限，缺陷转为未分配，开始处理时由操作人领取。
+- **草稿与附件**：编辑缺陷时只提交有改动的字段，详情页的评论草稿和上传失败的附件会保留。删除附件失败时，可在确认框中重试。关闭、切换缺陷或从桌面通知跳转前，有未提交内容会要求确认。草稿仅在当前窗口内存中保留，刷新、退出或会话失效后无法恢复。
+- **消息中心**：可查看所有可访问项目的相关动态，按未读状态筛选。打开消息会定位到对应项目的缺陷。“全部已读”以点击时所有项目中最新一条相关消息的时间为准，之后的新消息仍为未读。
+- **评论提及**：通过提及菜单选择成员，姓名会插入光标所在位置或替换选中文字。若插入后超过 2000 个字符，原文保持不变。手动输入时，在完整姓名后加空格或标点，避免相似姓名误收提醒。
+- **键盘操作**：在弹窗内用 Tab 或 Shift+Tab 切换焦点，菜单支持方向键、Home 和 End。Esc 每次只关闭最上层菜单或弹窗。
+
+## 运行
+
+**Windows x64**：运行 `npm run desktop:pack` 生成未签名的安装包和解包目录。可安装 `release/SibTrack-Setup-1.2.0-x64.exe`，也可直接运行 `release/win-unpacked/SibTrack.exe`。两种方式在使用时均不依赖本机 Node.js。
+
+**从源码运行**需要 Node.js 22.13+（已在 22.17 验证）和 npm。项目依赖中包含字体，页面不依赖外部图片或字体服务。
+
+```sh
+npm ci
+npm run desktop
+```
+
+桌面端与 Web 端共用同一份 React 源码、Vite 构建和 SSE 事件流。托盘右键可以在浏览器打开同一服务。桌面消息中心可设置提醒范围、隐藏通知内容、发送测试通知。关闭窗口保留托盘，彻底退出后不推送。
+
+只运行 Web 端用 `npm run dev`。默认地址为 [http://127.0.0.1:18423](http://127.0.0.1:18423/)。也可以先执行 `npm run build`，再用 `npm start` 提供构建后的版本。需要热更新时先启动 Web 开发服务，再运行 `npm run desktop:dev`。Node 22 可能为内置 SQLite 打印实验性提示。
+
+- `PORT`：调整后端监听端口。一体化模式只绑定本机回环地址，独立 API 可配置 `HOST`。
+- `SIB_DB`：SQLite 的路径基名。源码运行默认 `.data/sib.sqlite`，安装版独立运行默认 `%APPDATA%\SibTrack\sib.sqlite`。服务自动追加 `.team`，实际文件为 `.data/sib.sqlite.team` 或 `%APPDATA%\SibTrack\sib.sqlite.team`。升级直接沿用团队库，不读取、导入或删除旧版无后缀的演示库。`:memory:` 仅供临时测试，进程停止即丢弃。
+- `SIB_SETUP_KEY`：限制首次创建管理员，必须在初始化前设置并私下交给建队人。`SIB_SECURE_COOKIE=1`：仅在 HTTPS 接入时启用。
+- 示例：PowerShell 中先执行 `$env:SIB_DB = ':memory:'`，再运行开发命令。
+
+**多台电脑协作**：127.0.0.1 是当前电脑，不能把这个地址发给其他电脑。请指定一台主机运行构建后的服务（`npm start`），仅在受控网络中通过 HTTPS 反向代理接入，保留原始 Host、关闭 SSE 响应缓冲，并设置 `SIB_SETUP_KEY` 和 `SIB_SECURE_COOKIE=1`。浏览器从共享域名进入团队空间后再生成邀请，桌面端在完全退出后设置 `SIB_SERVER_URL` 为同一 HTTPS 根地址再启动。不要让多个服务直接读写共享磁盘上的数据库。开发服务仅供本机使用。
+
+## Windows 快捷脚本
+
+双击 [scripts/menu.bat](scripts/menu.bat) 打开中文菜单，或直接运行下列脚本。要求 Node.js 22.13+ 和 npm。脚本会自动切换到仓库根目录，**相对路径也以仓库根目录为准**。在终端运行 `.\scripts\menu.bat --help` 可查看参数。
+
+| 脚本 | 用途 |
+| --- | --- |
+| [install.bat](scripts/install.bat) | 首次安装或按锁文件重装依赖（`npm ci`，会重建 `node_modules/`）。 |
+| [dev.bat](scripts/dev.bat) | 一键开发启动，默认地址 `http://127.0.0.1:18423`。传 `backend` 或 `frontend` 可分开开发。 |
+| [start.bat](scripts/start.bat) | 一体化启动已构建的 Web 与 API，使用 SQLite。 |
+| [start-backend.bat](scripts/start-backend.bat) / [start-frontend.bat](scripts/start-frontend.bat) | 分开运行时先开后端，再开前端，保留两个窗口，访问 `http://127.0.0.1:18429`。 |
+| [start-desktop.bat](scripts/start-desktop.bat) | 构建前端并启动 Electron。 |
+| [release.bat](scripts/release.bat) | 默认依次构建前端和后端。可传 `frontend`、`backend` 或 `desktop` 单独构建，桌面安装包在 `release/`。只生成本地产物，不上传。 |
+| [test.bat](scripts/test.bat) | 运行 `npm test`。 |
+| [db-backup.bat](scripts/db-backup.bat) | 备份内联附件的 SQLite 团队库（`SIB_DB` 基名加 `.team`）。默认写入 `.data/backups/`，也可传新快照文件路径，不覆盖已有文件。 |
+| [db-migrate.bat](scripts/db-migrate.bat) | 打开迁移菜单，支持 PostgreSQL 初始化、团队库导入与核对、SQLite 附件复制与核对。 |
+
+`start.bat` 和 `start-frontend.bat` 只在缺少 `dist/index.html` 时自动构建。源码更新后请先运行 `release.bat frontend`，或用 `dev.bat` 热更新。分开启动时，两个终端需设置一致的 `PORT` 和 `SIB_WEB_PORT`；默认仅为本机补全前端地址和跨域来源，显式设置的 `SIB_API_HOST`、`SIB_CORS_ORIGINS` 优先。使用 PostgreSQL 请启动独立后端。
+
+### 数据迁移
+
+SQLite 自身的表结构由服务启动时自动升级，见 [SQLite 升级说明](docs/operations/sqlite-issues.md)。跨库或附件迁移前，请停止所有写入并备份数据库及外置附件。写入操作会显示目标，输入 `YES` 才执行。参数必须是**实际 SQLite 文件**，不自动补 `.team`。
+
+```powershell
+# 按 PostgreSQL 运维说明设置 SIB_TEAM_POSTGRES_URL，目标库必须为空。
+# 新建空库可单独运行 .\scripts\db-migrate.bat init；import 会自动建表。
+.\scripts\db-migrate.bat import "D:\Backup\sib.sqlite.team"
+.\scripts\db-migrate.bat verify "D:\Backup\sib.sqlite.team"
+
+# 以下为独立的 SQLite 附件迁移流程，不用于 PostgreSQL。
+$env:SIB_ATTACHMENT_ROOT = 'D:\SibData\attachments'
+.\scripts\db-migrate.bat attachments-copy "D:\SibData\sib.sqlite.team"
+.\scripts\db-migrate.bat attachments-verify "D:\SibData\sib.sqlite.team"
+```
+
+连接凭据只通过环境变量提供，不要写入 BAT 或命令参数。附件复制保留原始 BLOB。详见 [PostgreSQL 迁移](docs/operations/postgresql.md)和[附件迁移](docs/operations/attachment-storage.md)。自动化运行可设 `$env:SIB_NO_PAUSE = '1'` 取消结束等待，迁移确认仍然有效。脚本保留子命令退出码。
+
+## 目录结构
+
+源码、测试和运维逻辑都在 [src/](src/) 下，根目录的 [scripts/](scripts/) 只放 Windows 快捷入口。请在仓库根目录执行 npm 命令，Web、API 和桌面端共用一份 `package.json` 和锁文件。
+
+| 目录 | 职责 |
+| --- | --- |
+| [src/web/](src/web/) | [应用组装](src/web/client/app/)、[业务功能](src/web/client/features/)、[基础逻辑](src/web/client/core/)和[复用控件](src/web/client/ui/)。[一体化入口](src/web/server.mjs)和[独立站点入口](src/web/standalone.mjs)共用[页面托管模块](src/web/host.mjs)。 |
+| [src/api/](src/api/) | [服务入口](src/api/server.mjs)装配 HTTP、工作空间、同步、附件与数据库适配器。 |
+| [src/shared/](src/shared/) | 浏览器和 Node.js 共用的工作空间规则与 HTTP 地址校验，不依赖平台 API。 |
+| [src/desktop/](src/desktop/) | [Electron 入口](src/desktop/main.mjs)、主进程模块、预加载桥与图标。 |
+| [src/tests/](src/tests/) | Node 测试按领域分组，浏览器与桌面用例各自独立，运行结果写入 `src/tests/.results/`。 |
+| [src/deploy/](src/deploy/) | Docker 构建与 Compose 配置、[Nginx 代理](src/deploy/nginx/nginx.conf)和[运维脚本](src/deploy/scripts/)。 |
+| [docs/](docs/) | [架构](docs/architecture/)、[运维](docs/operations/)和[设计资料](docs/design/)。 |
+
+**开发参考**：[存储契约](docs/architecture/store-layers.md) · [增量同步](docs/architecture/workspace-sync.md) · [多实例事件](docs/architecture/workspace-events.md)
+
+**部署与迁移**：[团队部署与恢复](docs/operations/team-operations.md) · [SQLite 升级](docs/operations/sqlite-issues.md) · [PostgreSQL 迁移](docs/operations/postgresql.md) · [附件存储](docs/operations/attachment-storage.md)
+
+`node_modules/` 由 `npm ci` 安装，`dist/` 存放静态站点，`release/` 存放独立 API 和桌面发布包。**`.data/` 是本地持久化数据，不是构建缓存**，清理构建产物时请保留。
+
+## 前后端独立发布
+
+在构建机执行 `npm ci` 后，两个构建命令可以单独运行，顺序不限：
+
+| 命令 | 交付物 | 运行环境 |
+| --- | --- | --- |
+| `npm run build:backend` | `release/backend/server.cjs` 和 `postgres.cjs` | Node.js 22.13+。启动服务只需 `server.cjs`，`postgres.cjs` 用于 [PostgreSQL 运维](docs/operations/postgresql.md)。 |
+| `npm run build:frontend` | `dist/` | 静态 Web 服务器，部署到站点根目录，`/team` 和 `/team/` 返回 `index.html`。 |
+
+**本机验证**：在仓库根目录打开两个 PowerShell 终端。下面使用临时库，重启不保留数据。
+
+```powershell
+# 终端 1：只提供 API。部署机可在 server.cjs 所在目录执行 node server.cjs。
+$env:SIB_DB = ':memory:'
+$env:SIB_CORS_ORIGINS = 'http://127.0.0.1:18429'
+node release/backend/server.cjs
+```
+
+```powershell
+# 终端 2：仅托管 dist/，不启动数据库
+$env:SIB_API_HOST = 'http://127.0.0.1:18423'
+npm run start:frontend
+```
+
+访问 [Web 前端](http://127.0.0.1:18429/) 或 [团队空间](http://127.0.0.1:18429/team)。后端 [健康检查](http://127.0.0.1:18423/api/health) 返回 `frontend: false`，访问后端根路径返回 404 是正常的。默认后端监听 `127.0.0.1:18423`，用 `HOST`、`PORT` 调整；本机前端用 `SIB_WEB_PORT` 调整。持久化时将 `SIB_DB` 指向可写的数据目录中的文件，不要放在静态站点内。
+
+**部署到静态站点**：直接修改发布后的 `dist/config.js`（[源文件](src/web/public/config.js)），刷新生效，无需重新构建。配置完整的后端根地址，不附加 `/api` 或 `/team`：
+
+```js
+window.SIB_CONFIG = { apiHost: 'https://api.example.com' }
+```
+
+- 地址优先级：`config.js` 中非空的 `apiHost` > 构建或开发时的 `VITE_API_HOST` > 页面同源。仅 `npm run start:frontend` 支持用 `SIB_API_HOST` 动态提供 `config.js`，普通静态服务器直接使用文件。不要长期缓存该文件，也不要在前端配置中写入密钥。
+- 前后端不同源时，后端设置 `SIB_CORS_ORIGINS=https://web.example.com`，多个前端来源用英文逗号分隔，需包含协议和非默认端口。不接受通配符。邀请和缺陷链接使用前端地址。
+- 团队登录默认使用 `SameSite=Strict`。建议同协议、同站点部署（如上面的两个子域名）；本机测试请统一用 `127.0.0.1`，不要混用 `localhost`。确需跨站时，后端启用 HTTPS 并设 `SIB_CROSS_SITE_COOKIE=1`（`SameSite=None; Secure`）。若浏览器限制第三方 Cookie，请改用同源反向代理。
+- 同源代理时保持前端地址配置为空，把 `/api/` 和 `/team/api/` 原样代理到后端，保留原始 Host，关闭 SSE 缓冲。多人使用时请同时按上文配置初始化密钥和 HTTPS Cookie。
+- 分开开发可在两个终端分别运行 `npm run dev:backend`、`npm run dev:frontend`。Vite 默认代理到 `http://127.0.0.1:18423`。指定其他后端可在 `.env.local` 设置 `VITE_API_HOST`，重启 Vite 并在目标后端允许该前端来源。只从源码启动 API 用 `npm run start:backend`。
+
+## 实现与边界
+
+| 范围 | 当前实现 |
+| --- | --- |
+| 业务规则 | [src/shared/workspace.mjs](src/shared/workspace.mjs) 定义优先级、模块、环境、版本与流转。处理中的缺陷必须有主责人；开始处理时自动领取未分配事项。 |
+| 接口与存储 | [HTTP 路由](src/api/http/workspace-routes.mjs)处理请求与 SSE；[工作空间服务](src/api/workspace/workspace-service.mjs)负责校验、角色限制和批量事务。属性写入检查修订号，评论、关注独立追加或切换。 |
+| 身份与同步 | [账号接口](src/api/http/accounts.mjs)管理团队账号、邀请和会话。服务端按账号裁剪可见项目并检查写入权限；SSE 仅通知刷新，客户端按游标拉取授权范围内的变更。已读时间按成员记录。 |
+| 截图与日志 | [附件接口](src/api/http/attachments.mjs)支持 PNG、JPEG 和 UTF-8 的 .txt、.log，单文件最多 5 MB，每条缺陷最多 10 个、合计 20 MB。可粘贴、拖入、预览图片、下载或重试失败文件。上传者或管理员可删除。 |
+| 个人视图 | [个人视图控件](src/web/client/features/issues/view-controls.tsx) 保存范围、搜索、筛选、排序、列设置和列表或看板模式。按空间、成员和项目保存在本地，不跨设备同步。 |
+| 统计与发布 | [统计逻辑](src/web/client/features/analytics/analytics.mjs) 根据缺陷历史还原每日趋势，支持 7、14、30、90 天统计。版本存在未关闭 P0 或 P1 时标记为阻塞，仅余 P2 或 P3 时待评估，无记录时不判为低风险。 |
+| 并发编辑 | [缺陷详情](src/web/client/features/issues/detail.tsx) 对比基线、本地草稿和最新记录。批量操作若任一条被并发修改，整批撤销，需按最新数据重新勾选。 |
+
+团队密码采用带随机盐的 scrypt；7 天会话默认使用 HttpOnly、SameSite=Strict Cookie，服务端只保存会话令牌和邀请码的摘要。设计参考 OWASP 的[密码存储](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)与[会话管理](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)指南。
+
+**适合本机和受控小团队试用，不能直接公开部署。** 所有业务接口均要求登录。模块、标签和版本仍为预设项。团队空间没有邮件找回密码、企业单点登录、附件恶意内容扫描或自动备份。请保管好管理员凭据，在停服后备份数据库，不要上传敏感数据。
+
+## 验证
+
+```sh
+npm test
+npm run build
+npx playwright install chromium
+npm run test:ui
+npm run test:split
+npm run test:desktop
+```
+
+`npm test` 运行各领域的 Node 测试和[模块边界检查](src/tests/architecture/modules.test.mjs)。SQLite 用例使用内存库或临时目录。需要真实 PostgreSQL 的用例请先按[测试说明](docs/operations/postgresql.md#验证与事件契约)设置 `SIB_TEST_PG_BIN`，否则会跳过。
+
+浏览器测试使用 `dist/` 和独立的 18424 端口，覆盖邀请与授权、双窗口交接、权限与合并、附件、个人视图、看板拖拽、批量修改、导出以及移动端布局。桌面测试使用 18425 端口，模拟系统通知投递与点击，检查从浏览器分派到桌面定位、再回传附件的流程。已安装对应 Chromium 时可省略浏览器安装命令。
+
+`npm run test:split` 将同一套浏览器测试跑在打包的独立 API（18424）与独立静态站点（18427）上。桌面直连纯 API 的用例另用 18426 托管页面。
+
+字体为 Inter、Noto Sans SC，图标来自 Lucide。旧设计存档中的头像来自 [UI Faces 照片集](https://randomuser.me/photos)，不再随应用发布。
