@@ -4,7 +4,10 @@ import { webFrontend } from './host.mjs'
 let assets
 if (process.argv.includes('--dev')) {
   const { createServer } = await import('vite')
-  const vite = await createServer({ root: import.meta.dirname, server: { middlewareMode: true } })
+  const hmr = process.env.SIB_HMR_PORT
+    ? { host: '127.0.0.1', port: Number(process.env.SIB_HMR_PORT) }
+    : undefined
+  const vite = await createServer({ root: import.meta.dirname, server: { middlewareMode: true, hmr } })
   assets = vite.middlewares
 }
 const service = await startService({

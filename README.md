@@ -42,6 +42,7 @@ npm run desktop
 只运行 Web 端用 `npm run dev`。默认地址为 [http://127.0.0.1:18423](http://127.0.0.1:18423/)。也可以先执行 `npm run build`，再用 `npm start` 提供构建后的版本。需要热更新时先启动 Web 开发服务，再运行 `npm run desktop:dev`。Node 22 可能为内置 SQLite 打印实验性提示。
 
 - `PORT`：调整后端监听端口。一体化模式只绑定本机回环地址，独立 API 可配置 `HOST`。
+- `SIB_HMR_PORT`：`npm run dev` 的热更新端口（默认 24678）。同机启动第二个开发实例时，除 `PORT` 外也要换用空闲的热更新端口，并用独立的 `SIB_DB` 隔离数据。
 - `SIB_DB`：SQLite 的路径基名。源码运行默认 `.data/sib.sqlite`，安装版独立运行默认 `%APPDATA%\SibTrack\sib.sqlite`。服务自动追加 `.team`，实际文件为 `.data/sib.sqlite.team` 或 `%APPDATA%\SibTrack\sib.sqlite.team`。升级直接沿用团队库，不读取、导入或删除旧版无后缀的演示库。`:memory:` 仅供临时测试，进程停止即丢弃。
 - `SIB_SETUP_KEY`：限制首次创建管理员，必须在初始化前设置并私下交给建队人。`SIB_SECURE_COOKIE=1`：仅在 HTTPS 接入时启用。
 - 示例：PowerShell 中先执行 `$env:SIB_DB = ':memory:'`，再运行开发命令。
