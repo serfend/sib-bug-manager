@@ -1,0 +1,359 @@
+.metric .sib-spark {
+  pointer-events: all;
+  overflow: visible;
+}
+.sib-spark-tip,
+.sib-analytics .sa-tip {
+  position: absolute;
+  z-index: 2;
+  padding: 7px 10px;
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  background: white;
+  color: var(--body);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  box-shadow: 0 3px 14px #1c325518;
+  pointer-events: none;
+}
+.sib-spark-tip {
+  right: 0;
+  top: calc(100% - 7px);
+  padding: 3px 8px;
+}
+.metric b.sib-large-count {
+  font-size: min(29px, 138px / var(--digits));
+}
+.sib-large-count + .sib-spark {
+  max-width: min(135px, 100% - 130px);
+}
+
+.sib-analytics,
+.sib-release {
+  font-variant-numeric: tabular-nums;
+}
+.sib-analytics .sa-row,
+.sib-analytics .sa-datespan > span,
+.sib-analytics .sa-legend,
+.sib-analytics .sa-legend span,
+.sib-analytics .sa-tip span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.sib-analytics .sa-row {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sib-analytics .sa-datespan > span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.sib-analytics .sa-summary {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  row-gap: 18px;
+  border-block: 1px solid var(--line);
+  padding: 20px 0;
+  margin: 18px 0;
+}
+.sib-analytics .sa-summary div {
+  padding-inline: 16px 4px;
+  border-left: 1px solid var(--line);
+}
+.sib-analytics .sa-summary div:first-child {
+  padding-left: 0;
+  border: 0;
+}
+.sib-analytics dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.sib-analytics dd {
+  margin: 6px 0 0;
+  font-size: 21px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.sib-analytics .sa-trend h3 {
+  margin: 0;
+}
+.sib-analytics .sa-legend {
+  margin-top: 6px;
+  gap: 18px;
+  flex-wrap: wrap;
+  color: var(--body);
+  font-size: 12px;
+}
+.sib-analytics .sa-trend i {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.sib-analytics .sa-plot {
+  position: relative;
+  height: 196px;
+  margin: 24px 22px 56px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.sib-analytics .sa-plot svg,
+.sib-analytics .sa-plot input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.sib-analytics .sa-plot polyline {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.sib-analytics .sa-plot input {
+  opacity: 0;
+  margin: 0;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.sib-analytics .sa-plot:has(input:focus-visible) {
+  outline: 2px solid #83abff;
+  outline-offset: 4px;
+}
+.sib-analytics .sa-gridline {
+  position: absolute;
+  width: 100%;
+  border-top: 1px dashed var(--line);
+}
+.sib-analytics .sa-gridline span {
+  position: absolute;
+  right: calc(100% + 10px);
+  transform: translateY(-50%);
+}
+.sib-analytics .sa-dates span {
+  position: absolute;
+  top: calc(100% + 10px);
+  transform: translateX(-50%);
+}
+.sib-analytics .sa-cursor {
+  position: absolute;
+  height: 100%;
+  width: 1px;
+  background: var(--edge);
+}
+.sib-analytics .sa-cursor i {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 2px white;
+}
+.sib-analytics .sa-tip {
+  top: 6px;
+  min-width: 124px;
+  margin-inline: 9px;
+}
+.sib-analytics .sa-tip span {
+  margin-top: 5px;
+}
+.sib-analytics .sa-tip b {
+  margin-left: auto;
+  font-weight: 600;
+}
+.sib-analytics .sa-current h2 {
+  font-size: 17px;
+}
+.sib-analytics .sa-current .sa-row {
+  margin-bottom: 16px;
+}
+.sib-analytics .chart h3 {
+  margin-top: 18px;
+}
+.sib-analytics .chart button {
+  grid-template-columns: minmax(72px, 23%) 1fr minmax(32px, auto) 49px 14px;
+  gap: 9px;
+  min-height: 35px;
+}
+.sib-analytics .chart strong,
+.sib-analytics .chart small {
+  text-align: right;
+}
+.sib-analytics .chart svg {
+  color: var(--light);
+}
+.sib-analytics .chart button:hover svg {
+  color: var(--blue);
+}
+.sib-analytics .chart .bar {
+  height: 8px;
+}
+.sib-analytics .sa-state .bar i {
+  background: var(--accent);
+}
+.sib-analytics .sa-priority .bar i {
+  background: var(--p);
+}
+
+.sib-release .version h2 {
+  flex-wrap: wrap;
+}
+.sib-release .sr-risk {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 24px;
+  padding: 0 9px;
+  border-radius: 5px;
+  background: var(--subtle);
+  color: var(--muted);
+}
+.sib-release .sr-blocked {
+  color: #cd363c;
+  background: #ffedef;
+}
+.sib-release .sr-review {
+  color: #ab6500;
+  background: #fff5e3;
+}
+.sib-release .sr-clear {
+  color: #087e60;
+  background: #e4f8f1;
+}
+.sib-release .sr-progress,
+.sib-release .sr-stats,
+.sib-release summary {
+  display: flex;
+  align-items: center;
+  gap: 8px 18px;
+  color: var(--body);
+  font-size: 13px;
+}
+.sib-release .sr-stats {
+  flex-wrap: wrap;
+  margin-top: 10px;
+  color: var(--muted);
+}
+.sib-release .sr-stats button,
+.sib-release .sr-progress button {
+  gap: 3px;
+  min-height: 25px;
+}
+.sib-release .sr-progress button:hover,
+.sib-release .sr-stats button:hover,
+.sib-release summary:hover {
+  color: var(--blue);
+}
+.sib-release summary {
+  cursor: pointer;
+  list-style: none;
+  margin-top: 15px;
+  padding: 10px 8px;
+  border-radius: 5px;
+  font-weight: 600;
+  background: var(--subtle);
+  flex-wrap: wrap;
+}
+.sib-release summary::-webkit-details-marker {
+  display: none;
+}
+.sib-release summary span {
+  font-weight: 500;
+}
+.sib-release details:not([open]) summary svg {
+  transform: rotate(-90deg);
+}
+.sib-release .flat-row .dim {
+  min-width: 75px;
+}
+@media (max-width: 1170px) {
+  .metric b.sib-large-count {
+    font-size: min(22px, 94px / var(--digits));
+  }
+  .sib-large-count + .sib-spark {
+    max-width: calc(100% - 96px);
+  }
+}
+@media (max-width: 1100px) {
+  .sib-analytics .sa-summary div {
+    padding-inline: 10px 2px;
+  }
+  .sib-analytics dd {
+    font-size: 18px;
+  }
+}
+@media (max-width: 700px) {
+  .metric b.sib-large-count {
+    font-size: min(21px, 80px / var(--digits));
+  }
+  .sib-spark-tip {
+    display: none;
+  }
+  .sib-analytics .sa-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 16px 0;
+  }
+  .sib-analytics .sa-summary div:nth-child(4) {
+    border: 0;
+    padding-left: 0;
+  }
+  .sib-analytics .sa-datespan .switcher {
+    width: 100%;
+  }
+  .sib-analytics .sa-datespan button {
+    flex: 1;
+    padding: 0 4px;
+  }
+  .sib-analytics .sa-legend {
+    margin-top: 12px;
+    gap: 10px;
+  }
+  .sib-analytics .sa-plot {
+    height: 164px;
+  }
+  .sib-analytics .sa-dates span:nth-child(even) {
+    display: none;
+  }
+  .sib-analytics .chart button {
+    min-height: 40px;
+    gap: 5px;
+  }
+  .sib-release .version h2 {
+    gap: 6px;
+  }
+  .sib-release .version .link,
+  .sib-release .sr-stats,
+  .sib-release .sr-progress,
+  .sib-release summary {
+    font-size: 12px;
+    column-gap: 9px;
+  }
+  .sib-release .sr-risk {
+    padding: 0 6px;
+  }
+  .sib-release .flat-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .sib-release .flat-row strong {
+    grid-area: 1 / 1 / 2 / 3;
+  }
+  .sib-release .flat-row .priority {
+    grid-area: 1 / 3;
+    justify-self: end;
+  }
+  .sib-release .flat-row .dim {
+    display: block;
+    grid-area: 2 / 1;
+  }
+  .sib-release .flat-row .person {
+    grid-area: 2 / 2;
+    max-width: 100%;
+  }
+  .sib-release .flat-row:not(.member-row) .person span.truncate {
+    display: block;
+    font-size: 12px;
+  }
+  .sib-release .flat-row .status {
+    grid-area: 2 / 3;
+  }
+}

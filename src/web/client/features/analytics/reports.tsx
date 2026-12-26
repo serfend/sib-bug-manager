@@ -1,0 +1,342 @@
+import { useMemo, useState } from 'react'
+import { CalendarDays, ChevronDown, ChevronRight, GitBranch } from 'lucide-react'
+import { issueKey, modules, priorities, states, versions } from '../../../../shared/workspace.mjs'
+import { useApp } from '../../core/workspace'
+import { Priority, Status } from '../../ui/issue-fields'
+import { Person } from '../../ui/people'
+import { analyze, dayStart, releaseRisk } from './analytics.mjs'
+
+type TrendDays = ReturnType<typeof analyze>['days']
+const dateLabel = (time: number) => new Date(time).toLocaleDateString('zh-CN')
+const formerOwner = (id: number) => '成员 #' + id
+
+function percent(rate: number) {
+  if (rate > 0 && rate < 0.001) return '<0.1%'
+  if (rate < 1 && rate > 0.999) return '>99.9%'
+  return Math.round(rate * 1000) / 10 + '%'
+}
+
+function duration(ms: number | null) {
+  if (ms === null) return '-'
+  if (ms < 60000) return ms ? '< 1 分钟' : '0 分钟'
+  if (ms < 3600000) return Math.floor(ms / 60000) + ' 分钟'
+  if (ms < 86400000) return Math.round(ms / 360000) / 10 + ' 小时'
+  return Math.round(ms / 8640000) / 10 + ' 天'
+}
+
+function Trend({ days }: { days: TrendDays }) {
+  const [stock, setStock] = useState(false)
+  const [point, select] = useState<number>()
+  const last = days.length - 1
+  const index = Math.min(point ?? last, last)
+  const x = (i: number) => (i * 100) / last
+  const series = stock
+    ? states.map((label, i) => ({ label, color: 's' + i, values: days.map((d) => d.counts[i]) }))
+    : [
+        { label: '新增', color: 'm0', values: days.map((d) => d.created) },
+        { label: '关闭', color: 's3', values: days.map((d) => d.closed) },
+        { label: '重开', color: 's0', values: days.map((d) => d.reopened) },
+      ]
+  const peak = Math.max(1, ...series.flatMap((line) => line.values))
+  const step = Math.ceil(peak / 4)
+  const y = (n: number) => 100 - (n * 25) / step
+  const selected = dateLabel(days[index].time)
+  const reading = series.map((line) => line.label + ' ' + line.values[index]).join('，')
+  return (
+    <section className="sa-trend">
+      <div className="sa-row">
+        <h3>缺陷趋势</h3>
+        <div className="switcher" role="group" aria-label="趋势指标">
+          {['每日流转', '日末存量'].map((name, i) => (
+            <button
+              key={name}
+              className={stock === !!i ? 'selected' : ''}
+              aria-pressed={stock === !!i}
+              onClick={() => setStock(!!i)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="sa-legend">
+        {series.map((line) => (
+          <span key={line.label}>
+            <i className={line.color} />
+            {line.label}
+          </span>
+        ))}
+      </div>
+      <div className="sa-plot" style={{ marginLeft: 18 + String(step * 4).length * 8 }}>
+        {[0, 1, 2, 3, 4].map((tick) => (
+          <div key={tick} className="sa-gridline" style={{ bottom: tick * 25 + '%' }}>
+            <span>{tick * step}</span>
+          </div>
+        ))}
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+          {series.map((line) => (
+            <polyline
+              key={line.label}
+              className={line.color}
+              points={line.values.map((value, i) => x(i) + ',' + y(value)).join(' ')}
+              vectorEffect="non-scaling-stroke"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="none"
+            />
+          ))}
+        </svg>
+        <div className="sa-dates">
+          {Array.from({ length: 7 }, (_, tick) => {
+            const i = Math.round((last * tick) / 6)
+            const date = new Date(days[i].time)
+            return (
+              <span key={i} style={{ left: x(i) + '%' }}>
+                {date.getMonth() + 1}/{date.getDate()}
+              </span>
+            )
+          })}
+        </div>
+        {point !== undefined && (
+          <>
+            <div className="sa-cursor" style={{ left: x(index) + '%' }}>
+              {series.map((line) => (
+                <i key={line.label} className={line.color} style={{ top: y(line.values[index]) + '%' }} />
+              ))}
+            </div>
+            <div
+              className="sa-tip"
+              role="tooltip"
+              style={index > last / 2 ? { right: 100 - x(index) + '%' } : { left: x(index) + '%' }}
+            >
+              <strong>{selected}</strong>
+              {series.map((line) => (
+                <span key={line.label}>
+                  <i className={line.color} />
+                  {line.label}
+                  <b>{line.values[index]}</b>
+                </span>
+              ))}
+            </div>
+          </>
+        )}
+        <input
+          type="range"
+          aria-label="趋势日期"
+          aria-valuetext={selected + '，' + reading}
+          min={0}
+          max={last}
+          value={index}
+          onChange={(e) => select(e.currentTarget.valueAsNumber)}
+          onPointerMove={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect()
+            const value = Math.round(((e.clientX - rect.left) * last) / rect.width)
+            select(Math.max(0, Math.min(last, value)))
+          }}
+          onPointerLeave={(e) => {
+            if (e.pointerType === 'mouse') select(undefined)
+          }}
+          onFocus={() => select(index)}
+          onBlur={() => select(undefined)}
+        />
+      </div>
+    </section>
+  )
+}
+
+function Distribution() {
+  const { issues, members, go } = useApp()
+  function bars(
+    title: string,
+    field: 'state' | 'priority' | 'module' | 'owner',
+    labels: { id: number; name: string }[],
+  ) {
+    const counts = new Map<number, number>()
+    for (const issue of issues) counts.set(issue[field], (counts.get(issue[field]) ?? 0) + 1)
+    const rows = labels.map(({ id, name }) => ({ id, name, count: counts.get(id) ?? 0 }))
+    if (field === 'owner') {
+      const known = new Set(labels.map(({ id }) => id))
+      for (const [id, count] of counts) {
+        if (!known.has(id)) rows.push({ id, name: formerOwner(id), count })
+      }
+    }
+    if (field === 'owner' || field === 'module') rows.sort((a, b) => b.count - a.count)
+    return (
+      <section className={'chart sa-' + field}>
+        <h3>{title}</h3>
+        {rows.map(({ id, name, count }) => (
+          <button key={id} title={name} onClick={() => go('缺陷管理', { [field]: id })}>
+            <span className="truncate">{name}</span>
+            <span className="bar">
+              <i
+                className={field === 'state' ? 's' + id : field === 'priority' ? 'p' + id : ''}
+                style={{ width: (count * 100) / issues.length + '%' }}
+              />
+            </span>
+            <strong>{count}</strong>
+            <small>{percent(count / issues.length)}</small>
+            <ChevronRight size={14} />
+          </button>
+        ))}
+      </section>
+    )
+  }
+  const label = (name: string, id: number) => ({ id, name })
+  return (
+    <section className="sa-current">
+      <div className="sa-row">
+        <h2>当前缺陷分布</h2>
+        <button className="link" onClick={() => go('缺陷管理')}>
+          全部 {issues.length} 条<ChevronRight size={14} />
+        </button>
+      </div>
+      {issues.length ? (
+        <div className="charts">
+          {bars('缺陷状态', 'state', states.map(label))}
+          {bars(
+            '优先级分布',
+            'priority',
+            priorities.map((p, i) => label('P' + i + ' ' + p, i)),
+          )}
+          {bars('模块分布', 'module', modules.map(label))}
+          {bars('负责人分布', 'owner', [{ id: 0, name: '未分配' }, ...members])}
+        </div>
+      ) : (
+        <div className="empty">当前项目暂无缺陷</div>
+      )}
+    </section>
+  )
+}
+
+export function Analytics() {
+  const { issues } = useApp()
+  const [range, choose] = useState(14)
+  const today = dayStart(Date.now())
+  const report = useMemo(() => analyze(issues, range), [issues, range, today])
+  const { days, created, closed, reopened, rejected, meanClose, passRate } = report
+  return (
+    <div className="sib-analytics">
+      <div className="sa-row sa-datespan">
+        <span>
+          <CalendarDays size={16} />
+          {dateLabel(days[0].time)} 至 {dateLabel(days[range - 1].time)}
+        </span>
+        <div className="switcher" role="group" aria-label="时间范围">
+          {[7, 14, 30, 90].map((n) => (
+            <button
+              key={n}
+              className={range === n ? 'selected' : ''}
+              aria-pressed={range === n}
+              onClick={() => choose(n)}
+            >
+              近 {n} 天
+            </button>
+          ))}
+        </div>
+      </div>
+      <dl className="sa-summary">
+        {[
+          ['新增缺陷', created],
+          ['关闭次数', closed],
+          ['重开次数', reopened],
+          ['验证退回', rejected],
+          ['验证通过率', passRate === null ? '-' : percent(passRate), '验证通过次数占本期所有验证结果的比例'],
+          ['平均关闭耗时', duration(meanClose), '本期每次关闭距创建或最近一次重开的平均时间'],
+        ].map(([name, value, title]) => (
+          <div key={name} title={title?.toString()}>
+            <dt>{name}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <Trend days={days} />
+      <Distribution />
+    </div>
+  )
+}
+
+const riskNames: Record<string, string> = {
+  blocked: '阻塞发布',
+  review: '需评估',
+  clear: '低风险',
+  empty: '未评估',
+}
+
+export function ReleaseReview() {
+  const { issues, members, go, open } = useApp()
+  const known = new Set(members.map((member) => member.id))
+  return (
+    <div className="sib-release">
+      {versions.map((version, id) => {
+        const list = issues.filter((issue) => issue.version === id)
+        const { risk, closed, verifying, unassigned, p0, p1, blockers } = releaseRisk(list)
+        const remaining = list.length - closed
+        const rate = closed / (list.length || 1)
+        return (
+          <section key={version} className="version">
+            <h2>
+              <GitBranch size={18} />
+              {version}
+              <span className={'sr-risk sr-' + risk}>{riskNames[risk]}</span>
+              <div className="grow" />
+              <button className="link" onClick={() => go('缺陷管理', { version: id })}>
+                全部 {list.length} 条<ChevronRight size={14} />
+              </button>
+            </h2>
+            {!list.length ? (
+              <p>暂无缺陷记录，无法评估发布风险。</p>
+            ) : (
+              <>
+                <div className="sr-progress">
+                  <div className="bar">
+                    <i style={{ width: rate * 100 + '%' }} />
+                  </div>
+                  <button onClick={() => go('缺陷管理', { version: id, state: 3 })}>
+                    已关闭 {closed} / {list.length}（{percent(rate)}）
+                  </button>
+                </div>
+                <div className="sr-stats">
+                  {remaining ? (
+                    <>
+                      <span>未关闭 {remaining} 条</span>
+                      <button onClick={() => go('缺陷管理', { version: id, state: 2 })}>
+                        待验证 {verifying} 条<ChevronRight size={13} />
+                      </button>
+                      <span>未分配 {unassigned} 条</span>
+                    </>
+                  ) : (
+                    <span>所有缺陷均已关闭</span>
+                  )}
+                </div>
+                {risk === 'review' && <p>仅余 P2 / P3 缺陷，发布前需确认延期处理范围。</p>}
+                {!!blockers.length && (
+                  <details open>
+                    <summary>
+                      <ChevronDown size={16} />
+                      阻塞缺陷 {blockers.length} 条<span>未关闭 P0：{p0}</span>
+                      <span>P1：{p1}</span>
+                    </summary>
+                    {blockers.map((issue) => (
+                      <button key={issue.id} className="flat-row" onClick={() => open(issue.id)}>
+                        <span className="dim">{issueKey(issue.id)}</span>
+                        <Priority value={issue.priority} />
+                        <strong className="truncate grow">{issue.title}</strong>
+                        <Status value={issue.state} />
+                        {issue.owner && !known.has(issue.owner) ? (
+                          <span className="person">{formerOwner(issue.owner)}</span>
+                        ) : (
+                          <Person id={issue.owner} />
+                        )}
+                        <ChevronRight size={16} />
+                      </button>
+                    ))}
+                  </details>
+                )}
+              </>
+            )}
+          </section>
+        )
+      })}
+    </div>
+  )
+}
