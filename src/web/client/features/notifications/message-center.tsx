@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CheckCheck, Inbox, MailCheck } from 'lucide-react'
+import { AtSign, CheckCheck, Inbox, MailCheck } from 'lucide-react'
 import { issueKey } from '../../../../shared/workspace.mjs'
 import { relative, stamp } from '../../core/time'
 import { useApp, type Activity, type Issue } from '../../core/workspace'
@@ -7,7 +7,13 @@ import { Modal } from '../../ui/controls'
 import { Avatar } from '../../ui/people'
 import { DesktopSettings } from './desktop'
 
-export type Message = { issue: Issue; event: Activity }
+export type Message = { issue: Issue; event: Activity; mentioned: boolean }
+
+const filters = [
+  { name: '全部', icon: Inbox, empty: '暂无消息' },
+  { name: '未读', icon: MailCheck, empty: '暂无未读消息' },
+  { name: '提及我', icon: AtSign, empty: '暂无提及我的评论' },
+] as const
 
 export function MessageCenter({
   title,
@@ -21,12 +27,17 @@ export function MessageCenter({
   seen: number
 }) {
   const { directory, projects, change, open } = useApp()
-  const [unreadOnly, setUnreadOnly] = useState(false)
+  const [filter, setFilter] = useState<(typeof filters)[number]>(filters[0])
   const [marking, setMarking] = useState(false)
   const senders = new Map(directory.map((member) => [member.id, member]))
   const projectNames = new Map(projects.map((project) => [project.id, project.name]))
   const unread = messages.filter(({ event }) => event.time > seen)
-  const visible = unreadOnly ? unread : messages
+  const visible =
+    filter.name === '未读'
+      ? unread
+      : filter.name === '提及我'
+        ? messages.filter(({ mentioned }) => mentioned)
+        : messages
 
   async function markAllRead() {
     if (marking || !unread.length) return
@@ -45,20 +56,16 @@ export function MessageCenter({
       <DesktopSettings />
       <div className="message-head">
         <div className="switcher" role="group" aria-label="消息筛选">
-          <button
-            className={!unreadOnly ? 'selected' : ''}
-            aria-pressed={!unreadOnly}
-            onClick={() => setUnreadOnly(false)}
-          >
-            全部
-          </button>
-          <button
-            className={unreadOnly ? 'selected' : ''}
-            aria-pressed={unreadOnly}
-            onClick={() => setUnreadOnly(true)}
-          >
-            未读 {unread.length} 条
-          </button>
+          {filters.map((option) => (
+            <button
+              key={option.name}
+              className={filter === option ? 'selected' : ''}
+              aria-pressed={filter === option}
+              onClick={() => setFilter(option)}
+            >
+              {option.name === '未读' ? '未读 ' + unread.length + ' 条' : option.name}
+            </button>
+          ))}
         </div>
         <button
           className="link"
@@ -72,8 +79,8 @@ export function MessageCenter({
       </div>
       {!visible.length && (
         <div className="empty" role="status">
-          {unreadOnly ? <MailCheck /> : <Inbox />}
-          {unreadOnly ? '暂无未读消息' : '暂无消息'}
+          <filter.icon />
+          {filter.empty}
         </div>
       )}
       {visible.map(({ issue, event }, j) => {

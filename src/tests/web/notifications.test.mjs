@@ -1,6 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { advance, appendMention, relevant } from '../../web/client/features/notifications/notifications.mjs'
+import {
+  advance,
+  appendMention,
+  relevance,
+  relevant,
+} from '../../web/client/features/notifications/notifications.mjs'
 import { fixtureStore } from '../fixtures/store.mjs'
 
 test('granting access establishes a baseline for previously hidden histories', (t) => {
@@ -93,12 +98,24 @@ test('inbox and direct notifications require a complete, literal mention', (t) =
     ['A.+[QA](1)', '@AbQ1 请看', false],
   ]) {
     const member = { ...me, name }
-    assert.equal(relevant(issue, { user: other.id, text }, member), expected, text)
+    const event = { user: other.id, text }
+    assert.equal(relevance(issue, event, member), expected ? 'mention' : undefined, text)
+    assert.equal(relevant(issue, event, member), expected, text)
     comment(id, text)
     const message = next('direct', member)
     if (expected) assert.match(message?.title, /提到了你/, text)
     else assert.equal(message, undefined, text)
   }
+})
+
+test('mentions take precedence over related activity and exclude my own comments', () => {
+  const member = { id: 1, name: '吴丽' }
+  const issue = { owner: member.id, followers: [] }
+  const text = '请@吴丽 确认'
+  assert.equal(relevance(issue, { user: 2, text }, member), 'mention')
+  assert.equal(relevance(issue, { user: 1, text }, member), undefined)
+  assert.equal(relevance(issue, { user: 2, text: '@吴丽丽 确认' }, member), 'related')
+  assert.equal(relevance(issue, { user: 2, action: '分配给 @吴丽' }, member), 'related')
 })
 
 test('the picker separates email-like prefixes and preserves Chinese text and whitespace', () => {

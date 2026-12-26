@@ -22,7 +22,7 @@ function mentions(text, name) {
   return false
 }
 
-function relevance(issue, event, member) {
+export function relevance(issue, event, member) {
   if (event.user === member.id) return
   if (mentions(event.text, member.name)) return 'mention'
   if (issue.owner === member.id || issue.reporter === member.id || issue.followers.includes(member.id)) {

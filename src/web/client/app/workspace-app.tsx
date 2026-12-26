@@ -31,7 +31,8 @@ import { Detail } from '../features/issues/detail'
 import { Editor } from '../features/issues/editor'
 import { Issues } from '../features/issues/issues'
 import { useDesktop } from '../features/notifications/desktop'
-import { relevant } from '../features/notifications/notifications.mjs'
+import type { Message } from '../features/notifications/message-center'
+import { relevance } from '../features/notifications/notifications.mjs'
 import { IconButton, Popup, MenuItem } from '../ui/controls'
 import { tagColors } from '../ui/issue-fields'
 import { Avatar } from '../ui/people'
@@ -114,13 +115,18 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   )
   const issues = useMemo(() => rows.filter((i) => i.project === project.id), [rows, project.id])
   const isAdmin = user.role === '项目管理员'
-  const messages = data.issues
-    .flatMap((issue) =>
-      issue.history.filter((event) => relevant(issue, event, user)).map((event) => ({ issue, event })),
-    )
-    .sort((a, b) => b.event.time - a.event.time)
+  const messages = useMemo(() => {
+    const result: Message[] = []
+    for (const issue of data.issues) {
+      for (const event of issue.history) {
+        const reason = relevance(issue, event, user)
+        if (reason) result.push({ issue, event, mentioned: reason === 'mention' })
+      }
+    }
+    return result.sort((a, b) => b.event.time - a.event.time)
+  }, [data.issues, user])
   const seen = data.seen[user.id] ?? now - 12 * 3600000
-  const unread = messages.some((m) => m.event.time > seen)
+  const unread = messages.length > 0 && messages[0].event.time > seen
   const toast = (text: string) => {
     clearTimeout(timer.current)
     setAlert(text)

@@ -640,6 +640,12 @@
   .switcher button {
     padding: 0 10px;
   }
+  .message-head .switcher {
+    width: 100%;
+  }
+  .message-head .switcher button {
+    flex: 1;
+  }
   .filter .person {
     max-width: 58px;
   }

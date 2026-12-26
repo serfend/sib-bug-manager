@@ -62,19 +62,27 @@ test('mark all read stops at the latest visible event across projects, even duri
   await page.getByRole('button', { name: '消息中心' }).click()
   const inbox = page.getByRole('dialog')
   const mark = inbox.getByRole('button', { name: '全部已读' })
+  const mentions = inbox.getByRole('button', { name: '提及我' })
   const rows = inbox.locator('.message')
+  const unread = rows.getByRole('img', { name: '未读' })
+  const text = '@吴丽 等待期间的新消息'
   await inbox.getByRole('button', { name: '未读 2 条' }).click()
   try {
     await mark.click()
     await expect.poll(() => writes).toEqual([latest])
-    data.issues[0].history.push({ user: 2, time: incoming, text: '等待期间的新消息' })
+    data.issues[0].history.push({ user: 2, time: incoming, text })
     data.issues[0].updated = incoming
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await expect(rows).toHaveCount(3)
+    await mentions.click()
+    await expect(rows).toContainText(text)
     await expect(inbox.getByRole('button', { name: '标记中…' })).toBeDisabled()
   } finally {
     gate.resolve()
   }
+  await expect(mark).toBeEnabled()
+  await expect(unread).toBeVisible()
+  await inbox.getByRole('button', { name: '未读 1 条' }).click()
   await expect(rows).toHaveCount(1)
   await expect(rows).toContainText('等待期间的新消息')
   await expect(page.locator('.bell i')).toBeVisible()
@@ -85,5 +93,8 @@ test('mark all read stops at the latest visible event across projects, even duri
   await mark.click()
   await expect(inbox.getByRole('status')).toHaveText('暂无未读消息')
   await expect(page.locator('.bell i')).toHaveCount(0)
+  await mentions.click()
+  await expect(rows).toContainText(text)
+  await expect(unread).toHaveCount(0)
   expect(writes).toEqual([latest, incoming, incoming])
 })
