@@ -1,0 +1,152 @@
+// @ts-check
+/** @import { Issue, Member, Project } from '../../shared/workspace-types.js' */
+/** @import { Mutation, MutationResult } from '../workspace/repository.js' */
+/** @import { Transaction } from './transaction.js' */
+import { applyWorkspaceChange, readWorkspace } from '../workspace/workspace-service.mjs'
+import { maxIssueTargets } from '../workspace/issue-service.mjs'
+import { committedChange } from '../sync/workspace-sync.mjs'
+import { check } from '../workspace/workspace-rules.mjs'
+import { openPostgres } from './connection.mjs'
+import { eventTransport, members, projects, requireSession, teamWriter } from './team.mjs'
+import { postgresAccounts } from './accounts.mjs'
+import { postgresAttachments } from './attachments.mjs'
+import { loadIssues, saveChanges } from './issues.mjs'
+
+/** @param {Transaction} tx @param {number} id */
+async function getSeen(tx, id) {
+  /** @type {{ time: number } | undefined} */
+  const row = await tx.one('SELECT time FROM seen WHERE member=$1', [id])
+  return row?.time
+}
+
+/** @param {Transaction} tx @param {Member} actor @param {Issue[]} issues */
+async function snapshot(tx, actor, issues) {
+  const users = await members(tx)
+  const items = await projects(tx)
+  const seen = await getSeen(tx, actor.id)
+  return readWorkspace({
+    getMembers: () => users,
+    getProjects: () => items,
+    listIssues: () => issues,
+  }, actor, { [actor.id]: seen })
+}
+
+/** @param {Transaction} tx @param {Member} actor */
+async function syncSource(tx, actor) {
+  /** @type {{ revision: number; cursor_key: Buffer } | undefined} */
+  const settings = await tx.one('SELECT revision,cursor_key FROM settings')
+  if (!settings) throw Error('PostgreSQL: 工作区设置缺失')
+  return {
+    head: settings.revision,
+    key: settings.cursor_key,
+    /** @param {number} since */
+    changesSince: (since) => tx.all(
+      'SELECT change FROM workspace_changes WHERE revision>$1 ORDER BY revision', [since]),
+    metadata: () => snapshot(tx, actor, []),
+    /** @param {Member} _ @param {number} before @param {number} limit */
+    page: (_, before, limit) => loadIssues(tx, actor, { before, limit }),
+    /** @param {number} id */
+    getSeen: (id) => getSeen(tx, id),
+    /** @param {number[]} ids */
+    getIssues: (ids) => loadIssues(tx, actor, { ids }),
+  }
+}
+
+// Use the synchronous domain service as a unit of work inside an async transaction.
+// Only load the requested targets (without old events), and flush only changed rows.
+/**
+ * @param {Transaction} tx
+ * @param {Mutation} input
+ * @param {string} session
+ * @param {boolean} directory
+ * @returns {Promise<MutationResult>}
+ */
+async function mutate(tx, input, session, directory) {
+  const actor = await requireSession(tx, session)
+  check(actor.id === input.actor, '登录身份已变化，请刷新页面', 409)
+  const { kind } = input
+  const create = kind === 'create'
+  const items = directory || create ? await projects(tx) : []
+  const targets = kind === 'edit' || kind === 'watch' || kind === 'comment' ? input.targets : []
+  const ids = Array.isArray(targets) && targets.length <= maxIssueTargets
+    ? targets.map((t) => t?.id).filter(Number.isSafeInteger) : []
+  const locked = await loadIssues(tx, actor, { ids, lock: true })
+  // A closed issue may still name someone who has since lost project access.
+  const assigning = (create || kind === 'edit') && input.fields?.owner
+  const verifyOwner = kind === 'edit' && (input.fields?.state === 0 || input.fields?.state === 1) &&
+    locked.some((issue) => issue.owner && issue.owner !== actor.id)
+  const users = assigning || verifyOwner ? await members(tx) : [actor]
+  const byId = new Map(locked.map((issue) => [issue.id, issue]))
+  /** @type {{ id: number } | undefined} */
+  const next = create ? await tx.one("SELECT nextval(pg_get_serial_sequence('issues','id')) AS id") : undefined
+  /** @type {Map<number, Issue>} */
+  const dirty = new Map()
+  /** @type {{ seen?: number; project?: Project }} */
+  const pending = {}
+  const result = applyWorkspaceChange({
+    getMembers: () => users,
+    getProjects: () => items,
+    nextIssueId() {
+      if (!next) throw Error('PostgreSQL: 未分配缺陷编号')
+      return next.id
+    },
+    getIssue: (id) => byId.get(id),
+    saveIssue: (issue) => dirty.set(issue.id, issue),
+    saveProjects: (list) => {
+      pending.project = kind === 'rename' ? list.find((p) => p.id === input.project) : list.at(-1)
+    },
+    setSeen: (_, time) => { pending.seen = time },
+  }, input, Date.now())
+  const { seen, project } = pending
+  if (seen !== undefined) {
+    await tx.query(`INSERT INTO seen(member,time) VALUES ($1,$2)
+      ON CONFLICT(member) DO UPDATE SET time=greatest(seen.time,excluded.time)`, [actor.id, seen])
+  }
+  if (project && kind === 'project') {
+    /** @type {{ id: number } | undefined} */
+    const created = await tx.one('INSERT INTO projects(name) VALUES ($1) RETURNING id', [project.name])
+    if (!created) throw Error('PostgreSQL: 未分配项目编号')
+    return created.id
+  }
+  if (project) await tx.query('UPDATE projects SET name=$2 WHERE id=$1', [project.id, project.name])
+  for (const issue of dirty.values()) await saveChanges(tx, issue, input)
+  return result
+}
+
+/** @param {string} url */
+export async function openTeamPostgres(url) {
+  const db = await openPostgres(url)
+  const write = teamWriter(db)
+  try {
+    return {
+      accounts: postgresAccounts(db),
+      attachments: await postgresAttachments(db),
+      eventTransport: eventTransport(db),
+      close: db.close,
+      /** @param {Member | undefined} _actor @param {string} session */
+      snapshot: (_actor, session) => db.read(async (/** @type {Transaction} */ tx) => {
+        const actor = await requireSession(tx, session)
+        return snapshot(tx, actor, await loadIssues(tx, actor))
+      }),
+      /**
+       * @param {ReturnType<typeof import('../sync/workspace-sync.mjs').createWorkspaceSync>} sync
+       * @param {{ cursor?: string; limit?: string }} query
+       * @param {string} session
+       */
+      sync: (sync, query, session) => db.read(async (/** @type {Transaction} */ tx) => {
+        const actor = await requireSession(tx, session)
+        return sync.read(actor, query, await syncSource(tx, actor))
+      }),
+      /** @param {Mutation} input @param {string} session */
+      mutate(input, session) {
+        const directory = ['project', 'rename'].includes(input.kind)
+        return write((tx) => mutate(tx, input, session, directory), {
+          directory, change: (result) => committedChange(input, result),
+        })
+      },
+    }
+  } catch (error) {
+    await db.close()
+    throw error
+  }
+}
