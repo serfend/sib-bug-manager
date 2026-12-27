@@ -1,0 +1,59 @@
+// @ts-check
+/** @import { Member, Issue } from './workspace-types.js' */
+
+// Role strings are persisted in both databases. Keep the four original slots stable.
+export const roles = ['项目管理员', '开发工程师', '测试工程师', '产品经理', '观察员']
+export const assignableRoles = roles.slice(1)
+const [admin, developer, tester, product] = roles
+
+/** @param {string} role */
+export function accessLevel(role) {
+  switch (role) {
+    case admin: return '管理'
+    case tester: return '验收'
+    case developer:
+    case product: return '协作'
+    default: return '只读'
+  }
+}
+
+/** @param {Member} member */
+export const isAdmin = (member) => member.role === admin
+
+/** @param {Member} member @param {number} project */
+export const hasAccess = (member, project) =>
+  isAdmin(member) || member.projects?.includes(project) === true
+
+/** @param {Member} member */
+export const canCollaborate = (member) => accessLevel(member.role) !== '只读'
+
+/** @param {Member} member @param {Pick<Issue, 'reporter'>} issue */
+export const canAccept = (member, issue) =>
+  canCollaborate(member) && (isAdmin(member) || member.role === tester || issue.reporter === member.id)
+
+/** @param {Member} member @param {{ user: number }} file */
+export const canDeleteAttachment = (member, file) =>
+  canCollaborate(member) && (isAdmin(member) || file.user === member.id)
+
+/**
+ * Role gate for /changes. Check project access on each actual target separately,
+ * never on the caller-supplied project alone. New mutations require explicit opt-in.
+ * @param {Member} member
+ * @param {unknown} kind
+ */
+export function canChange(member, kind) {
+  switch (kind) {
+    case 'seen':
+    case 'watch':
+      return true
+    case 'create':
+    case 'edit':
+    case 'comment':
+      return canCollaborate(member)
+    case 'project':
+    case 'rename':
+      return isAdmin(member)
+    default:
+      return false
+  }
+}

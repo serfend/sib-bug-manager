@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type DragEvent } from 'react'
 import { canMove, issueKey, modules, states } from '../../../../shared/workspace.mjs'
+import { canCollaborate } from '../../../../shared/permissions.mjs'
 import { targets, useApp, type Filter, type Issue } from '../../core/workspace'
 import { Priority, Status } from '../../ui/issue-fields'
 import { Person } from '../../ui/people'
@@ -16,6 +17,7 @@ export function Board({
   clearState: () => void
 }) {
   const { open, user, change, toast } = useApp()
+  const editable = canCollaborate(user)
   const board = useRef<HTMLDivElement>(null)
   const search = useRef<{ filters: Filter; q: string; lane?: number }>({ filters, q })
   const [drag, start] = useState<Issue>()
@@ -34,7 +36,7 @@ export function Board({
     e.preventDefault()
     start(undefined)
     over(-1)
-    if (!drag || drag.state === s) return
+    if (!editable || !drag || drag.state === s) return
     if (!current) {
       toast('缺陷已更新，请重新选择')
       return
@@ -64,14 +66,14 @@ export function Board({
           <section
             key={s}
             className={
-              hover === s && current && current.state !== s
+              editable && hover === s && current && current.state !== s
                 ? canMove(current, s, user)
                   ? 'drop'
                   : 'blocked'
                 : ''
             }
             onDragOver={(e) => {
-              if (!drag) return
+              if (!editable || !drag) return
               e.preventDefault()
               over(s)
             }}
@@ -83,8 +85,9 @@ export function Board({
             </h3>
             {rows.map((i) => (
               <button
-                draggable
+                draggable={editable}
                 onDragStart={(e) => {
+                  if (!editable) return e.preventDefault()
                   e.dataTransfer.effectAllowed = 'move'
                   e.dataTransfer.setData('text/plain', String(i.id))
                   start(i)

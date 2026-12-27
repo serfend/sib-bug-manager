@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Check, ChevronRight } from 'lucide-react'
 import { issueKey, tags } from '../../../../shared/workspace.mjs'
+import { canCollaborate } from '../../../../shared/permissions.mjs'
 import { targets, useApp, type Draft, type Issue } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
 import { display, fields, Picker } from '../../ui/issue-fields'
@@ -110,7 +111,8 @@ export function Editor({
   existing?: Issue
   background?: DraftStatus
 }) {
-  const { change, open, issues, project, members } = useApp()
+  const { change, open, issues, project, user } = useApp()
+  const editable = canCollaborate(user)
   // A membership update can switch the workspace to a different project mid-draft.
   const [sourceProject] = useState(project.id)
   const projectChanged = sourceProject !== project.id
@@ -146,7 +148,7 @@ export function Editor({
     if (created !== undefined && !projectChanged) open(created)
   }
   function submit() {
-    if (projectChanged || submitDisabled) return
+    if (!editable || projectChanged || submitDisabled) return
     return save(async () => {
       const fields = { ...draft, title: draft.title.trim() }
       const result =
@@ -170,10 +172,13 @@ export function Editor({
       if (!existing) open(result)
     })
   }
-  if (projectChanged) {
+  if (projectChanged || !editable) {
     return (
-      <Modal title="原项目已不可用" close={dismiss}>
-        <p className="warning" role="alert">项目权限已变更，无法继续提交到原项目。</p>
+      <Modal title={projectChanged ? '原项目已不可用' : '权限已变为只读'} close={dismiss}>
+        <p className="warning" role="alert">
+          {projectChanged ? '项目权限已变更，无法继续提交到原项目。' :
+            created ? issueKey(created) + ' 已创建，无法继续上传附件。' : '草稿已保留，可复制内容，无法提交。'}
+        </p>
         <label className="field">
           缺陷标题
           <input readOnly value={draft.title} />
@@ -283,7 +288,7 @@ export function Editor({
             <Picker
               field={k}
               value={draft[k]}
-              choices={k === 'owner' && latest?.state === 1 ? members.map((m) => m.id) : undefined}
+              ownerRequired={latest?.state === 1}
               onChange={(v) => !saving && set({ ...draft, [k]: v })}
             />
           </div>

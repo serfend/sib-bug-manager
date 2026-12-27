@@ -1,6 +1,6 @@
 import express from 'express'
-import { roles } from '../../shared/workspace.mjs'
-import { check } from '../workspace/workspace-rules.mjs'
+import { canDeleteAttachment } from '../../shared/permissions.mjs'
+import { check, checkAttachmentWrite } from '../workspace/workspace-rules.mjs'
 import { MB, limits, filename, inspect, checkQuota } from '../attachments/attachment-validation.mjs'
 import { sqliteAttachments } from '../sqlite/sqlite-attachments.mjs'
 
@@ -9,7 +9,6 @@ export function mountAttachments(app, store) {
   const { broadcast } = store
   const base = '/api/issues/:id/attachments'
   const item = base + '/:attachment'
-  const mayDelete = (actor, file) => file.user === actor.id || actor.role === roles[0]
   function context(req) {
     const issue = Number(req.params.id)
     check(Number.isSafeInteger(issue) && issue > 0 && String(issue) === req.params.id, '缺陷不存在', 404)
@@ -28,11 +27,12 @@ export function mountAttachments(app, store) {
   app.use(base, async (req, res, next) => {
     res.set('Cache-Control', 'no-store')
     await attachments.authorize(req.sibActor, context(req), req.method)
+    if (req.method === 'POST') checkAttachmentWrite(req.sibActor)
     next()
   })
   app.get(base, async (req, res) => {
     const { files, actor } = await attachments.list(context(req))
-    const attachmentsList = files.map((file) => ({ ...file, canDelete: mayDelete(actor, file) }))
+    const attachmentsList = files.map((file) => ({ ...file, canDelete: canDeleteAttachment(actor, file) }))
     res.json({ attachments: attachmentsList, limits })
   })
   const raw = express.raw({ type: 'application/octet-stream', limit: limits.file, inflate: false })
@@ -59,7 +59,7 @@ export function mountAttachments(app, store) {
   })
   app.delete(item, async (req, res) => {
     await attachments.remove(context(req), (actor, file) =>
-      check(mayDelete(actor, file), '仅上传者或项目管理员可以删除附件', 403),
+      check(canDeleteAttachment(actor, file), '仅有协作权限的上传者或项目管理员可以删除附件', 403),
     )
     broadcast({ issues: [Number(req.params.id)] })
     res.status(204).end()

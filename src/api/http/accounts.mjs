@@ -1,6 +1,6 @@
 import { randomBytes, scrypt, timingSafeEqual, createHash } from 'node:crypto'
 import { promisify } from 'node:util'
-import { roles } from '../../shared/workspace.mjs'
+import { assignableRoles, isAdmin } from '../../shared/permissions.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 import { sqliteAccounts } from '../sqlite/sqlite-accounts.mjs'
 
@@ -156,7 +156,7 @@ export function installAccounts(router, store, broadcast) {
     })
   })
   router.use('/api/admin', (req, res, next) => {
-    check(req.sibActor.role === roles[0], '需要管理员权限', 403)
+    check(isAdmin(req.sibActor), '需要管理员权限', 403)
     if (req.method !== 'GET') check(req.is('application/json') && req.body, '请求格式不正确')
     next()
   })
@@ -165,7 +165,7 @@ export function installAccounts(router, store, broadcast) {
   })
   router.post('/api/admin/invites', async (req, res) => {
     const { project, role } = req.body
-    check(roles.slice(1).includes(role))
+    check(assignableRoles.includes(role), '请选择可邀请的成员角色')
     const code = token()
     const expires = Date.now() + 86400000
     const id = await accounts.createInvite(req.sibSession, { code: digest(code), project, role, expires })
@@ -180,10 +180,10 @@ export function installAccounts(router, store, broadcast) {
     const { id, role, projects, base } = req.body
     await accounts.changeMember(req.sibSession, (members, items) => {
       const target = members.find((m) => m.id === id)
-      check(target && target.role !== roles[0] && roles.slice(1).includes(role), '不能更改管理员权限', 403)
+      check(target && !isAdmin(target) && assignableRoles.includes(role), '不能更改管理员权限或授予无效角色', 403)
       if (base !== undefined) {
         check(
-          roles.slice(1).includes(base?.role) && Array.isArray(base.projects) &&
+          assignableRoles.includes(base?.role) && Array.isArray(base.projects) &&
             base.projects.every(Number.isSafeInteger),
           '原始成员权限不正确',
         )

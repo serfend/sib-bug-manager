@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { openStore } from '../../api/store.mjs'
 import { sqliteAccounts } from '../../api/sqlite/sqlite-accounts.mjs'
+import { sqliteAttachments } from '../../api/sqlite/sqlite-attachments.mjs'
 import { openTeamPostgres } from '../../api/postgres/store.mjs'
 import { roles } from '../../shared/workspace.mjs'
 import { isolated, temporaryCluster } from '../fixtures/postgres-cluster.mjs'
@@ -94,6 +95,16 @@ async function exercise(store, clock) {
   assert.equal(reopened.owner, 0)
   const claimed = await transition(10, 1)
   assert.equal(claimed.owner, admin.id)
+  // Simulate a slow upload: the role changes between authorization and storage.
+  const attachments = store.attachments ?? sqliteAttachments(store)
+  const ctx = { issue: other, session: 'member', recheck: () => accounts.current('member') }
+  await attachments.authorize(await accounts.current('member'), ctx, 'POST')
+  await accounts.changeMember('admin', () => ({ id: member.id, role: '观察员', projects: [project] }))
+  await assert.rejects(
+    async () => attachments.upload(ctx, { data: Buffer.from('late') }, () => assert.fail('unexpected write')),
+    { status: 403 },
+  )
+  assert.deepEqual((await attachments.list(ctx)).files, [])
   return { admin: before, member: view, reopened, claimed }
 }
 

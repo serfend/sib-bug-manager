@@ -14,6 +14,7 @@ import {
   ZoomOut,
 } from 'lucide-react'
 import { apiFetch, apiPath } from '../../core/api'
+import { canCollaborate, canDeleteAttachment } from '../../../../shared/permissions.mjs'
 import { useSubmission } from '../../core/draft-guard'
 import { relative, stamp } from '../../core/time'
 import { useApp, type Issue } from '../../core/workspace'
@@ -55,10 +56,19 @@ export function useAttachmentQueue() {
   const { user, toast } = useApp()
   const [pending, setPending] = useState<Pending[]>([])
   const [progress, setProgress] = useState('')
+  const writable = useRef(false)
+  useLayoutEffect(() => {
+    writable.current = canCollaborate(user)
+    return () => { writable.current = false }
+  }, [user.role])
   async function upload(issue: number, added?: Pending[]) {
     const batch = added ?? pending
     const failed: Pending[] = []
     for (const [index, { file }] of batch.entries()) {
+      if (!writable.current) {
+        failed.push(...batch.slice(index))
+        break
+      }
       setProgress(`正在上传 ${index + 1}/${batch.length}`)
       try {
         await request(path(issue), user.id, {
@@ -100,11 +110,12 @@ export function AttachmentPicker({
   children?: ReactNode
 }) {
   const { pending, setPending, progress, upload } = queue
-  const { toast } = useApp()
+  const { toast, user } = useApp()
+  const editable = canCollaborate(user)
   const input = useRef<HTMLInputElement>(null)
   const [dragging, drag] = useState(false)
   const [problem, report] = useState('')
-  const busy = disabled || !!progress
+  const busy = !editable || disabled || !!progress
   const count = pending.length + stored.length
   const total = [...stored, ...pending.map((p) => p.file)].reduce((n, file) => n + file.size, 0)
 
@@ -143,6 +154,7 @@ export function AttachmentPicker({
   }
 
   useEffect(() => {
+    if (!editable) return
     const dialog = input.current?.closest('[role=dialog]')
     const canDrop = (target: EventTarget | null) =>
       target instanceof Node && dialog?.contains(target) && !document.querySelector('dialog[open]')
@@ -188,40 +200,44 @@ export function AttachmentPicker({
           {count}/{limits.count} 个 · {size(total)} / {size(limits.total)}
         </small>
         <div className="grow" />
-        {issue && pending.length > 0 && (
+        {editable && issue && pending.length > 0 && (
           <button className="link" disabled={busy} onClick={() => void upload(issue).then(refresh)}>
             <RotateCw size={13} />
             重试上传
           </button>
         )}
       </div>
-      <input
-        hidden
-        ref={input}
-        type="file"
-        aria-label="选择附件"
-        multiple
-        accept=".png,.jpg,.jpeg,.txt,.log"
-        disabled={busy}
-        onChange={(e) => {
-          add(Array.from(e.target.files ?? []))
-          e.target.value = ''
-        }}
-      />
-      <button
-        type="button"
-        className={'evidence-add' + (dragging ? ' dragging' : '')}
-        aria-label="添加附件"
-        title="选择或拖放文件，也可直接粘贴截图"
-        disabled={busy}
-        onClick={() => input.current?.click()}
-      >
-        <span aria-live="polite">
-          <Paperclip size={16} />
-          {progress || (dragging ? '松开添加附件' : '添加附件')}
-        </span>
-        <small>PNG、JPEG、TXT、LOG · 单个 ≤ {size(limits.file)}</small>
-      </button>
+      {editable && (
+        <>
+          <input
+            hidden
+            ref={input}
+            type="file"
+            aria-label="选择附件"
+            multiple
+            accept=".png,.jpg,.jpeg,.txt,.log"
+            disabled={busy}
+            onChange={(e) => {
+              add(Array.from(e.target.files ?? []))
+              e.target.value = ''
+            }}
+          />
+          <button
+            type="button"
+            className={'evidence-add' + (dragging ? ' dragging' : '')}
+            aria-label="添加附件"
+            title="选择或拖放文件，也可直接粘贴截图"
+            disabled={busy}
+            onClick={() => input.current?.click()}
+          >
+            <span aria-live="polite">
+              <Paperclip size={16} />
+              {progress || (dragging ? '松开添加附件' : '添加附件')}
+            </span>
+            <small>PNG、JPEG、TXT、LOG · 单个 ≤ {size(limits.file)}</small>
+          </button>
+        </>
+      )}
       {problem && (
         <div role="alert" className="evidence-error">
           <span className="grow">{problem}</span>
@@ -467,7 +483,7 @@ function AttachmentRow({
         </small>
       </div>
       <IconButton name={'下载 ' + file.name} icon={Download} onClick={download} />
-      {file.canDelete && <DeleteAttachment name={file.name} remove={remove} />}
+      {file.canDelete && canDeleteAttachment(user, file) && <DeleteAttachment name={file.name} remove={remove} />}
     </div>
   )
 }

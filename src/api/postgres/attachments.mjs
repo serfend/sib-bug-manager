@@ -1,4 +1,4 @@
-import { check, hasAccess } from '../workspace/workspace-rules.mjs'
+import { check, checkAttachmentWrite, hasAccess } from '../workspace/workspace-rules.mjs'
 import { verifyBytes } from '../attachments/attachment-files.mjs'
 import { checksum, postgresFiles } from './files.mjs'
 import { requireSession, teamWriter } from './team.mjs'
@@ -8,10 +8,11 @@ const columns = 'id, "user", name, type, size, width, height, created'
 const metadata = (tx, issue) =>
   tx.all(`SELECT ${columns} FROM attachments WHERE issue=$1 ORDER BY id`, [issue])
 
-async function authorize(tx, ctx, lock = false) {
+async function authorize(tx, ctx, writing = false) {
   const actor = await requireSession(tx, ctx.session)
-  const issue = await tx.one('SELECT project FROM issues WHERE id=$1' + (lock ? ' FOR UPDATE' : ''), [ctx.issue])
+  const issue = await tx.one('SELECT project FROM issues WHERE id=$1' + (writing ? ' FOR UPDATE' : ''), [ctx.issue])
   check(issue && hasAccess(actor, issue.project), '缺陷不存在或无权访问', 404)
+  if (writing) checkAttachmentWrite(actor)
   return actor
 }
 

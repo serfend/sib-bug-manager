@@ -2,6 +2,7 @@ import { useState, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowRight, AtSign, Link, Pencil, RotateCcw, Send, Star } from 'lucide-react'
 import { actions, canMove, issueKey, transitions } from '../../../../shared/workspace.mjs'
+import { canCollaborate } from '../../../../shared/permissions.mjs'
 import { relative, stamp } from '../../core/time'
 import { targets, useApp, type Issue } from '../../core/workspace'
 import { IconButton, MenuItem, Modal, Popup } from '../../ui/controls'
@@ -14,6 +15,7 @@ import { Editor } from './editor'
 
 export function Detail({ issue: i, close }: { issue: Issue; close: () => void }) {
   const { members, directory, user, change, toast } = useApp()
+  const editable = canCollaborate(user)
   const [edit, start] = useState<Issue>()
   const [tab, switchTo] = useState('全部动态')
   const [text, set] = useState('')
@@ -54,7 +56,7 @@ export function Detail({ issue: i, close }: { issue: Issue; close: () => void })
     input.setSelectionRange(prefix.length, prefix.length)
   }
   function comment() {
-    if (!hasComment) return
+    if (!editable || !hasComment) return
     return send(async () => {
       const result = await change({ kind: 'comment', targets: targets([i]), text }, '评论已发送')
       if (result === undefined) return
@@ -95,18 +97,20 @@ export function Detail({ issue: i, close }: { issue: Issue; close: () => void })
               }
             }}
           />
-          <IconButton
-            icon={Pencil}
-            name="编辑缺陷"
-            disabled={status.busy}
-            onClick={() => start(i)}
-          />
+          {editable && (
+            <IconButton
+              icon={Pencil}
+              name="编辑缺陷"
+              disabled={status.busy}
+              onClick={() => start(i)}
+            />
+          )}
         </>
       }
       close={() => {
         if (canDiscard(status)) close()
       }}
-      footer={
+      footer={editable ? (
         <div className="comment-box">
           <textarea
             ref={content}
@@ -145,7 +149,12 @@ export function Detail({ issue: i, close }: { issue: Issue; close: () => void })
             </button>
           </div>
         </div>
-      }
+      ) : hasComment && (
+        <label className="field">
+          只读权限，评论草稿未发送
+          <textarea readOnly value={text} />
+        </label>
+      )}
     >
       <h2 className="issue-title">{i.title}</h2>
       <div className="byline">
@@ -155,23 +164,25 @@ export function Detail({ issue: i, close }: { issue: Issue; close: () => void })
       <div className="flow">
         <Status value={i.state} />
         <div className="grow" />
-        {i.state === 2 && (
+        {editable && i.state === 2 && (
           <button className="btn" onClick={() => changeState(1)}>
             <RotateCcw size={15} />
             退回
           </button>
         )}
-        <button
-          className="btn primary"
-          disabled={!allowed}
-          title={!allowed ? '仅测试、创建人或管理员可以验收' : ''}
-          onClick={() => changeState(next)}
-        >
-          {actions[i.state]}
-          <ArrowRight size={15} />
-        </button>
+        {editable ? (
+          <button
+            className="btn primary"
+            disabled={!allowed}
+            title={!allowed ? '仅测试、可协作的创建人或管理员可以验收' : ''}
+            onClick={() => changeState(next)}
+          >
+            {actions[i.state]}
+            <ArrowRight size={15} />
+          </button>
+        ) : <span className="access-level">只读</span>}
       </div>
-      {!allowed && <small>等待测试工程师、创建人或项目管理员验收</small>}
+      {editable && !allowed && <small>等待测试工程师、有协作权限的创建人或项目管理员验收</small>}
       <div className="properties">
         {(['priority', 'owner', 'module', 'version', 'environment'] as const).map((k) => (
           <div key={k}>
@@ -179,7 +190,7 @@ export function Detail({ issue: i, close }: { issue: Issue; close: () => void })
             <Picker
               field={k}
               value={i[k]}
-              choices={k === 'owner' && i.state === 1 ? members.map((m) => m.id) : undefined}
+              ownerRequired={i.state === 1}
               className="quick"
               trigger={k === 'priority' ? <Priority value={i.priority} full /> : display(k, i[k])}
               onChange={(v) =>

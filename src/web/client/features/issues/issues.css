@@ -297,6 +297,12 @@ tr.checked {
   color: #6d7a8f;
   font-size: 13px;
 }
+.read-value {
+  display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
+  color: var(--ink);
+}
 .quick {
   padding: 5px;
   margin-left: -5px;

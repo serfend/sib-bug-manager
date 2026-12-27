@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Check, Plus } from 'lucide-react'
-import { roles } from '../../../shared/workspace.mjs'
+import { accessLevel, isAdmin } from '../../../shared/permissions.mjs'
 import { useApp } from '../core/workspace'
 import { PasswordDialog } from '../features/accounts/login'
 import { InviteDialog } from '../features/accounts/members'
@@ -26,8 +26,7 @@ export function WorkspaceDialog({
   seen: number
 }) {
   const { user, project } = useApp()
-  const admin = user.role === roles[0]
-  if (title === '邀请成员' && admin) return <InviteDialog close={close} />
+  if (title === '邀请成员' && isAdmin(user)) return <InviteDialog close={close} />
   if (title === '修改密码') return <PasswordDialog close={close} />
   if (title === '消息中心')
     return <MessageCenter title={title} close={close} messages={messages} seen={seen} />
@@ -48,7 +47,8 @@ export function WorkspaceDialog({
         ))}
         <h3>流转与验收</h3>
         <p>待处理 → 处理中 → 待验证 → 已关闭。验证不通过时退回处理中，已关闭的缺陷可重新打开。</p>
-        <p>测试工程师、缺陷创建人和项目管理员有权验收。未分配的缺陷开始处理时由操作人领取。</p>
+        <p>测试工程师和项目管理员可验收所有可见缺陷。协作成员可验收自己创建的缺陷，观察员不能验收。</p>
+        <p>未分配的缺陷开始处理时由操作人领取。</p>
         <h3>项目范围</h3>
         <p>只有已获授权的项目成员可以查看缺陷与附件。管理员在团队成员中管理项目权限。</p>
       </Modal>
@@ -66,7 +66,7 @@ export function WorkspaceDialog({
 function ProjectDialog({ title, close, switchProject }: ProjectDialogProps) {
   const { user, project, projects, change } = useApp()
   const settings = title === '项目设置'
-  const admin = user.role === roles[0]
+  const admin = isAdmin(user)
   const formId = useId()
   const input = useRef<HTMLInputElement>(null)
   const [name, setName] = useState(settings ? project.name : '')
@@ -170,7 +170,7 @@ function ProjectDialog({ title, close, switchProject }: ProjectDialogProps) {
           </p>
         )}
       </form>
-      {settings && <p>当前角色：{user.role}</p>}
+      {settings && <p>当前角色：{user.role} · {accessLevel(user.role)}</p>}
     </Modal>
   )
 }

@@ -1,15 +1,15 @@
 // @ts-check
 /** @import { Member } from '../../shared/workspace-types.js' */
 /** @import { Mutation, MutationResult, Snapshot, WorkspaceReader, WorkspaceWriter, WorkspaceRepository } from './repository.js' */
-import { roles } from '../../shared/workspace.mjs'
+import { isAdmin } from '../../shared/permissions.mjs'
 import { mutateIssues } from './issue-service.mjs'
-import { check, hasAccess, valid } from './workspace-rules.mjs'
+import { check, checkChange, hasAccess, valid } from './workspace-rules.mjs'
 
 /** @param {Member[]} members @param {Set<number>} allowed */
 function visibleMembers(members, allowed) {
   return members.flatMap((member) => {
     const projects = (member.projects ?? []).filter((id) => allowed.has(id))
-    return member.role === roles[0] || projects.length ? [{ ...member, projects }] : []
+    return isAdmin(member) || projects.length ? [{ ...member, projects }] : []
   })
 }
 
@@ -43,7 +43,7 @@ function updateWorkspace(repository, input) {
  * @returns {Snapshot}
  */
 export function readWorkspace(repository, actor, seen) {
-  const scoped = actor && actor.role !== roles[0]
+  const scoped = actor && !isAdmin(actor)
   const projects = repository.getProjects().filter((p) => !actor || hasAccess(actor, p.id))
   const allowed = new Set(projects.map((p) => p.id))
   const members = repository.getMembers()
@@ -68,6 +68,7 @@ export function applyWorkspaceChange(repository, input, time) {
   const members = repository.getMembers()
   const user = members.find((m) => m.id === input.actor)
   check(user, '成员不存在', 403)
+  checkChange(user, input.kind)
   switch (input.kind) {
     case 'seen': {
       const { through = time } = input
@@ -75,14 +76,16 @@ export function applyWorkspaceChange(repository, input, time) {
       repository.setSeen(user.id, through)
       return
     }
-    case 'member':
     case 'project':
     case 'rename':
-      check(user.role === roles[0], '仅项目管理员可操作', 403)
-      check(input.kind !== 'member', '请使用邀请链接添加成员', 403)
       return updateWorkspace(repository, input)
-    default:
+    case 'create':
+    case 'edit':
+    case 'watch':
+    case 'comment':
       return mutateIssues(repository, input, { user, members, time })
+    default:
+      check(false, '不支持的操作', 403)
   }
 }
 

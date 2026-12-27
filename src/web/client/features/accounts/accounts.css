@@ -82,6 +82,59 @@
 .access-row small {
   margin-left: auto;
 }
+.access-guide {
+  font-size: 13px;
+  color: var(--body);
+  line-height: 1.65;
+  margin-bottom: 14px;
+}
+.access-guide summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--blue);
+}
+.access-guide > div,
+.access-role {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.access-guide > div {
+  margin-top: 8px;
+}
+.access-role {
+  min-width: 10em;
+  justify-content: space-between;
+  align-items: center;
+}
+.access-level {
+  display: inline-block;
+  white-space: nowrap;
+  border-radius: 4px;
+  padding: 1px 7px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.6;
+  color: #41526b;
+  background: #eef1f5;
+}
+.access-level[data-level='协作'] {
+  color: #2254c2;
+  background: var(--soft);
+}
+.access-level[data-level='验收'] {
+  color: #09674b;
+  background: #e2f7ef;
+}
+.access-level[data-level='管理'] {
+  color: #81450d;
+  background: #fff1d9;
+}
+.dialog-body .access-hint {
+  font-weight: 400;
+  margin-top: 6px;
+  min-height: 3.6em;
+}
 .grant-project {
   cursor: pointer;
   border: 0;
@@ -107,6 +160,11 @@
   .access-row {
     gap: 6px;
     font-size: 12px;
+  }
+  .access-role {
+    flex-direction: column;
+    gap: 3px;
+    min-width: 5em;
   }
   .access-row small {
     font-size: 11px;

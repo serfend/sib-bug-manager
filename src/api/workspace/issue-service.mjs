@@ -2,6 +2,7 @@
 /** @import { Activity, Issue, IssueFields, Member } from '../../shared/workspace-types.js' */
 /** @import { IssueMutation, MutationContext, WorkspaceWriter } from './repository.js' */
 import { states, priorities, modules, versions, tags, environments, canMove } from '../../shared/workspace.mjs'
+import { canCollaborate } from '../../shared/permissions.mjs'
 import { check, hasAccess, valid } from './workspace-rules.mjs'
 
 export const maxIssueTargets = 100
@@ -44,7 +45,7 @@ function applyFields(issue, fields, members, actor) {
       check(field === 'title' ? valid(value, 120) : typeof value === 'string' && value.length <= 5000)
     } else if (field === 'owner') {
       const owner = members.find((m) => m.id === value && hasAccess(m, issue.project))
-      check(value === 0 || owner)
+      check(value === 0 || (owner && canCollaborate(owner)), '负责人需要该项目的协作权限')
       display = owner?.name || '未分配'
     } else if (field === 'tags') {
       check(
@@ -67,12 +68,12 @@ function applyFields(issue, fields, members, actor) {
     changes.push('将' + labels[field] + '修改' + (display ? '为 ' + display : ''))
   }
   const reopened = previousState === 3 && issue.state === 0
-  const started = previousState === 0 && issue.state === 1
+  const started = previousState !== 1 && issue.state === 1
   if ((reopened || started) && issue.owner) {
     const owner = members.find((m) => m.id === issue.owner)
-    if (!owner || !hasAccess(owner, issue.project)) {
+    if (!owner || !hasAccess(owner, issue.project) || !canCollaborate(owner)) {
       issue.owner = 0
-      if (reopened) changes.push('将负责人修改为 未分配（原负责人已无项目权限）')
+      if (reopened) changes.push('将负责人修改为 未分配（原负责人已无项目协作权限）')
     }
   }
   if (issue.state === 1 && !issue.owner) {

@@ -1,4 +1,4 @@
-import { check } from '../workspace/workspace-rules.mjs'
+import { check, checkAttachmentWrite } from '../workspace/workspace-rules.mjs'
 import { openAttachmentStorage } from './attachment-storage.mjs'
 
 export function sqliteAttachments({ db, getIssue, getMembers, saveIssue, transaction }) {
@@ -42,6 +42,7 @@ export function sqliteAttachments({ db, getIssue, getMembers, saveIssue, transac
     upload(ctx, { name, type, width, height, data }, checkQuota) {
       return storage.change(transaction, ({ attach }) => {
         const { actor, issue } = issueFor(ctx)
+        checkAttachmentWrite(actor)
         checkQuota(list.all(issue.id), data.length)
         const time = Date.now()
         const { lastInsertRowid } = insert.run(
@@ -66,6 +67,7 @@ export function sqliteAttachments({ db, getIssue, getMembers, saveIssue, transac
     remove(ctx, checkDelete) {
       storage.change(transaction, ({ detach }) => {
         const { actor, issue } = issueFor(ctx)
+        checkAttachmentWrite(actor)
         const file = fileFor(ctx)
         checkDelete(actor, file)
         detach(file.id)

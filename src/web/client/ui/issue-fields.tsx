@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { ChevronDown, CircleCheck, CircleDashed, CircleDot, CircleStar, Clock3 } from 'lucide-react'
 import { states, priorities, modules, environments, versions, tags } from '../../../shared/workspace.mjs'
+import { canCollaborate } from '../../../shared/permissions.mjs'
 import { useApp, type Field, type Issue } from '../core/workspace'
 import { MenuItem, Popup } from './controls'
 import { Person } from './people'
@@ -81,6 +82,7 @@ export function Picker({
   trigger,
   className,
   choices,
+  ownerRequired,
   label,
   align,
 }: {
@@ -91,10 +93,14 @@ export function Picker({
   trigger?: ReactNode
   className?: string
   choices?: number[]
+  ownerRequired?: boolean
   label?: string
   align?: 'left' | 'right'
 }) {
-  const { members, issues } = useApp()
+  const { members, issues, user } = useApp()
+  if (!filter && !canCollaborate(user)) {
+    return <span className="read-value">{trigger ?? (value !== undefined && display(field, value))}</span>
+  }
   const values = {
     state: states,
     priority: priorities,
@@ -106,7 +112,7 @@ export function Picker({
   const options =
     choices ??
     (field === 'owner'
-      ? [0, ...members.map((m) => m.id)]
+      ? [...(ownerRequired ? [] : [0]), ...(filter ? members : members.filter(canCollaborate)).map((m) => m.id)]
       : field === 'reporter'
         ? reporterIds(issues)
         : values[field].map((_, i) => i))

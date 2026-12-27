@@ -1,5 +1,6 @@
 import { ChevronRight, UserPlus } from 'lucide-react'
-import { issueKey, roles } from '../../../shared/workspace.mjs'
+import { issueKey } from '../../../shared/workspace.mjs'
+import { isAdmin } from '../../../shared/permissions.mjs'
 import { useApp } from '../core/workspace'
 import { MemberAccess } from '../features/accounts/members'
 import { Metrics } from '../features/analytics/metrics'
@@ -10,13 +11,12 @@ import { Person } from '../ui/people'
 export function ProjectPages({ page, show }: { page: string; show: (name: string) => void }) {
   const { issues, user, go, open } = useApp()
   const active = issues.filter((i) => i.state !== 3)
-  const admin = roles[0] === user.role
   return (
     <section className="secondary">
       <div className="heading">
         <h1>{page}</h1>
         <div className="grow" />
-        {page === '团队成员' && admin && (
+        {page === '团队成员' && isAdmin(user) && (
           <button className="btn primary" onClick={() => show('邀请成员')}>
             <UserPlus size={16} />
             邀请成员
