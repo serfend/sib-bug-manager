@@ -29,7 +29,10 @@ import {
   versions,
   tags,
 } from '../../../../shared/workspace.mjs'
+import { sampleChangeValues } from '../../../../shared/sample-change.mjs'
+import { canChange, canCollaborate } from '../../../../shared/permissions.mjs'
 import { personal, personalFilters } from '../../core/navigation'
+import { productModelText } from '../../../../shared/product-model.mjs'
 import { relative, stamp } from '../../core/time'
 import { targets, useApp, type Filter, type Issue, type Field } from '../../core/workspace'
 import { IconButton, MenuItem, Popup } from '../../ui/controls'
@@ -37,8 +40,14 @@ import { display, fields, Picker } from '../../ui/issue-fields'
 import { Metrics } from '../analytics/metrics'
 import { Board } from './board'
 import { filterIssues } from './filters'
+import { ModelCaption, ModelCriterion, ProductModelMenu } from './product-model'
 import { columns, useIssueView, ViewMenu, ViewSettings } from './view-controls'
 import { pageSizes, sortKeys } from './views.mjs'
+
+function sampleChangeCells(issue: Issue) {
+  const { changed, content, verification } = sampleChangeValues(issue.sampleChange)
+  return [changed, content, verification]
+}
 
 function useExport() {
   const { directory, project, toast } = useApp()
@@ -46,7 +55,7 @@ function useExport() {
     const names = new Map(directory.map((m) => [m.id, m.name]))
     const name = (id: number) => (id ? names.get(id) ?? '成员 #' + id : '未分配')
     const rows = [
-      [...columns, '版本', '创建人', '创建时间', '描述', '环境', '标签'],
+      [...columns, '版本', '创建人', '创建时间', '产品型号', '样品是否变更', '变更内容', '验证类型', '描述', '环境', '标签'],
       ...issues.map((i) => [
         issueKey(i.id),
         i.title,
@@ -58,6 +67,8 @@ function useExport() {
         versions[i.version],
         name(i.reporter),
         stamp(i.created),
+        productModelText(i.productModel),
+        ...sampleChangeCells(i),
         i.description,
         environments[i.environment],
         i.tags.map((id) => tags[id]).join('、'),
@@ -80,7 +91,8 @@ function useExport() {
   }
 }
 export function Issues({ page, initial, create }: { page: string; initial: Filter; create: () => void }) {
-  const { issues, user, change, members, toast, go } = useApp()
+  const { issues, user, change, toast, go } = useApp()
+  const editable = canCollaborate(user)
   const model = useIssueView(page, initial)
   const { view, patch, navigate, activeId } = model
   const { mode, filters, q, sort, asc, size, hidden, compact } = view
@@ -115,14 +127,14 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
       (v) =>
         selection.some((i) => i.state !== v) && selection.every((i) => i.state === v || canMove(i, v, user)),
     )
-  const batchOwners = selection.some((i) => i.state === 1) ? members.map((m) => m.id) : undefined
+  const ownerRequired = selection.some((i) => i.state === 1)
   useEffect(() => {
     if (selection.length !== selectedIds.length) select(selection.map((i) => i.id))
     if (pageNo !== current) jump(current)
   }, [selection, selectedIds, pageNo, current])
   const extra = ['module', 'version', 'environment', 'tag', 'reporter'] as const
-  const active = Object.keys(filters) as Field[]
-  const details = active.filter((k) => extra.some((v) => k === v))
+  const active = Object.keys(filters) as (keyof Filter)[]
+  const details = active.filter((k) => k === 'productModel' || extra.some((v) => k === v))
   function clearPage() {
     select([])
     jump(1)
@@ -146,6 +158,13 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
     patch({ filters: next })
     clearPage()
   }
+  function filterModel(value?: string) {
+    const next = { ...filters }
+    if (value === undefined) delete next.productModel
+    else next.productModel = value
+    patch({ filters: next })
+    clearPage()
+  }
   function turn(page: number) {
     jump(page)
     select([])
@@ -164,7 +183,7 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
     toast('数据已变更，本次未修改任何缺陷。请核对最新数据后重新勾选')
   }, [conflict, updating, toast])
   async function batch(key: 'owner' | 'priority' | 'state', value: number) {
-    if (updating || !selection.length) return
+    if (!editable || updating || !selection.length) return
     const count = selection.filter((issue) => issue[key] !== value).length
     if (!count) return toast('所选缺陷的' + fields[key] + '已经是该值')
     setUpdating(count)
@@ -198,10 +217,12 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
           <Download size={16} />
           <span>{exportLabel}</span>
         </button>
-        <button className="btn primary" onClick={create}>
-          <Plus size={18} />
-          新建缺陷
-        </button>
+        {canChange(user, 'create') ? (
+          <button className="btn primary" onClick={create}>
+            <Plus size={18} />
+            新建缺陷
+          </button>
+        ) : <span className="access-level">只读</span>}
       </div>
       <Metrics
         issues={metricIssues}
@@ -215,6 +236,7 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
             <Search size={17} />
             <input
               aria-label="搜索缺陷"
+              title="搜索标题、编号、描述、模块、标签或产品型号"
               placeholder="搜索缺陷标题或编号"
               value={q}
               onChange={(e) => {
@@ -267,6 +289,17 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
                       />
                     </label>
                   ))}
+                  <label>
+                    产品型号
+                    <ProductModelMenu
+                      filter
+                      value={filters.productModel}
+                      onChange={(value) => {
+                        filterModel(value)
+                        close()
+                      }}
+                    />
+                  </label>
                 </div>
               )}
             </Popup>
@@ -299,8 +332,12 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
         <div className="applied">
           <span>找到 {found.length} 条</span>
           {active.map((f) => (
-            <button key={f} onClick={() => filter(f, -1)}>
-              {fields[f]}：{display(f, filters[f]!)}
+            <button key={f} onClick={() => f === 'productModel' ? filterModel() : filter(f, -1)}>
+              {f === 'productModel' ? (
+                <ModelCriterion value={filters[f]!} />
+              ) : (
+                <>{fields[f]}：{display(f, filters[f]!)}</>
+              )}
               <X size={13} />
             </button>
           ))}
@@ -316,13 +353,14 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
       ) : selection.length > 0 && (
         <div className="bulk">
           <strong>已选 {selection.length} 条</strong>
-          {(['owner', 'priority', 'state'] as const).map((k) =>
+          {editable && (['owner', 'priority', 'state'] as const).map((k) =>
             k === 'state' && !batchStates.length ? null : (
               <Picker
                 key={k}
                 field={k}
                 label={'批量修改' + fields[k]}
-                choices={k === 'state' ? batchStates : k === 'owner' ? batchOwners : undefined}
+                choices={k === 'state' ? batchStates : undefined}
+                ownerRequired={ownerRequired}
                 onChange={(v) => batch(k, v)}
               />
             ),
@@ -501,7 +539,7 @@ function Row({
   disabled: boolean
   toggle: () => void
 }) {
-  const { open, change, user, members } = useApp()
+  const { open, change, user } = useApp()
   const comments = i.history.filter((h) => h.text).length
   const watching = i.followers.includes(user.id)
   const update = (k: Exclude<Field, 'reporter'>, v: number) =>
@@ -533,6 +571,7 @@ function Row({
             </span>
           )}
         </div>
+        <ModelCaption value={i.productModel} />
       </td>
       {(['priority', 'state', 'module', 'owner'] as const).map(
         (k) =>
@@ -544,12 +583,11 @@ function Row({
                 className="quick"
                 onChange={(v) => update(k, v)}
                 label={issueKey(i.id) + ' ' + fields[k]}
+                ownerRequired={i.state === 1}
                 choices={
                   k === 'state'
                     ? states.map((_, x) => x).filter((s) => i.state === s || canMove(i, s, user))
-                    : k === 'owner' && i.state === 1
-                      ? members.map((m) => m.id)
-                      : undefined
+                    : undefined
                 }
                 trigger={display(k, i[k])}
               />
@@ -592,7 +630,7 @@ function Row({
                 <Star size={15} />
                 {watching ? '取消关注' : '关注缺陷'}
               </MenuItem>
-              {i.owner !== user.id && (
+              {canCollaborate(user) && i.owner !== user.id && (
                 <MenuItem
                   onClick={() => {
                     close()

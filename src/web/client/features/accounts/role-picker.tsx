@@ -1,0 +1,55 @@
+import { useId } from 'react'
+import { accessLevel, assignableRoles, roles } from '../../../../shared/permissions.mjs'
+
+const descriptions = {
+  只读: '可查看缺陷和归档方案、下载附件、关注和标记已读。不能修改项目内容或验收。',
+  协作: '可新建、编辑、流转和评论缺陷，归档验证方案，上传附件并删除自己的附件。仅可验收自己创建的缺陷。',
+  验收: '拥有协作权限，还可验收授权项目中其他成员创建的缺陷。',
+  管理: '可在全部项目中协作和验收，管理项目、成员、邀请及所有附件。管理员角色不可转授。',
+}
+
+export function Level({ role }: { role: string }) {
+  const level = accessLevel(role)
+  return <span className="access-level" data-level={level} title={descriptions[level]}>{level}</span>
+}
+
+export function AccessGuide() {
+  return (
+    <details className="access-guide">
+      <summary>权限等级说明</summary>
+      {Object.entries(descriptions).map(([level, description]) => {
+        const names = roles.filter((role) => accessLevel(role) === level)
+        return (
+          <div key={level}>
+            <Level role={names[0]} />
+            <div>
+              <strong>{names.join('、')}</strong> · {description}
+            </div>
+          </div>
+        )
+      })}
+    </details>
+  )
+}
+
+export function RolePicker({ label, role, disabled, onChange }: {
+  label: string
+  role: string
+  disabled: boolean
+  onChange: (role: string) => void
+}) {
+  const hint = useId()
+  return (
+    <div className="field">
+      <label>
+        {label}
+        <select disabled={disabled} value={role} aria-describedby={hint} onChange={(e) => onChange(e.target.value)}>
+          {assignableRoles.map((r) => (
+            <option key={r} value={r}>{r} · {accessLevel(r)}</option>
+          ))}
+        </select>
+      </label>
+      <p id={hint} className="access-hint" aria-live="polite">{descriptions[accessLevel(role)]}</p>
+    </div>
+  )
+}

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { openStore } from '../../api/store.mjs'
 import { sqliteAccounts } from '../../api/sqlite/sqlite-accounts.mjs'
+import { sqliteAttachments } from '../../api/sqlite/sqlite-attachments.mjs'
 import { openTeamPostgres } from '../../api/postgres/store.mjs'
 import { roles } from '../../shared/workspace.mjs'
 import { isolated, temporaryCluster } from '../fixtures/postgres-cluster.mjs'
@@ -36,13 +37,19 @@ async function exercise(store, clock) {
   )
   await admin.change({ kind: 'rename', project, name: 'B3', baseName: 'B2' })
   assert.equal((await admin.snapshot()).projects.find((p) => p.id === project).name, 'B3')
+  const sampleChange = { changed: true, content: '外壳标识调整', verification: 'both' }
   const id = await admin.change({
-    kind: 'create', project: 1, fields: { title: 'A1', tags: [2, 0, 2], owner: member.id },
+    kind: 'create', project: 1,
+    fields: { title: 'A1', tags: [2, 0, 2], owner: member.id, productModel: 'A-01', sampleChange },
   })
   const other = await admin.change({ kind: 'create', project, fields: { title: 'B1' } })
   const targets = [{ id, rev: 1 }]
-  assert.deepEqual((await member.snapshot()).issues[0].tags, [2, 0, 2])
-  await member.change({ kind: 'edit', targets, fields: { state: 1, tags: [1, 2] } })
+  const created = (await member.snapshot()).issues[0]
+  assert.deepEqual(created.tags, [2, 0, 2])
+  assert.deepEqual(created.sampleChange, sampleChange)
+  await member.change({
+    kind: 'edit', targets, fields: { state: 1, tags: [1, 2], sampleChange: { verification: 'inVivo' } },
+  })
   const through = (await member.snapshot()).issues[0].history.at(-1).time
   await admin.change({ kind: 'comment', targets, text: '新消息' })
   await member.change({ kind: 'seen', through })
@@ -70,6 +77,7 @@ async function exercise(store, clock) {
   assert.deepEqual(view.projects.map((item) => item.id), [1])
   assert.deepEqual(view.issues.map((item) => item.id), [id])
   assert.equal(view.issues[0].rev, 2)
+  assert.deepEqual(view.issues[0].sampleChange, { verification: 'inVivo' })
   assert.deepEqual(view.issues[0].followers, [admin.id, member.id])
   assert.equal(view.issues[0].history.at(-1).text, '已确认')
   // A delayed writer with an older clock must not make notifications unread again.
@@ -94,7 +102,32 @@ async function exercise(store, clock) {
   assert.equal(reopened.owner, 0)
   const claimed = await transition(10, 1)
   assert.equal(claimed.owner, admin.id)
-  return { admin: before, member: view, reopened, claimed }
+  // The issue and its history use separate extension fields in both stores.
+  const plan = { name: '标识复核', steps: '核对记录', expected: '记录一致', conclusion: '' }
+  await admin.change({ kind: 'archivePlan', targets: [{ id, rev: claimed.rev }], plan })
+  // Simulate a slow upload: the role changes between authorization and storage.
+  const attachments = store.attachments ?? sqliteAttachments(store)
+  const ctx = { issue: other, session: 'member', recheck: () => accounts.current('member') }
+  await attachments.authorize(await accounts.current('member'), ctx, 'POST')
+  await accounts.changeMember('admin', () => ({ id: member.id, role: '观察员', projects: [1, project] }))
+  await assert.rejects(
+    async () => attachments.upload(ctx, { data: Buffer.from('late') }, () => assert.fail('unexpected write')),
+    { status: 403 },
+  )
+  assert.deepEqual((await attachments.list(ctx)).files, [])
+  const latest = [{ id, rev: claimed.rev + 1 }]
+  await assert.rejects(member.change({ kind: 'archivePlan', targets: latest, plan }), { status: 403 })
+  await assert.rejects(admin.change({ kind: 'archivePlan', targets: [{ id, rev: claimed.rev }], plan }), { status: 409 })
+  await admin.change({ kind: 'archivePlan', targets: latest, plan: { ...plan, conclusion: '一致' }, basedOn: 1 })
+  await admin.change({ kind: 'edit', targets: [{ id, rev: claimed.rev + 2 }], fields: { priority: 1 } })
+  const archived = (await admin.snapshot()).issues.find((item) => item.id === id)
+  assert.equal(archived.productModel, 'A-01')
+  assert.deepEqual(archived.sampleChange, { verification: 'inVivo' })
+  assert.equal(archived.planVersion, 2)
+  assert.deepEqual(archived.history.slice(-3, -1).map((event) => event.archivedPlan), [
+    { ...plan, version: 1 }, { ...plan, version: 2, basedOn: 1, conclusion: '一致' },
+  ])
+  return { admin: before, member: view, reopened, claimed, archived }
 }
 
 test('SQLite and PostgreSQL preserve identical workspace snapshots, visibility and rollback', isolated, async (t) => {

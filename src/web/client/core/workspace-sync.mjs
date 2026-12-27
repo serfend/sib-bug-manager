@@ -27,12 +27,22 @@ function merge(data, { issues, projects, members, seen }) {
   return next
 }
 
+function roleOnlyReset(current, next) {
+  if (!current.actor || current.actor !== next.actor) return false
+  const before = current.members.find((m) => m.id === current.actor)
+  const after = next.members.find((m) => m.id === next.actor)
+  if (!before || !after || before.role === after.role) return false
+  const visible = new Set(next.projects.map((p) => p.id))
+  return current.projects.length === visible.size && current.projects.every((p) => visible.has(p.id))
+}
+
 export function createSyncClient({ request, publish, online, unauthorized }) {
   const controller = new AbortController()
   const { signal } = controller
   let cursor = ''
   let data
   let loading = false
+  let retained = false
   let legacy = false
   let retry
 
@@ -65,8 +75,12 @@ export function createSyncClient({ request, publish, online, unauthorized }) {
       if (!next || (more && next === cursor)) throw Error('Invalid sync cursor')
       const previous = data
       if (type === 'reset') {
-        // Don't display the old scope while loading pages under new permissions.
-        if (data && !loading && more) publish(undefined)
+        // Apply a new role immediately without unmounting drafts. Never keep a
+        // previous scope or a partial page across a grant change or another reset.
+        if (data && more && (!loading || retained)) {
+          retained = !loading && roleOnlyReset(data, fields)
+          publish(retained ? { ...fields, issues: data.issues } : undefined)
+        }
         // Non-sticky routing between independent journals can invalidate every page.
         // Fall back to a single authenticated snapshot instead of spinning forever.
         if (loading && more && ++restarts > 1) {
@@ -85,6 +99,7 @@ export function createSyncClient({ request, publish, online, unauthorized }) {
       if (!more) {
         if (loading || previous !== data) publish(data)
         loading = false
+        retained = false
         return
       }
       loading = true

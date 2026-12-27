@@ -1,17 +1,19 @@
-import { check, hasAccess } from '../workspace/workspace-rules.mjs'
+import { attachmentLabel } from '../../shared/attachments.mjs'
+import { check, checkAttachmentWrite, hasAccess } from '../workspace/workspace-rules.mjs'
 import { verifyBytes } from '../attachments/attachment-files.mjs'
 import { checksum, postgresFiles } from './files.mjs'
 import { requireSession, teamWriter } from './team.mjs'
 import { appendHistory } from './issues.mjs'
 
-const columns = 'id, "user", name, type, size, width, height, created'
+const columns = 'id, "user", name, type, size, width, height, created, kind'
 const metadata = (tx, issue) =>
   tx.all(`SELECT ${columns} FROM attachments WHERE issue=$1 ORDER BY id`, [issue])
 
-async function authorize(tx, ctx, lock = false) {
+async function authorize(tx, ctx, writing = false) {
   const actor = await requireSession(tx, ctx.session)
-  const issue = await tx.one('SELECT project FROM issues WHERE id=$1' + (lock ? ' FOR UPDATE' : ''), [ctx.issue])
+  const issue = await tx.one('SELECT project FROM issues WHERE id=$1' + (writing ? ' FOR UPDATE' : ''), [ctx.issue])
   check(issue && hasAccess(actor, issue.project), '缺陷不存在或无权访问', 404)
+  if (writing) checkAttachmentWrite(actor)
   return actor
 }
 
@@ -45,7 +47,7 @@ export async function postgresAttachments(db) {
         files: await metadata(tx, ctx.issue),
       }))
     },
-    upload(ctx, { name, type, data, width, height }, checkQuota) {
+    upload(ctx, { name, type, data, width, height, kind }, checkQuota) {
       return write(async (tx) => {
         const actor = await authorize(tx, ctx, true)
         checkQuota(await metadata(tx, ctx.issue), data.length)
@@ -53,10 +55,10 @@ export async function postgresAttachments(db) {
         const sha256 = checksum(data)
         const key = files ? await files.write(tx, data, sha256) : null
         const file = await tx.one(`INSERT INTO attachments
-          (issue,"user",name,type,size,width,height,created,data,key,sha256)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING ${columns}`,
-          [ctx.issue, actor.id, name, type, data.length, width, height, time, key ? null : data, key, sha256])
-        await record(tx, ctx.issue, actor, time, '上传了附件「' + name + '」')
+          (issue,"user",name,type,size,width,height,created,kind,data,key,sha256)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING ${columns}`,
+          [ctx.issue, actor.id, name, type, data.length, width, height, time, kind, key ? null : data, key, sha256])
+        await record(tx, ctx.issue, actor, time, '上传了' + attachmentLabel(kind) + '「' + name + '」')
         return file
       }, { change: () => ({ issues: [ctx.issue] }) })
     },
@@ -82,7 +84,7 @@ export async function postgresAttachments(db) {
           tx.afterCommit(() => files.discard(file.key))
         }
         await tx.query('DELETE FROM attachments WHERE id=$1', [file.id])
-        await record(tx, ctx.issue, actor, Date.now(), '删除了附件「' + file.name + '」')
+        await record(tx, ctx.issue, actor, Date.now(), '删除了' + attachmentLabel(file.kind) + '「' + file.name + '」')
       }, { change: () => ({ issues: [ctx.issue] }) })
     },
   }

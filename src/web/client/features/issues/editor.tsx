@@ -1,10 +1,15 @@
 import { useState } from 'react'
 import { Check, ChevronRight } from 'lucide-react'
+import { sameSampleChange } from '../../../../shared/sample-change.mjs'
 import { issueKey, tags } from '../../../../shared/workspace.mjs'
+import { productModelError, productModelText } from '../../../../shared/product-model.mjs'
+import { canCollaborate } from '../../../../shared/permissions.mjs'
 import { targets, useApp, type Draft, type Issue } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
 import { display, fields, Picker } from '../../ui/issue-fields'
 import { AttachmentPicker, useAttachmentQueue } from './attachments'
+import { modelLabel, ProductModelInput } from './product-model'
+import { SampleChangeDetails, SampleChangeFields, sampleChangeSummary, sampleContentMissing } from './sample-change'
 import { canDiscard, usePageGuard, useSubmission, type DraftStatus } from '../../core/draft-guard'
 
 const defaults: Draft = {
@@ -14,15 +19,20 @@ const defaults: Draft = {
   priority: 2,
   module: 0,
   version: 0,
+  productModel: '',
   environment: 1,
   tags: [],
+  sampleChange: undefined,
 }
+const draftKeys = Object.keys(defaults) as (keyof Draft)[]
 
 function changedKeys(draft: Draft, base: Draft) {
-  return (Object.keys(defaults) as (keyof Draft)[]).filter((key) => {
+  return draftKeys.filter((key) => {
     if (key === 'title') return draft.title.trim() !== base.title.trim()
+    if (key === 'productModel') return productModelText(draft[key]) !== productModelText(base[key])
     if (key === 'tags')
       return draft.tags.length !== base.tags.length || draft.tags.some((id) => !base.tags.includes(id))
+    if (key === 'sampleChange') return !sameSampleChange(draft[key], base[key])
     return draft[key] !== base[key]
   })
 }
@@ -37,10 +47,13 @@ function similarity(a: string, b: string) {
   for (let i = 1; i < x.length; i++) if (y.includes(x.slice(i - 1, i + 1))) common++
   return (2 * common) / (x.length + y.length - 2)
 }
-function summary(key: keyof Draft, v: Draft[keyof Draft]) {
+function summary(key: keyof Draft, draft: Draft) {
+  if (key === 'sampleChange') return sampleChangeSummary(draft[key])
+  if (key === 'productModel') return modelLabel(productModelText(draft[key]))
+  const v = draft[key]
   if (typeof v === 'string') return v || '无'
   if (Array.isArray(v)) return v.map((i) => tags[i]).join('、') || '无'
-  if (key === 'title' || key === 'description' || key === 'tags') return null
+  if (v === undefined || key === 'title' || key === 'description' || key === 'tags') return null
   return display(key, v)
 }
 function Reconcile({
@@ -55,15 +68,11 @@ function Reconcile({
   merge: (next: Draft) => void
 }) {
   const [choices, pick] = useState<Partial<Record<keyof Draft, 'mine' | 'theirs'>>>({})
-  const changed = (Object.keys(draft) as (keyof Draft)[]).filter(
-    (k) => JSON.stringify(base[k]) !== JSON.stringify(latest[k]),
-  )
-  const conflicts = changed.filter(
-    (k) =>
-      JSON.stringify(draft[k]) !== JSON.stringify(base[k]) &&
-      JSON.stringify(draft[k]) !== JSON.stringify(latest[k]),
-  )
-  const names = { ...fields, description: '缺陷描述', title: '标题', tags: '标签' }
+  const changed = changedKeys(latest, base)
+  const mine = changedKeys(draft, base)
+  const different = changedKeys(draft, latest)
+  const conflicts = changed.filter((k) => mine.includes(k) && different.includes(k))
+  const names = { ...fields, description: '缺陷描述', title: '标题', productModel: '产品型号', tags: '标签', sampleChange: '样品变更与验证' }
   function apply() {
     const updates = changed
       .filter((k) => !conflicts.includes(k) || choices[k] === 'theirs')
@@ -89,7 +98,7 @@ function Reconcile({
                 onChange={() => pick({ ...choices, [k]: option })}
               />
               {option === 'mine' ? '我的草稿：' : '最新版本：'}
-              {summary(k, option === 'mine' ? draft[k] : latest[k])}
+              {summary(k, option === 'mine' ? draft : latest)}
             </label>
           ))}
         </section>
@@ -110,13 +119,17 @@ export function Editor({
   existing?: Issue
   background?: DraftStatus
 }) {
-  const { change, open, issues, project, members } = useApp()
+  const { change, open, issues, project, user } = useApp()
+  const editable = canCollaborate(user)
   // A membership update can switch the workspace to a different project mid-draft.
   const [sourceProject] = useState(project.id)
   const projectChanged = sourceProject !== project.id
   const [draft, set] = useState<Draft>(() => {
-    const { title, description, owner, priority, module, version, environment, tags } = existing ?? defaults
-    return { title, description, owner, priority, module, version, environment, tags }
+    const { title, description, owner, priority, module, version, productModel, environment, tags } = existing ?? defaults
+    return {
+      title, description, owner, priority, module, version, environment, tags,
+      productModel: productModelText(productModel), sampleChange: existing?.sampleChange,
+    }
   })
   const [saving, save] = useSubmission()
   const queue = useAttachmentQueue()
@@ -134,7 +147,9 @@ export function Editor({
     modified: created === undefined && changed.length > 0,
     attachments: queue.pending.length > 0,
   }
-  const submitDisabled = !draft.title.trim() || saving || conflict || (!!base && !status.modified)
+  const modelError = productModelError(draft.productModel ?? '')
+  const submitDisabled = !draft.title.trim() || !!modelError || sampleContentMissing(draft.sampleChange) ||
+    saving || conflict || (!!base && !status.modified)
   usePageGuard({
     ...status,
     comment: background?.comment,
@@ -146,9 +161,15 @@ export function Editor({
     if (created !== undefined && !projectChanged) open(created)
   }
   function submit() {
-    if (projectChanged || submitDisabled) return
+    if (!editable || projectChanged || submitDisabled) return
     return save(async () => {
-      const fields = { ...draft, title: draft.title.trim() }
+      const fields: Draft = {
+        ...draft,
+        title: draft.title.trim(),
+        productModel: productModelText(draft.productModel),
+      }
+      if (!base && !fields.productModel) delete fields.productModel
+      if (!base && !changed.includes('sampleChange')) delete fields.sampleChange
       const result =
         created ??
         (await change(
@@ -170,18 +191,28 @@ export function Editor({
       if (!existing) open(result)
     })
   }
-  if (projectChanged) {
+  if (projectChanged || !editable) {
     return (
-      <Modal title="原项目已不可用" close={dismiss}>
-        <p className="warning" role="alert">项目权限已变更，无法继续提交到原项目。</p>
+      <Modal title={projectChanged ? '原项目已不可用' : '权限已变为只读'} close={dismiss}>
+        <p className="warning" role="alert">
+          {projectChanged ? '项目权限已变更，无法继续提交到原项目。' :
+            created ? issueKey(created) + ' 已创建，无法继续上传附件。' : '草稿已保留，可复制内容，无法提交。'}
+        </p>
         <label className="field">
           缺陷标题
           <input readOnly value={draft.title} />
         </label>
+        {draft.productModel && (
+          <label className="field">
+            产品型号
+            <input readOnly value={draft.productModel} />
+          </label>
+        )}
         <label className="field">
           缺陷描述
           <textarea readOnly rows={5} value={draft.description} />
         </label>
+        <SampleChangeDetails value={draft.sampleChange} />
       </Modal>
     )
   }
@@ -283,12 +314,22 @@ export function Editor({
             <Picker
               field={k}
               value={draft[k]}
-              choices={k === 'owner' && latest?.state === 1 ? members.map((m) => m.id) : undefined}
+              ownerRequired={latest?.state === 1}
               onChange={(v) => !saving && set({ ...draft, [k]: v })}
             />
           </div>
         ))}
+        <ProductModelInput
+          value={draft.productModel ?? ''}
+          error={modelError}
+          onChange={(productModel) => set({ ...draft, productModel })}
+        />
       </fieldset>
+      <SampleChangeFields
+        value={draft.sampleChange}
+        disabled={saving}
+        onChange={(sampleChange) => set({ ...draft, sampleChange })}
+      />
       <div className="field">
         标签
         <div className="tags">

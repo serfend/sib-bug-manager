@@ -18,14 +18,12 @@ import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { attachmentFiles } from '../../api/attachments/attachment-files.mjs'
+import { attachmentSource } from '../../api/postgres/import-attachments.mjs'
 import { openAttachmentStorage } from '../../api/sqlite/attachment-storage.mjs'
 import { startService } from '../../api/service.mjs'
 import { openStore } from '../../api/store.mjs'
+import { png } from '../fixtures/attachment-png.mjs'
 
-const png = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAEklEQVR4nGL5//8/AxiwMMAAAAAA///dzzkqAAAABklEQVQDADZWAwbJXWjnAAAAAElFTkSuQmCC',
-  'base64',
-)
 const log = Buffer.from('测试日志\r\nline 2')
 const tool = fileURLToPath(new URL('../../api/migrate-attachments.mjs', import.meta.url))
 const bytes = async (response) => Buffer.from(await response.arrayBuffer())
@@ -80,13 +78,14 @@ function fixture(t) {
   }
   function client() {
     let cookie = ''
-    return async (path, { body, name, method = body ? 'POST' : 'GET', status = name ? 201 : 200 } = {}) => {
+    return async (path, { body, name, kind, method = body ? 'POST' : 'GET', status = name ? 201 : 200 } = {}) => {
       const response = await fetch(service.url + '/team/api/' + path, {
         method,
         headers: {
           cookie,
           'Content-Type': name ? 'application/octet-stream' : 'application/json',
           ...(name && { 'X-Sib-Filename': encodeURIComponent(name) }),
+          ...(kind && { 'X-Sib-Attachment-Kind': kind }),
         },
         body: name ? body : JSON.stringify(body),
       })
@@ -170,7 +169,7 @@ test('independent teams isolate files, enforce project access and preserve histo
     body: { kind: 'create', project: 2, fields: { title: '项目 B' } },
   })
   const team = attachments(result)
-  const image = await admin(team, { name: '截图.png', body: png })
+  const image = await admin(team, { name: '截图.png', kind: 'current-output', body: png })
   assert.equal(image.id, first.id)
   assert.equal(image.width, 3)
   assert.equal(image.height, 2)
@@ -181,6 +180,7 @@ test('independent teams isolate files, enforce project access and preserve histo
   await dev(team, { status: 404 })
   await dev(team + '/1?preview=1', { status: 404 })
   await dev(team, { name: 'x.log', body: log, status: 404 })
+  await dev(team, { name: 'x.png', kind: 'current-output', body: png, status: 404 })
   await dev(team + '/1', { method: 'DELETE', status: 404 })
   await admin('admin/member', { body: { id: member, role: '开发工程师', projects: [1, 2] } })
   assert.equal((await dev(team)).attachments[0].canDelete, false)
@@ -194,6 +194,7 @@ test('independent teams isolate files, enforce project access and preserve histo
   assert.match(b.refs[0].key, /^[0-9a-f-]{36}$/)
   assert.deepEqual(readFileSync(b.paths[0]), png)
   await start()
+  assert.equal((await dev(team)).attachments[0].kind, 'current-output')
   const preview = await dev(team + '/1?preview=1')
   assert.match(preview.headers.get('content-disposition'), /^inline/)
   assert.deepEqual(await bytes(preview), png)
@@ -314,6 +315,55 @@ function legacyDatabase(filename) {
     store.close()
   }
 }
+
+test('legacy kinds, current output and sync survive BLOB migration, restart and PostgreSQL export', async (t) => {
+  const { filename, root, start, stop, client, cli } = fixture(t)
+  const path = legacyDatabase(filename)
+  const readExport = () => database(filename, (db) => {
+    db.exec('PRAGMA query_only=ON')
+    const source = attachmentSource(db)
+    assert.ok(source.columns.includes('kind'))
+    return [...source.rows()]
+  })
+  assert.deepEqual(readExport().map((row) => row.kind), ['general', 'general'])
+  delete process.env.SIB_ATTACHMENT_ROOT
+  await start()
+  const owner = client()
+  await owner('auth/register', {
+    body: { login: 'owner', name: '管理员', password: 'test-only-123456', project: 'A' },
+  })
+  const existing = (await owner(path)).attachments
+  assert.deepEqual(existing.map((file) => file.kind), ['general', 'general'])
+  const before = await owner('sync')
+  const chart = await owner(path, { name: 'old.png', kind: 'current-output', body: png })
+  const delta = await owner('sync?cursor=' + encodeURIComponent(before.cursor))
+  assert.equal(delta.type, 'delta')
+  assert.equal(delta.issues.length, 1)
+  assert.equal(delta.issues[0].rev, before.issues[0].rev)
+  assert.equal(delta.issues[0].history.at(-1).action, '上传了电流输出图「old.png」')
+  assert.doesNotMatch(JSON.stringify(delta), /iVBOR|sha256/)
+  await stop()
+
+  database(filename, (db) => {
+    assert.throws(() => db.exec("UPDATE attachments SET kind='current-output' WHERE id=1"), /CHECK/)
+    assert.throws(() => db.exec("UPDATE attachments SET kind='other' WHERE id=2"), /CHECK/)
+  })
+  process.env.SIB_ATTACHMENT_ROOT = root
+  assert.equal(cli('copy').copied, 3)
+  assert.equal(cli('prune-blobs', { confirm: true }).pruned, 3)
+  const rows = readExport()
+  assert.deepEqual(rows.map((row) => row.kind), ['general', 'general', 'current-output'])
+  assert.deepEqual(rows[2].data, png)
+  await start()
+  assert.deepEqual((await owner(path)).attachments, [...existing, chart])
+  assert.deepEqual(await bytes(await owner(path + '/' + chart.id)), png)
+  const resumed = await owner('sync')
+  await owner(path + '/' + chart.id, { method: 'DELETE', status: 204 })
+  const removed = await owner('sync?cursor=' + encodeURIComponent(resumed.cursor))
+  assert.equal(removed.type, 'delta')
+  assert.equal(removed.issues[0].history.at(-1).action, '删除了电流输出图「old.png」')
+  assert.deepEqual((await owner(path)).attachments, existing)
+})
 
 test('offline CLI resumes legacy migration, verifies both copies and requires explicit, atomic BLOB pruning', async (t) => {
   const { filename, root, cli, client, start, stop } = fixture(t)

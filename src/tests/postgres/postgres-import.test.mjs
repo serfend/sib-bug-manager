@@ -9,10 +9,11 @@ import { openPostgres } from '../../api/postgres/connection.mjs'
 import { openTeamPostgres } from '../../api/postgres/store.mjs'
 import { migrateTeam } from '../../api/postgres/import.mjs'
 import { isolated, temporaryCluster } from '../fixtures/postgres-cluster.mjs'
+import { png } from '../fixtures/attachment-png.mjs'
 
 function request(service) {
   let cookie
-  return async (path, body) => {
+  return async (path, body, headers) => {
     const file = Buffer.isBuffer(body)
     const res = await fetch(service.url + '/team/api/' + path, {
       method: body ? 'POST' : 'GET',
@@ -20,6 +21,7 @@ function request(service) {
         cookie: cookie || '',
         'content-type': file ? 'application/octet-stream' : 'application/json',
         'x-sib-filename': 'transfer.log',
+        ...headers,
       },
       body: file ? body : JSON.stringify(body),
     })
@@ -28,6 +30,49 @@ function request(service) {
     return res.headers.get('content-type')?.includes('application/json') ? res.json() : res.text()
   }
 }
+
+test('PostgreSQL preserves current output through import, verification and native uploads', isolated, async (t) => {
+  const { root, url } = await temporaryCluster(t)
+  const base = join(root, 'output.sqlite')
+  const filename = base + '.team'
+  const owner = { login: 'owner', password: 'output-import-test', project: '项目', name: '成员' }
+  const path = 'issues/1/attachments'
+  const image = { 'x-sib-filename': 'wave.png' }
+  const chart = { ...image, 'x-sib-attachment-kind': 'current-output' }
+  delete process.env.SIB_SETUP_KEY
+  delete process.env.SIB_ATTACHMENT_ROOT
+  const source = await startService({ filename: base, port: 0 })
+  let expected
+  try {
+    const call = request(source)
+    await call('auth/register', owner)
+    await call('changes', { kind: 'create', project: 1, fields: { title: '电流异常' } })
+    expected = [await call(path, png, image), await call(path, png, chart)]
+  } finally {
+    await source.close()
+  }
+  await migrateTeam({ filename, url, importing: true })
+  const db = await openPostgres(url)
+  try {
+    await db.write((tx) => tx.query("UPDATE attachments SET kind='general' WHERE id=2"))
+    await assert.rejects(migrateTeam({ filename, url }), /attachments/)
+    await db.write((tx) => tx.query("UPDATE attachments SET kind='current-output' WHERE id=2"))
+    await migrateTeam({ filename, url })
+  } finally {
+    await db.close()
+  }
+  const target = await startService({ filename: ':memory:', port: 0, teamPostgresUrl: url })
+  try {
+    const call = request(target)
+    await call('auth/login', owner)
+    assert.deepEqual((await call(path)).attachments, expected)
+    const added = await call(path, png, chart)
+    assert.equal(added.kind, 'current-output')
+    assert.deepEqual((await call(path)).attachments, [...expected, added])
+  } finally {
+    await target.close()
+  }
+})
 
 test('offline import verifies content, retains ids and rejects merges, broken files and demo data', isolated, async (t) => {
   const { root, url } = await temporaryCluster(t)
@@ -133,6 +178,7 @@ test('legacy SQLite JSON and BLOB migrate on a private copy, preserving explicit
   original.extraFlag = { enabled: true }
   const legacy = new DatabaseSync(filename)
   legacy.exec(`
+    ALTER TABLE attachments DROP COLUMN kind;
     DROP TABLE issue_history;
     DROP TABLE issue_followers;
     DROP TABLE issue_tags;
@@ -161,6 +207,7 @@ test('legacy SQLite JSON and BLOB migrate on a private copy, preserving explicit
     assert.equal(updated.history.at(-1).text, 'new')
     const bytes = await store.attachments.download({ issue: 1, id: 1, session: 'sample' })
     assert.equal(bytes.data.toString(), 'blob')
+    assert.equal((await store.attachments.list({ issue: 1, session: 'sample' })).files[0].kind, 'general')
     const second = await store.mutate({
       kind: 'create', project: 1, actor: row.member, fields: { title: 'constraint target' },
     }, 'sample')

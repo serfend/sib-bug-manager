@@ -1,36 +1,45 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
+  Activity,
   ChevronLeft,
   ChevronRight,
   Download,
   FileImage,
   FileText,
   ImageOff,
-  Paperclip,
   RotateCw,
   Trash2,
   X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
+import {
+  attachmentKindHeader,
+  attachmentLabel,
+  currentOutput,
+  isAttachmentImage,
+} from '../../../../shared/attachments.mjs'
 import { apiFetch, apiPath } from '../../core/api'
+import { canCollaborate, canDeleteAttachment } from '../../../../shared/permissions.mjs'
 import { useSubmission } from '../../core/draft-guard'
 import { relative, stamp } from '../../core/time'
 import { useApp, type Issue } from '../../core/workspace'
 import { IconButton } from '../../ui/controls'
+import { AttachmentInputs, type AttachmentKind } from './attachment-inputs'
 
 type Attachment = {
   id: number
   name: string
   size: number
   type: 'image/png' | 'image/jpeg' | 'text/plain'
+  kind: AttachmentKind
   width: number | null
   height: number | null
   user: number
   created: number
   canDelete: boolean
 }
-type Pending = { file: File; error?: string }
+type Pending = { file: File; kind: AttachmentKind; error?: string }
 const MB = 1024 * 1024
 const defaults = { count: 10, file: 5 * MB, total: 20 * MB }
 const path = (id: number, suffix = '') => 'issues/' + id + '/attachments' + suffix
@@ -40,6 +49,15 @@ const size = (n: number) =>
   n >= MB ? +(n / MB).toFixed(1) + ' MB' : n >= 1024 ? +(n / 1024).toFixed(1) + ' KB' : n + ' B'
 const errorText = (err: unknown) =>
   err instanceof Error && !(err instanceof TypeError) ? err.message : '连接失败，请稍后重试'
+
+function CurrentOutputLabel() {
+  return (
+    <small className="evidence-current">
+      <Activity size={14} aria-hidden="true" />
+      {attachmentLabel(currentOutput)}
+    </small>
+  )
+}
 
 async function request(url: string, actor: number, options: RequestInit = {}) {
   const res = await apiFetch(url, { ...options, headers: { 'X-Sib-Actor': String(actor), ...options.headers } })
@@ -55,22 +73,32 @@ export function useAttachmentQueue() {
   const { user, toast } = useApp()
   const [pending, setPending] = useState<Pending[]>([])
   const [progress, setProgress] = useState('')
+  const writable = useRef(false)
+  useLayoutEffect(() => {
+    writable.current = canCollaborate(user)
+    return () => { writable.current = false }
+  }, [user.role])
   async function upload(issue: number, added?: Pending[]) {
     const batch = added ?? pending
     const failed: Pending[] = []
-    for (const [index, { file }] of batch.entries()) {
-      setProgress(`正在上传 ${index + 1}/${batch.length}`)
+    for (const [index, { file, kind }] of batch.entries()) {
+      if (!writable.current) {
+        failed.push(...batch.slice(index))
+        break
+      }
+      setProgress(`正在上传${attachmentLabel(kind)} ${index + 1}/${batch.length}`)
       try {
         await request(path(issue), user.id, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/octet-stream',
             'X-Sib-Filename': encodeURIComponent(file.name),
+            ...(kind === currentOutput && { [attachmentKindHeader]: kind }),
           },
           body: file,
         })
       } catch (err) {
-        failed.push({ file, error: errorText(err) })
+        failed.push({ file, kind, error: errorText(err) })
       }
     }
     setProgress('')
@@ -100,15 +128,14 @@ export function AttachmentPicker({
   children?: ReactNode
 }) {
   const { pending, setPending, progress, upload } = queue
-  const { toast } = useApp()
-  const input = useRef<HTMLInputElement>(null)
-  const [dragging, drag] = useState(false)
+  const { toast, user } = useApp()
+  const editable = canCollaborate(user)
   const [problem, report] = useState('')
-  const busy = disabled || !!progress
+  const busy = !editable || disabled || !!progress
   const count = pending.length + stored.length
   const total = [...stored, ...pending.map((p) => p.file)].reduce((n, file) => n + file.size, 0)
 
-  function add(files: File[]) {
+  function add(files: File[], kind: AttachmentKind) {
     if (!files.length) return
     if (busy) {
       toast('附件暂不可用，请稍后重试')
@@ -119,14 +146,16 @@ export function AttachmentPicker({
     let bytes = total
     for (const file of files) {
       let error = ''
-      if (!/\.(png|jpe?g|txt|log)$/i.test(file.name)) error = '仅支持 PNG、JPG、JPEG、TXT 和 LOG'
+      if (kind === currentOutput && !/\.(png|jpe?g)$/i.test(file.name))
+        error = '电流输出图仅支持 PNG、JPEG 图片'
+      else if (!/\.(png|jpe?g|txt|log)$/i.test(file.name)) error = '仅支持 PNG、JPG、JPEG、TXT 和 LOG'
       else if (!file.size) error = '不能添加空文件'
       else if (file.size > limits.file) error = '单个附件不能超过 ' + size(limits.file)
       else if (count + accepted.length >= limits.count) error = `最多添加 ${limits.count} 个附件`
       else if (bytes + file.size > limits.total) error = '附件总大小不能超过 ' + size(limits.total)
       if (error) errors.push(file.name + '：' + error)
       else {
-        accepted.push({ file })
+        accepted.push({ file, kind })
         bytes += file.size
       }
     }
@@ -138,102 +167,45 @@ export function AttachmentPicker({
     if (issue) void upload(issue, accepted).then(refresh)
     else {
       setPending([...pending, ...accepted])
-      toast(`已选择 ${accepted.length} 个附件`)
+      toast(`已选择 ${accepted.length} ${kind === currentOutput ? '张电流输出图' : '个附件'}`)
     }
   }
-
-  useEffect(() => {
-    const dialog = input.current?.closest('[role=dialog]')
-    const canDrop = (target: EventTarget | null) =>
-      target instanceof Node && dialog?.contains(target) && !document.querySelector('dialog[open]')
-    function paste(e: ClipboardEvent) {
-      const files = e.clipboardData?.files
-      if (e.defaultPrevented || !files?.length || document.querySelector('dialog[open]')) return
-      e.preventDefault()
-      add(Array.from(files))
-    }
-    function dragOver(e: DragEvent) {
-      if (!e.dataTransfer?.types.includes('Files')) return
-      e.preventDefault()
-      const over = !!canDrop(e.target) && !busy
-      e.dataTransfer.dropEffect = over ? 'copy' : 'none'
-      drag(over)
-    }
-    function leave(e: DragEvent) {
-      if (!canDrop(e.relatedTarget)) drag(false)
-    }
-    function drop(e: DragEvent) {
-      drag(false)
-      if (!e.dataTransfer?.types.includes('Files')) return
-      e.preventDefault()
-      if (canDrop(e.target)) add(Array.from(e.dataTransfer.files))
-    }
-    document.addEventListener('paste', paste)
-    document.addEventListener('dragover', dragOver)
-    document.addEventListener('dragleave', leave)
-    document.addEventListener('drop', drop)
-    return () => {
-      document.removeEventListener('paste', paste)
-      document.removeEventListener('dragover', dragOver)
-      document.removeEventListener('dragleave', leave)
-      document.removeEventListener('drop', drop)
-    }
-  })
 
   return (
     <section className="evidence" aria-label="缺陷附件" aria-busy={!!progress}>
       <div className="evidence-heading">
         <h3>附件</h3>
-        <small>
-          {count}/{limits.count} 个 · {size(total)} / {size(limits.total)}
+        <small aria-live="polite">
+          {progress || (
+            <>{count}/{limits.count} 个 · {size(total)} / {size(limits.total)} · 单个 ≤ {size(limits.file)}</>
+          )}
         </small>
-        <div className="grow" />
-        {issue && pending.length > 0 && (
+        {editable && issue && pending.length > 0 && (
           <button className="link" disabled={busy} onClick={() => void upload(issue).then(refresh)}>
             <RotateCw size={13} />
             重试上传
           </button>
         )}
       </div>
-      <input
-        hidden
-        ref={input}
-        type="file"
-        aria-label="选择附件"
-        multiple
-        accept=".png,.jpg,.jpeg,.txt,.log"
-        disabled={busy}
-        onChange={(e) => {
-          add(Array.from(e.target.files ?? []))
-          e.target.value = ''
-        }}
-      />
-      <button
-        type="button"
-        className={'evidence-add' + (dragging ? ' dragging' : '')}
-        aria-label="添加附件"
-        title="选择或拖放文件，也可直接粘贴截图"
-        disabled={busy}
-        onClick={() => input.current?.click()}
-      >
-        <span aria-live="polite">
-          <Paperclip size={16} />
-          {progress || (dragging ? '松开添加附件' : '添加附件')}
-        </span>
-        <small>PNG、JPEG、TXT、LOG · 单个 ≤ {size(limits.file)}</small>
-      </button>
+      {editable && <AttachmentInputs busy={busy} add={add} />}
       {problem && (
         <div role="alert" className="evidence-error">
           <span className="grow">{problem}</span>
           <IconButton name="忽略错误" icon={X} onClick={() => report('')} />
         </div>
       )}
-      {pending.map(({ file, error }, index) => (
-        <div className="evidence-row" key={index}>
+      {pending.map(({ file, kind, error }, index) => (
+        <div
+          className="evidence-row"
+          key={index}
+          role="group"
+          aria-label={attachmentLabel(kind) + '：' + file.name}
+        >
           <span className="evidence-icon">
             {/\.(png|jpe?g)$/i.test(file.name) ? <FileImage size={20} /> : <FileText size={20} />}
           </span>
           <div className="grow">
+            {kind === currentOutput && <CurrentOutputLabel />}
             <span className="truncate" title={file.name}>
               {file.name}
             </span>
@@ -328,9 +300,12 @@ function Preview({
         }}
       >
         <div className="evidence-tools">
-          <strong className="grow truncate" title={current.name}>
-            {current.name}
-          </strong>
+          <div className="grow">
+            {current.kind === currentOutput && <CurrentOutputLabel />}
+            <strong className="truncate" title={current.name}>
+              {current.name}
+            </strong>
+          </div>
           <IconButton
             name={zoom ? '适应窗口' : '原始尺寸'}
             icon={zoom ? ZoomOut : ZoomIn}
@@ -373,7 +348,8 @@ function Preview({
   )
 }
 
-function DeleteAttachment({ name, remove }: { name: string; remove: () => Promise<void> }) {
+function DeleteAttachment({ file, remove }: { file: Attachment; remove: () => Promise<void> }) {
+  const title = '删除' + attachmentLabel(file.kind)
   const [open, show] = useState(false)
   const [busy, run] = useSubmission()
   const [error, report] = useState('')
@@ -393,12 +369,12 @@ function DeleteAttachment({ name, remove }: { name: string; remove: () => Promis
   }
   return (
     <>
-      <IconButton name={'删除 ' + name} icon={Trash2} onClick={() => show(true)} />
+      <IconButton name={'删除 ' + file.name} icon={Trash2} onClick={() => show(true)} />
       {open && (
-        <EvidenceDialog title="删除附件" close={busy ? undefined : cancel}>
+        <EvidenceDialog title={title} close={busy ? undefined : cancel}>
           <div className="evidence-confirm">
-            <h3>删除附件</h3>
-            <p>确定删除「{name}」吗？删除后无法恢复。</p>
+            <h3>{title}</h3>
+            <p>确定删除「{file.name}」吗？删除后无法恢复。</p>
             {error && (
               <p className="evidence-error" role="alert">
                 {error}
@@ -435,9 +411,14 @@ function AttachmentRow({
   const { user, members } = useApp()
   const [broken, fail] = useState(false)
   const author = members.find((m) => m.id === file.user)
-  const image = file.type !== 'text/plain'
+  const image = isAttachmentImage(file.type)
   return (
-    <div className="evidence-row">
+    <div
+      className="evidence-row"
+      data-kind={file.kind}
+      role="group"
+      aria-label={attachmentLabel(file.kind) + '：' + file.name}
+    >
       {image ? (
         <button className="evidence-icon" aria-label={'预览 ' + file.name} title="预览图片" onClick={preview}>
           {broken ? (
@@ -459,6 +440,7 @@ function AttachmentRow({
         </span>
       )}
       <div className="grow">
+        {file.kind === currentOutput && <CurrentOutputLabel />}
         <button className="truncate" title={file.name} onClick={image ? preview : download}>
           {file.name}
         </button>
@@ -467,7 +449,7 @@ function AttachmentRow({
         </small>
       </div>
       <IconButton name={'下载 ' + file.name} icon={Download} onClick={download} />
-      {file.canDelete && <DeleteAttachment name={file.name} remove={remove} />}
+      {file.canDelete && canDeleteAttachment(user, file) && <DeleteAttachment file={file} remove={remove} />}
     </div>
   )
 }
@@ -481,7 +463,7 @@ export function Attachments({ issue, queue }: { issue: Issue; queue: ReturnType<
   const refresh = () => reload((n) => n + 1)
   const id = issue.id
   const files = data?.attachments ?? []
-  const images = files.filter((f) => f.type !== 'text/plain')
+  const images = files.filter((f) => isAttachmentImage(f.type))
   const preview = images.find((f) => f.id === selected)
   useEffect(() => {
     const controller = new AbortController()
@@ -518,7 +500,7 @@ export function Attachments({ issue, queue }: { issue: Issue; queue: ReturnType<
     setData((current) =>
       current && { ...current, attachments: current.attachments.filter((item) => item.id !== file.id) },
     )
-    toast('已删除附件')
+    toast('已删除' + attachmentLabel(file.kind))
     refresh()
   }
   return (

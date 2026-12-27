@@ -18,10 +18,11 @@ import {
 import { tags } from '../../../../shared/workspace.mjs'
 import { storageKey } from '../../core/api'
 import { pages, personal } from '../../core/navigation'
-import { useApp, type Field, type Filter } from '../../core/workspace'
+import { useApp, type Filter } from '../../core/workspace'
 import { IconButton, MenuItem, Modal, Popup } from '../../ui/controls'
 import { display, fields } from '../../ui/issue-fields'
 import { nameError, nameLimit, parseViews, sameView, sortKeys, viewKey } from './views.mjs'
+import { ModelCriterion } from './product-model'
 
 export const columns = ['编号', '缺陷标题', '优先级', '状态', '所属模块', '负责人', '更新时间']
 type SortKey = (typeof sortKeys)[number]
@@ -53,11 +54,13 @@ export function useIssueView(page: string, initial: Filter) {
   const route = routes.get(initial)
   const entry = route?.key === key && route.view.page === page ? route : undefined
   const [baseline, activate] = useState(entry?.baseline)
-  const [view, setView] = useState(
-    () =>
-      entry?.view ??
-      defaults(page, initial, sessionStorage.getItem(key + '.mode') === '看板' ? '看板' : '列表'),
-  )
+  const [view, setView] = useState(() => {
+    if (entry) return entry.view
+    // A permissions change can remount this page in another project with the old route.
+    const filters = { ...initial }
+    if (route && route.key !== key) delete filters.productModel
+    return defaults(page, filters, sessionStorage.getItem(key + '.mode') === '看板' ? '看板' : '列表')
+  })
   useEffect(() => {
     sessionStorage.setItem(key + '.mode', view.mode)
   }, [key, view.mode])
@@ -343,10 +346,14 @@ export function ViewMenu({ model }: { model: ViewModel }) {
                         </div>
                       )}
                       <div className="view-criteria">
-                        {(Object.keys(view.filters) as Field[]).map((field) =>
+                        {(Object.keys(view.filters) as (keyof Filter)[]).map((field) =>
                           field === 'tag' && tags.includes(view.page) ? null : (
                             <span key={field}>
-                              {fields[field]}：{display(field, view.filters[field]!)}
+                              {field === 'productModel' ? (
+                                <ModelCriterion value={view.filters[field]!} />
+                              ) : (
+                                <>{fields[field]}：{display(field, view.filters[field]!)}</>
+                              )}
                             </span>
                           ),
                         )}

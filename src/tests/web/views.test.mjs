@@ -27,6 +27,21 @@ test('round trips the exact source, zero-valued filters and list preferences in 
   assert.deepEqual(parseViews(JSON.stringify(records), pages), records)
 })
 
+test('model filters distinguish literal strings, missing models and unrestricted legacy views', () => {
+  const record = (productModel) => ({
+    id: 'model', name: '型号分诊', view: { ...view, filters: { ...view.filters, productModel } },
+  })
+  for (const value of ['', '0', 'MX  Pro', '未填写']) {
+    const scoped = record(value)
+    assert.deepEqual(parseViews(JSON.stringify([scoped, saved]), pages), [scoped, saved])
+    assert.equal(sameView(scoped.view, view), false)
+    assert.equal(sameView(scoped.view, record('mx  pro').view), false)
+  }
+  for (const value of [null, 0, true, ['MX'], {}, ' MX ', 'A\nB', 'M'.repeat(65)]) {
+    assert.deepEqual(parseViews(JSON.stringify([record(value), saved]), pages), [saved])
+  }
+})
+
 test('reporter filters coexist with legacy views and changing or clearing them marks a view dirty', () => {
   const filters = { ...view.filters, reporter: 42 }
   const scoped = { ...view, filters }

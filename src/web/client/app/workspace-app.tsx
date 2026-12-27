@@ -23,6 +23,7 @@ import {
   KeyRound,
 } from 'lucide-react'
 import { tags } from '../../../shared/workspace.mjs'
+import { canChange, hasAccess } from '../../../shared/permissions.mjs'
 import { apiFetch, storageKey } from '../core/api'
 import { pages, personal, personalFilters } from '../core/navigation'
 import { Context, type Filter, type Workspace } from '../core/workspace'
@@ -110,11 +111,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     }
   }, [projectId, project.id, selected, current?.project, modal])
   const user = data.members.find((m) => m.id === actor)!
-  const members = data.members.filter(
-    (m) => m.role === '项目管理员' || m.projects?.includes(project.id),
-  )
+  const members = data.members.filter((m) => hasAccess(m, project.id))
   const issues = useMemo(() => rows.filter((i) => i.project === project.id), [rows, project.id])
-  const isAdmin = user.role === '项目管理员'
   const messages = useMemo(() => {
     const result: Message[] = []
     for (const issue of data.issues) {
@@ -150,6 +148,10 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     history.replaceState(null, '', id ? '#' + id : location.pathname)
   }
   const change: React.ContextType<typeof Context>['change'] = async (input, success, onConflict) => {
+    if (!canChange(user, input.kind)) {
+      toast('当前角色无权执行此操作')
+      return
+    }
     try {
       const result = await apiFetch('changes', {
         method: 'POST',
@@ -236,7 +238,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                     <span className="truncate">{p.name}</span>
                   </MenuItem>
                 ))}
-                {isAdmin && (
+                {canChange(user, 'project') && (
                   <>
                     <hr />
                     <MenuItem

@@ -1,12 +1,12 @@
 // @ts-check
 /** @import { Issue, Activity } from '../../shared/workspace-types.js' */
-/** @import { IssueColumns, IssueRow, EventRow } from './repository.js' */
+/** @import { IssueColumns, IssueRow, EventColumns, EventRow } from './repository.js' */
 /** @type {(keyof IssueColumns)[]} */
 const issueFields = [
   'id', 'project', 'title', 'description', 'owner', 'reporter', 'state', 'priority',
   'module', 'version', 'environment', 'created', 'updated', 'rev',
 ]
-/** @type {(keyof Activity)[]} */
+/** @type {(keyof EventColumns)[]} */
 const eventFields = ['user', 'time', 'action', 'text', 'assignedTo', 'fromState', 'toState']
 const knownIssue = new Set([...issueFields, 'history', 'followers', 'tags'])
 const knownEvent = new Set(eventFields)

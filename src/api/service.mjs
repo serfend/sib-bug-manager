@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import express from 'express'
+import { attachmentKindHeader } from '../shared/attachments.mjs'
 import { httpOrigin } from '../shared/http.mjs'
 import { openStore } from './store.mjs'
 import { mountWorkspace } from './http/workspace-routes.mjs'
@@ -13,6 +14,7 @@ export async function startService({
   frontend,
   teamPostgresUrl,
   teamEventTransport,
+  issueNotifications,
 }) {
   const origins = new Set(allowedOrigins.split(',').map((s) => s.trim()).filter(Boolean).map(httpOrigin))
   const app = express()
@@ -32,7 +34,7 @@ export async function startService({
     if (req.method === 'OPTIONS') {
       res.set({
         'Access-Control-Allow-Methods': 'GET, POST, DELETE',
-        'Access-Control-Allow-Headers': 'Content-Type, X-Sib-Actor, X-Sib-Filename',
+        'Access-Control-Allow-Headers': 'Content-Type, X-Sib-Actor, X-Sib-Filename, ' + attachmentKindHeader,
       })
       return res.status(204).end()
     }
@@ -53,7 +55,7 @@ export async function startService({
     : openStore(teamFile)
   let workspace
   try {
-    workspace = await mountWorkspace(app, store, teamEventTransport)
+    workspace = await mountWorkspace(app, store, teamEventTransport, issueNotifications)
   } catch (error) {
     await store.close()
     throw error

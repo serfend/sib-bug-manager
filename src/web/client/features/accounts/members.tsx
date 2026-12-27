@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Check, Copy, KeyRound, RotateCw, ShieldCheck, UserRoundCog, X } from 'lucide-react'
-import { roles } from '../../../../shared/workspace.mjs'
+import { accessLevel, canCollaborate, hasAccess, isAdmin, roles } from '../../../../shared/permissions.mjs'
 import { useApp, type Member } from '../../core/workspace'
 import { IconButton, Modal } from '../../ui/controls'
 import { Avatar } from '../../ui/people'
 import { usePageGuard, useSubmission } from '../../core/draft-guard'
 import { request } from './session'
+import { AccessGuide, Level, RolePicker } from './role-picker'
 
 type Invite = { id: number; role: string; project: number; expires: number }
 
@@ -85,16 +86,10 @@ export function InviteDialog({ close }: { close: () => void }) {
         项目<strong className="invite-project">{project.name}</strong>
       </div>
       {!link ? (
-        <label className="field">
-          成员角色
-          <select disabled={!pending || busy} value={role} onChange={(e) => setRole(e.target.value)}>
-            {roles.slice(1).map((r) => (
-              <option key={r}>{r}</option>
-            ))}
-          </select>
-        </label>
+        <RolePicker label="成员角色" role={role} disabled={!pending || busy} onChange={setRole} />
       ) : (
         <>
+          <div className="field">成员角色　{created.role} <Level role={created.role} /></div>
           <label className="field">
             邀请链接
             <input readOnly value={link} onFocus={(e) => e.target.select()} />
@@ -133,7 +128,7 @@ export function InviteDialog({ close }: { close: () => void }) {
       {invitations.length > 0 && <h3>待接受 · {invitations.length}</h3>}
       {invitations.map((i) => (
         <div className="invite-row" key={i.id}>
-          {i.role}
+          <span title={accessLevel(i.role)}>{i.role}</span>
           <small>{new Date(i.expires).toLocaleString('zh-CN', { hour12: false })} 到期</small>
           <IconButton icon={X} name="撤销邀请" disabled={busy} onClick={() => submit(i.id)} />
         </div>
@@ -155,8 +150,8 @@ export function MemberAccess() {
   const [error, report] = useState('')
   const [conflict, setConflict] = useState('')
   usePageGuard(busy ? { busy } : undefined)
-  const admin = user.role === roles[0]
-  const members = directory.filter((m) => all || m.role === roles[0] || m.projects?.includes(project.id))
+  const admin = isAdmin(user)
+  const members = directory.filter((m) => (admin && all) || hasAccess(m, project.id))
 
   function unchanged(member: Member) {
     if (!target || target.base.role !== member.role) return false
@@ -189,7 +184,7 @@ export function MemberAccess() {
         const snapshot = await request('sync?limit=1')
         if (snapshot.actor !== user.id) throw new Error('登录身份已变化，请刷新页面')
         const member = snapshot.members.find((m: Member) => m.id === target.id)
-        if (!member || member.role === roles[0]) throw new Error('该成员的权限已无法编辑')
+        if (!member || isAdmin(member)) throw new Error('该成员的权限已无法编辑')
         begin(member, snapshot.projects)
       } catch (e) {
         report((e as Error).message)
@@ -214,6 +209,7 @@ export function MemberAccess() {
   }
   return (
     <>
+      <AccessGuide />
       <div className="tabs">
         <button className={!all ? 'active' : ''} onClick={() => setAll(false)}>
           项目成员
@@ -228,15 +224,15 @@ export function MemberAccess() {
         <div key={m.id} className="access-row">
           <Avatar member={m} size={35} />
           <strong className="truncate">{m.name}</strong>
-          <span>{m.role}</span>
+          <span className="access-role">{m.role} <Level role={m.role} /></span>
           <small>
-            {m.role === roles[0]
+            {isAdmin(m)
               ? '全部项目'
               : m.projects?.length
                 ? m.projects.length + ' 个项目'
                 : '未分配项目'}
           </small>
-          {admin && m.id !== user.id ? (
+          {admin && !isAdmin(m) ? (
             <IconButton
               name={'管理 ' + m.name + ' 的权限'}
               icon={UserRoundCog}
@@ -247,7 +243,7 @@ export function MemberAccess() {
           )}
         </div>
       ))}
-      {target && (
+      {admin && target && (
         <Modal
           title={'成员权限 · ' + target.name}
           close={close}
@@ -273,18 +269,17 @@ export function MemberAccess() {
               </button>
             </div>
           )}
-          <label className="field">
-            工作空间角色
-            <select
-              disabled={locked}
-              value={target.role}
-              onChange={(e) => edit({ ...target, role: e.target.value })}
-            >
-              {roles.slice(1).map((r) => (
-                <option key={r}>{r}</option>
-              ))}
-            </select>
-          </label>
+          <RolePicker
+            label="工作空间角色"
+            disabled={locked}
+            role={target.role}
+            onChange={(role) => edit({ ...target, role })}
+          />
+          {!canCollaborate(target) && target.base.role !== target.role && (
+            <p className="warning" role="status">
+              保存后，该成员在所有授权项目中立即变为只读。已有缺陷不会自动转交，请另行安排负责人。
+            </p>
+          )}
           <h3>可访问的项目</h3>
           {(target.source === directory ? target.options : projects).map((p) => (
             <label key={p.id} className="grant-project">

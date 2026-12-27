@@ -1,11 +1,11 @@
 // @ts-check
 /** @import { Issue, Member, Project } from '../../shared/workspace-types.js' */
-/** @import { Mutation, MutationResult } from '../workspace/repository.js' */
+/** @import { IssueEvent, Mutation, MutationResult } from '../workspace/repository.js' */
 /** @import { Transaction } from './transaction.js' */
 import { applyWorkspaceChange, readWorkspace } from '../workspace/workspace-service.mjs'
 import { maxIssueTargets } from '../workspace/issue-service.mjs'
 import { committedChange } from '../sync/workspace-sync.mjs'
-import { check } from '../workspace/workspace-rules.mjs'
+import { check, checkChange } from '../workspace/workspace-rules.mjs'
 import { openPostgres } from './connection.mjs'
 import { eventTransport, members, projects, requireSession, teamWriter } from './team.mjs'
 import { postgresAccounts } from './accounts.mjs'
@@ -59,15 +59,19 @@ async function syncSource(tx, actor) {
  * @param {Mutation} input
  * @param {string} session
  * @param {boolean} directory
+ * @param {IssueEvent[]} [events]
  * @returns {Promise<MutationResult>}
  */
-async function mutate(tx, input, session, directory) {
+async function mutate(tx, input, session, directory, events) {
   const actor = await requireSession(tx, session)
   check(actor.id === input.actor, '登录身份已变化，请刷新页面', 409)
   const { kind } = input
+  // Reject before locking issues or consuming a non-transactional sequence value.
+  checkChange(actor, kind)
   const create = kind === 'create'
   const items = directory || create ? await projects(tx) : []
-  const targets = kind === 'edit' || kind === 'watch' || kind === 'comment' ? input.targets : []
+  const targets = kind === 'edit' || kind === 'archivePlan' || kind === 'watch' || kind === 'comment'
+    ? input.targets : []
   const ids = Array.isArray(targets) && targets.length <= maxIssueTargets
     ? targets.map((t) => t?.id).filter(Number.isSafeInteger) : []
   const locked = await loadIssues(tx, actor, { ids, lock: true })
@@ -96,7 +100,7 @@ async function mutate(tx, input, session, directory) {
       pending.project = kind === 'rename' ? list.find((p) => p.id === input.project) : list.at(-1)
     },
     setSeen: (_, time) => { pending.seen = time },
-  }, input, Date.now())
+  }, input, Date.now(), events)
   const { seen, project } = pending
   if (seen !== undefined) {
     await tx.query(`INSERT INTO seen(member,time) VALUES ($1,$2)
@@ -137,10 +141,10 @@ export async function openTeamPostgres(url) {
         const actor = await requireSession(tx, session)
         return sync.read(actor, query, await syncSource(tx, actor))
       }),
-      /** @param {Mutation} input @param {string} session */
-      mutate(input, session) {
+      /** @param {Mutation} input @param {string} session @param {IssueEvent[]} [events] */
+      mutate(input, session, events) {
         const directory = ['project', 'rename'].includes(input.kind)
-        return write((tx) => mutate(tx, input, session, directory), {
+        return write((tx) => mutate(tx, input, session, directory, events), {
           directory, change: (result) => committedChange(input, result),
         })
       },
