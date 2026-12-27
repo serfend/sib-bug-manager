@@ -1,3 +1,4 @@
+import { generalAttachment } from '../../shared/attachments.mjs'
 import { openAttachmentStorage } from '../sqlite/attachment-storage.mjs'
 import { verifyBytes } from '../attachments/attachment-files.mjs'
 import { checksum } from './files.mjs'
@@ -20,9 +21,10 @@ export function attachmentSource(sqlite) {
       if (row.data.length && !Buffer.from(row.data).equals(data)) {
         throw Error('PostgreSQL: SQLite 附件文件和原 BLOB 不一致')
       }
-      yield { ...row, data, key: null, sha256: checksum(data) }
+      // Read-only SQLite sources may predate the attachment kind column.
+      yield { kind: generalAttachment, ...row, data, key: null, sha256: checksum(data) }
     }
   }
-  return table('attachments', 'id issue user name type size width height created data key sha256',
+  return table('attachments', 'id issue user name type size width height created kind data key sha256',
     attachments, 'id', start)
 }

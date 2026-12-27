@@ -1,21 +1,28 @@
+import { attachmentLabel } from '../../shared/attachments.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 import { openAttachmentStorage } from './attachment-storage.mjs'
 
 export function sqliteAttachments({ db, getIssue, getMembers, saveIssue, transaction }) {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS attachments (
-      id INTEGER PRIMARY KEY AUTOINCREMENT, issue INTEGER NOT NULL, user INTEGER NOT NULL,
-      name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL, width INTEGER, height INTEGER,
-      created INTEGER NOT NULL, data BLOB NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS attachments_issue ON attachments(issue);
-  `)
+  transaction(() => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS attachments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, issue INTEGER NOT NULL, user INTEGER NOT NULL,
+        name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL, width INTEGER, height INTEGER,
+        created INTEGER NOT NULL, data BLOB NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS attachments_issue ON attachments(issue);
+    `)
+    if (!db.prepare("SELECT 1 FROM pragma_table_info('attachments') WHERE name='kind'").get()) {
+      db.exec(`ALTER TABLE attachments ADD COLUMN kind TEXT NOT NULL DEFAULT 'general'
+        CHECK (kind='general' OR (kind='current-output' AND type IN ('image/png','image/jpeg')))`)
+    }
+  })
   const storage = openAttachmentStorage(db)
-  const columns = 'id, user, name, type, size, width, height, created'
+  const columns = 'id, user, name, type, size, width, height, created, kind'
   const list = db.prepare(`SELECT ${columns} FROM attachments WHERE issue=? ORDER BY id`)
   const find = db.prepare(`SELECT ${columns} FROM attachments WHERE issue=? AND id=?`)
-  const insert = db.prepare(`INSERT INTO attachments (issue,user,name,type,size,width,height,created,data)
-    VALUES (?,?,?,?,?,?,?,?,?)`)
+  const insert = db.prepare(`INSERT INTO attachments (issue,user,name,type,size,width,height,created,kind,data)
+    VALUES (?,?,?,?,?,?,?,?,?,?)`)
   const remove = db.prepare('DELETE FROM attachments WHERE issue=? AND id=?')
   function issueFor(ctx) {
     const actor = ctx.recheck()
@@ -39,17 +46,17 @@ export function sqliteAttachments({ db, getIssue, getMembers, saveIssue, transac
       const { actor, issue } = issueFor(ctx)
       return { actor, files: list.all(issue.id) }
     },
-    upload(ctx, { name, type, width, height, data }, checkQuota) {
+    upload(ctx, { name, type, width, height, kind, data }, checkQuota) {
       return storage.change(transaction, ({ attach }) => {
         const { actor, issue } = issueFor(ctx)
         checkQuota(list.all(issue.id), data.length)
         const time = Date.now()
         const { lastInsertRowid } = insert.run(
-          issue.id, actor.id, name, type, data.length, width, height, time,
+          issue.id, actor.id, name, type, data.length, width, height, time, kind,
           storage.files ? Buffer.alloc(0) : data,
         )
         attach(lastInsertRowid, data)
-        record(issue, actor, time, '上传了附件「' + name + '」')
+        record(issue, actor, time, '上传了' + attachmentLabel(kind) + '「' + name + '」')
         return find.get(issue.id, lastInsertRowid)
       })
     },
@@ -70,7 +77,7 @@ export function sqliteAttachments({ db, getIssue, getMembers, saveIssue, transac
         checkDelete(actor, file)
         detach(file.id)
         remove.run(issue.id, file.id)
-        record(issue, actor, Date.now(), '删除了附件「' + file.name + '」')
+        record(issue, actor, Date.now(), '删除了' + attachmentLabel(file.kind) + '「' + file.name + '」')
       })
     },
   }

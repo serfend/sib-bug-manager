@@ -38,7 +38,7 @@ test('credentialed CORS covers both namespaces, preflight, and authentication er
       headers: {
         Origin: web,
         'Access-Control-Request-Method': 'POST',
-        'Access-Control-Request-Headers': 'content-type,x-sib-actor,x-sib-filename',
+        'Access-Control-Request-Headers': 'content-type,x-sib-actor,x-sib-filename,x-sib-attachment-kind',
       },
     })
     assert.equal(preflight.status, 204)
@@ -47,6 +47,7 @@ test('credentialed CORS covers both namespaces, preflight, and authentication er
     assert.match(preflight.headers.get('vary'), /Origin/i)
     assert.match(preflight.headers.get('access-control-allow-methods'), /DELETE/)
     assert.match(preflight.headers.get('access-control-allow-headers'), /X-Sib-Filename/i)
+    assert.match(preflight.headers.get('access-control-allow-headers'), /X-Sib-Attachment-Kind/i)
     for (const origin of ['null', web + '.invalid', 'http://web.example.test', web + ':3000']) {
       const denied = await fetch(path, { method: 'POST', headers: { origin } })
       assert.equal(denied.status, 403)

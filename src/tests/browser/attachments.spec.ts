@@ -24,8 +24,8 @@ async function draft(page: Page, title: string) {
   await button(page, '新建缺陷').click()
   await page.getByPlaceholder('简要描述遇到的问题').fill(title)
 }
-async function transfer(page: Page, kind: 'paste' | 'drop', name: string) {
-  const target = kind === 'paste' ? page.getByPlaceholder('添加评论…') : button(page, '添加附件')
+async function transfer(page: Page, kind: 'paste' | 'drop', name: string, dropTarget = '添加附件') {
+  const target = kind === 'paste' ? page.getByPlaceholder('添加评论…') : button(page, dropTarget)
   await target.evaluate(
     (node, args) => {
       const data = new DataTransfer()
@@ -41,6 +41,51 @@ async function transfer(page: Page, kind: 'paste' | 'drop', name: string) {
     { name, kind, content: png.buffer.toString('base64') },
   )
 }
+
+test('current output keeps its kind on retry, preview, download and detail drop', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 780 })
+  await draft(page, '电流输出波形异常')
+  const wave = { ...png, name: '波形.png' }
+  const row = page.getByRole('group', { name: '电流输出图：波形.png' })
+  const kinds: (string | undefined)[] = []
+  await page.route('**/api/issues/*/attachments', (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    kinds.push(route.request().headers()['x-sib-attachment-kind'])
+    if (kinds.length === 2) return route.fulfill({ status: 503, json: { message: '暂时离线' } })
+    return route.continue()
+  })
+  await page.getByLabel('选择电流输出图').setInputFiles(log)
+  await expect(page.getByRole('alert')).toContainText('电流输出图仅支持')
+  await picker(page).setInputFiles(wave)
+  const choosing = page.waitForEvent('filechooser')
+  await button(page, '添加电流输出图').click()
+  await (await choosing).setFiles(wave)
+  await expect(row).toContainText('待上传')
+  await button(page, '创建缺陷').click()
+  await expect(row.getByRole('alert')).toContainText('暂时离线')
+  await button(page, '重试上传').click()
+  await expect(row.getByRole('button', { name: '预览 波形.png' })).toBeVisible()
+  expect(kinds).toEqual([undefined, 'current-output', 'current-output'])
+  await transfer(page, 'drop', '追加.png', '添加电流输出图')
+  await expect(button(page, '下载 追加.png')).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('group', { name: '电流输出图：追加.png' })).toBeVisible()
+  await expect(row.locator('img')).toHaveCSS('object-fit', 'contain')
+  await row.getByRole('button', { name: '预览 波形.png' }).click()
+  const preview = page.getByRole('dialog', { name: '图片预览' })
+  await expect(preview).toContainText('电流输出图')
+  await expect(preview.getByRole('img')).toHaveJSProperty('naturalWidth', 3)
+  const download = page.waitForEvent('download')
+  await button(page, '下载图片').click()
+  expect(await readFile(await (await download).path())).toEqual(wave.buffer)
+  await button(page, '关闭预览').click()
+  await row.getByRole('button', { name: '删除 波形.png' }).click()
+  await expect(page.getByRole('dialog', { name: '删除电流输出图' })).toBeVisible()
+  await button(page, '确认删除').click()
+  await expect(row).toHaveCount(0)
+  await expect(button(page, '预览 波形.png')).toBeVisible()
+  expect(await page.locator('.drawer .dialog-body').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+})
 
 test('new issue stages evidence, previews images and downloads exact bytes on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 })

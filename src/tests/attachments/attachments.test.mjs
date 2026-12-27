@@ -5,12 +5,9 @@ import { test } from 'node:test'
 import { crc32 } from 'node:zlib'
 import express from 'express'
 import { mountAttachments } from '../../api/http/attachments.mjs'
+import { png } from '../fixtures/attachment-png.mjs'
 
-// 3 x 2 Chromium screenshots (JPEG without the optional ICC profile).
-const png = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAEklEQVR4nGL5//8/AxiwMMAAAAAA///dzzkqAAAABklEQVQDADZWAwbJXWjnAAAAAElFTkSuQmCC',
-  'base64',
-)
+// 3 x 2 Chromium screenshot without the optional ICC profile.
 const jpeg = Buffer.from(
   '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAACAAMDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAj/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AKpAB//Z',
   'base64',
@@ -78,11 +75,12 @@ async function fixture(t) {
     server.closeAllConnections()
     db.close()
   })
-  const request = (path = '', actor = 2, method = 'GET', issue = 8, name, body) =>
+  const request = (path = '', actor = 2, method = 'GET', issue = 8, name, body, kind) =>
     fetch(`http://127.0.0.1:${server.address().port}/team/api/issues/${issue}/attachments${path}`, {
       method,
       headers: {
         ...(actor && { 'X-Sib-Actor': String(actor) }),
+        ...(kind !== undefined && { 'X-Sib-Attachment-Kind': kind }),
         ...(name && {
           'X-Sib-Filename': encodeURIComponent(name),
           'Content-Type': 'application/octet-stream',
@@ -91,9 +89,61 @@ async function fixture(t) {
       body,
     })
   const upload = (name, data, actor = 2, issue = 8) => request('', actor, 'POST', issue, name, data)
+  const chart = (name, data, kind = 'current-output') => request('', 2, 'POST', 8, name, data, kind)
   const list = async (actor = 2) => (await (await request('', actor)).json()).attachments
-  return { db, state, getIssue, request, upload, list }
+  return { db, state, getIssue, request, upload, chart, list }
 }
+
+test('current output is explicit, shares quota and stays scoped to its issue and uploader', async (t) => {
+  const { request, upload, chart, list, getIssue } = await fixture(t)
+  const name = '电流输出图-current-output.png'
+  const general = await (await upload(name, png)).json()
+  const output = await (await chart(name, png)).json()
+  const second = await (await chart('波形.JPEG', jpeg)).json()
+  assert.equal(general.kind, 'general')
+  assert.equal(output.kind, 'current-output')
+  assert.equal(output.name, general.name)
+  assert.equal(second.kind, 'current-output')
+  assert.equal(second.type, 'image/jpeg')
+  assert.deepEqual(await list(), [general, output, second])
+  assert.match(getIssue(8).history.at(-1).action, /上传了电流输出图/)
+  assert.equal((await list(3))[1].canDelete, false)
+  const item = '/' + output.id
+  assert.equal((await request(item + '?preview=1', 2, 'GET', 9)).status, 404)
+  assert.equal((await request(item, 1, 'DELETE', 9)).status, 404)
+  assert.equal((await request(item, 3, 'DELETE')).status, 403)
+  const preview = await request(item + '?preview=1', 3)
+  assert.match(preview.headers.get('content-disposition'), /^inline/)
+  assert.equal(preview.headers.get('x-content-type-options'), 'nosniff')
+  assert.deepEqual(Buffer.from(await preview.arrayBuffer()), png)
+  const { limits } = await (await request()).json()
+  for (let i = 3; i < limits.count; i++) assert.equal((await upload('trace.log', 'ok')).status, 201)
+  assert.equal((await chart(name, png)).status, 413)
+  assert.equal((await request(item, 2, 'DELETE')).status, 204)
+  assert.equal((await request(item)).status, 404)
+  assert.deepEqual((await list()).slice(0, 2), [general, second])
+  assert.match(getIssue(8).history.at(-1).action, /删除了电流输出图/)
+  assert.equal(getIssue(8).rev, 4)
+})
+
+test('current output rejects non-images, disguised content and unknown kinds before any write', async (t) => {
+  const { chart, state, getIssue, list } = await fixture(t)
+  for (const [name, data, status] of [
+    ['trace.txt', 'ordinary text', 415],
+    ['trace.log', 'log', 415],
+    ['trace.svg', '<svg/>', 415],
+    ['trace.png', '<svg onload="alert(1)"/>', 400],
+    ['trace.jpg', '<html>not a graph</html>', 400],
+    ['trace.png', jpeg, 400],
+    ['trace.jpg', jpeg.subarray(0, -2), 400],
+    ['trace.png', Buffer.concat([png, Buffer.from('<script/>')]), 400],
+  ]) assert.equal((await chart(name, data)).status, status, name)
+  assert.equal((await chart('trace.png', png, 'unknown')).status, 400)
+  assert.equal((await chart('trace.png', png, '')).status, 400)
+  assert.equal(state.broadcasts, 0)
+  assert.deepEqual(getIssue(8).history, [])
+  assert.deepEqual(await list(), [])
+})
 
 test('attachment bytes stay out of issue snapshots, metadata and activity; downloads are inert', async (t) => {
   const { db, state, getIssue, upload, request, list } = await fixture(t)

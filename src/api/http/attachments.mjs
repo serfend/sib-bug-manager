@@ -1,4 +1,5 @@
 import express from 'express'
+import { attachmentKindHeader, isAttachmentImage } from '../../shared/attachments.mjs'
 import { roles } from '../../shared/workspace.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 import { MB, limits, filename, inspect, checkQuota } from '../attachments/attachment-validation.mjs'
@@ -39,17 +40,19 @@ export function mountAttachments(app, store) {
   app.post(base, raw, async (req, res) => {
     check(req.is('application/octet-stream'), '请以二进制格式上传附件', 415)
     const name = filename(req.get('X-Sib-Filename'))
-    const details = await inspect(name, req.body)
+    const details = await inspect(name, req.body, req.get(attachmentKindHeader))
     const file = await attachments.upload(context(req), { name, ...details, data: req.body }, checkQuota)
     broadcast({ issues: [Number(req.params.id)] })
     res.status(201).json({ ...file, canDelete: true })
   })
   app.get(item, async (req, res) => {
     const file = await attachments.download(context(req))
-    const inline = req.query.preview === '1' && ['image/png', 'image/jpeg'].includes(file.type)
+    const image = isAttachmentImage(file.type)
+    const inline = req.query.preview === '1' && image
+    const downloadType = file.type === 'text/plain' ? 'text/plain; charset=utf-8' : 'application/octet-stream'
     const name = encodeURIComponent(file.name).replace(/['()*]/g, (s) => '%' + s.charCodeAt(0).toString(16))
     res.set({
-      'Content-Type': file.type === 'text/plain' ? 'text/plain; charset=utf-8' : file.type,
+      'Content-Type': image ? file.type : downloadType,
       'Content-Disposition': (inline ? 'inline' : 'attachment') + "; filename*=UTF-8''" + name,
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': "default-src 'none'; sandbox",

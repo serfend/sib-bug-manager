@@ -82,6 +82,10 @@ const migrations = [
     );
     CREATE INDEX attachments_issue ON attachments(issue,id);
   `,
+  `
+    ALTER TABLE attachments ADD COLUMN kind text NOT NULL DEFAULT 'general'
+      CHECK (kind='general' OR (kind='current-output' AND type IN ('image/png','image/jpeg')));
+  `,
 ]
 
 /** @param {import('./transaction.js').Transaction} tx @param {boolean} migrate */

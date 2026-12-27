@@ -1,5 +1,6 @@
 import { Readable } from 'node:stream'
 import { crc32, createInflate } from 'node:zlib'
+import { currentOutput, generalAttachment, isAttachmentImage } from '../../shared/attachments.mjs'
 
 const MB = 1024 * 1024
 const limits = { count: 10, file: 5 * MB, total: 20 * MB }
@@ -185,7 +186,14 @@ function filename(raw) {
   return name
 }
 
-function inspect(name, data) {
+async function inspect(name, data, kind = generalAttachment) {
+  check(kind === generalAttachment || kind === currentOutput, '不支持的附件分类')
+  const details = await inspectContent(name, data)
+  check(kind !== currentOutput || isAttachmentImage(details.type), '电流输出图仅支持 PNG、JPEG 图片', 415)
+  return { kind, ...details }
+}
+
+function inspectContent(name, data) {
   check(Buffer.isBuffer(data) && data.length, '不能上传空文件')
   if (/\.png$/i.test(name)) return png(data)
   if (/\.jpe?g$/i.test(name)) return jpeg(data)
