@@ -24,6 +24,7 @@ export interface Issue {
   priority: number
   module: number
   version: number
+  productModel?: string
   environment: number
   tags: number[]
   followers: number[]
@@ -34,7 +35,7 @@ export interface Issue {
 }
 export type Draft = Pick<
   Issue,
-  'title' | 'description' | 'owner' | 'priority' | 'module' | 'version' | 'environment' | 'tags'
+  'title' | 'description' | 'owner' | 'priority' | 'module' | 'version' | 'productModel' | 'environment' | 'tags'
 >
 export type Project = { id: number; name: string }
 export interface Workspace {

@@ -30,6 +30,7 @@ import {
   tags,
 } from '../../../../shared/workspace.mjs'
 import { personal, personalFilters } from '../../core/navigation'
+import { productModelText } from '../../../../shared/product-model.mjs'
 import { relative, stamp } from '../../core/time'
 import { targets, useApp, type Filter, type Issue, type Field } from '../../core/workspace'
 import { IconButton, MenuItem, Popup } from '../../ui/controls'
@@ -37,6 +38,7 @@ import { display, fields, Picker } from '../../ui/issue-fields'
 import { Metrics } from '../analytics/metrics'
 import { Board } from './board'
 import { filterIssues } from './filters'
+import { ModelCaption, ModelCriterion, ProductModelMenu } from './product-model'
 import { columns, useIssueView, ViewMenu, ViewSettings } from './view-controls'
 import { pageSizes, sortKeys } from './views.mjs'
 
@@ -46,7 +48,7 @@ function useExport() {
     const names = new Map(directory.map((m) => [m.id, m.name]))
     const name = (id: number) => (id ? names.get(id) ?? '成员 #' + id : '未分配')
     const rows = [
-      [...columns, '版本', '创建人', '创建时间', '描述', '环境', '标签'],
+      [...columns, '版本', '创建人', '创建时间', '描述', '环境', '标签', '产品型号'],
       ...issues.map((i) => [
         issueKey(i.id),
         i.title,
@@ -61,6 +63,7 @@ function useExport() {
         i.description,
         environments[i.environment],
         i.tags.map((id) => tags[id]).join('、'),
+        productModelText(i.productModel),
       ]),
     ]
     const csv = rows
@@ -121,8 +124,8 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
     if (pageNo !== current) jump(current)
   }, [selection, selectedIds, pageNo, current])
   const extra = ['module', 'version', 'environment', 'tag', 'reporter'] as const
-  const active = Object.keys(filters) as Field[]
-  const details = active.filter((k) => extra.some((v) => k === v))
+  const active = Object.keys(filters) as (keyof Filter)[]
+  const details = active.filter((k) => k === 'productModel' || extra.some((v) => k === v))
   function clearPage() {
     select([])
     jump(1)
@@ -143,6 +146,13 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
       navigate({ ...view, page: value < 0 ? '缺陷管理' : tags[value], filters: next }, activeId)
       return
     }
+    patch({ filters: next })
+    clearPage()
+  }
+  function filterModel(value?: string) {
+    const next = { ...filters }
+    if (value === undefined) delete next.productModel
+    else next.productModel = value
     patch({ filters: next })
     clearPage()
   }
@@ -215,6 +225,7 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
             <Search size={17} />
             <input
               aria-label="搜索缺陷"
+              title="搜索标题、编号、描述、模块、标签或产品型号"
               placeholder="搜索缺陷标题或编号"
               value={q}
               onChange={(e) => {
@@ -267,6 +278,17 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
                       />
                     </label>
                   ))}
+                  <label>
+                    产品型号
+                    <ProductModelMenu
+                      filter
+                      value={filters.productModel}
+                      onChange={(value) => {
+                        filterModel(value)
+                        close()
+                      }}
+                    />
+                  </label>
                 </div>
               )}
             </Popup>
@@ -299,8 +321,12 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
         <div className="applied">
           <span>找到 {found.length} 条</span>
           {active.map((f) => (
-            <button key={f} onClick={() => filter(f, -1)}>
-              {fields[f]}：{display(f, filters[f]!)}
+            <button key={f} onClick={() => f === 'productModel' ? filterModel() : filter(f, -1)}>
+              {f === 'productModel' ? (
+                <ModelCriterion value={filters[f]!} />
+              ) : (
+                <>{fields[f]}：{display(f, filters[f]!)}</>
+              )}
               <X size={13} />
             </button>
           ))}
@@ -533,6 +559,7 @@ function Row({
             </span>
           )}
         </div>
+        <ModelCaption value={i.productModel} />
       </td>
       {(['priority', 'state', 'module', 'owner'] as const).map(
         (k) =>

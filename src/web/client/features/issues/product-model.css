@@ -1,0 +1,51 @@
+.model-input {
+  position: relative;
+}
+.field .model-input input {
+  padding-right: 40px;
+}
+.model-input .icon-btn {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.model-error {
+  color: #c03838;
+}
+.model-options .menu-item {
+  height: auto;
+  min-height: 36px;
+  padding-block: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.model-caption {
+  color: #607089;
+  line-height: 18px;
+}
+.model-caption.truncate,
+.model-text.truncate {
+  white-space: pre;
+}
+.properties > .model-property {
+  height: auto;
+  min-height: 40px;
+}
+.model-property > span {
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 4px 1px;
+}
+@media (max-width: 700px) {
+  .properties > .model-property {
+    grid-column: 1 / -1;
+    min-height: 34px;
+  }
+}
+@media (max-width: 480px) {
+  .form-grid .model-field {
+    grid-column: 1 / -1;
+  }
+}

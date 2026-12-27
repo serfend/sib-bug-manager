@@ -3,6 +3,7 @@ import { canMove, issueKey, modules, states } from '../../../../shared/workspace
 import { targets, useApp, type Filter, type Issue } from '../../core/workspace'
 import { Priority, Status } from '../../ui/issue-fields'
 import { Person } from '../../ui/people'
+import { ModelCaption } from './product-model'
 
 export function Board({
   items,
@@ -101,6 +102,7 @@ export function Board({
                   <Priority value={i.priority} />
                 </span>
                 <strong>{i.title}</strong>
+                <ModelCaption value={i.productModel} />
                 <span className="line">
                   <Person id={i.owner} size={21} />
                   {modules[i.module]}

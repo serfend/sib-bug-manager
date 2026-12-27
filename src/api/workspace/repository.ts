@@ -7,7 +7,7 @@ export type MutationContext = { user: Member; members: Member[]; time: number }
 export type MutationResult = number | undefined
 export type Snapshot = Omit<Workspace, 'actor'> & { actor: number | undefined }
 
-export type IssueColumns = Omit<Issue, 'history' | 'tags' | 'followers'>
+export type IssueColumns = Omit<Issue, 'history' | 'tags' | 'followers' | 'productModel'>
 export type IssueRow = IssueColumns & { extra: string | null }
 export type EventRow = {
   [K in keyof Activity]-?: undefined extends Activity[K] ? NonNullable<Activity[K]> | null : Activity[K]

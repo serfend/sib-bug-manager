@@ -2,6 +2,7 @@
 /** @import { Activity, Issue, IssueFields, Member } from '../../shared/workspace-types.js' */
 /** @import { IssueMutation, MutationContext, WorkspaceWriter } from './repository.js' */
 import { states, priorities, modules, versions, tags, environments, canMove } from '../../shared/workspace.mjs'
+import { productModelError, productModelText } from '../../shared/product-model.mjs'
 import { check, hasAccess, valid } from './workspace-rules.mjs'
 
 export const maxIssueTargets = 100
@@ -21,6 +22,7 @@ const labels = {
   priority: '优先级',
   module: '模块',
   version: '版本',
+  productModel: '产品型号',
   environment: '环境',
   tags: '标签',
 }
@@ -39,6 +41,18 @@ function applyFields(issue, fields, members, actor) {
   const previousState = issue.state
   for (const [field, value] of Object.entries(fields)) {
     check(editable(field))
+    if (field === 'productModel') {
+      const error = productModelError(value)
+      check(!error, error)
+      const model = productModelText(value)
+      if (model === productModelText(issue.productModel)) continue
+      if (model) issue.productModel = model
+      else delete issue.productModel
+      // Legacy analytics splits compound state changes on Chinese commas.
+      const caption = model.replaceAll('，', ',')
+      changes.push(model ? '将' + labels[field] + '修改为 ' + caption : '清空了' + labels[field])
+      continue
+    }
     let display
     if (field === 'title' || field === 'description') {
       check(field === 'title' ? valid(value, 120) : typeof value === 'string' && value.length <= 5000)

@@ -1,4 +1,5 @@
 import { environments, modules, priorities, states, tags, versions } from '../../../../shared/workspace.mjs'
+import { productModelError } from '../../../../shared/product-model.mjs'
 
 export const sortKeys = /** @type {const} */ ([
   'id',
@@ -35,6 +36,7 @@ export function nameError(name, views, exceptId) {
 }
 
 function validFilter([key, value]) {
+  if (key === 'productModel') return !productModelError(value) && value === value.trim()
   if (!Number.isSafeInteger(value) || value < 0) return false
   if (key === 'reporter') return value > 0
   return key === 'owner' || (Object.hasOwn(options, key) && value < options[key].length)

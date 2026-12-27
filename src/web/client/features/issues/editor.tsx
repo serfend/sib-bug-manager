@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { Check, ChevronRight } from 'lucide-react'
 import { issueKey, tags } from '../../../../shared/workspace.mjs'
+import { productModelError, productModelText } from '../../../../shared/product-model.mjs'
 import { targets, useApp, type Draft, type Issue } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
 import { display, fields, Picker } from '../../ui/issue-fields'
 import { AttachmentPicker, useAttachmentQueue } from './attachments'
+import { modelLabel, ProductModelInput } from './product-model'
 import { canDiscard, usePageGuard, useSubmission, type DraftStatus } from '../../core/draft-guard'
 
 const defaults: Draft = {
@@ -14,6 +16,7 @@ const defaults: Draft = {
   priority: 2,
   module: 0,
   version: 0,
+  productModel: '',
   environment: 1,
   tags: [],
 }
@@ -21,6 +24,7 @@ const defaults: Draft = {
 function changedKeys(draft: Draft, base: Draft) {
   return (Object.keys(defaults) as (keyof Draft)[]).filter((key) => {
     if (key === 'title') return draft.title.trim() !== base.title.trim()
+    if (key === 'productModel') return productModelText(draft[key]) !== productModelText(base[key])
     if (key === 'tags')
       return draft.tags.length !== base.tags.length || draft.tags.some((id) => !base.tags.includes(id))
     return draft[key] !== base[key]
@@ -38,9 +42,10 @@ function similarity(a: string, b: string) {
   return (2 * common) / (x.length + y.length - 2)
 }
 function summary(key: keyof Draft, v: Draft[keyof Draft]) {
+  if (key === 'productModel') return modelLabel(productModelText(v))
   if (typeof v === 'string') return v || '无'
   if (Array.isArray(v)) return v.map((i) => tags[i]).join('、') || '无'
-  if (key === 'title' || key === 'description' || key === 'tags') return null
+  if (v === undefined || key === 'title' || key === 'description' || key === 'tags') return null
   return display(key, v)
 }
 function Reconcile({
@@ -55,15 +60,11 @@ function Reconcile({
   merge: (next: Draft) => void
 }) {
   const [choices, pick] = useState<Partial<Record<keyof Draft, 'mine' | 'theirs'>>>({})
-  const changed = (Object.keys(draft) as (keyof Draft)[]).filter(
-    (k) => JSON.stringify(base[k]) !== JSON.stringify(latest[k]),
-  )
-  const conflicts = changed.filter(
-    (k) =>
-      JSON.stringify(draft[k]) !== JSON.stringify(base[k]) &&
-      JSON.stringify(draft[k]) !== JSON.stringify(latest[k]),
-  )
-  const names = { ...fields, description: '缺陷描述', title: '标题', tags: '标签' }
+  const changed = changedKeys(latest, base)
+  const mine = changedKeys(draft, base)
+  const different = changedKeys(draft, latest)
+  const conflicts = changed.filter((k) => mine.includes(k) && different.includes(k))
+  const names = { ...fields, description: '缺陷描述', title: '标题', productModel: '产品型号', tags: '标签' }
   function apply() {
     const updates = changed
       .filter((k) => !conflicts.includes(k) || choices[k] === 'theirs')
@@ -116,7 +117,8 @@ export function Editor({
   const projectChanged = sourceProject !== project.id
   const [draft, set] = useState<Draft>(() => {
     const { title, description, owner, priority, module, version, environment, tags } = existing ?? defaults
-    return { title, description, owner, priority, module, version, environment, tags }
+    const productModel = productModelText(existing?.productModel)
+    return { title, description, owner, priority, module, version, environment, tags, productModel }
   })
   const [saving, save] = useSubmission()
   const queue = useAttachmentQueue()
@@ -134,7 +136,8 @@ export function Editor({
     modified: created === undefined && changed.length > 0,
     attachments: queue.pending.length > 0,
   }
-  const submitDisabled = !draft.title.trim() || saving || conflict || (!!base && !status.modified)
+  const modelError = productModelError(draft.productModel ?? '')
+  const submitDisabled = !draft.title.trim() || !!modelError || saving || conflict || (!!base && !status.modified)
   usePageGuard({
     ...status,
     comment: background?.comment,
@@ -148,7 +151,12 @@ export function Editor({
   function submit() {
     if (projectChanged || submitDisabled) return
     return save(async () => {
-      const fields = { ...draft, title: draft.title.trim() }
+      const fields: Draft = {
+        ...draft,
+        title: draft.title.trim(),
+        productModel: productModelText(draft.productModel),
+      }
+      if (!base && !fields.productModel) delete fields.productModel
       const result =
         created ??
         (await change(
@@ -178,6 +186,12 @@ export function Editor({
           缺陷标题
           <input readOnly value={draft.title} />
         </label>
+        {draft.productModel && (
+          <label className="field">
+            产品型号
+            <input readOnly value={draft.productModel} />
+          </label>
+        )}
         <label className="field">
           缺陷描述
           <textarea readOnly rows={5} value={draft.description} />
@@ -288,6 +302,11 @@ export function Editor({
             />
           </div>
         ))}
+        <ProductModelInput
+          value={draft.productModel ?? ''}
+          error={modelError}
+          onChange={(productModel) => set({ ...draft, productModel })}
+        />
       </fieldset>
       <div className="field">
         标签

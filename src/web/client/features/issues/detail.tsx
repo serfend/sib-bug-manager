@@ -2,6 +2,7 @@ import { useState, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowRight, AtSign, Link, Pencil, RotateCcw, Send, Star } from 'lucide-react'
 import { actions, canMove, issueKey, transitions } from '../../../../shared/workspace.mjs'
+import { productModelText } from '../../../../shared/product-model.mjs'
 import { relative, stamp } from '../../core/time'
 import { targets, useApp, type Issue } from '../../core/workspace'
 import { IconButton, MenuItem, Modal, Popup } from '../../ui/controls'
@@ -11,6 +12,7 @@ import { appendMention } from '../notifications/notifications.mjs'
 import { Attachments, useAttachmentQueue } from './attachments'
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
 import { Editor } from './editor'
+import { modelLabel } from './product-model'
 
 export function Detail({ issue: i, close }: { issue: Issue; close: () => void }) {
   const { members, directory, user, change, toast } = useApp()
@@ -188,6 +190,10 @@ export function Detail({ issue: i, close }: { issue: Issue; close: () => void })
             />
           </div>
         ))}
+        <div className="model-property">
+          产品型号
+          <span>{modelLabel(productModelText(i.productModel))}</span>
+        </div>
       </div>
       {i.tags.length > 0 && (
         <div className="tags">
