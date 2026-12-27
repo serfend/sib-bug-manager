@@ -1,0 +1,75 @@
+.plan-archive {
+  margin-top: 20px;
+}
+.plan-tools,
+.plan-tools label,
+.plan-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.plan-tools {
+  flex-wrap: wrap;
+  margin: 8px 0;
+  font-size: 13px;
+  color: var(--body);
+}
+.plan-tools h3:first-child {
+  margin: 0;
+  color: var(--ink);
+}
+.plan-tools .link {
+  min-height: 34px;
+}
+.plan-tools select {
+  min-height: 32px;
+  padding: 0 6px;
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  background: white;
+  cursor: pointer;
+}
+.plan-toggle {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 10px;
+  text-align: left;
+  font-size: 13px;
+  border-radius: 6px;
+  background: var(--subtle);
+}
+.plan-toggle:hover {
+  background: var(--soft);
+}
+.plan-toggle svg:first-child,
+.plan-toggle strong {
+  color: var(--blue);
+}
+.plan-toggle[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.plan-conflict summary {
+  cursor: pointer;
+}
+.plan-conflict,
+.plan-content {
+  color: var(--body);
+  overflow-wrap: anywhere;
+}
+.plan-content dl {
+  margin: 10px 0 0;
+}
+.plan-content dt {
+  font-size: 13px;
+  font-weight: 600;
+  margin-top: 10px;
+}
+.plan-content dd {
+  margin: 3px 0 0;
+  white-space: pre-wrap;
+}
+.plan-field small {
+  float: right;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}

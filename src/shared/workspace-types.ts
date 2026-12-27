@@ -4,6 +4,8 @@ export interface Member {
   role: string
   projects?: number[]
 }
+export type PlanFields = Record<(typeof import('./verification-plan.mjs').planFields)[number]['key'], string>
+export type ArchivedPlan = PlanFields & { version: number; basedOn?: number }
 export interface Activity {
   fromState?: number
   toState?: number
@@ -12,6 +14,7 @@ export interface Activity {
   time: number
   text?: string
   action?: string
+  archivedPlan?: ArchivedPlan
 }
 export interface Issue {
   id: number
@@ -31,6 +34,7 @@ export interface Issue {
   created: number
   history: Activity[]
   rev: number
+  planVersion?: number
 }
 export type Draft = Pick<
   Issue,
@@ -50,6 +54,7 @@ type Target = Pick<Issue, 'id'> & Partial<Pick<Issue, 'rev'>>
 export type Change =
   | { kind: 'create'; fields: IssueFields & Pick<Issue, 'title'> }
   | { kind: 'edit'; targets: Required<Target>[]; fields: IssueFields }
+  | { kind: 'archivePlan'; targets: Required<Target>[]; plan: PlanFields; basedOn?: number }
   | { kind: 'watch'; targets: Target[]; watch: boolean }
   | { kind: 'comment'; targets: Target[]; text: string }
   | { kind: 'project'; name: string }

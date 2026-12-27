@@ -2,15 +2,16 @@ import type { Activity, Change, Issue, Member, Project, Workspace } from '../../
 
 // Older clients may still submit member creation; the service rejects it explicitly.
 export type Mutation = (Change | { kind: 'member' }) & { actor: number; project?: number }
-export type IssueMutation = Extract<Mutation, { kind: 'create' | 'edit' | 'comment' | 'watch' }>
+export type IssueMutation = Extract<Mutation, { kind: 'create' | 'edit' | 'archivePlan' | 'comment' | 'watch' }>
 export type MutationContext = { user: Member; members: Member[]; time: number }
 export type MutationResult = number | undefined
 export type Snapshot = Omit<Workspace, 'actor'> & { actor: number | undefined }
 
-export type IssueColumns = Omit<Issue, 'history' | 'tags' | 'followers'>
+export type IssueColumns = Omit<Issue, 'history' | 'tags' | 'followers' | 'planVersion'>
 export type IssueRow = IssueColumns & { extra: string | null }
+export type EventColumns = Omit<Activity, 'archivedPlan'>
 export type EventRow = {
-  [K in keyof Activity]-?: undefined extends Activity[K] ? NonNullable<Activity[K]> | null : Activity[K]
+  [K in keyof EventColumns]-?: undefined extends Activity[K] ? NonNullable<Activity[K]> | null : Activity[K]
 } & { extra: string | null }
 export type IssueRelations = {
   issue_history: EventRow
@@ -37,7 +38,7 @@ export interface WorkspaceWriter extends Directory, IssueWriter {
   setSeen(member: number, time: number): void
   nextIssueId(): number
   saveProjects(projects: Project[]): void
-  // For edit/comment/watch only: history contains pending events, not the persisted log.
+  // For append-only changes: history contains pending events, not the persisted log.
   issueChanges?: IssueWriter
 }
 

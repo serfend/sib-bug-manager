@@ -85,7 +85,7 @@ async function replaceList(tx, table, field, id, items, create) {
 export async function saveChanges(tx, issue, input) {
   const { id, tags, followers, history } = issue
   const create = input.kind === 'create'
-  if (create || input.kind === 'edit') {
+  if (create || input.kind === 'edit' || input.kind === 'archivePlan') {
     const params = [...issueFields.map((key) => value(issue[key])), issueExtra(issue)]
     if (create) {
       await tx.query(`INSERT INTO issues(${rowFields}) VALUES (${params.map((_, i) => '$' + (i + 1))})`, params)

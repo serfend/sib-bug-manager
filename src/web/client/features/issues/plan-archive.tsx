@@ -1,0 +1,235 @@
+import { useId, useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
+import { Archive, ChevronDown, CopyPlus, FileText, Plus } from 'lucide-react'
+import { planFields } from '../../../../shared/verification-plan.mjs'
+import type { ArchivedPlan, PlanFields } from '../../../../shared/workspace-types'
+import { canDiscard, usePageGuard, useSubmission, type DraftStatus } from '../../core/draft-guard'
+import { stamp } from '../../core/time'
+import { useApp, type Activity, type Issue } from '../../core/workspace'
+import { Modal } from '../../ui/controls'
+
+type PlanEvent = Activity & { archivedPlan: ArchivedPlan }
+export type PlanDraft = { rev: number; source?: ArchivedPlan }
+type ArchiveProps = {
+  issue: Issue
+  draft?: PlanDraft
+  setDraft: (draft?: PlanDraft) => void
+  background: DraftStatus
+  canEdit?: boolean
+}
+
+function hasPlan(event: Activity): event is PlanEvent {
+  const plan = event.archivedPlan
+  return !!plan && Number.isSafeInteger(plan.version) && plan.version > 0 &&
+    (plan.basedOn === undefined || Number.isSafeInteger(plan.basedOn)) &&
+    planFields.every(({ key }) => typeof plan[key] === 'string')
+}
+
+function PlanContent({ event }: { event: PlanEvent }) {
+  const { directory } = useApp()
+  const { archivedPlan: plan, user, time } = event
+  const author = directory.find((m) => m.id === user)?.name ?? '成员 #' + user
+  return (
+    <div className="plan-content">
+      <small>
+        {author} 归档于 {stamp(time)}
+        {plan.basedOn && ' · 基于 V' + plan.basedOn}
+      </small>
+      <dl>
+        {planFields.map(({ key, label }) => (
+          <div key={key}>
+            <dt>{label}</dt>
+            <dd>{plan[key] || <span className="dim">未填写</span>}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  )
+}
+
+export function PlanArchive({ issue, draft, setDraft, background, canEdit = true }: ArchiveProps) {
+  const panel = useId()
+  const section = useRef<HTMLElement>(null)
+  const [expanded, expand] = useState(false)
+  const [version, select] = useState<number>()
+  const events = issue.history.filter(hasPlan).reverse()
+  const latest = events[0]
+  const selected = events.find((e) => e.archivedPlan.version === version) ?? latest
+  useLayoutEffect(() => {
+    if (!draft) return
+    const drawer = section.current?.closest<HTMLElement>('[role="dialog"]')
+    if (!drawer) return
+    drawer.inert = true
+    return () => { drawer.inert = false }
+  }, [draft])
+  function start(source?: ArchivedPlan) {
+    setDraft({ rev: issue.rev, source })
+  }
+  function close(saved = false) {
+    setDraft()
+    if (saved) {
+      select(undefined)
+      expand(true)
+    }
+  }
+  return (
+    <section ref={section} className="plan-archive" aria-label="验证方案">
+      <div className="plan-tools">
+        <h3>验证方案</h3>
+        {!latest && <small>尚未归档</small>}
+        <div className="grow" />
+        {canEdit && (
+          <button className="link" disabled={background.busy} onClick={() => start()}>
+            <Plus size={15} />新建方案
+          </button>
+        )}
+      </div>
+      {selected && (
+        <>
+          <button
+            className="plan-toggle"
+            aria-expanded={expanded}
+            aria-controls={panel}
+            onClick={() => expand(!expanded)}
+          >
+            <FileText size={16} />
+            <strong>V{selected.archivedPlan.version}</strong>
+            <span className="truncate grow">{selected.archivedPlan.name}</span>
+            <small>{selected === latest ? '最新' : '历史版本'}</small>
+            <ChevronDown size={16} />
+          </button>
+          <div id={panel} hidden={!expanded}>
+            {expanded && (
+              <>
+                <div className="plan-tools">
+                  <label>
+                    历史版本
+                    <select
+                      aria-label="历史版本"
+                      value={selected.archivedPlan.version}
+                      onChange={(e) => select(+e.target.value)}
+                    >
+                      {events.map(({ archivedPlan: p }) => (
+                        <option key={p.version} value={p.version}>
+                          V{p.version}{p === latest.archivedPlan ? '（最新）' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="grow" />
+                  {canEdit && (
+                    <button className="link" disabled={background.busy} onClick={() => start(selected.archivedPlan)}>
+                      <CopyPlus size={15} />另存为新版
+                    </button>
+                  )}
+                </div>
+                <PlanContent event={selected} />
+              </>
+            )}
+          </div>
+        </>
+      )}
+      {draft && createPortal(
+        // Keep clipboard files out of the detail drawer's document-level attachment handler.
+        <div onPaste={(event) => event.stopPropagation()}>
+          <PlanForm
+            issue={issue}
+            draft={draft}
+            background={background}
+            canEdit={canEdit}
+            latest={latest}
+            close={close}
+          />
+        </div>, document.body,
+      )}
+    </section>
+  )
+}
+
+type FormProps = Omit<ArchiveProps, 'setDraft' | 'draft'> & {
+  draft: PlanDraft
+  latest?: PlanEvent
+  close: (saved?: boolean) => void
+}
+
+function PlanForm({ issue, draft, background, canEdit, latest, close }: FormProps) {
+  const { change } = useApp()
+  const form = useId()
+  const { source } = draft
+  const { name = '', steps = '', expected = '', conclusion = '' } = source ?? {}
+  const [plan, set] = useState<PlanFields>({ name, steps, expected, conclusion })
+  const [rev, rebase] = useState(draft.rev)
+  const [rejected, reject] = useState(false)
+  const [busy, save] = useSubmission()
+  const modified = planFields.some(({ key }) => plan[key] !== (source?.[key] ?? ''))
+  const conflict = rev !== issue.rev || rejected
+  const disabled = !canEdit || busy || conflict || !plan.name.trim() || !plan.steps.trim()
+  usePageGuard({ ...background, busy: busy || background.busy, modified })
+  function dismiss() {
+    if (canDiscard({ busy, modified })) close()
+  }
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (disabled) return
+    return save(async () => {
+      const result = await change(
+        { kind: 'archivePlan', targets: [{ id: issue.id, rev }], plan, basedOn: source?.version },
+        '验证方案已归档',
+        () => reject(true),
+      )
+      if (result !== undefined) close(true)
+    })
+  }
+  return (
+    <Modal
+      title={source ? '另存为新版 · 基于 V' + source.version : '新建验证方案'}
+      close={dismiss}
+      footer={
+        <>
+          <button className="btn" disabled={busy} onClick={dismiss}>取消</button>
+          <button className="btn primary" form={form} disabled={disabled} aria-busy={busy}>
+            <Archive size={15} />{busy ? '归档中…' : latest ? '归档新版' : '归档方案'}
+          </button>
+        </>
+      }
+    >
+      {!canEdit && <div className="warning" role="alert">当前无权归档验证方案</div>}
+      {conflict && canEdit && !busy && (
+        <div className="warning plan-conflict" role="alert">
+          <strong>缺陷已更新，草稿已保留</strong>
+          {rev === issue.rev ? <p>正在等待最新内容同步。</p> : (
+            <>
+              <p>{issue.title}</p>
+              {latest && (
+                <details>
+                  <summary tabIndex={0}>最新验证方案 V{latest.archivedPlan.version}</summary>
+                  <PlanContent event={latest} />
+                </details>
+              )}
+              <button className="btn" onClick={() => { rebase(issue.rev); reject(false) }}>
+                确认更新，保留草稿
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      <form id={form} onSubmit={submit}>
+        {planFields.map(({ key, label, max, required }) => {
+          const props = {
+            required, maxLength: max, value: plan[key], readOnly: busy || !canEdit,
+            'aria-label': label, 'aria-describedby': form + key,
+            onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+              set({ ...plan, [key]: e.target.value }),
+          }
+          return (
+            <label className="field plan-field" key={key}>
+              {label} {required && <em aria-hidden="true">*</em>}
+              <small id={form + key}>{plan[key].length} / {max}</small>
+              {key === 'name' ? <input {...props} /> : <textarea {...props} rows={key === 'steps' ? 4 : 2} />}
+            </label>
+          )
+        })}
+      </form>
+    </Modal>
+  )
+}

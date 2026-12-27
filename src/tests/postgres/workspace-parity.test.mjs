@@ -94,7 +94,18 @@ async function exercise(store, clock) {
   assert.equal(reopened.owner, 0)
   const claimed = await transition(10, 1)
   assert.equal(claimed.owner, admin.id)
-  return { admin: before, member: view, reopened, claimed }
+  const plan = { name: '文档', steps: '一\n二', expected: '', conclusion: '' }
+  const archive = { kind: 'archivePlan', project, targets: [{ id: other, rev: 1 }], plan }
+  await member.change(archive)
+  await assert.rejects(admin.change(archive), { status: 409 })
+  await admin.change({ ...archive, targets: [{ id: other, rev: 2 }], basedOn: 1, plan: { ...plan, conclusion: '记录' } })
+  const archived = (await member.snapshot()).issues.find((item) => item.id === other)
+  assert.equal(archived.rev, 3)
+  assert.equal(archived.planVersion, 2)
+  assert.deepEqual(archived.history.slice(1).map((event) => event.archivedPlan), [
+    { ...plan, version: 1 }, { ...plan, conclusion: '记录', version: 2, basedOn: 1 },
+  ])
+  return { admin: before, member: view, reopened, claimed, archived }
 }
 
 test('SQLite and PostgreSQL preserve identical workspace snapshots, visibility and rollback', isolated, async (t) => {

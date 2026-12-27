@@ -7,6 +7,7 @@ export function committedChange(input, result) {
     case 'create':
       return { issues: [result] }
     case 'edit':
+    case 'archivePlan':
     case 'comment':
     case 'watch':
       return { issues: input.targets.map(({ id }) => id) }

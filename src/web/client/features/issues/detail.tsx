@@ -11,10 +11,12 @@ import { appendMention } from '../notifications/notifications.mjs'
 import { Attachments, useAttachmentQueue } from './attachments'
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
 import { Editor } from './editor'
+import { PlanArchive, type PlanDraft } from './plan-archive'
 
 export function Detail({ issue: i, close }: { issue: Issue; close: () => void }) {
   const { members, directory, user, change, toast } = useApp()
   const [edit, start] = useState<Issue>()
+  const [plan, setPlan] = useState<PlanDraft>()
   const [tab, switchTo] = useState('全部动态')
   const [text, set] = useState('')
   const [sending, send] = useSubmission()
@@ -26,7 +28,7 @@ export function Detail({ issue: i, close }: { issue: Issue; close: () => void })
     attachments: queue.pending.length > 0,
     comment: hasComment,
   }
-  usePageGuard(edit ? undefined : status)
+  usePageGuard(edit || plan ? undefined : status)
   const watching = i.followers.includes(user.id)
   const reporter = directory.find((m) => m.id === i.reporter)
   const next = transitions[i.state].at(-1)!
@@ -198,6 +200,7 @@ export function Detail({ issue: i, close }: { issue: Issue; close: () => void })
       )}
       <h3>缺陷描述</h3>
       <p className="description">{i.description || '暂无描述'}</p>
+      <PlanArchive issue={i} draft={plan} setDraft={setPlan} background={status} />
       <Attachments issue={i} queue={queue} />
       <div className="tabs">
         {['全部动态', '评论', '变更记录'].map((t) => (

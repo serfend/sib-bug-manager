@@ -3,6 +3,7 @@
 /** @import { IssueMutation, MutationContext, WorkspaceWriter } from './repository.js' */
 import { states, priorities, modules, versions, tags, environments, canMove } from '../../shared/workspace.mjs'
 import { check, hasAccess, valid } from './workspace-rules.mjs'
+import { archivePlan } from './archive-plan.mjs'
 
 export const maxIssueTargets = 100
 const options = {
@@ -120,12 +121,10 @@ function createIssue(repository, { project, fields }, { user, members, time }) {
 
 /**
  * @param {Issue} issue
- * @param {number | undefined} rev
  * @param {IssueFields} fields
  * @param {MutationContext} context
  */
-function editIssue(issue, rev, fields, { user, members, time }) {
-  check(issue.rev === rev, '有其他成员更新了此缺陷，请查看最新内容后再提交', 409)
+function editIssue(issue, fields, { user, members, time }) {
   check(fields && typeof fields === 'object')
   const { owner, state } = issue
   const action = applyFields(issue, fields, members, user)
@@ -155,11 +154,12 @@ export function mutateIssues(repository, input, context) {
   if (kind === 'create') return createIssue(repository, input, context)
   const { targets } = input
   check(
-    ['edit', 'comment', 'watch'].includes(kind) &&
+    ['edit', 'archivePlan', 'comment', 'watch'].includes(kind) &&
       Array.isArray(targets) &&
       targets.length &&
       targets.length <= maxIssueTargets,
   )
+  if (kind === 'archivePlan') check(targets.length === 1, '一次只能归档一个缺陷的验证方案')
   const ids = new Set()
   for (const target of targets) {
     const id = target?.id
@@ -172,8 +172,10 @@ export function mutateIssues(repository, input, context) {
   for (const target of targets) {
     const issue = changes.getIssue(target.id)
     check(issue && hasAccess(user, issue.project), '缺陷不存在或无权访问', 404)
-    if (kind === 'edit') {
-      if (!editIssue(issue, target.rev, input.fields, context)) continue
+    if (kind === 'edit' || kind === 'archivePlan') {
+      check(issue.rev === target.rev, '有其他成员更新了此缺陷，请查看最新内容后再提交', 409)
+      if (kind === 'archivePlan') archivePlan(issue, input, context)
+      else if (!editIssue(issue, input.fields, context)) continue
     } else if (kind === 'comment') {
       const { text } = input
       check(valid(text, 2000))

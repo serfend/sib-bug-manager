@@ -67,7 +67,8 @@ async function mutate(tx, input, session, directory) {
   const { kind } = input
   const create = kind === 'create'
   const items = directory || create ? await projects(tx) : []
-  const targets = kind === 'edit' || kind === 'watch' || kind === 'comment' ? input.targets : []
+  const targets = kind === 'edit' || kind === 'archivePlan' || kind === 'watch' || kind === 'comment'
+    ? input.targets : []
   const ids = Array.isArray(targets) && targets.length <= maxIssueTargets
     ? targets.map((t) => t?.id).filter(Number.isSafeInteger) : []
   const locked = await loadIssues(tx, actor, { ids, lock: true })
