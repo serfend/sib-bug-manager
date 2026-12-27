@@ -36,13 +36,18 @@ async function exercise(store, clock) {
   )
   await admin.change({ kind: 'rename', project, name: 'B3', baseName: 'B2' })
   assert.equal((await admin.snapshot()).projects.find((p) => p.id === project).name, 'B3')
+  const sampleChange = { changed: true, content: '更新编号', verification: 'both' }
   const id = await admin.change({
-    kind: 'create', project: 1, fields: { title: 'A1', tags: [2, 0, 2], owner: member.id },
+    kind: 'create', project: 1, fields: { title: 'A1', tags: [2, 0, 2], owner: member.id, sampleChange },
   })
   const other = await admin.change({ kind: 'create', project, fields: { title: 'B1' } })
   const targets = [{ id, rev: 1 }]
-  assert.deepEqual((await member.snapshot()).issues[0].tags, [2, 0, 2])
-  await member.change({ kind: 'edit', targets, fields: { state: 1, tags: [1, 2] } })
+  const created = (await member.snapshot()).issues[0]
+  assert.deepEqual(created.tags, [2, 0, 2])
+  assert.deepEqual(created.sampleChange, sampleChange)
+  await member.change({
+    kind: 'edit', targets, fields: { state: 1, tags: [1, 2], sampleChange: { verification: 'inVivo' } },
+  })
   const through = (await member.snapshot()).issues[0].history.at(-1).time
   await admin.change({ kind: 'comment', targets, text: '新消息' })
   await member.change({ kind: 'seen', through })
@@ -70,6 +75,7 @@ async function exercise(store, clock) {
   assert.deepEqual(view.projects.map((item) => item.id), [1])
   assert.deepEqual(view.issues.map((item) => item.id), [id])
   assert.equal(view.issues[0].rev, 2)
+  assert.deepEqual(view.issues[0].sampleChange, { verification: 'inVivo' })
   assert.deepEqual(view.issues[0].followers, [admin.id, member.id])
   assert.equal(view.issues[0].history.at(-1).text, '已确认')
   // A delayed writer with an older clock must not make notifications unread again.

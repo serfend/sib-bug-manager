@@ -3,6 +3,7 @@
 /** @import { IssueMutation, MutationContext, WorkspaceWriter } from './repository.js' */
 import { states, priorities, modules, versions, tags, environments, canMove } from '../../shared/workspace.mjs'
 import { check, hasAccess, valid } from './workspace-rules.mjs'
+import { applySampleChange, sampleChangeAction } from './sample-change.mjs'
 
 export const maxIssueTargets = 100
 const options = {
@@ -16,6 +17,7 @@ const options = {
 const labels = {
   title: '标题',
   description: '描述',
+  sampleChange: '样品变更与验证',
   owner: '负责人',
   state: '状态',
   priority: '优先级',
@@ -39,6 +41,11 @@ function applyFields(issue, fields, members, actor) {
   const previousState = issue.state
   for (const [field, value] of Object.entries(fields)) {
     check(editable(field))
+    if (field === 'sampleChange') {
+      const action = applySampleChange(issue, fields.sampleChange)
+      if (action) changes.push(action)
+      continue
+    }
     let display
     if (field === 'title' || field === 'description') {
       check(field === 'title' ? valid(value, 120) : typeof value === 'string' && value.length <= 5000)
@@ -113,6 +120,7 @@ function createIssue(repository, { project, fields }, { user, members, time }) {
     history: [{ user: user.id, time, action: '创建了缺陷' }],
   }
   applyFields(issue, fields, members, user)
+  if (issue.sampleChange) issue.history[0].action += '，' + sampleChangeAction(undefined, issue.sampleChange)
   if (issue.owner) issue.history[0].assignedTo = issue.owner
   repository.saveIssue(issue)
   return issue.id

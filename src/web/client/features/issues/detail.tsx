@@ -11,6 +11,7 @@ import { appendMention } from '../notifications/notifications.mjs'
 import { Attachments, useAttachmentQueue } from './attachments'
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
 import { Editor } from './editor'
+import { SampleChangeDetails } from './sample-change'
 
 export function Detail({ issue: i, close }: { issue: Issue; close: () => void }) {
   const { members, directory, user, change, toast } = useApp()
@@ -198,6 +199,7 @@ export function Detail({ issue: i, close }: { issue: Issue; close: () => void })
       )}
       <h3>缺陷描述</h3>
       <p className="description">{i.description || '暂无描述'}</p>
+      <SampleChangeDetails value={i.sampleChange} />
       <Attachments issue={i} queue={queue} />
       <div className="tabs">
         {['全部动态', '评论', '变更记录'].map((t) => (

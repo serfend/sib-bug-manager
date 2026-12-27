@@ -13,11 +13,17 @@ export interface Activity {
   text?: string
   action?: string
 }
+// Omitted choices are unspecified. In an edit the whole object is replaced; {} clears it.
+export type SampleChange = {
+  verification?: 'inVivo' | 'inVitro' | 'both'
+} & ({ changed: true; content: string } | { changed?: false; content?: never })
+
 export interface Issue {
   id: number
   project: number
   title: string
   description: string
+  sampleChange?: SampleChange
   owner: number
   reporter: number
   state: number
@@ -34,7 +40,7 @@ export interface Issue {
 }
 export type Draft = Pick<
   Issue,
-  'title' | 'description' | 'owner' | 'priority' | 'module' | 'version' | 'environment' | 'tags'
+  'title' | 'description' | 'owner' | 'priority' | 'module' | 'version' | 'environment' | 'tags' | 'sampleChange'
 >
 export type Project = { id: number; name: string }
 export interface Workspace {

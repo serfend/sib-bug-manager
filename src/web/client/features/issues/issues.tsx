@@ -29,6 +29,7 @@ import {
   versions,
   tags,
 } from '../../../../shared/workspace.mjs'
+import { sampleChangeValues } from '../../../../shared/sample-change.mjs'
 import { personal, personalFilters } from '../../core/navigation'
 import { relative, stamp } from '../../core/time'
 import { targets, useApp, type Filter, type Issue, type Field } from '../../core/workspace'
@@ -40,13 +41,18 @@ import { filterIssues } from './filters'
 import { columns, useIssueView, ViewMenu, ViewSettings } from './view-controls'
 import { pageSizes, sortKeys } from './views.mjs'
 
+function sampleChangeCells(issue: Issue) {
+  const { changed, content, verification } = sampleChangeValues(issue.sampleChange)
+  return [changed, content, verification]
+}
+
 function useExport() {
   const { directory, project, toast } = useApp()
   return (issues: Issue[]) => {
     const names = new Map(directory.map((m) => [m.id, m.name]))
     const name = (id: number) => (id ? names.get(id) ?? '成员 #' + id : '未分配')
     const rows = [
-      [...columns, '版本', '创建人', '创建时间', '描述', '环境', '标签'],
+      [...columns, '版本', '创建人', '创建时间', '样品是否变更', '变更内容', '验证类型', '描述', '环境', '标签'],
       ...issues.map((i) => [
         issueKey(i.id),
         i.title,
@@ -58,6 +64,7 @@ function useExport() {
         versions[i.version],
         name(i.reporter),
         stamp(i.created),
+        ...sampleChangeCells(i),
         i.description,
         environments[i.environment],
         i.tags.map((id) => tags[id]).join('、'),

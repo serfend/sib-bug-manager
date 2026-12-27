@@ -1,10 +1,14 @@
 import { useState } from 'react'
 import { Check, ChevronRight } from 'lucide-react'
+import { sameSampleChange } from '../../../../shared/sample-change.mjs'
 import { issueKey, tags } from '../../../../shared/workspace.mjs'
 import { targets, useApp, type Draft, type Issue } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
 import { display, fields, Picker } from '../../ui/issue-fields'
 import { AttachmentPicker, useAttachmentQueue } from './attachments'
+import {
+  SampleChangeDetails, SampleChangeFields, sampleChangeSummary, sampleContentMissing,
+} from './sample-change'
 import { canDiscard, usePageGuard, useSubmission, type DraftStatus } from '../../core/draft-guard'
 
 const defaults: Draft = {
@@ -16,14 +20,22 @@ const defaults: Draft = {
   version: 0,
   environment: 1,
   tags: [],
+  sampleChange: undefined,
+}
+const draftKeys = Object.keys(defaults) as (keyof Draft)[]
+
+function sameField(key: keyof Draft, a: Draft, b: Draft) {
+  if (key === 'sampleChange') return sameSampleChange(a[key], b[key])
+  if (key === 'tags') return JSON.stringify(a[key]) === JSON.stringify(b[key])
+  return a[key] === b[key]
 }
 
 function changedKeys(draft: Draft, base: Draft) {
-  return (Object.keys(defaults) as (keyof Draft)[]).filter((key) => {
+  return draftKeys.filter((key) => {
     if (key === 'title') return draft.title.trim() !== base.title.trim()
     if (key === 'tags')
       return draft.tags.length !== base.tags.length || draft.tags.some((id) => !base.tags.includes(id))
-    return draft[key] !== base[key]
+    return !sameField(key, draft, base)
   })
 }
 
@@ -37,7 +49,9 @@ function similarity(a: string, b: string) {
   for (let i = 1; i < x.length; i++) if (y.includes(x.slice(i - 1, i + 1))) common++
   return (2 * common) / (x.length + y.length - 2)
 }
-function summary(key: keyof Draft, v: Draft[keyof Draft]) {
+function summary(key: keyof Draft, draft: Draft) {
+  if (key === 'sampleChange') return sampleChangeSummary(draft[key])
+  const v = draft[key]
   if (typeof v === 'string') return v || '无'
   if (Array.isArray(v)) return v.map((i) => tags[i]).join('、') || '无'
   if (key === 'title' || key === 'description' || key === 'tags') return null
@@ -55,15 +69,9 @@ function Reconcile({
   merge: (next: Draft) => void
 }) {
   const [choices, pick] = useState<Partial<Record<keyof Draft, 'mine' | 'theirs'>>>({})
-  const changed = (Object.keys(draft) as (keyof Draft)[]).filter(
-    (k) => JSON.stringify(base[k]) !== JSON.stringify(latest[k]),
-  )
-  const conflicts = changed.filter(
-    (k) =>
-      JSON.stringify(draft[k]) !== JSON.stringify(base[k]) &&
-      JSON.stringify(draft[k]) !== JSON.stringify(latest[k]),
-  )
-  const names = { ...fields, description: '缺陷描述', title: '标题', tags: '标签' }
+  const changed = draftKeys.filter((k) => !sameField(k, base, latest))
+  const conflicts = changed.filter((k) => !sameField(k, draft, base) && !sameField(k, draft, latest))
+  const names = { ...fields, description: '缺陷描述', title: '标题', tags: '标签', sampleChange: '样品变更与验证' }
   function apply() {
     const updates = changed
       .filter((k) => !conflicts.includes(k) || choices[k] === 'theirs')
@@ -89,7 +97,7 @@ function Reconcile({
                 onChange={() => pick({ ...choices, [k]: option })}
               />
               {option === 'mine' ? '我的草稿：' : '最新版本：'}
-              {summary(k, option === 'mine' ? draft[k] : latest[k])}
+              {summary(k, option === 'mine' ? draft : latest)}
             </label>
           ))}
         </section>
@@ -115,8 +123,8 @@ export function Editor({
   const [sourceProject] = useState(project.id)
   const projectChanged = sourceProject !== project.id
   const [draft, set] = useState<Draft>(() => {
-    const { title, description, owner, priority, module, version, environment, tags } = existing ?? defaults
-    return { title, description, owner, priority, module, version, environment, tags }
+    const { title, description, owner, priority, module, version, environment, tags, sampleChange } = existing ?? defaults
+    return { title, description, owner, priority, module, version, environment, tags, sampleChange }
   })
   const [saving, save] = useSubmission()
   const queue = useAttachmentQueue()
@@ -134,7 +142,8 @@ export function Editor({
     modified: created === undefined && changed.length > 0,
     attachments: queue.pending.length > 0,
   }
-  const submitDisabled = !draft.title.trim() || saving || conflict || (!!base && !status.modified)
+  const submitDisabled = !draft.title.trim() || sampleContentMissing(draft.sampleChange) ||
+    saving || conflict || (!!base && !status.modified)
   usePageGuard({
     ...status,
     comment: background?.comment,
@@ -149,6 +158,7 @@ export function Editor({
     if (projectChanged || submitDisabled) return
     return save(async () => {
       const fields = { ...draft, title: draft.title.trim() }
+      if (!base && !changed.includes('sampleChange')) delete fields.sampleChange
       const result =
         created ??
         (await change(
@@ -182,6 +192,7 @@ export function Editor({
           缺陷描述
           <textarea readOnly rows={5} value={draft.description} />
         </label>
+        <SampleChangeDetails value={draft.sampleChange} />
       </Modal>
     )
   }
@@ -289,6 +300,11 @@ export function Editor({
           </div>
         ))}
       </fieldset>
+      <SampleChangeFields
+        value={draft.sampleChange}
+        disabled={saving}
+        onChange={(sampleChange) => set({ ...draft, sampleChange })}
+      />
       <div className="field">
         标签
         <div className="tags">
