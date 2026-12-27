@@ -3,7 +3,14 @@ import type { Activity, Change, Issue, Member, Project, Workspace } from '../../
 // Older clients may still submit member creation; the service rejects it explicitly.
 export type Mutation = (Change | { kind: 'member' }) & { actor: number; project?: number }
 export type IssueMutation = Extract<Mutation, { kind: 'create' | 'edit' | 'comment' | 'watch' }>
-export type MutationContext = { user: Member; members: Member[]; time: number }
+// Staged per write, never part of the HTTP result or the synchronization journal.
+export type IssueEvent = Pick<Issue, 'id' | 'project' | 'rev'> & {
+  created?: true
+  assignment?: 'assign' | 'unassign'
+  fromState?: number
+  toState?: number
+}
+export type MutationContext = { user: Member; members: Member[]; time: number; events?: IssueEvent[] }
 export type MutationResult = number | undefined
 export type Snapshot = Omit<Workspace, 'actor'> & { actor: number | undefined }
 

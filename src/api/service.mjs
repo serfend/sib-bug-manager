@@ -13,6 +13,7 @@ export async function startService({
   frontend,
   teamPostgresUrl,
   teamEventTransport,
+  issueNotifications,
 }) {
   const origins = new Set(allowedOrigins.split(',').map((s) => s.trim()).filter(Boolean).map(httpOrigin))
   const app = express()
@@ -53,7 +54,7 @@ export async function startService({
     : openStore(teamFile)
   let workspace
   try {
-    workspace = await mountWorkspace(app, store, teamEventTransport)
+    workspace = await mountWorkspace(app, store, teamEventTransport, issueNotifications)
   } catch (error) {
     await store.close()
     throw error

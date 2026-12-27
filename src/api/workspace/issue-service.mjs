@@ -88,7 +88,7 @@ function applyFields(issue, fields, members, actor) {
  * @param {Extract<IssueMutation, { kind: 'create' }>} input
  * @param {MutationContext} context
  */
-function createIssue(repository, { project, fields }, { user, members, time }) {
+function createIssue(repository, { project, fields }, { user, members, time, events }) {
   check(typeof project === 'number')
   check(hasAccess(user, project), '无权访问该项目', 403)
   check(repository.getProjects().some((p) => p.id === project) && fields && fields.title && !fields.state)
@@ -115,6 +115,9 @@ function createIssue(repository, { project, fields }, { user, members, time }) {
   applyFields(issue, fields, members, user)
   if (issue.owner) issue.history[0].assignedTo = issue.owner
   repository.saveIssue(issue)
+  events?.push({
+    id: issue.id, project, rev: issue.rev, created: true, assignment: issue.owner ? 'assign' : undefined,
+  })
   return issue.id
 }
 
@@ -124,7 +127,7 @@ function createIssue(repository, { project, fields }, { user, members, time }) {
  * @param {IssueFields} fields
  * @param {MutationContext} context
  */
-function editIssue(issue, rev, fields, { user, members, time }) {
+function editIssue(issue, rev, fields, { user, members, time, events }) {
   check(issue.rev === rev, '有其他成员更新了此缺陷，请查看最新内容后再提交', 409)
   check(fields && typeof fields === 'object')
   const { owner, state } = issue
@@ -140,6 +143,13 @@ function editIssue(issue, rev, fields, { user, members, time }) {
     entry.toState = issue.state
   }
   issue.history.push(entry)
+  if (events && (issue.owner !== owner || issue.state !== state)) {
+    events.push({
+      id: issue.id, project: issue.project, rev: issue.rev,
+      assignment: issue.owner === owner ? undefined : issue.owner ? 'assign' : 'unassign',
+      fromState: entry.fromState, toState: entry.toState,
+    })
+  }
   return true
 }
 

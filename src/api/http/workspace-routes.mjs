@@ -7,7 +7,7 @@ import { installAccounts } from './accounts.mjs'
 import { mountAttachments } from './attachments.mjs'
 import { createEventStreams } from './event-streams.mjs'
 
-export async function mountWorkspace(app, store, transport) {
+export async function mountWorkspace(app, store, transport, issueNotifications) {
   const router = express.Router()
   const sync = createWorkspaceSync(store.sync ? null : sqliteSyncSource(store))
   const broadcast = (change) => {
@@ -27,9 +27,12 @@ export async function mountWorkspace(app, store, transport) {
   router.post('/api/changes', async (req, res) => {
     if (!req.is('application/json') || !req.body) return res.sendStatus(400)
     const input = { ...req.body, actor: req.sibActor.id }
-    const result = await store.mutate(input, req.sibSession)
+    // Only the committing request publishes. Failed batches discard all staged events.
+    const staged = issueNotifications ? [] : undefined
+    const result = await store.mutate(input, req.sibSession, staged)
     res.json({ result })
     broadcast(committedChange(input, result))
+    if (staged?.length) issueNotifications.enqueue(staged)
   })
   router.use('/api/issues/:id/attachments', (req, _res, next) => {
     if (store.attachments) return next() // PG rechecks inside the attachment transaction.
@@ -58,6 +61,7 @@ export async function mountWorkspace(app, store, transport) {
     endStreams: streams.endStreams,
     close() {
       streams.endStreams()
+      issueNotifications?.close()
       const pending = events.close()
       return pending ? pending.finally(() => store.close()) : store.close()
     },

@@ -1,6 +1,6 @@
 // @ts-check
 /** @import { Member } from '../../shared/workspace-types.js' */
-/** @import { Mutation, MutationResult, Snapshot, WorkspaceReader, WorkspaceWriter, WorkspaceRepository } from './repository.js' */
+/** @import { IssueEvent, Mutation, MutationResult, Snapshot, WorkspaceReader, WorkspaceWriter, WorkspaceRepository } from './repository.js' */
 import { roles } from '../../shared/workspace.mjs'
 import { mutateIssues } from './issue-service.mjs'
 import { check, hasAccess, valid } from './workspace-rules.mjs'
@@ -62,9 +62,10 @@ export function readWorkspace(repository, actor, seen) {
  * @param {WorkspaceWriter} repository
  * @param {Mutation} input
  * @param {number} time
+ * @param {IssueEvent[]} [events]
  * @returns {MutationResult}
  */
-export function applyWorkspaceChange(repository, input, time) {
+export function applyWorkspaceChange(repository, input, time, events) {
   const members = repository.getMembers()
   const user = members.find((m) => m.id === input.actor)
   check(user, '成员不存在', 403)
@@ -82,7 +83,7 @@ export function applyWorkspaceChange(repository, input, time) {
       check(input.kind !== 'member', '请使用邀请链接添加成员', 403)
       return updateWorkspace(repository, input)
     default:
-      return mutateIssues(repository, input, { user, members, time })
+      return mutateIssues(repository, input, { user, members, time, events })
   }
 }
 
@@ -94,9 +95,9 @@ export function createWorkspaceService(repository, { now = () => Date.now() } = 
     return readWorkspace(repository, actor, seen)
   }
 
-  /** @param {Mutation} input */
-  function mutate(input) {
-    return repository.transaction(() => applyWorkspaceChange(repository, input, now()))
+  /** @param {Mutation} input @param {string} [_session] @param {IssueEvent[]} [events] */
+  function mutate(input, _session, events) {
+    return repository.transaction(() => applyWorkspaceChange(repository, input, now(), events))
   }
 
   return { snapshot, mutate }
