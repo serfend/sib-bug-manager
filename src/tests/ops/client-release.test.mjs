@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
 import { selectChannels, serverOrigin } from '../../../app-builder/build.mjs'
+import { prepareJob } from '../../../app-builder/ipa/build.mjs'
 
 test('client entry points select the requested matrix and accept only HTTPS origins', () => {
   assert.deepEqual(selectChannels('clients', ['--no-pause', '--skip-ipa']), {
@@ -20,4 +24,14 @@ test('client entry points select the requested matrix and accept only HTTPS orig
     'https://team.test/team', 'https://team.test?token=secret', 'https://team.test/#', 'https://team.test/..']) {
     assert.throws(() => serverOrigin(url, 'URL'), error => /HTTPS/.test(error.message) && !/secret/.test(error.message))
   }
+})
+
+test('the iOS job only receives iOS source, icons and public client metadata', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'sib-ios-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  prepareJob(dir, [{ profile: 'dev', serverUrl: 'https://dev.test', password: 'private', windows: 'unused' }])
+  assert.deepEqual(readdirSync(dir).sort(), ['.github', 'SibTrack.swift', 'clients.json', 'dev.png', 'package.mjs'])
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'clients.json'))), [
+    { profile: 'dev', serverUrl: 'https://dev.test' },
+  ])
 })

@@ -1,0 +1,22 @@
+name: SibTrack IPA
+on:
+  push:
+    branches: ['app-builder-ci/**']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile unsigned iOS apps
+        run: node --input-type=module -e "import { packageIpa } from './package.mjs'; packageIpa('.', '.')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sibtrack-ipa
+          path: '*.ipa'
+          retention-days: 7
+          if-no-files-found: error
