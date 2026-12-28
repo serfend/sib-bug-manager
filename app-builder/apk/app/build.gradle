@@ -1,0 +1,53 @@
+import groovy.json.JsonSlurper
+
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+if (!project.hasProperty('sibConfig')) {
+    throw new GradleException('Use app-builder/apk/build.bat dev or prod')
+}
+def client = new JsonSlurper().parse(file(sibConfig), 'UTF-8')
+def signing = new JsonSlurper().parse(rootProject.file('signing/signing.json'), 'UTF-8')
+def icons = tasks.register('prepareLauncherIcon', Copy) {
+    from rootProject.file("../common/icons/${client.profile}-android.png")
+    into layout.buildDirectory.dir("generated/sib/res/mipmap-xxxhdpi")
+    rename { 'ic_launcher.png' }
+}
+
+android {
+    namespace 'com.sibtrack.mobile'
+    compileSdk 35
+    defaultConfig {
+        applicationId client.android
+        minSdk 26
+        targetSdk 35
+        versionCode client.buildNumber
+        versionName client.version
+        resValue 'string', 'app_name', client.name
+        buildConfigField 'String', 'ORIGIN', groovy.json.JsonOutput.toJson(client.serverUrl)
+    }
+    buildFeatures {
+        buildConfig true
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets.main.res.srcDir(layout.buildDirectory.dir('generated/sib/res'))
+    signingConfigs {
+        release {
+            storeFile rootProject.file("signing/${signing.file}")
+            storePassword signing.password
+            keyAlias signing.alias
+            keyPassword signing.keyPassword ?: signing.password
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+        }
+    }
+}
+
+preBuild.dependsOn icons

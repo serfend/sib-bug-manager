@@ -4,6 +4,14 @@ node_modules/
 /release/
 /app-builder/.tools/
 /app-builder/dist/
+/app-builder/apk/.gradle/
+/app-builder/apk/build/
+/app-builder/apk/app/build/
+/app-builder/apk/local.properties
+/app-builder/apk/signing/
+*.keystore
+*.jks
+*.p12
 
 # Local databases, logs and environment overrides
 .data/
