@@ -148,6 +148,7 @@ test('team credentials, isolated projects, attachment access, assignment and rev
   await dev('workspace', undefined, 401)
   await dev('auth/login', { login: 'dev', password })
   assert.deepEqual((await dev('workspace')).issues, [])
+  await dev('changes', { kind: 'project', name: '无权限项目' }, 403)
   await admin('auth/logout', {})
   await admin('workspace', undefined, 401)
 })

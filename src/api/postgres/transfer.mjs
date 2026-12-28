@@ -74,7 +74,8 @@ export function directorySources(sqlite) {
   }
   return [
     table('projects', 'id name', () => projects, 'id', 1),
-    table('members', 'id name role', () => members, 'id', 100001),
+    table('members', 'id name role workspace', () =>
+      members.map((m) => ({ ...m, workspace: m.workspace === true })), 'id', 100001),
     table('member_projects', 'member project position', () =>
       members.flatMap(({ id, projects }) => projects.map((project, position) => ({ member: id, project, position }))),
       'member,position'),

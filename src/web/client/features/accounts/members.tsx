@@ -140,7 +140,7 @@ export function InviteDialog({ close }: { close: () => void }) {
 export function MemberAccess() {
   const { user, projects, directory, toast, project } = useApp()
   type Draft = Member & {
-    base: { role: string; projects: number[] }
+    base: { role: string; projects: number[]; workspace?: boolean }
     source: Member[]
     options: typeof projects
   }
@@ -154,7 +154,8 @@ export function MemberAccess() {
   const members = directory.filter((m) => (admin && all) || hasAccess(m, project.id))
 
   function unchanged(member: Member) {
-    if (!target || target.base.role !== member.role) return false
+    if (!target || target.base.role !== member.role || !!target.base.workspace !== !!member.workspace) return false
+    if (member.workspace) return true
     const ids = new Set(member.projects)
     return ids.size === target.base.projects.length && target.base.projects.every((id) => ids.has(id))
   }
@@ -167,7 +168,7 @@ export function MemberAccess() {
   const canSave = !!target && !locked && !unchanged(target)
 
   function begin(member: Member, options = projects) {
-    const base = { role: member.role, projects: [...new Set(member.projects)] }
+    const base = { role: member.role, projects: [...new Set(member.projects)], workspace: member.workspace }
     edit({ ...member, ...base, base, source: directory, options })
     setConflict('')
     report('')
@@ -196,8 +197,8 @@ export function MemberAccess() {
     return run(async () => {
       report('')
       try {
-        const { id, role, projects, base } = target
-        await request('admin/member', { actor: user.id, id, role, projects, base })
+        const { id, role, projects, base, workspace } = target
+        await request('admin/member', { actor: user.id, id, role, workspace, projects: workspace ? [] : projects, base })
         edit(undefined)
         toast('成员权限已更新')
       } catch (e) {
@@ -228,7 +229,7 @@ export function MemberAccess() {
           <small>
             {isAdmin(m)
               ? '全部项目'
-              : m.projects?.length
+              : m.workspace ? '整个工作区' : m.projects?.length
                 ? m.projects.length + ' 个项目'
                 : '未分配项目'}
           </small>
@@ -281,12 +282,21 @@ export function MemberAccess() {
             </p>
           )}
           <h3>可访问的项目</h3>
+          <label className="grant-project grant-all">
+            <input
+              type="checkbox"
+              disabled={locked}
+              checked={!!target.workspace}
+              onChange={(e) => edit({ ...target, workspace: e.target.checked })}
+            />
+            整个工作区（含今后新建的项目）
+          </label>
           {(target.source === directory ? target.options : projects).map((p) => (
             <label key={p.id} className="grant-project">
               <input
                 type="checkbox"
-                disabled={locked}
-                checked={target.projects?.includes(p.id) ?? false}
+                disabled={locked || target.workspace}
+                checked={!!target.workspace || !!target.projects?.includes(p.id)}
                 onChange={(e) => {
                   const ids = target.projects || []
                   edit({
@@ -298,7 +308,9 @@ export function MemberAccess() {
               {p.name}
             </label>
           ))}
-          {!target.projects?.length && <p className="warning">未分配项目，保存后将退出该成员的现有会话。</p>}
+          {!target.workspace && !target.projects?.length && (
+            <p className="warning">未分配项目，保存后将退出该成员的现有会话。</p>
+          )}
           {error && (
             <p className="warning" role="alert">
               {error}

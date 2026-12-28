@@ -3,6 +3,7 @@ export interface Member {
   name: string
   role: string
   projects?: number[]
+  workspace?: boolean
 }
 export type PlanFields = Record<(typeof import('./verification-plan.mjs').planFields)[number]['key'], string>
 export type ArchivedPlan = PlanFields & { version: number; basedOn?: number }

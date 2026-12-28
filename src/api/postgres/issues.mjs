@@ -2,7 +2,7 @@
 /** @import { Activity, Issue, Member } from '../../shared/workspace-types.js' */
 /** @import { IssueRelations, IssueRow, Mutation } from '../workspace/repository.js' */
 /** @import { Transaction } from './transaction.js' */
-import { roles } from '../../shared/workspace.mjs'
+import { hasWorkspaceAccess } from '../../shared/permissions.mjs'
 import { issueCodec } from '../workspace/issue-codec.mjs'
 
 const { issueFields, eventFields, issueFrom, eventFrom, issueExtra, eventExtra } = issueCodec
@@ -22,7 +22,7 @@ export async function loadIssues(tx, actor, { ids, before, limit, lock = false }
   if (ids?.length === 0) return []
   const params = []
   const where = []
-  if (actor.role !== roles[0]) where.push('project=ANY($' + params.push(actor.projects) + '::int[])')
+  if (!hasWorkspaceAccess(actor)) where.push('project=ANY($' + params.push(actor.projects) + '::int[])')
   if (ids) where.push('id=ANY($' + params.push(ids) + '::bigint[])')
   if (before) where.push('id<$' + params.push(before))
   /** @type {IssueRow[]} */

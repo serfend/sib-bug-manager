@@ -86,6 +86,10 @@ const migrations = [
     ALTER TABLE attachments ADD COLUMN kind text NOT NULL DEFAULT 'general'
       CHECK (kind='general' OR (kind='current-output' AND type IN ('image/png','image/jpeg')));
   `,
+  `
+    ALTER TABLE invites ALTER COLUMN project DROP NOT NULL;
+    ALTER TABLE members ADD COLUMN workspace boolean NOT NULL DEFAULT false;
+  `,
 ]
 
 /** @param {import('./transaction.js').Transaction} tx @param {boolean} migrate */

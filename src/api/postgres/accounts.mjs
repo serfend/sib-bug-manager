@@ -1,4 +1,5 @@
 import { roles } from '../../shared/workspace.mjs'
+import { inviteAccess } from '../workspace/invites.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 import { current, members, projects, requireSession, teamWriter } from './team.mjs'
 
@@ -11,7 +12,10 @@ async function replaceSession(tx, member, { previous, digest, expires }) {
   await tx.query('INSERT INTO sessions(digest,member,expires) VALUES ($1,$2,$3)', [digest, member, expires])
 }
 
-async function grant(tx, id, ids) {
+async function setAccess(tx, id, { role, workspace = false, projects: ids }) {
+  await tx.query('UPDATE members SET role=$1,workspace=$2 WHERE id=$3', [role, workspace, id])
+  await tx.query('DELETE FROM member_projects WHERE member=$1', [id])
+  if (!ids.length) return
   await tx.query(`INSERT INTO member_projects(member,project,position)
     SELECT $1, project, position-1 FROM unnest($2::int[]) WITH ORDINALITY AS p(project,position)`, [id, ids])
 }
@@ -36,14 +40,14 @@ export function postgresAccounts(db) {
       return write(async (tx) => {
         if (first) check(!await initialized(tx), '团队已初始化，请登录', 409)
         const row = first ? null : await invite(tx, code)
-        check(first || row, '邀请无效、已使用或已过期', 403)
+        const access = first ? null : inviteAccess(row)
         check(!await tx.one(`SELECT 1 FROM members WHERE name=$1
           UNION ALL SELECT 1 FROM accounts WHERE login=$2`, [name, login]), '姓名或账号已使用', 409)
         if (first && project) await tx.query('INSERT INTO projects(name) VALUES ($1)', [project])
         const { id } = await tx.one('INSERT INTO members(name,role) VALUES ($1,$2) RETURNING id',
           [name, row?.role ?? roles[0]])
         if (row) {
-          await grant(tx, id, [row.project])
+          await setAccess(tx, id, { role: row.role, ...access })
           await tx.query('DELETE FROM invites WHERE id=$1', [row.id])
         }
         await tx.query('INSERT INTO accounts(member,login,salt,hash) VALUES ($1,$2,$3,$4)', [id, login, salt, hash])
@@ -78,7 +82,7 @@ export function postgresAccounts(db) {
     },
     createInvite(digest, { code, project, role, expires }) {
       return admin(digest, async (tx) => {
-        check((await projects(tx)).some((p) => p.id === project))
+        check(project === null || (await projects(tx)).some((p) => p.id === project))
         await tx.query('DELETE FROM invites WHERE expires<=$1', [Date.now()])
         const { id } = await tx.one(`INSERT INTO invites(digest,project,role,expires)
           VALUES ($1,$2,$3,$4) RETURNING id`, [code, project, role, expires])
@@ -90,14 +94,13 @@ export function postgresAccounts(db) {
     },
     changeMember(digest, change) {
       return admin(digest, async (tx) => {
-        const { id, role, projects: allowed } = change(await members(tx), await projects(tx))
-        check(!await tx.one(`SELECT 1 FROM issues WHERE owner=$1 AND state<>3 AND
+        const access = change(await members(tx), await projects(tx))
+        const { id, workspace, projects: allowed } = access
+        check(workspace || !await tx.one(`SELECT 1 FROM issues WHERE owner=$1 AND state<>3 AND
           NOT (project=ANY($2::int[])) LIMIT 1`, [id, allowed]),
           '请先转交该成员在移除项目中的未关闭缺陷', 409)
-        await tx.query('UPDATE members SET role=$1 WHERE id=$2', [role, id])
-        await tx.query('DELETE FROM member_projects WHERE member=$1', [id])
-        await grant(tx, id, allowed)
-        if (!allowed.length) await tx.query('DELETE FROM sessions WHERE member=$1', [id])
+        await setAccess(tx, id, access)
+        if (!workspace && !allowed.length) await tx.query('DELETE FROM sessions WHERE member=$1', [id])
       }, true)
     },
   }

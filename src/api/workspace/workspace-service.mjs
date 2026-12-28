@@ -1,15 +1,16 @@
 // @ts-check
 /** @import { Member } from '../../shared/workspace-types.js' */
 /** @import { IssueEvent, Mutation, MutationResult, Snapshot, WorkspaceReader, WorkspaceWriter, WorkspaceRepository } from './repository.js' */
-import { isAdmin } from '../../shared/permissions.mjs'
+import { hasWorkspaceAccess, isAdmin } from '../../shared/permissions.mjs'
 import { mutateIssues } from './issue-service.mjs'
 import { check, checkChange, hasAccess, valid } from './workspace-rules.mjs'
 
 /** @param {Member[]} members @param {Set<number>} allowed */
 function visibleMembers(members, allowed) {
+  if (!allowed.size) return []
   return members.flatMap((member) => {
     const projects = (member.projects ?? []).filter((id) => allowed.has(id))
-    return isAdmin(member) || projects.length ? [{ ...member, projects }] : []
+    return hasWorkspaceAccess(member) || projects.length ? [{ ...member, projects }] : []
   })
 }
 

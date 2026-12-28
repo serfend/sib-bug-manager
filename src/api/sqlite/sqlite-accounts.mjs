@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { roles } from '../../shared/workspace.mjs'
+import { inviteAccess } from '../workspace/invites.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 
 // All callbacks passed to the SQLite transaction must finish synchronously.
@@ -11,18 +12,25 @@ export function sqliteAccounts({ db, getMembers, transaction, get, set, snapshot
     CREATE TABLE IF NOT EXISTS sessions (
       digest TEXT PRIMARY KEY, member INTEGER NOT NULL REFERENCES accounts(member), expires INTEGER NOT NULL
     );
-    CREATE TABLE IF NOT EXISTS invites (
-      id INTEGER PRIMARY KEY, digest TEXT UNIQUE NOT NULL, project INTEGER NOT NULL, role TEXT NOT NULL,
-      expires INTEGER NOT NULL
-    );
   `)
   if (!db.prepare("SELECT 1 FROM workspace WHERE key='cookieId'").get()) {
     set('cookieId', randomBytes(9).toString('base64url'))
   }
-  const maxInviteId = db.prepare('SELECT coalesce(max(id),0) AS id FROM invites')
-  // Remember legacy IDs before the highest invite can be revoked or accepted.
+  const maxInviteId = () => db.prepare('SELECT coalesce(max(id),0) AS id FROM invites').get().id
   transaction(() => {
-    const { id } = maxInviteId.get()
+    // Older databases require a project ID. Only new workspace invitations use NULL.
+    const legacy = db.prepare('PRAGMA table_info(invites)').all().some((c) => c.name === 'project' && c.notnull)
+    if (legacy) db.exec('ALTER TABLE invites RENAME TO project_invites')
+    db.exec(`CREATE TABLE IF NOT EXISTS invites (
+      id INTEGER PRIMARY KEY, digest TEXT UNIQUE NOT NULL, project INTEGER, role TEXT NOT NULL,
+      expires INTEGER NOT NULL
+    )`)
+    if (legacy) db.exec(`
+      INSERT INTO invites SELECT id,digest,project,role,expires FROM project_invites;
+      DROP TABLE project_invites;
+    `)
+    // Remember legacy IDs before the highest invite can be revoked or accepted.
+    const id = maxInviteId()
     if (!db.prepare("SELECT 1 FROM workspace WHERE key='lastInviteId'").get() || get('lastInviteId') < id) {
       set('lastInviteId', id)
     }
@@ -46,7 +54,7 @@ export function sqliteAccounts({ db, getMembers, transaction, get, set, snapshot
       return transaction(() => {
         if (first) check(!initialized(), '团队已初始化，请登录', 409)
         const row = first ? null : invite(code)
-        check(first || row, '邀请无效、已使用或已过期', 403)
+        const access = first ? { workspace: false, projects: [] } : inviteAccess(row)
         const members = getMembers()
         check(
           !members.some((m) => m.name === name) && !db.prepare('SELECT 1 FROM accounts WHERE login=?').get(login),
@@ -56,7 +64,7 @@ export function sqliteAccounts({ db, getMembers, transaction, get, set, snapshot
         const id = 100001 + members.length
         set('members', [
           ...members,
-          { id, name, role: row?.role ?? roles[0], projects: row ? [row.project] : [] },
+          { id, name, role: row?.role ?? roles[0], ...access },
         ])
         if (first && project) set('projects', [{ id: 1, name: project }])
         if (row) db.prepare('DELETE FROM invites WHERE id=?').run(row.id)
@@ -88,8 +96,8 @@ export function sqliteAccounts({ db, getMembers, transaction, get, set, snapshot
     },
     createInvite(_digest, { code, project, role, expires }) {
       return transaction(() => {
-        check(get('projects').some((p) => p.id === project))
-        const id = Math.max(0, get('lastInviteId'), maxInviteId.get().id) + 1
+        check(project === null || get('projects').some((p) => p.id === project))
+        const id = Math.max(0, get('lastInviteId'), maxInviteId()) + 1
         check(Number.isInteger(id) && id <= 2_147_483_647, '邀请编号已用尽', 409)
         db.prepare('DELETE FROM invites WHERE expires<=?').run(Date.now())
         db.prepare('INSERT INTO invites(id,digest,project,role,expires) VALUES (?,?,?,?,?)')
@@ -104,13 +112,13 @@ export function sqliteAccounts({ db, getMembers, transaction, get, set, snapshot
     changeMember(_digest, change) {
       transaction(() => {
         const members = getMembers()
-        const { id, role, projects } = change(members, get('projects'))
-        const openIssue = snapshot().issues.some((i) =>
+        const { id, role, projects, workspace = false } = change(members, get('projects'))
+        const openIssue = !workspace && snapshot().issues.some((i) =>
           i.owner === id && i.state !== 3 && !projects.includes(i.project))
         check(!openIssue, '请先转交该成员在移除项目中的未关闭缺陷', 409)
-        Object.assign(members.find((m) => m.id === id), { role, projects })
+        Object.assign(members.find((m) => m.id === id), { role, projects, workspace })
         set('members', members)
-        if (!projects.length) db.prepare('DELETE FROM sessions WHERE member=?').run(id)
+        if (!workspace && !projects.length) db.prepare('DELETE FROM sessions WHERE member=?').run(id)
       })
     },
   }

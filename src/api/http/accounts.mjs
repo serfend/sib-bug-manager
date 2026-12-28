@@ -168,11 +168,15 @@ export function installAccounts(router, store, broadcast) {
     res.json(await accounts.invites(req.sibSession))
   })
   router.post('/api/admin/invites', async (req, res) => {
-    const { project, role } = req.body
+    const { project, role, scope = 'project' } = req.body
     check(assignableRoles.includes(role), '请选择可邀请的成员角色')
+    check(scope === 'workspace' ? project === undefined : scope === 'project' && Number.isSafeInteger(project),
+      '请选择有效的分享范围')
     const code = token()
     const expires = Date.now() + 86400000
-    const id = await accounts.createInvite(req.sibSession, { code: digest(code), project, role, expires })
+    const id = await accounts.createInvite(req.sibSession, {
+      code: digest(code), project: scope === 'workspace' ? null : project, role, expires,
+    })
     res.json({ id, code, expires })
   })
   router.post('/api/admin/revoke', async (req, res) => {
@@ -181,20 +185,21 @@ export function installAccounts(router, store, broadcast) {
     res.json({ ok: true })
   })
   router.post('/api/admin/member', async (req, res) => {
-    const { id, role, projects, base } = req.body
+    const { id, role, projects, base, workspace = false } = req.body
     await accounts.changeMember(req.sibSession, (members, items) => {
       const target = members.find((m) => m.id === id)
       check(target && !isAdmin(target) && assignableRoles.includes(role), '不能更改管理员权限或授予无效角色', 403)
       if (base !== undefined) {
         check(
-          assignableRoles.includes(base?.role) && Array.isArray(base.projects) &&
+          assignableRoles.includes(base?.role) && (base.workspace === undefined || typeof base.workspace === 'boolean') &&
+            Array.isArray(base.projects) &&
             base.projects.every(Number.isSafeInteger),
           '原始成员权限不正确',
         )
         const original = new Set(base.projects)
         const current = new Set(target.projects)
         check(
-          target.role === base.role && original.size === current.size &&
+          target.role === base.role && !!target.workspace === !!base.workspace && original.size === current.size &&
             [...current].every((project) => original.has(project)),
           '成员权限已变更，请重新载入最新权限',
           409,
@@ -202,8 +207,9 @@ export function installAccounts(router, store, broadcast) {
         )
       }
       const allowed = items.map((p) => p.id)
-      check(Array.isArray(projects) && projects.every((p) => allowed.includes(p)))
-      return { id, role, projects: [...new Set(projects)] }
+      check(typeof workspace === 'boolean' && Array.isArray(projects) &&
+        (workspace ? !projects.length : projects.every((p) => allowed.includes(p))))
+      return { id, role, workspace, projects: [...new Set(projects)] }
     })
     res.json({ ok: true })
     broadcast()

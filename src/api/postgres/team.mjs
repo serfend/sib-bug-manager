@@ -3,7 +3,7 @@
 import { check, hasAccess } from '../workspace/workspace-rules.mjs'
 
 const memberFields = `
-  m.id, m.name, m.role,
+  m.id, m.name, m.role, m.workspace,
   ARRAY(SELECT project FROM member_projects WHERE member=m.id ORDER BY position) AS projects`
 
 /** @param {Transaction} tx @returns {Promise<Member[]>} */

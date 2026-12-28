@@ -20,9 +20,12 @@ export function accessLevel(role) {
 /** @param {Member} member */
 export const isAdmin = (member) => member.role === admin
 
+/** @param {Member} member */
+export const hasWorkspaceAccess = (member) => isAdmin(member) || member.workspace === true
+
 /** @param {Member} member @param {number} project */
 export const hasAccess = (member, project) =>
-  isAdmin(member) || member.projects?.includes(project) === true
+  hasWorkspaceAccess(member) || member.projects?.includes(project) === true
 
 /** @param {Member} member */
 export const canCollaborate = (member) => accessLevel(member.role) !== '只读'
