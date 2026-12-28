@@ -1,20 +1,33 @@
 import { useEffect, useRef, useState } from 'react'
-import { loadSessionStatus } from '../features/accounts/session'
+import { loadSessionStatus, type SessionStatus } from '../features/accounts/session'
 import { apiFetch, apiPath } from './api'
 import { createSyncClient, watchWorkspace } from './workspace-sync.mjs'
 import type { Workspace } from './workspace'
 
+type Session =
+  | { phase: 'startup' | 'reauth' | 'active' }
+  | { phase: 'login' | 'entering'; status: SessionStatus }
+
 export function useWorkspace() {
   const [data, set] = useState<Workspace>()
   const [online, connect] = useState(true)
-  const [login, requireLogin] = useState(false)
-  const [checking, check] = useState(true)
+  const [session, setSession] = useState<Session>(() => ({
+    phase: location.hash.startsWith('#invite=') ? 'reauth' : 'startup',
+  }))
+  const syncing = session.phase === 'entering' || session.phase === 'active'
   const client = useRef<ReturnType<typeof createSyncClient> | null>(null)
   async function refresh() {
     await client.current?.refresh()
   }
+  function reconnect() {
+    connect(true)
+    setSession({ phase: 'reauth' })
+  }
+  function signedIn() {
+    if (session.phase === 'login') setSession({ ...session, phase: 'entering' })
+  }
   useEffect(() => {
-    if (!checking) return
+    if (session.phase !== 'startup' && session.phase !== 'reauth') return
     const controller = new AbortController()
     const { signal } = controller
     let timer = 0
@@ -22,13 +35,14 @@ export function useWorkspace() {
       try {
         const status = await loadSessionStatus(signal)
         if (signal.aborted) return
-        requireLogin(!status.member)
-        check(false)
+        // An invitation must not start a sync for an existing browser session.
+        const resume = session.phase === 'startup' && status.member
+        setSession(resume ? { phase: 'active' } : { phase: 'login', status })
         connect(true)
       } catch {
         if (!signal.aborted) {
           connect(false)
-          timer = window.setTimeout(identify, 4000)
+          if (session.phase === 'startup') timer = window.setTimeout(identify, 4000)
         }
       }
     }
@@ -37,16 +51,18 @@ export function useWorkspace() {
       controller.abort()
       clearTimeout(timer)
     }
-  }, [checking])
+  }, [session])
   useEffect(() => {
-    if (checking || login) return
+    if (!syncing) return
     const sync = createSyncClient({
       request: apiFetch,
-      publish: set,
-      online: connect,
-      unauthorized() {
-        requireLogin(true)
+      publish(next: Workspace | undefined) {
+        set(next)
+        // Keep the form locked until the first complete snapshot is ready.
+        if (next) setSession((s) => (s.phase === 'entering' ? { phase: 'active' } : s))
       },
+      online: connect,
+      unauthorized: reconnect,
     })
     client.current = sync
     const stop = watchWorkspace(
@@ -62,6 +78,6 @@ export function useWorkspace() {
       sync.close()
       client.current = null
     }
-  }, [checking, login])
-  return { data, online, refresh, login }
+  }, [syncing])
+  return { data, online, refresh, session, signedIn, reconnect }
 }

@@ -1,8 +1,15 @@
+.sign-page,
+#root > .splash {
+  background: #f7f9fc;
+}
+#root > .splash {
+  animation: sign-in 0.16s 0.12s backwards;
+}
 .sign-page {
   height: 100dvh;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
-  background: #f7f9fc;
   padding: 26px 18px;
   overflow-y: auto;
 }
@@ -13,7 +20,14 @@
   border: 1px solid var(--edge);
   border-radius: 8px;
   padding: 32px 34px;
-  box-shadow: 0 6px 24px #192b5208;
+  box-shadow: 0 8px 28px #192b520b;
+  animation: sign-in 0.18s ease-out;
+}
+@keyframes sign-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
 }
 .sign-brand {
   display: flex;
@@ -34,9 +48,10 @@
 .sign-page p[role='alert'] {
   color: #ba3737;
   font-size: 13px;
+  overflow-wrap: anywhere;
 }
 .sign-page .btn {
-  min-height: 40px;
+  min-height: 44px;
   font-size: 14px;
   width: 100%;
   margin-top: 6px;
@@ -44,18 +59,57 @@
 .sign-page .field {
   margin-bottom: 15px;
 }
+.sign-page .field input {
+  height: 44px;
+  transition: border-color 0.14s, box-shadow 0.14s;
+}
 .sign-page .field input:disabled {
-  background: var(--subtle);
-  cursor: not-allowed;
+  cursor: wait;
+}
+.sign-page .sign-password {
+  position: relative;
+}
+.sign-password.field input {
+  padding-right: 44px;
+}
+.sign-password .icon-btn {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 36px;
+  height: 36px;
+}
+.sign-page .field:has(+ .sign-feedback) {
+  margin-bottom: 4px;
+}
+.sign-feedback {
+  min-height: 20px;
+}
+.sign-feedback p {
+  margin: 0;
+  line-height: 20px;
+}
+.sign-page .btn[aria-busy='true'] {
+  cursor: wait;
+  opacity: 0.9;
+}
+.sign-spinner {
+  animation: sign-spin 0.8s linear infinite;
+}
+@keyframes sign-spin {
+  to {
+    transform: rotate(1turn);
+  }
 }
 .sign-actions {
   display: flex;
-  gap: 14px;
-  justify-content: space-between;
+  justify-content: center;
   flex-wrap: wrap;
-  color: var(--muted);
-  font-size: 13px;
-  margin-top: 20px;
+  gap: 4px 16px;
+  margin-top: 12px;
+}
+.sign-actions .link {
+  min-height: 32px;
 }
 .sign-actions button:disabled {
   text-decoration: none;
@@ -156,6 +210,9 @@
 @media (max-width: 700px) {
   .sign-page section {
     padding: 23px;
+  }
+  .sign-page .field input {
+    font-size: 16px;
   }
   .access-row {
     gap: 6px;

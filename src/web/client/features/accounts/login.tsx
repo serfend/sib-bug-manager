@@ -1,10 +1,10 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react'
-import { ArrowRight, LogOut, Plus } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, LoaderCircle, LogOut, Plus } from 'lucide-react'
 import { canChange } from '../../../../shared/permissions.mjs'
 import { useApp, type Workspace } from '../../core/workspace'
-import { Modal } from '../../ui/controls'
+import { IconButton, Modal } from '../../ui/controls'
 import { usePageGuard, useSubmission } from '../../core/draft-guard'
-import { loadSessionStatus, request, signOut, type SessionStatus } from './session'
+import { request, signOut, type SessionStatus } from './session'
 
 function Logo() {
   return (
@@ -80,150 +80,162 @@ export function NoProjects({ data, refresh }: { data: Workspace; refresh: () => 
     </main>
   )
 }
-export function Login() {
+
+type LoginProps = { status: SessionStatus; entering: boolean; onSuccess: () => void }
+
+export function Login({ status, entering, onSuccess }: LoginProps) {
   const invite = new URLSearchParams(location.hash.slice(1)).get('invite')
-  const [status, setStatus] = useState<SessionStatus>()
   const [register, mode] = useState(!!invite)
   const [error, report] = useState('')
   const [busy, setBusy] = useState(false)
+  const [visible, showPassword] = useState(false)
+  const form = useRef<HTMLFormElement>(null)
   const pending = useRef(false)
-  useEffect(() => {
-    const controller = new AbortController()
-    const { signal } = controller
-    loadSessionStatus(signal)
-      .then((status) => {
-        if (!signal.aborted) setStatus(status)
-      })
-      .catch(() => {
-        if (!signal.aborted) report('无法连接工作空间')
-      })
-    return () => controller.abort()
-  }, [])
-  const first = status && !status.initialized
+  const first = !status.initialized
   const join = first || register
   const heading = first ? '创建团队空间' : register ? '加入团队' : '登录团队空间'
   const action = first ? '创建并登录' : register ? '接受邀请' : '登录'
+  const progress = entering ? '正在进入工作空间…' : first ? '正在创建…' : register ? '正在加入…' : '正在登录…'
+
+  useEffect(() => {
+    if (!form.current || !matchMedia('(pointer: fine)').matches) return
+    const fields = Array.from(form.current.querySelectorAll('input'))
+    fields.find((field) => !field.value)?.focus()
+  }, [join])
+  useEffect(() => {
+    if (error && !join && matchMedia('(pointer: fine)').matches)
+      form.current?.querySelector<HTMLInputElement>('[name="password"]')?.select()
+  }, [error, join])
+
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (pending.current) return
     const values = Object.fromEntries(new FormData(e.currentTarget))
-    if (typeof values.code === 'string' && values.code.includes('#invite='))
-      values.code = values.code.split('#invite=').pop()!
-    // Lock synchronously and stay locked through the reload on success.
+    if (typeof values.login === 'string') values.login = values.login.trim()
+    if (typeof values.code === 'string') values.code = values.code.trim().split('#invite=').pop()!
     pending.current = true
     report('')
+    showPassword(false)
     setBusy(true)
     try {
-      await request(join ? 'auth/register' : 'auth/login', values)
-      if (invite) history.replaceState(null, '', '/team')
-      location.reload()
+      await request(join ? 'auth/register' : 'auth/login', values, AbortSignal.timeout(20000))
     } catch (e) {
       pending.current = false
-      report(e instanceof Error ? e.message : '连接失败')
+      if (e instanceof Error && e.name === 'Error') report(e.message)
+      else if (e instanceof Error && e.name === 'TimeoutError') report('连接超时，请稍后重试')
+      else report('连接失败，请检查网络后重试')
       setBusy(false)
+      return
     }
+    if (invite || location.hash.startsWith('#invite=')) history.replaceState(null, '', '/team')
+    onSuccess()
   }
   return (
     <main className="sign-page">
       <section>
         <Logo />
-        {status ? (
-          <>
-            <h1>{heading}</h1>
-            <form onSubmit={submit}>
-              {first && (
-                <label className="field">
-                  首个项目名称（选填）
-                  <input disabled={busy} name="project" maxLength={18} placeholder="可在登录后创建" />
-                </label>
-              )}
-              {first && status.setupKey && (
-                <label className="field">
-                  初始化密钥
-                  <input disabled={busy} type="password" autoComplete="off" name="key" required />
-                </label>
-              )}
-              {join && !first && (
-                <label className="field">
-                  邀请码
-                  <input
-                    disabled={busy}
-                    name="code"
-                    required
-                    autoComplete="off"
-                    placeholder="邀请码或邀请链接"
-                    defaultValue={invite || ''}
-                  />
-                </label>
-              )}
-              {join && (
-                <label className="field">
-                  姓名
-                  <input
-                    disabled={busy}
-                    name="name"
-                    required
-                    maxLength={18}
-                    autoComplete="name"
-                    placeholder="团队中显示的姓名"
-                  />
-                </label>
-              )}
-              <label className="field">
-                登录账号
-                <input
-                  disabled={busy}
-                  autoComplete="username"
-                  name="login"
-                  required
-                  maxLength={80}
-                  placeholder="用户名或邮箱"
-                />
-              </label>
-              <label className="field">
-                密码
-                <input
-                  disabled={busy}
-                  autoComplete={join ? 'new-password' : 'current-password'}
-                  name="password"
-                  type="password"
-                  required
-                  maxLength={128}
-                  minLength={join ? 12 : 1}
-                  placeholder={join ? '至少 12 个字符' : '输入密码'}
-                />
-              </label>
-              {error && <p role="alert">{error}</p>}
-              <button className="btn primary" aria-busy={busy} disabled={busy}>
-                {busy ? '提交中…' : action}
-                <ArrowRight size={16} />
-              </button>
-            </form>
-            {!first && (
-              <div className="sign-actions">
-                <button
-                  className="link"
-                  disabled={busy}
-                  onClick={() => {
-                    if (pending.current) return
-                    mode(!register)
-                    report('')
-                  }}
-                >
-                  {register ? '已有账号，去登录' : '使用邀请码加入'}
-                </button>
-              </div>
-            )}
-          </>
-        ) : error ? (
-          <>
-            <p role="alert">{error}</p>
-            <button className="btn" onClick={() => location.reload()}>
-              重新连接
+        <h1>{heading}</h1>
+        <form ref={form} onSubmit={submit} onInput={() => error && report('')}>
+          {first && status.setupKey && (
+            <label className="field">
+              初始化密钥
+              <input disabled={busy} type="password" autoComplete="off" name="key" required />
+            </label>
+          )}
+          {join && !first && (
+            <label className="field">
+              邀请码
+              <input
+                disabled={busy}
+                name="code"
+                required
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                autoComplete="off"
+                placeholder="邀请码或邀请链接"
+                defaultValue={invite || ''}
+              />
+            </label>
+          )}
+          {join && (
+            <label className="field">
+              姓名
+              <input
+                disabled={busy}
+                name="name"
+                required
+                maxLength={18}
+                autoComplete="name"
+                placeholder="团队中显示的姓名"
+              />
+            </label>
+          )}
+          <label className="field">
+            登录账号
+            <input
+              disabled={busy}
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              name="login"
+              required
+              maxLength={80}
+              placeholder="用户名或邮箱"
+            />
+          </label>
+          <div className="field sign-password">
+            <label htmlFor="sign-password">密码</label>
+            <input
+              id="sign-password"
+              disabled={busy}
+              autoComplete={join ? 'new-password' : 'current-password'}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              name="password"
+              type={visible ? 'text' : 'password'}
+              required
+              maxLength={128}
+              minLength={join ? 12 : 1}
+              placeholder={join ? '至少 12 个字符' : '输入密码'}
+            />
+            <IconButton
+              name={visible ? '隐藏密码' : '显示密码'}
+              icon={visible ? EyeOff : Eye}
+              disabled={busy}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => showPassword(!visible)}
+            />
+          </div>
+          {first && (
+            <label className="field">
+              首个项目名称（选填）
+              <input disabled={busy} name="project" maxLength={18} placeholder="可在登录后创建" />
+            </label>
+          )}
+          <div className="sign-feedback">{error && <p role="alert">{error}</p>}</div>
+          <button type="submit" className="btn primary" aria-busy={busy} disabled={busy} aria-live="polite">
+            {busy ? progress : action}
+            {busy ? <LoaderCircle className="sign-spinner" size={16} /> : <ArrowRight size={16} />}
+          </button>
+        </form>
+        {!first && (
+          <div className="sign-actions">
+            <button
+              className="link"
+              disabled={busy}
+              onClick={() => {
+                if (pending.current) return
+                mode(!register)
+                showPassword(false)
+                report('')
+              }}
+            >
+              {register ? '已有账号，去登录' : '使用邀请码加入'}
             </button>
-          </>
-        ) : (
-          <p>正在连接团队空间…</p>
+          </div>
         )}
       </section>
     </main>

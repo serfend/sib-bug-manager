@@ -23,15 +23,26 @@ import './app/project-pages.css'
 import './app/responsive.css'
 
 function Root() {
-  const { data, online, refresh, login } = useWorkspace()
-  if (login || location.hash.startsWith('#invite=')) return <Login />
-  if (!data)
+  const { data, online, refresh, session, signedIn, reconnect } = useWorkspace()
+  if (session.phase === 'login' || (session.phase === 'entering' && online))
+    return <Login status={session.status} entering={session.phase === 'entering'} onSuccess={signedIn} />
+  if (!data) {
+    const reauth = session.phase === 'reauth'
+    const loading = reauth ? '正在连接团队空间…' : '正在载入工作空间…'
     return (
-      <div className="splash">
+      <div className="splash" role="status">
         <img src="/sib.svg" width="36" alt="SibTrack" />
-        {online ? '正在载入工作空间…' : '连接中断，正在重试…'}
+        {online ? loading : reauth ? (
+          <>
+            <span role="alert">无法连接工作空间</span>
+            <button className="btn" onClick={reconnect}>
+              重新连接
+            </button>
+          </>
+        ) : '连接中断，正在重试…'}
       </div>
     )
+  }
   if (!data.projects.length) return <NoProjects key={data.actor} data={data} refresh={refresh} />
   return <App key={data.actor} data={data} online={online} refresh={refresh} />
 }
