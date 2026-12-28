@@ -2,12 +2,15 @@ import { app, shell } from 'electron'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
-const appId = 'com.sibtrack.desktop'
+let appId = 'com.sibtrack.desktop'
 
-export function configureWindowsToast() {
+export function configureWindowsToast(channel) {
   if (process.platform !== 'win32') return
+  if (channel) appId = channel.appId
   app.setAppUserModelId(app.isPackaged ? appId : process.execPath)
-  app.setToastActivatorCLSID('{07CCEBFE-58A8-4C86-9795-0D74AB97CFAC}')
+  app.setToastActivatorCLSID(channel?.profile === 'dev'
+    ? '{03E6B650-B877-4D0D-8E08-A91EC93E6D44}'
+    : '{07CCEBFE-58A8-4C86-9795-0D74AB97CFAC}')
 }
 
 export function registerInstalledShortcut() {
@@ -19,7 +22,7 @@ export function registerInstalledShortcut() {
     'Windows',
     'Start Menu',
     'Programs',
-    'SibTrack.lnk',
+    app.name + '.lnk',
   )
   if (!existsSync(shortcut)) return
   try {

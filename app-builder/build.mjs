@@ -1,6 +1,8 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 const read = file => JSON.parse(readFileSync(file, 'utf8'))
+const json = data => JSON.stringify(data, null, 2) + '\n'
 
 export function selectChannels(target, flags) {
   const all = target === 'clients'
@@ -35,4 +37,31 @@ function environment(profile, product) {
     throw Error('请检查 product.json 中的显示名称和应用标识。')
   const id = platform => product.identifiers[platform] + (profile === 'dev' ? '.dev' : '')
   return { profile, name, serverUrl, windows: id('windows'), android: id('android'), ios: id('ios') }
+}
+
+function buildExe(stage, clients, npm) {
+  const pkg = read('package.json')
+  npm('build:frontend', { VITE_API_HOST: '' })
+  for (const { profile, name, serverUrl, windows, version, base } of clients) {
+    const dir = join(stage, 'windows-' + profile)
+    const config = join(stage, profile + '.json')
+    const dev = profile === 'dev'
+    const icon = dev ? 'app-builder/common/icons/dev.ico' : pkg.build.win.icon
+    const artifactName = base + '.exe'
+    writeFileSync(config, json({
+      ...pkg.build,
+      directories: { output: dir },
+      productName: name,
+      appId: windows,
+      extraMetadata: {
+        name: pkg.name + (dev ? '-dev' : ''), productName: name, version,
+        sibChannel: { profile, serverUrl, appId: windows },
+      },
+      extraResources: [{ from: icon, to: 'channel.ico' }],
+      win: { ...pkg.build.win, icon },
+      nsis: { ...pkg.build.nsis, shortcutName: name, artifactName },
+    }))
+    npm(['run', 'desktop:installer', '--', '--config=' + config])
+    renameSync(join(dir, artifactName), join(stage, artifactName))
+  }
 }

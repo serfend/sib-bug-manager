@@ -1,4 +1,5 @@
 import { app, dialog, Menu } from 'electron'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { closeNotifications, registerNotifications } from './main/notifications.mjs'
 import { createTray } from './main/tray.mjs'
@@ -7,16 +8,17 @@ import { configureWindowsToast, registerInstalledShortcut } from './main/windows
 import { connectWorkspace } from './main/workspace.mjs'
 
 const root = app.getAppPath()
-const icon = join(import.meta.dirname, 'assets', 'sib.ico')
+const channel = app.isPackaged && JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).sibChannel
+const icon = channel ? join(process.resourcesPath, 'channel.ico') : join(import.meta.dirname, 'assets', 'sib.ico')
 const preload = join(import.meta.dirname, 'preload', 'bridge.cjs')
 let mainWindow, tray, service
 let quitting = false
 
-configureWindowsToast()
+configureWindowsToast(channel)
 
 async function start() {
   registerInstalledShortcut()
-  service = await connectWorkspace(app.isPackaged ? app.getPath('userData') : join(root, '.data'))
+  service = await connectWorkspace(app.isPackaged ? app.getPath('userData') : join(root, '.data'), channel || undefined)
 
   const origin = service.url
   Menu.setApplicationMenu(null)
@@ -26,7 +28,7 @@ async function start() {
     mainWindow.reveal()
     const leave = dialog.showMessageBoxSync(win, {
       type: 'warning',
-      title: 'SibTrack',
+      title: app.name,
       message: '当前有未保存的内容或尚未完成的提交。',
       detail: '离开后，未保存的内容将丢失。',
       buttons: ['继续编辑', '放弃并离开'],

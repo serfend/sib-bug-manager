@@ -2,9 +2,10 @@ import { join } from 'node:path'
 import { startService } from '../../api/service.mjs'
 import { startFrontend, webFrontend } from '../../web/host.mjs'
 
-export async function connectWorkspace(localDir) {
+export async function connectWorkspace(localDir, channel) {
   const port = Number(process.env.PORT || 18423)
-  const remote = process.env.SIB_SERVER_URL
+  const remote = channel ? channel.serverUrl : process.env.SIB_SERVER_URL
+  if (channel && !remote) throw Error('缺少客户端服务地址')
   const startLocal = () => startService({
     filename: process.env.SIB_DB || join(localDir, 'sib.sqlite'),
     port,
@@ -15,7 +16,7 @@ export async function connectWorkspace(localDir) {
   const url = new URL(remote || 'http://127.0.0.1:' + port)
   const local = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
   if (
-    !(url.protocol === 'https:' || (local && url.protocol === 'http:')) ||
+    !(url.protocol === 'https:' || (!channel && local && url.protocol === 'http:')) ||
     url.username ||
     url.password ||
     url.pathname !== '/' ||
@@ -44,7 +45,8 @@ export async function connectWorkspace(localDir) {
     throw Error(url.origin + ' 仍在运行支持匿名访问的旧版服务，请先升级并重启该服务。')
   }
   if (health.frontend === false) {
-    return startFrontend({ port: Number(process.env.SIB_WEB_PORT || 18426), apiHost: url.origin })
+    const defaultPort = channel?.profile === 'dev' ? 18428 : 18426
+    return startFrontend({ port: Number(process.env.SIB_WEB_PORT || defaultPort), apiHost: url.origin })
   }
   return { url: url.origin }
 }

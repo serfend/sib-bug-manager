@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { selectChannels, serverOrigin } from '../../../app-builder/build.mjs'
 import { prepareJob } from '../../../app-builder/ipa/build.mjs'
+import { connectWorkspace } from '../../desktop/main/workspace.mjs'
 
 test('client entry points select the requested matrix and accept only HTTPS origins', () => {
   assert.deepEqual(selectChannels('clients', ['--no-pause', '--skip-ipa']), {
@@ -24,6 +25,19 @@ test('client entry points select the requested matrix and accept only HTTPS orig
     'https://team.test/team', 'https://team.test?token=secret', 'https://team.test/#', 'https://team.test/..']) {
     assert.throws(() => serverOrigin(url, 'URL'), error => /HTTPS/.test(error.message) && !/secret/.test(error.message))
   }
+})
+
+test('a pinned desktop channel never changes workspace or falls back to local SQLite', async t => {
+  const channel = { profile: 'dev', serverUrl: 'https://test.example.invalid' }
+  const fetch = t.mock.method(globalThis, 'fetch', async url => {
+    assert.equal(url.origin, channel.serverUrl)
+    return Response.json({ service: 'SibTrack', protocol: 1, teamOnly: true, frontend: true })
+  })
+  assert.deepEqual(await connectWorkspace('', channel), { url: channel.serverUrl })
+  fetch.mock.mockImplementation(async () => { throw Error('offline', { cause: { code: 'ECONNREFUSED' } }) })
+  await assert.rejects(connectWorkspace('', channel), /连接工作空间失败/)
+  await assert.rejects(connectWorkspace('', {}), /缺少客户端服务地址/)
+  await assert.rejects(connectWorkspace('', { serverUrl: 'http://127.0.0.1' }), /HTTPS/)
 })
 
 test('the iOS job only receives iOS source, icons and public client metadata', t => {
