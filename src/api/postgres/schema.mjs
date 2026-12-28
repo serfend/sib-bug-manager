@@ -90,6 +90,10 @@ const migrations = [
     ALTER TABLE invites ALTER COLUMN project DROP NOT NULL;
     ALTER TABLE members ADD COLUMN workspace boolean NOT NULL DEFAULT false;
   `,
+  `
+    ALTER TABLE projects ADD COLUMN "parentId" integer
+      REFERENCES projects(id) CHECK ("parentId" <> id);
+  `,
 ]
 
 /** @param {import('./transaction.js').Transaction} tx @param {boolean} migrate */

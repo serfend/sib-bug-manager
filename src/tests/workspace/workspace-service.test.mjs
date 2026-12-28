@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { roles } from '../../shared/workspace.mjs'
+import { projectTree } from '../../shared/project-tree.mjs'
 import { createWorkspaceService } from '../../api/workspace/workspace-service.mjs'
 
 // Deliberately no db, SQL, key/value API or store imports.
@@ -80,6 +81,53 @@ test('only admins manage projects and team members must join by invitation', () 
   assert.throws(() => mutate(project), { status: 400 })
   assert.equal(mutate({ actor: 1, kind: 'rename', project: 1, name: ' 新组 ' }), 3)
   assert.deepEqual(snapshot().projects.map((p) => p.name), ['新组', '二组', '三组'])
+})
+
+test('subprojects retain their own issues and do not grant access in either direction', () => {
+  const { mutate, snapshot, create } = fixture()
+  const [admin, parentOnly, both, childOnly] = snapshot().members
+  const first = create(1)
+  const second = create(2)
+  const move = { kind: 'rename', actor: 1, project: 2, name: '二组', parentId: 1, baseParentId: null }
+  assert.throws(() => mutate({ ...move, actor: both.id }), { status: 403 })
+  mutate(move)
+  assert.deepEqual(snapshot(both).projects, [
+    { id: 1, name: '一组' }, { id: 2, name: '二组', parentId: 1 },
+  ])
+  assert.deepEqual(snapshot(parentOnly).projects, [{ id: 1, name: '一组' }])
+  assert.deepEqual(snapshot(childOnly).projects, [{ id: 2, name: '二组' }])
+  assert.deepEqual(snapshot(parentOnly).issues.map((i) => i.id), [first])
+  assert.deepEqual(snapshot(childOnly).issues.map((i) => i.id), [second])
+  assert.throws(() => mutate({ kind: 'create', actor: 2, project: 2, fields: { title: '越权' } }), { status: 403 })
+  assert.throws(() => create(2, { owner: parentOnly.id }), { status: 400 })
+  assert.equal(snapshot(admin).projects[1].parentId, 1)
+})
+
+test('moving a subtree is atomic, cycle-safe and compatible with name-only edits', () => {
+  const { mutate, snapshot } = fixture()
+  const add = { kind: 'project', actor: 1, parentId: 1, name: '子项目' }
+  assert.throws(() => mutate({ ...add, actor: 2 }), { status: 403 })
+  for (const parentId of [0, '1', 1.1, false, {}, 3]) {
+    assert.throws(() => mutate({ ...add, parentId }), { status: 400 })
+  }
+  const child = mutate(add)
+  const leaf = mutate({ ...add, parentId: child, name: '三级项目' })
+  const before = snapshot()
+  const rename = { kind: 'rename', actor: 1, project: 1, name: '新名称' }
+  for (const parentId of [1, child, leaf, 99]) {
+    assert.throws(() => mutate({ ...rename, parentId }), { status: 400 })
+  }
+  assert.deepEqual(snapshot(), before)
+  const move = { ...rename, project: child, baseParentId: 1, parentId: 2 }
+  mutate(move)
+  assert.throws(() => mutate({ ...move, parentId: null }), { status: 409 })
+  mutate({ ...rename, project: child, name: '已改名' })
+  assert.deepEqual(projectTree(snapshot().projects).map(({ project, depth }) => [project.id, depth]),
+    [[1, 0], [2, 0], [child, 1], [leaf, 2]])
+  mutate({ ...move, name: '已改名', baseParentId: 2, parentId: null })
+  assert.deepEqual(snapshot().projects.slice(2), [
+    { id: child, name: '已改名' }, { id: leaf, name: '三级项目', parentId: child },
+  ])
 })
 
 test('issue input rejects non-editable fields, invalid values and out-of-project owners', () => {

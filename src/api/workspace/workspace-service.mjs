@@ -2,6 +2,7 @@
 /** @import { Member } from '../../shared/workspace-types.js' */
 /** @import { IssueEvent, Mutation, MutationResult, Snapshot, WorkspaceReader, WorkspaceWriter, WorkspaceRepository } from './repository.js' */
 import { hasWorkspaceAccess, isAdmin } from '../../shared/permissions.mjs'
+import { projectTree } from '../../shared/project-tree.mjs'
 import { mutateIssues } from './issue-service.mjs'
 import { check, checkChange, hasAccess, valid } from './workspace-rules.mjs'
 
@@ -19,20 +20,34 @@ function visibleMembers(members, allowed) {
  * @param {Extract<Mutation, { kind: 'project' | 'rename' }>} input
  */
 function updateWorkspace(repository, input) {
-  const { name } = input
+  const { name, parentId } = input
   const items = repository.getProjects()
-  let target
+  const target = input.kind === 'rename' ? items.find((p) => p.id === input.project) : undefined
   if (input.kind === 'rename') {
-    target = items.find((p) => p.id === input.project)
     check(target)
     if (input.baseName !== undefined) {
       check(valid(input.baseName, 18), '原项目名称无效')
       check(input.baseName === target.name, `项目名称已变更，最新名称为「${target.name}」，请确认后再提交`, 409)
     }
+    if (input.baseParentId !== undefined) {
+      check(input.baseParentId === null || Number.isSafeInteger(input.baseParentId), '原上级项目无效')
+      check(input.baseParentId === (target.parentId ?? null), '上级项目已变更，请确认后再提交', 409)
+    }
   }
-  check(valid(name, 18) && !items.some((p) => p.name === name.trim()), '名称无效或已存在')
-  if (target) target.name = name.trim()
-  else items.push({ id: items.length + 1, name: name.trim() })
+  check(valid(name, 18) && !items.some((p) => p !== target && p.name === name.trim()), '名称无效或已存在')
+  if (parentId != null) {
+    check(projectTree(items, target?.id).some(({ project }) => project.id === parentId),
+      '上级项目不存在，或选择了当前项目及其下级项目')
+  }
+  if (target) {
+    const moved = parentId !== undefined && parentId !== (target.parentId ?? null)
+    check(target.name !== name.trim() || moved, '项目设置未修改')
+    target.name = name.trim()
+    if (parentId === null) delete target.parentId
+    else if (parentId !== undefined) target.parentId = parentId
+  } else {
+    items.push({ id: items.length + 1, name: name.trim(), ...(parentId != null && { parentId }) })
+  }
   repository.saveProjects(items)
   return items.length
 }
@@ -51,7 +66,9 @@ export function readWorkspace(repository, actor, seen) {
   return {
     actor: actor?.id,
     members: scoped ? visibleMembers(members, allowed) : members,
-    projects,
+    // An independently granted child must not reveal its hidden parent's ID.
+    projects: projects.map((p) => p.parentId !== undefined && !allowed.has(p.parentId)
+      ? { id: p.id, name: p.name } : p),
     seen,
     // Repositories may narrow the query, but the service still enforces project visibility.
     issues: repository.listIssues(scoped ? [...allowed] : undefined).filter((i) => allowed.has(i.project)),

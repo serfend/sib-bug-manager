@@ -31,12 +31,13 @@
   color: var(--blue);
   background: #f4f7ff;
 }
-.menu-item:has(> .person) {
+.menu-item:has(> .person, > .project-name) {
   height: auto;
   min-height: 36px;
   padding-block: 6px;
 }
-.menu-item > .person .truncate {
+.menu-item > .person .truncate,
+.menu-item > .project-name {
   white-space: normal;
   overflow-wrap: anywhere;
 }

@@ -23,6 +23,16 @@
   width: 112px;
   flex: none;
 }
+.subproject-counts {
+  display: flex;
+  gap: 24px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.subproject-counts span:last-child {
+  min-width: 5em;
+  color: var(--muted);
+}
 .member-row .person {
   width: 30%;
 }

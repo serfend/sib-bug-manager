@@ -117,6 +117,8 @@ test('offline import verifies content, retains ids and rejects merges, broken fi
     const { code } = await call('admin/invites', invite)
     await request(source)('auth/register', { ...owner, code, name: '成员乙', login: 'second' })
     pending = await call('admin/invites', invite)
+    const { result: parentId } = await call('changes', { kind: 'project', name: '上级' })
+    await call('changes', { kind: 'rename', project: 1, name: owner.project, parentId })
     await call('changes', create)
     await call('changes', { kind: 'comment', targets: [{ id: 1 }], text: 'note' })
     await call('changes', { kind: 'edit', targets: [{ id: 1, rev: 1 }], fields: { state: 1 } })
@@ -141,6 +143,9 @@ test('offline import verifies content, retains ids and rejects merges, broken fi
   const db = await openPostgres(url)
   try {
     assert.equal((await db.read((tx) => tx.one('SELECT count(*) AS n FROM sessions'))).n, 0)
+    await db.write((tx) => tx.query('UPDATE projects SET "parentId"=NULL WHERE id=1'))
+    await assert.rejects(transfer(false), /projects/)
+    await db.write((tx) => tx.query('UPDATE projects SET "parentId"=2 WHERE id=1'))
     await db.write((tx) => tx.query("UPDATE issues SET title='changed'"))
     await assert.rejects(transfer(false), /issues/)
     await db.write((tx) => tx.query("UPDATE issues SET title='imported'"))

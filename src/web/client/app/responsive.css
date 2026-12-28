@@ -614,6 +614,10 @@
     overflow-wrap: anywhere;
     font-size: 13px;
   }
+  .subproject-counts {
+    flex-direction: column;
+    gap: 3px;
+  }
   .member-row .person {
     max-width: 40%;
   }
@@ -625,6 +629,15 @@
   }
   .comment-box textarea {
     height: 45px;
+  }
+}
+@media (max-width: 480px) {
+  .crumbs.has-parent > strong,
+  .crumbs.has-parent > svg:last-of-type {
+    display: none;
+  }
+  .crumbs.has-parent button {
+    min-height: 36px;
   }
 }
 @media (max-width: 399px) {

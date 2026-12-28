@@ -31,13 +31,17 @@ async function exercise(store, clock) {
   assert.equal(await admin.change({ kind: 'project', name: 'A' }), 1)
   await accounts.createInvite('admin', { code: 'join', role: roles[1], project: 1, expires })
   const member = await register('member', { code: 'join' })
-  const project = await admin.change({ kind: 'project', name: 'B' })
+  const project = await admin.change({ kind: 'project', name: 'B', parentId: 1 })
   await admin.change({ kind: 'rename', project, name: 'B2' })
+  assert.deepEqual((await admin.snapshot()).projects[1], { id: project, name: 'B2', parentId: 1 })
+  await assert.rejects(admin.change({ kind: 'rename', project: 1, name: 'A', parentId: project }), { status: 400 })
+  await admin.change({ kind: 'rename', project, name: 'B2', parentId: null, baseParentId: 1 })
+  assert.deepEqual((await admin.snapshot()).projects[1], { id: project, name: 'B2' })
   await assert.rejects(
     admin.change({ kind: 'rename', project, name: 'stale', baseName: 'B' }),
     { status: 409 },
   )
-  await admin.change({ kind: 'rename', project, name: 'B3', baseName: 'B2' })
+  await admin.change({ kind: 'rename', project, name: 'B3', baseName: 'B2', parentId: 1, baseParentId: null })
   assert.equal((await admin.snapshot()).projects.find((p) => p.id === project).name, 'B3')
   const sampleChange = { changed: true, content: '外壳标识调整', verification: 'both' }
   const id = await admin.change({

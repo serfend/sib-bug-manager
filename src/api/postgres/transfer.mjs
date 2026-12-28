@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import { isAdmin } from '../../shared/permissions.mjs'
+import { projectTree } from '../../shared/project-tree.mjs'
 
 // Identifiers are fixed by the importer, never supplied as CLI arguments.
 function table(name, fields, rows, order, start) {
@@ -34,7 +35,7 @@ async function scan(tx, source, importing) {
       SELECT ${source.select} FROM ${source.name} ORDER BY ${source.order}`)
   }
   const consume = importing ? insert : compare
-  for (const row of source.rows()) {
+  for (const row of source.rows(importing)) {
     const record = {}
     for (const key of source.columns) {
       const value = row[key]
@@ -72,8 +73,17 @@ export function directorySources(sqlite) {
       members.some((m) => !Array.isArray(m.projects))) {
     throw Error('PostgreSQL: 只允许导入已初始化且账号完整的 SQLite 团队库')
   }
+  const tree = projectTree(projects)
+  if (tree.length !== projects.length) {
+    throw Error('PostgreSQL: 项目层级无效')
+  }
   return [
-    table('projects', 'id name', () => projects, 'id', 1),
+    // Parents may have newer IDs than their children. Insert parent-first across
+    // batch boundaries, but compare in the same ID order as the SQL cursor.
+    table('projects', 'id name parentId', (importing) => {
+      const rows = importing ? tree.map(({ project }) => project) : projects
+      return rows.map((p) => ({ ...p, parentId: p.parentId ?? null }))
+    }, 'id', 1),
     table('members', 'id name role workspace', () =>
       members.map((m) => ({ ...m, workspace: m.workspace === true })), 'id', 100001),
     table('member_projects', 'member project position', () =>

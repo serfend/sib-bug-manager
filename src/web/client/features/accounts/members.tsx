@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check, Copy, FolderKanban, KeyRound, Layers, RotateCw, ShieldCheck, UserRoundCog, X } from 'lucide-react'
 import { accessLevel, canCollaborate, hasAccess, isAdmin, roles } from '../../../../shared/permissions.mjs'
 import { useApp, type Member } from '../../core/workspace'
+import { projectTree } from '../../../../shared/project-tree.mjs'
 import { IconButton, Modal } from '../../ui/controls'
 import { Avatar } from '../../ui/people'
 import { usePageGuard, useSubmission } from '../../core/draft-guard'
@@ -315,8 +316,8 @@ export function MemberAccess() {
             />
             整个工作区（含今后新建的项目）
           </label>
-          {(target.source === directory ? target.options : projects).map((p) => (
-            <label key={p.id} className="grant-project">
+          {projectTree(target.source === directory ? target.options : projects).map(({ project: p, depth }) => (
+            <label key={p.id} className="grant-project" style={{ marginLeft: Math.min(depth, 6) * 16 }}>
               <input
                 type="checkbox"
                 disabled={locked || target.workspace}

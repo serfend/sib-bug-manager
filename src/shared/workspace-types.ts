@@ -48,7 +48,7 @@ export type Draft = Pick<
   Issue,
   'title' | 'description' | 'owner' | 'priority' | 'module' | 'version' | 'productModel' | 'environment' | 'tags' | 'sampleChange'
 >
-export type Project = { id: number; name: string }
+export type Project = { id: number; name: string; parentId?: number }
 export interface Workspace {
   actor: number
   issues: Issue[]
@@ -65,6 +65,7 @@ export type Change =
   | { kind: 'archivePlan'; targets: Required<Target>[]; plan: PlanFields; basedOn?: number }
   | { kind: 'watch'; targets: Target[]; watch: boolean }
   | { kind: 'comment'; targets: Target[]; text: string }
-  | { kind: 'project'; name: string }
-  | { kind: 'rename'; name: string; baseName?: string }
+  | { kind: 'project'; name: string; parentId?: number | null }
+  // Omitting parentId leaves the hierarchy alone; null moves the project to the root.
+  | { kind: 'rename'; name: string; baseName?: string; parentId?: number | null; baseParentId?: number | null }
   | { kind: 'seen'; through?: number }

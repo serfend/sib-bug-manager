@@ -6,7 +6,9 @@ import {
   ChevronRight,
   ChevronsUpDown,
   CircleHelp,
+  CornerDownRight,
   FolderKanban,
+  FolderPlus,
   LayoutDashboard,
   Layers,
   Menu,
@@ -24,6 +26,7 @@ import {
   KeyRound,
 } from 'lucide-react'
 import { tags } from '../../../shared/workspace.mjs'
+import { projectTree } from '../../../shared/project-tree.mjs'
 import { canChange, hasAccess } from '../../../shared/permissions.mjs'
 import { apiFetch, storageKey } from '../core/api'
 import { pages, personal, personalFilters } from '../core/navigation'
@@ -47,6 +50,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   const visibleProject = (id: number) => data.projects.find((p) => p.id === id) ?? data.projects[0]
   const [projectId, switchProject] = useState(() => visibleProject(+sessionStorage[projectKey]).id)
   const project = visibleProject(projectId)
+  const parent = data.projects.find((p) => p.id === project.parentId)
   const [page, setPage] = useState(pages[1])
   const [initial, setInitial] = useState<Filter>({})
   const [viewId, reset] = useState(0)
@@ -150,9 +154,9 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     show('')
     main.current?.scrollTo(0, 0)
   }
-  function changeProject(id: number) {
+  function changeProject(id: number, destination = pages[1]) {
     switchProject(id)
-    go(pages[1])
+    go(destination)
   }
   function open(id: number) {
     show('')
@@ -223,7 +227,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
           <Popup
             name="切换项目"
             className="project"
-            wide={202}
+            wide={276}
+            tip={parent ? parent.name + ' / ' + project.name : project.name}
             trigger={
               <>
                 <span className="project-logo">
@@ -237,7 +242,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
             {(close) => (
               <>
                 <div className="menu-label">项目空间</div>
-                {data.projects.map((p) => (
+                {projectTree(data.projects).map(({ project: p, depth }) => (
                   <MenuItem
                     key={p.id}
                     selected={project.id === p.id}
@@ -246,8 +251,10 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                       changeProject(p.id)
                     }}
                   >
-                    <FolderKanban size={16} />
-                    <span className="truncate">{p.name}</span>
+                    {depth ? (
+                      <CornerDownRight size={16} style={{ marginLeft: Math.min(depth, 6) * 14 }} />
+                    ) : <FolderKanban size={16} />}
+                    <span className="project-name">{p.name}</span>
                   </MenuItem>
                 ))}
                 {canChange(user, 'project') && (
@@ -261,6 +268,15 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                     >
                       <Plus size={16} />
                       新建项目
+                    </MenuItem>
+                    <MenuItem
+                      onClick={() => {
+                        close()
+                        showDialog('新建子项目')
+                      }}
+                    >
+                      <FolderPlus size={16} />
+                      新建子项目
                     </MenuItem>
                   </>
                 )}
@@ -350,9 +366,18 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                 <PanelLeftOpen size={18} />
               </button>
             )}
-            <div className="crumbs">
-              <button onClick={() => go(pages[0])}>
-                <FolderKanban size={17} />
+            <div className={parent ? 'crumbs has-parent' : 'crumbs'}>
+              {parent && (
+                <>
+                  <button title={parent.name} onClick={() => changeProject(parent.id, pages[0])}>
+                    <FolderKanban size={17} />
+                    <span className="truncate">{parent.name}</span>
+                  </button>
+                  <ChevronRight size={14} />
+                </>
+              )}
+              <button title={project.name} onClick={() => go(pages[0])}>
+                {!parent && <FolderKanban size={17} />}
                 <span className="truncate">{project.name}</span>
               </button>
               <ChevronRight size={14} />
@@ -392,7 +417,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
           </header>
           <main ref={main}>
             {page !== pages[1] && pages.includes(page) ? (
-              <ProjectPages page={page} show={showDialog} />
+              <ProjectPages page={page} show={showDialog} rows={rows} switchProject={changeProject} />
             ) : (
               <Issues
                 key={project.id + ':' + viewId}

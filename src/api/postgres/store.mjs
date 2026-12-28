@@ -108,11 +108,13 @@ async function mutate(tx, input, session, directory, events) {
   }
   if (project && kind === 'project') {
     /** @type {{ id: number } | undefined} */
-    const created = await tx.one('INSERT INTO projects(name) VALUES ($1) RETURNING id', [project.name])
+    const created = await tx.one('INSERT INTO projects(name,"parentId") VALUES ($1,$2) RETURNING id',
+      [project.name, project.parentId ?? null])
     if (!created) throw Error('PostgreSQL: 未分配项目编号')
     return created.id
   }
-  if (project) await tx.query('UPDATE projects SET name=$2 WHERE id=$1', [project.id, project.name])
+  if (project) await tx.query('UPDATE projects SET name=$2,"parentId"=$3 WHERE id=$1',
+    [project.id, project.name, project.parentId ?? null])
   for (const issue of dirty.values()) await saveChanges(tx, issue, input)
   return result
 }

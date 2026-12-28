@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Check, Plus } from 'lucide-react'
 import { accessLevel, isAdmin } from '../../../shared/permissions.mjs'
+import { projectTree } from '../../../shared/project-tree.mjs'
 import { useApp } from '../core/workspace'
 import { PasswordDialog } from '../features/accounts/login'
 import { InviteDialog } from '../features/accounts/members'
@@ -71,12 +72,19 @@ function ProjectDialog({ title, close, switchProject }: ProjectDialogProps) {
   const formId = useId()
   const input = useRef<HTMLInputElement>(null)
   const [name, setName] = useState(settings ? project.name : '')
-  const [baseName, setBaseName] = useState(project.name)
+  const [base, setBase] = useState(project)
+  const [parentId, setParentId] = useState(
+    settings ? project.parentId : title === '新建子项目' ? project.id : undefined,
+  )
+  const parents = projectTree(projects, settings ? project.id : undefined)
+  const invalidParent = parentId !== undefined && !parents.some((row) => row.project.id === parentId)
+  const parentChanged = settings && project.parentId !== base.parentId
+  const moved = settings && parentId !== base.parentId
   // A 409 can precede directory sync. Never offer the rejected snapshot for confirmation.
   const [rejected, setRejected] = useState<typeof project>()
   const [validation, report] = useState('')
   const [busy, save] = useSubmission()
-  const conflict = admin && settings && (project.name !== baseName || !!rejected)
+  const conflict = admin && settings && (project.name !== base.name || parentChanged || !!rejected)
   const locked = busy || conflict
   const error = conflict ? '' : validation
 
@@ -84,8 +92,10 @@ function ProjectDialog({ title, close, switchProject }: ProjectDialogProps) {
     if (admin && !locked) input.current?.focus()
   }, [admin, locked])
 
-  function confirmName() {
-    setBaseName(project.name)
+  function confirmSettings() {
+    if (!moved) setParentId(project.parentId)
+    if (name === base.name) setName(project.name)
+    setBase(project)
     setRejected(undefined)
     report('')
   }
@@ -95,16 +105,21 @@ function ProjectDialog({ title, close, switchProject }: ProjectDialogProps) {
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!admin || locked) return
+    if (!admin || locked || invalidParent) return
     const value = name.trim()
     if (!value) return invalid('请输入项目名称')
-    if (settings && value === project.name) return invalid('项目名称未修改')
-    if (projects.some((p) => p.name === value)) return invalid('项目名称已存在')
+    if (settings && !moved && value === project.name) return invalid('项目名称未修改')
+    if (projects.some((p) => p.name === value && (!settings || p.id !== project.id))) return invalid('项目名称已存在')
     return save(async () => {
       report('')
       const result = await change(
-        settings ? { kind: 'rename', name: value, baseName } : { kind: 'project', name: value },
-        settings ? '已更新项目名称' : '已创建项目',
+        settings
+          ? {
+              kind: 'rename', name: value, baseName: base.name,
+              ...(moved && { parentId: parentId ?? null, baseParentId: base.parentId ?? null }),
+            }
+          : { kind: 'project', name: value, parentId },
+        settings ? (moved ? '已更新项目设置' : '已更新项目名称') : (parentId ? '已创建子项目' : '已创建项目'),
         settings ? () => setRejected(project) : undefined,
       )
       // A dismissed or replaced form no longer owns navigation, even if its write succeeded.
@@ -124,9 +139,9 @@ function ProjectDialog({ title, close, switchProject }: ProjectDialogProps) {
             {busy ? '关闭窗口' : admin ? '取消' : '关闭'}
           </button>
           {admin && (
-            <button type="submit" form={formId} className="btn primary" disabled={locked}>
+            <button type="submit" form={formId} className="btn primary" disabled={locked || invalidParent}>
               {!settings && <Plus size={16} />}
-              {settings ? '保存' : '创建项目'}
+              {settings ? '保存' : parentId ? '创建子项目' : '创建项目'}
             </button>
           )}
         </>
@@ -135,14 +150,21 @@ function ProjectDialog({ title, close, switchProject }: ProjectDialogProps) {
       {!busy && conflict && (
         <div role="alert" className="warning">
           {rejected === project ? (
-            '保存冲突，草稿已保留。正在同步最新项目名称…'
+            '保存冲突，草稿已保留。正在同步最新项目设置…'
           ) : (
             <>
-              项目名称已变更，最新名称为「<strong>{project.name}</strong>」。
+              {parentChanged ? (
+                <>
+                  「<strong>{project.name}</strong>」的上级项目已变更，当前为「
+                  <strong>{projects.find((p) => p.id === project.parentId)?.name ?? '无（顶级项目）'}</strong>」。
+                </>
+              ) : (
+                <>项目名称已变更，最新名称为「<strong>{project.name}</strong>」。</>
+              )}
               <p>你的草稿已保留，确认后可继续编辑。</p>
-              <button type="button" className="btn" onClick={confirmName}>
+              <button type="button" className="btn" onClick={confirmSettings}>
                 <Check size={14} />
-                确认最新名称
+                {parentChanged ? '确认最新设置' : '确认最新名称'}
               </button>
             </>
           )}
@@ -169,6 +191,29 @@ function ProjectDialog({ title, close, switchProject }: ProjectDialogProps) {
           <p id={formId + '-error'} role="alert" className="warning">
             {error}
           </p>
+        )}
+        {(admin || project.parentId !== undefined) && (
+          <label className="field">
+            上级项目
+            <select
+              name="parentId"
+              disabled={!admin || locked}
+              value={(admin ? parentId : project.parentId) ?? ''}
+              onChange={(e) => {
+                setParentId(e.target.value ? Number(e.target.value) : undefined)
+                report('')
+              }}
+            >
+              <option value="">无（顶级项目）</option>
+              {invalidParent && <option value={parentId} disabled>原上级不可选，请重新选择</option>}
+              {parents.map(({ project: p, depth }) => (
+                <option key={p.id} value={p.id}>
+                  {depth > 0 && '\u00a0\u00a0'.repeat(Math.min(depth, 6)) + '└ '}
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
       </form>
       {settings && <p>当前角色：{user.role} · {accessLevel(user.role)}</p>}

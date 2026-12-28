@@ -9,7 +9,10 @@ const memberFields = `
 /** @param {Transaction} tx @returns {Promise<Member[]>} */
 export const members = (tx) => tx.all('SELECT ' + memberFields + ' FROM members m ORDER BY m.id')
 /** @param {Transaction} tx @returns {Promise<Project[]>} */
-export const projects = (tx) => tx.all('SELECT id,name FROM projects ORDER BY id')
+export async function projects(tx) {
+  const rows = await tx.all('SELECT id,name,"parentId" FROM projects ORDER BY id')
+  return rows.map((p) => p.parentId === null ? { id: p.id, name: p.name } : p)
+}
 
 /** @param {Transaction} tx @param {string} digest @returns {Promise<Member | undefined>} */
 export function current(tx, digest) {
