@@ -1,0 +1,14 @@
+{
+  "artifact_base_name": "sibtrack",
+  "build_number": 0,
+  "release_versions": [],
+  "display_names": {
+    "dev": "SibTrack（测试服）",
+    "prod": "SibTrack"
+  },
+  "identifiers": {
+    "android": "com.sibtrack.mobile",
+    "ios": "com.sibtrack.mobile",
+    "windows": "com.sibtrack.desktop"
+  }
+}
