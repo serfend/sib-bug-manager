@@ -17,6 +17,8 @@ const tasks = {
   test: '运行 Node 测试',
   install: '按锁文件重新安装依赖（npm ci）',
   'release backend': '递增版本，只发布服务端（含网页）',
+  'release clients': '发布双环境 APK、EXE 和 IPA（使用 GitHub Actions）',
+  'release clients --skip-ipa': '仅本机构建双环境 APK 和 EXE',
 }
 const migrations = {
   init: '初始化或升级 PostgreSQL 表结构',
@@ -130,6 +132,8 @@ async function main(task, option, file, ...extra) {
     list(tasks)
     console.log('dev.bat [frontend|backend]   release.bat [all|backend|desktop|frontend]')
     console.log('默认同时发布服务端（含网页）和 Windows 安装包，成功后补丁版本加一。frontend 仅构建网页，不改版本。')
+    console.log('release.bat clients [--skip-ipa] 或 release.bat apk|exe|ipa [dev|prod] [--check] [--no-pause]')
+    console.log('客户端成功后次版本加一。Windows 构建 IPA 会推送临时 GitHub 分支。')
     console.log('db-backup.bat [快照路径]   db-migrate.bat [操作] [SQLite 文件路径]')
     list(migrations)
     return
@@ -140,6 +144,23 @@ async function main(task, option, file, ...extra) {
     const choice = await select(tasks)
     if (choice) return main(...choice.split(' '))
     return
+  }
+  if (task === 'release' && ['clients', 'apk', 'exe', 'ipa'].includes(option)) {
+    const { releaseClients } = await import('../../app-builder/build.mjs')
+    const flags = [file, ...extra].filter(Boolean)
+    // PowerShell's npm.ps1 may consume "--" and forward these switches as npm_config_*.
+    if (process.env.npm_lifecycle_event === 'release:clients') {
+      if (process.env.npm_config_check && !flags.includes('--check')) flags.push('--check')
+      if (process.env.npm_config_skip_ipa && !flags.includes('--skip-ipa')) flags.push('--skip-ipa')
+    }
+    if (option !== 'clients' && !flags.some(arg => !arg.startsWith('-')) && pauseOnExit) {
+      const answer = await ask('选择环境 D 测试服 / P 正式服（默认 D）：')
+      if (!/^[dp]?$/i.test(answer)) throw Error('无效的环境。')
+      flags.push(answer.toLowerCase() === 'p' ? 'prod' : 'dev')
+    }
+    input?.close()
+    input = undefined
+    return releaseClients(option, flags, npm)
   }
   if (extra.length || (file !== undefined && task !== 'db-migrate')) throw Error('参数过多。')
   if (task === 'db-migrate') return migrate(option, file)
@@ -178,7 +199,8 @@ async function main(task, option, file, ...extra) {
 
 const args = process.argv.slice(2)
 let pauseOnExit = process.stdin.isTTY && process.stdout.isTTY && !process.env.SIB_NO_PAUSE &&
-  args.length < 2 && !args.includes('--help')
+  (args.length < 2 || (args.length === 2 && ['clients', 'apk', 'exe', 'ipa'].includes(args[1]))) &&
+  !args.includes('--help')
 try {
   await main(...args)
 } catch (error) {

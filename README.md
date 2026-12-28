@@ -76,6 +76,7 @@ npm run desktop
 | [start-backend.bat](scripts/start-backend.bat) / [start-frontend.bat](scripts/start-frontend.bat) | 分开运行时先开后端，再开前端，保留两个窗口，访问 `http://127.0.0.1:18429`。 |
 | [start-desktop.bat](scripts/start-desktop.bat) | 构建前端并启动 Electron。 |
 | [release.bat](scripts/release.bat) | 默认[同时发布服务端和 PC 端](#打包发布)，成功后递增一次补丁版本。可传 `backend`、`desktop` 或 `frontend`。 |
+| [build-all.bat](app-builder/build-all.bat) | [双环境客户端发布](app-builder/README.md)：APK、EXE、IPA。传 `--skip-ipa` 仅本机构建 APK 和 EXE。 |
 | [test.bat](scripts/test.bat) | 运行 `npm test`。 |
 | [db-backup.bat](scripts/db-backup.bat) | 备份内联附件的 SQLite 团队库（`SIB_DB` 基名加 `.team`）。默认写入 `.data/backups/`，也可传新快照文件路径，不覆盖已有文件。 |
 | [db-migrate.bat](scripts/db-migrate.bat) | 打开迁移菜单，支持 PostgreSQL 初始化、团队库导入与核对、SQLite 附件复制与核对。 |
@@ -92,6 +93,8 @@ npm run desktop
 | `release/SibTrack-Setup-<版本>-x64.exe` | Windows 安装包。连接共享服务时，按[桌面端说明](docs/architecture/desktop.md)设置 `SIB_SERVER_URL` 后启动。 |
 
 默认或 `all` 同时发布两端；`backend` 只发布服务端（含网页），`desktop` 只发布 PC 端。每次成功后按 `npm version patch` 规则更新 `package.json` 和 `package-lock.json` 一次，失败不升版，不提交 Git、不打标签、不上传。仅刷新网页用 `frontend`，仅构建独立 API 用 `npm run build:backend`，这两项不升版。
+
+**按环境发布客户端**：先按[客户端发布说明](app-builder/README.md)设置测试服、正式服的 HTTPS 地址和工具链，再执行 `.\scripts\release.bat clients --skip-ipa`。去掉 `--skip-ipa` 时，Windows 会推送临时 GitHub 分支，用 macOS Actions 构建未签名 IPA。单渠道可用 `.\scripts\release.bat apk dev`、`exe prod` 或 `ipa prod`。这些入口按批次升一次次版本，产物在 `app-builder/dist/`，不包含服务端。
 
 构建机首次打包服务端时会下载并校验 Windows x64 运行时。离线构建可提前将 [Node.js 原始 ZIP](https://nodejs.org/dist/v22.24.0/node-v22.24.0-win-x64.zip) 放入 `node_modules/.cache/sibtrack/`（在 `npm ci` 之后），保留原文件名。校验失败时请重新获取文件。
 

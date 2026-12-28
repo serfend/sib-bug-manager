@@ -23,6 +23,20 @@ function shortcut(task, args, variables = {}, input = '') {
   return { status: child.status, output: child.stdout + child.stderr }
 }
 
+test('client checks honor both explicit flags and switches consumed by npm.ps1', () => {
+  const urls = { SIB_DEV_SERVER_URL: 'https://dev.test', SIB_PROD_SERVER_URL: 'https://prod.test' }
+  const direct = shortcut('release', ['clients', '--check', '--no-pause'], urls)
+  assert.equal(direct.status, 0, direct.output)
+  assert.match(direct.output, /-prod\.ipa/)
+  const local = shortcut('release', ['clients'], {
+    ...urls, npm_lifecycle_event: 'release:clients', npm_config_check: 'true', npm_config_skip_ipa: 'true',
+  })
+  assert.equal(local.status, 0, local.output)
+  assert.match(local.output, /-dev\.apk/)
+  assert.match(local.output, /-prod\.exe/)
+  assert.doesNotMatch(local.output, /\.ipa/)
+})
+
 test('database shortcuts reject missing targets and cancel without printing credentials', () => {
   const missing = shortcut('db-migrate', ['init'])
   assert.equal(missing.status, 1)

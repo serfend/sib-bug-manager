@@ -24,6 +24,7 @@
     "desktop:dev": "electron .",
     "desktop:pack": "npm run build && npm run desktop:installer",
     "desktop:installer": "install-electron && electron-builder --win nsis --x64 --publish never",
+    "release:clients": "node src/tools/shortcuts.mjs release clients",
     "test": "node --test src/tests/*/*.test.mjs",
     "test:postgres": "node --test src/tests/postgres/*.test.mjs",
     "test:ui": "playwright test --config=src/tests/playwright.config.ts",

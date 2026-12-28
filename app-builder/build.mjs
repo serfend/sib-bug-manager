@@ -1,6 +1,11 @@
-import { readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { stageVersion } from '../src/tools/version.mjs'
+import { buildApk } from './apk/build.mjs'
+import { buildIpa } from './ipa/build.mjs'
 
+const manifest = 'app-builder/common/product.json'
+const output = 'app-builder/dist'
 const read = file => JSON.parse(readFileSync(file, 'utf8'))
 const json = data => JSON.stringify(data, null, 2) + '\n'
 
@@ -63,5 +68,47 @@ function buildExe(stage, clients, npm) {
     }))
     npm(['run', 'desktop:installer', '--', '--config=' + config])
     renameSync(join(dir, artifactName), join(stage, artifactName))
+  }
+}
+
+const builders = { apk: buildApk, exe: buildExe, ipa: buildIpa }
+
+export function releaseClients(target, flags, npm, build = builders) {
+  const { profiles, channels, check } = selectChannels(target, flags)
+  mkdirSync('release', { recursive: true })
+  const stage = mkdtempSync(join('release', '.clients-'))
+  try {
+    const { version, commit } = stageVersion(stage, npm, 'minor', [manifest])
+    const product = read(join(stage, 'product.json'))
+    if (!product.artifact_base_name || !/^[a-zA-Z0-9-]+$/.test(product.artifact_base_name) ||
+        !Number.isInteger(product.build_number) || product.build_number < 0 || product.build_number >= 2100000000)
+      throw Error('请检查 product.json 的产物前缀和构建号。')
+    const buildNumber = ++product.build_number
+    const clients = profiles.map(profile => ({
+      ...environment(profile, product), version, buildNumber,
+      base: `${product.artifact_base_name}-v${version}-${profile}`,
+    }))
+    const artifacts = channels.flatMap(channel => clients.map(client => client.base + '.' + channel))
+    console.log(`SibTrack ${version} (#${buildNumber})`)
+    for (const { profile, serverUrl } of clients) console.log(profile + ': ' + serverUrl)
+    console.log(artifacts.join('\n'))
+    const existing = artifacts.find(file => existsSync(join(output, file)))
+    if (existing) throw Error('产物已存在，不会覆盖：' + join(output, existing))
+    if (check) return
+    product.release_versions.push(version)
+    writeFileSync(join(stage, 'product.json'), json(product))
+    for (const channel of channels) {
+      build[channel](stage, clients, npm)
+      for (const { base } of clients) {
+        const file = base + '.' + channel
+        const info = statSync(join(stage, file), { throwIfNoEntry: false })
+        if (!info?.isFile() || !info.size) throw Error('缺少有效产物：' + file)
+      }
+    }
+    mkdirSync(output, { recursive: true })
+    commit(output, artifacts)
+    console.log('客户端发布完成：' + resolve(output))
+  } finally {
+    rmSync(stage, { recursive: true, force: true, maxRetries: 3 })
   }
 }

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import test from 'node:test'
-import { selectChannels, serverOrigin } from '../../../app-builder/build.mjs'
+import { releaseClients, selectChannels, serverOrigin } from '../../../app-builder/build.mjs'
 import { prepareJob } from '../../../app-builder/ipa/build.mjs'
 import { connectWorkspace } from '../../desktop/main/workspace.mjs'
 
@@ -48,4 +49,57 @@ test('the iOS job only receives iOS source, icons and public client metadata', t
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'clients.json'))), [
     { profile: 'dev', serverUrl: 'https://dev.test' },
   ])
+})
+
+test('all six clients commit one minor version only after the last artifact succeeds', t => {
+  const previous = process.cwd()
+  const root = mkdtempSync(join(tmpdir(), 'sib client release '))
+  const product = 'app-builder/common/product.json'
+  const env = ['SIB_DEV_SERVER_URL', 'SIB_PROD_SERVER_URL']
+  const old = env.map(key => process.env[key])
+  t.after(() => {
+    process.chdir(previous)
+    env.forEach((key, i) => {
+      if (old[i] === undefined) delete process.env[key]
+      else process.env[key] = old[i]
+    })
+    rmSync(root, { recursive: true, force: true })
+  })
+  process.chdir(root)
+  process.env.SIB_DEV_SERVER_URL = 'https://dev.test'
+  process.env.SIB_PROD_SERVER_URL = 'https://prod.test'
+  const pkg = { name: 'fixture', version: '1.2.9' }
+  writeFileSync('package.json', JSON.stringify(pkg))
+  writeFileSync('package-lock.json', JSON.stringify({ ...pkg, packages: { '': pkg }, lockfileVersion: 3 }))
+  mkdirSync('app-builder/common', { recursive: true })
+  copyFileSync(resolve(previous, product), product)
+  const read = file => JSON.parse(readFileSync(file))
+  const initial = read(product)
+  const npm = args => process.platform === 'win32'
+    ? execFileSync('cmd.exe', ['/d', '/c', 'npm.cmd', ...args])
+    : execFileSync('npm', args)
+  const artifact = channel => (stage, clients) => {
+    for (const client of clients) {
+      assert.equal(client.version, '1.3.0')
+      assert.equal(client.serverUrl, 'https://' + client.profile + '.test')
+      assert.equal(client.buildNumber, initial.build_number + 1)
+      assert.equal(client.ios.endsWith('.dev'), client.profile === 'dev')
+      writeFileSync(join(stage, client.base + '.' + channel), client.name)
+    }
+  }
+  const builders = { apk: artifact('apk'), exe: artifact('exe'), ipa: () => {} }
+  const run = () => releaseClients('clients', [], npm, builders)
+  assert.throws(run, /缺少有效产物.*ipa/)
+  assert.deepEqual(readdirSync('release'), [])
+  assert.deepEqual(read(product), initial)
+  assert.equal(read('package.json').version, '1.2.9')
+  assert.equal(read('package-lock.json').version, '1.2.9')
+  builders.ipa = artifact('ipa')
+  run()
+  assert.deepEqual(readdirSync('app-builder/dist').sort(), ['dev', 'prod'].flatMap(p =>
+    ['apk', 'exe', 'ipa'].map(ext => initial.artifact_base_name + '-v1.3.0-' + p + '.' + ext)))
+  assert.equal(read('package.json').version, '1.3.0')
+  assert.equal(read('package-lock.json').packages[''].version, '1.3.0')
+  assert.equal(read(product).build_number, initial.build_number + 1)
+  assert.deepEqual(read(product).release_versions, [...initial.release_versions, '1.3.0'])
 })
