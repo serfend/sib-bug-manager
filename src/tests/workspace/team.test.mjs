@@ -4,10 +4,15 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { startService } from '../../api/service.mjs'
+import { isolated, temporaryCluster } from '../fixtures/postgres-cluster.mjs'
 
 async function fixture(t) {
   const service = await startService({ filename: ':memory:', port: 0 })
   t.after(() => service.close())
+  return clients(service)
+}
+
+function clients(service) {
   return function client(prefix = '/team/api') {
     let cookie = ''
     return async function call(path, body, status = 200) {
@@ -151,6 +156,73 @@ test('team credentials, isolated projects, attachment access, assignment and rev
   await dev('changes', { kind: 'project', name: '无权限项目' }, 403)
   await admin('auth/logout', {})
   await admin('workspace', undefined, 401)
+})
+
+async function scopedShares(client) {
+  const admin = client(), viewer = client(), guest = client()
+  const role = '观察员'
+  await admin('auth/register', owner)
+  await admin('changes', { kind: 'project', name: '数据中心' })
+  await admin('changes', { kind: 'project', name: '其他项目' })
+  for (const scope of [{}, { project: null }, { scope: 'workspace', project: 1 }, { scope: 'all' }])
+    await admin('admin/invites', { ...scope, role }, 400)
+  const share = (options) => admin('admin/invites', { role, ...options })
+  const initial = await share({ project: 1 })
+  const { member: actor } = await viewer('auth/register', { code: initial.code, name: '小李', login: 'lee', password })
+  const projects = async () => (await viewer('workspace')).projects.map((p) => p.id)
+  const invite = await share({ project: 2 })
+  const { code } = invite
+  assert.deepEqual(await guest('auth/invite', { code }), { role, project: 2, name: '数据中心', expires: invite.expires })
+  await guest('auth/accept', { code, actor }, 401)
+  await viewer('auth/accept', { code, actor: actor + 1 }, 409)
+  const existing = await admin('auth/invite', { code })
+  assert.equal(existing.account.authorized, true)
+  await admin('auth/accept', { code, actor: existing.account.id }, 409)
+  await viewer('admin/invites', { scope: 'workspace', role }, 403)
+  const wrong = await share({ role: '开发工程师', scope: 'workspace' })
+  await viewer('auth/accept', { code: wrong.code, actor }, 409)
+  assert.equal((await admin('admin/invites')).length, 2)
+  assert.deepEqual(await projects(), [1])
+  await admin('admin/revoke', { id: wrong.id })
+  await guest('auth/invite', { code: wrong.code }, 403)
+  const concurrent = await Promise.all([1, 2].map(() => viewer('auth/accept', { actor, code }, null)))
+  assert.deepEqual(concurrent.map((r) => r.status).sort(), [200, 403])
+  await guest('auth/register', { name: '他人', login: 'other', password, code }, 403)
+  assert.deepEqual(await projects(), [1, 2])
+  const { cursor } = await viewer('sync')
+  const all = await share({ scope: 'workspace' })
+  assert.equal((await viewer('auth/invite', { code: all.code })).project, null)
+  assert.deepEqual(await viewer('auth/accept', { actor, code: all.code }), { project: null })
+  assert.equal((await viewer('sync?cursor=' + cursor)).type, 'reset')
+  await admin('changes', { kind: 'project', name: '新项目' })
+  assert.deepEqual(await projects(), [1, 2, 3, 4])
+  await viewer('changes', { kind: 'create', project: 4, fields: { title: '无权写入' } }, 403)
+  await viewer('changes', { kind: 'project', name: '无权管理' }, 403)
+  const base = { role, projects: [] }
+  const limit = { id: actor, role, projects: [1] }
+  await admin('admin/member', { ...limit, base }, 409)
+  await admin('admin/member', { ...limit, base: { ...base, workspace: true } })
+  assert.deepEqual(await projects(), [1])
+  const fresh = await share({ scope: 'workspace' })
+  const { member: dev } = await guest('auth/register', { name: '新人', login: 'new', password, code: fresh.code })
+  assert.equal((await guest('workspace')).projects.length, 4)
+  await admin('admin/member', { id: dev, role, projects: [] })
+  await guest('workspace', undefined, 401)
+  assert.deepEqual(await admin('admin/invites'), [])
+}
+
+test('SQLite: scoped shares grant access only on acceptance and preserve the existing role', async (t) => {
+  await scopedShares(await fixture(t))
+})
+
+test('PostgreSQL: scoped shares follow the same HTTP and concurrency rules', isolated, async (t) => {
+  const { url } = await temporaryCluster(t)
+  const service = await startService({ teamPostgresUrl: url, port: 0 })
+  try {
+    await scopedShares(clients(service))
+  } finally {
+    await service.close()
+  }
 })
 
 test('concurrent permission edits compare the original role and project set inside the write', async (t) => {

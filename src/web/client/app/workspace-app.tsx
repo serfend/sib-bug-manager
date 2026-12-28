@@ -86,6 +86,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
         history.replaceState(history.state, '', event.oldURL)
         return
       }
+      if (location.hash.startsWith('#invite=')) return location.reload()
       select(+location.hash.slice(1))
       show('')
       followProject()

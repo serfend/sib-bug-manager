@@ -48,6 +48,13 @@ export function sqliteAccounts({ db, getMembers, transaction, get, set, snapshot
   return {
     cookieId: get('cookieId'),
     initialized, invite, current,
+    preview(code) {
+      const row = invite(code)
+      if (!row) return
+      const { project, role, expires } = row
+      const name = project === null ? null : get('projects').find((p) => p.id === project)?.name
+      return { project, role, expires, name }
+    },
     byLogin: (login) => db.prepare('SELECT * FROM accounts WHERE login=?').get(login),
     byMember: (id) => db.prepare('SELECT * FROM accounts WHERE member=?').get(id),
     register({ first, code, name, project, login, salt, hash }, session) {
@@ -71,6 +78,19 @@ export function sqliteAccounts({ db, getMembers, transaction, get, set, snapshot
         db.prepare('INSERT INTO accounts VALUES (?,?,?,?)').run(id, login, salt, hash)
         replaceSession(id, session)
         return id
+      })
+    },
+    acceptInvite(digest, code) {
+      return transaction(() => {
+        const actor = current(digest)
+        check(actor, '登录已失效，请重新登录', 401)
+        const row = invite(code)
+        const access = inviteAccess(row, actor)
+        const members = getMembers()
+        Object.assign(members.find((m) => m.id === actor.id), access)
+        set('members', members)
+        db.prepare('DELETE FROM invites WHERE id=?').run(row.id)
+        return row.project
       })
     },
     login({ member, salt }, session) {

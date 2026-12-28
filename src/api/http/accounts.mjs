@@ -1,6 +1,6 @@
 import { randomBytes, scrypt, timingSafeEqual, createHash } from 'node:crypto'
 import { promisify } from 'node:util'
-import { assignableRoles, isAdmin } from '../../shared/permissions.mjs'
+import { assignableRoles, hasAccess, hasWorkspaceAccess, isAdmin } from '../../shared/permissions.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 import { sqliteAccounts } from '../sqlite/sqlite-accounts.mjs'
 
@@ -75,6 +75,17 @@ export function installAccounts(router, store, broadcast) {
     if (req.method !== 'GET') check(req.is('application/json') && req.body, '请求格式不正确')
     next()
   })
+  router.post('/api/auth/invite', async (req, res) => {
+    const { code } = req.body
+    const row = typeof code === 'string' && await accounts.preview(digest(code))
+    check(row, '邀请无效、已使用或已过期', 403)
+    const { project, role, name, expires } = row
+    const actor = await current(req)
+    res.json({ project, role, name, expires, account: actor && {
+      id: actor.id, name: actor.name, role: actor.role,
+      authorized: project === null ? hasWorkspaceAccess(actor) : hasAccess(actor, project),
+    } })
+  })
   router.post('/api/auth/register', async (req, res) => {
     const { name, password, code, project, key } = req.body
     const login = loginId(req.body.login)
@@ -136,6 +147,13 @@ export function installAccounts(router, store, broadcast) {
     const requested = req.headers['x-sib-actor'] ?? req.body?.actor
     check(requested === undefined || Number(requested) === req.sibActor.id, '登录身份已变化，请刷新页面', 409)
     next()
+  })
+  router.post('/api/auth/accept', async (req, res) => {
+    const { code, actor } = req.body
+    check(typeof code === 'string' && actor === req.sibActor.id, '请确认接受邀请的账号')
+    const project = await accounts.acceptInvite(req.sibSession, digest(code))
+    res.json({ project })
+    broadcast()
   })
   router.post('/api/auth/password', async (req, res) => {
     const { oldPassword, password } = req.body

@@ -129,7 +129,15 @@ async function exercise(store, clock) {
   assert.deepEqual(archived.history.slice(-3, -1).map((event) => event.archivedPlan), [
     { ...plan, version: 1 }, { ...plan, version: 2, basedOn: 1, conclusion: '一致' },
   ])
-  return { admin: before, member: view, reopened, claimed, archived }
+  await accounts.createInvite('admin', { code: 'all', role: '观察员', project: null, expires })
+  assert.equal((await accounts.preview('all')).project, null)
+  await accounts.acceptInvite('member', 'all')
+  const future = await admin.change({ kind: 'project', name: 'C' })
+  await admin.change({ kind: 'create', project: future, fields: { title: 'C1' } })
+  const shared = await store.snapshot(await accounts.current('member'), 'member')
+  assert.ok(shared.issues.some((i) => i.project === future))
+  assert.equal(shared.members.find((m) => m.id === member.id).workspace, true)
+  return { admin: before, member: view, reopened, claimed, archived, shared }
 }
 
 test('SQLite and PostgreSQL preserve identical workspace snapshots, visibility and rollback', isolated, async (t) => {

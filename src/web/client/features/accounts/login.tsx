@@ -5,6 +5,7 @@ import { useApp, type Workspace } from '../../core/workspace'
 import { IconButton, Modal } from '../../ui/controls'
 import { usePageGuard, useSubmission } from '../../core/draft-guard'
 import { request, signOut, type SessionStatus } from './session'
+import { AcceptInvite, InviteSummary, useInvitePreview } from './accept-invite'
 
 function Logo() {
   return (
@@ -84,7 +85,9 @@ export function NoProjects({ data, refresh }: { data: Workspace; refresh: () => 
 type LoginProps = { status: SessionStatus; entering: boolean; onSuccess: () => void }
 
 export function Login({ status, entering, onSuccess }: LoginProps) {
-  const invite = new URLSearchParams(location.hash.slice(1)).get('invite')
+  const [invite, setInvite] = useState(() => new URLSearchParams(location.hash.slice(1)).get('invite') ?? '')
+  const [member, setMember] = useState(status.member)
+  const { preview, loading, error: previewError } = useInvitePreview(invite, member)
   const [register, mode] = useState(!!invite)
   const [error, report] = useState('')
   const [busy, setBusy] = useState(false)
@@ -96,6 +99,10 @@ export function Login({ status, entering, onSuccess }: LoginProps) {
   const heading = first ? '创建团队空间' : register ? '加入团队' : '登录团队空间'
   const action = first ? '创建并登录' : register ? '接受邀请' : '登录'
   const progress = entering ? '正在进入工作空间…' : first ? '正在创建…' : register ? '正在加入…' : '正在登录…'
+  function enter(project?: number | null) {
+    history.replaceState(null, '', project ? '/team#project=' + project : '/team')
+    onSuccess()
+  }
 
   useEffect(() => {
     if (!form.current || !matchMedia('(pointer: fine)').matches) return
@@ -118,7 +125,13 @@ export function Login({ status, entering, onSuccess }: LoginProps) {
     showPassword(false)
     setBusy(true)
     try {
-      await request(join ? 'auth/register' : 'auth/login', values, AbortSignal.timeout(20000))
+      const result = await request(join ? 'auth/register' : 'auth/login', values, AbortSignal.timeout(20000))
+      if (!join && (loading || preview || previewError)) {
+        pending.current = false
+        setBusy(false)
+        setMember(result.member)
+        return
+      }
     } catch (e) {
       pending.current = false
       if (e instanceof Error && e.name === 'Error') report(e.message)
@@ -127,14 +140,43 @@ export function Login({ status, entering, onSuccess }: LoginProps) {
       setBusy(false)
       return
     }
-    if (invite || location.hash.startsWith('#invite=')) history.replaceState(null, '', '/team')
+    if (invite || location.hash.startsWith('#invite=')) return enter()
     onSuccess()
+  }
+  if (member && (loading || preview?.account || previewError)) {
+    return (
+      <main className="sign-page">
+        <section>
+          <Logo />
+          {preview?.account ? (
+            <AcceptInvite
+              preview={preview}
+              code={invite}
+              entering={entering}
+              enter={enter}
+              switchAccount={() => {
+                setMember(undefined)
+                mode(false)
+              }}
+            />
+          ) : previewError ? (
+            <>
+              <h1>无法打开邀请</h1>
+              <p role="alert">{previewError}</p>
+              <button className="btn" disabled={entering} onClick={() => enter()}>返回工作区</button>
+            </>
+          ) : <p role="status">正在加载邀请…</p>}
+        </section>
+      </main>
+    )
   }
   return (
     <main className="sign-page">
       <section>
         <Logo />
         <h1>{heading}</h1>
+        {preview && <InviteSummary preview={preview} />}
+        {previewError && <p role="alert">{previewError}</p>}
         <form ref={form} onSubmit={submit} onInput={() => error && report('')}>
           {first && status.setupKey && (
             <label className="field">
@@ -155,6 +197,7 @@ export function Login({ status, entering, onSuccess }: LoginProps) {
                 autoComplete="off"
                 placeholder="邀请码或邀请链接"
                 defaultValue={invite || ''}
+                onChange={(e) => setInvite(e.target.value.trim().split('#invite=').pop()!)}
               />
             </label>
           )}

@@ -119,6 +119,17 @@
   margin: 16px 0 12px;
   overflow-wrap: anywhere;
 }
+.invite-summary {
+  padding: 12px;
+  border-radius: 6px;
+  background: var(--subtle);
+  font-size: 13px;
+}
+.invite-summary strong {
+  display: block;
+  margin-bottom: 6px;
+  overflow-wrap: anywhere;
+}
 .share-scope {
   display: grid;
   grid-template-columns: 1fr 1fr;

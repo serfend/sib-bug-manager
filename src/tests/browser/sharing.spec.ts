@@ -1,0 +1,73 @@
+import { expect, test, type Page } from '@playwright/test'
+import { api, login, password } from './account'
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+
+test('project and workspace shares separate navigation from grants and allow narrowing access', async ({ page, browser }) => {
+  await login(page)
+  const peer = await browser.newPage({ viewport: { width: 375, height: 812 } })
+  const role = '观察员'
+  const initial = await page.request.post(api + 'admin/invites', { data: { project: 1, role } })
+  const registration = await peer.request.post(api + 'auth/register', {
+    data: { login: 'share-guest', name: '分享访客', password, code: (await initial.json()).code },
+  })
+  expect(registration.ok()).toBeTruthy()
+  const { member } = await registration.json()
+  try {
+    await page.goto('/team#project=2')
+    await expect(page.locator('.crumbs')).toContainText('数据中心')
+    await button(page, '分享').click()
+    const link = await page.getByLabel('项目链接').inputValue()
+    expect(link).toBe(new URL('/team#project=2', page.url()).href)
+    await peer.goto(link)
+    await expect(peer.locator('.toast')).toContainText('没有访问权限')
+    await expect(peer.locator('.crumbs')).toContainText('客户端')
+    await button(peer, '分享').click()
+    await expect(button(peer, '生成邀请')).toHaveCount(0)
+    await button(peer, '分享工作区').click()
+    await expect(peer.getByLabel('工作区链接')).toHaveValue(new URL('/team', page.url()).href)
+    await expect(peer.getByRole('dialog')).toBeInViewport()
+    await button(peer, '完成').click()
+
+    await expect(page.getByLabel('成员角色')).toHaveValue(role)
+    await button(page, '生成邀请').click()
+    const project = await page.getByLabel('邀请链接').inputValue()
+    await peer.goto(project)
+    await expect(peer.getByRole('heading')).toHaveText('项目邀请')
+    await expect(peer.locator('.invite-summary')).toContainText('数据中心')
+    await button(peer, '接受邀请').click()
+    await expect(peer.locator('.crumbs')).toContainText('数据中心')
+    await expect(peer).toHaveURL(new URL('/team', page.url()).href)
+    await peer.goto(link.replace('#project=2', '#project=1'))
+    await expect(peer.locator('.crumbs')).toContainText('客户端')
+    await peer.goto(link)
+    await expect(peer.locator('.crumbs')).toContainText('数据中心')
+
+    await button(page, '分享工作区').click()
+    await expect(page.getByText(/授权范围包括全部现有项目/)).toBeVisible()
+    await button(page, '生成邀请').click()
+    const workspace = await page.getByLabel('邀请链接').inputValue()
+    await button(page, '完成').click()
+    await peer.request.post(api + 'auth/logout', { data: {} })
+    await peer.goto(workspace)
+    await button(peer, '已有账号，去登录').click()
+    await peer.getByLabel('登录账号').fill('share-guest')
+    await peer.getByLabel('密码', { exact: true }).fill(password)
+    await button(peer, '登录').click()
+    await expect(peer.getByRole('heading')).toHaveText('工作区邀请')
+    await button(peer, '接受邀请').click()
+    await expect(peer.locator('.crumbs')).toBeVisible()
+    await button(page, '团队成员').click()
+    await expect(page.locator('.access-row').filter({ hasText: '分享访客' })).toContainText('整个工作区')
+    await button(page, '管理 分享访客 的权限').click()
+    await page.getByRole('checkbox', { name: /整个工作区/ }).uncheck()
+    await page.getByRole('checkbox', { name: '客户端', exact: true }).check()
+    await button(page, '保存权限').click()
+    await expect(peer.locator('.crumbs')).toContainText('客户端')
+    await peer.goto(workspace)
+    await expect(peer.getByRole('alert')).toContainText('已使用或已过期')
+  } finally {
+    await peer.close()
+    await page.request.post(api + 'admin/member', { data: { id: member, role, projects: [] } })
+  }
+})

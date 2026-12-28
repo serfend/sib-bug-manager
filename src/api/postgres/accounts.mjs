@@ -33,6 +33,9 @@ export function postgresAccounts(db) {
     initialized: () => db.read(initialized),
     current: (digest) => db.read((tx) => current(tx, digest)),
     invite: (digest) => db.read((tx) => invite(tx, digest)),
+    preview: (digest) => db.read((tx) => tx.one(`SELECT i.project,i.role,i.expires,p.name
+      FROM invites i LEFT JOIN projects p ON p.id=i.project
+      WHERE i.digest=$1 AND i.expires>$2`, [digest, Date.now()])),
     byLogin: (login) => db.read((tx) => tx.one('SELECT * FROM accounts WHERE login=$1', [login])),
     byMember: (member) => db.read((tx) => tx.one('SELECT * FROM accounts WHERE member=$1', [member])),
 
@@ -53,6 +56,17 @@ export function postgresAccounts(db) {
         await tx.query('INSERT INTO accounts(member,login,salt,hash) VALUES ($1,$2,$3,$4)', [id, login, salt, hash])
         await replaceSession(tx, id, session)
         return id
+      }, { directory: true })
+    },
+
+    acceptInvite(digest, code) {
+      return write(async (tx) => {
+        const actor = await requireSession(tx, digest)
+        const row = await invite(tx, code)
+        const access = inviteAccess(row, actor)
+        await setAccess(tx, actor.id, { role: actor.role, ...access })
+        await tx.query('DELETE FROM invites WHERE id=$1', [row.id])
+        return row.project
       }, { directory: true })
     },
 

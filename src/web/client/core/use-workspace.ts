@@ -26,6 +26,18 @@ export function useWorkspace() {
   function signedIn() {
     if (session.phase === 'login') setSession({ ...session, phase: 'entering' })
   }
+  // Hash-only navigation doesn't remount the login or empty workspace screen.
+  // After a project is open, the app handles navigation with its draft guard.
+  const inProject = !!data?.projects.length
+  useEffect(() => {
+    if (inProject) return
+    const follow = (event: HashChangeEvent) => {
+      if (location.hash.startsWith('#invite=') || new URL(event.oldURL).hash.startsWith('#invite='))
+        location.reload()
+    }
+    window.addEventListener('hashchange', follow)
+    return () => window.removeEventListener('hashchange', follow)
+  }, [inProject])
   useEffect(() => {
     if (session.phase !== 'startup' && session.phase !== 'reauth') return
     const controller = new AbortController()
