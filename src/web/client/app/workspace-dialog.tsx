@@ -26,7 +26,8 @@ export function WorkspaceDialog({
   seen: number
 }) {
   const { user, project } = useApp()
-  if (title === '邀请成员' && isAdmin(user)) return <InviteDialog close={close} />
+  if (title === '分享' || (title === '邀请成员' && isAdmin(user)))
+    return <InviteDialog key={project.id + user.role} close={close} share={title === '分享'} />
   if (title === '修改密码') return <PasswordDialog close={close} />
   if (title === '消息中心')
     return <MessageCenter title={title} close={close} messages={messages} seen={seen} />

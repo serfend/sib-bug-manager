@@ -115,8 +115,46 @@
   text-decoration: none;
 }
 .invite-project {
-  margin-left: 16px;
+  display: block;
+  margin: 16px 0 12px;
   overflow-wrap: anywhere;
+}
+.share-scope {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 3px;
+  border-radius: 7px;
+  background: var(--subtle);
+}
+.share-scope button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 35px;
+  border-radius: 5px;
+  font-weight: 500;
+  color: var(--body);
+}
+.share-scope button[aria-pressed='true'] {
+  color: var(--blue);
+  background: white;
+  box-shadow: 0 1px 4px #192b5221;
+}
+.share-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 6px;
+}
+.field .share-link input {
+  min-width: 0;
+  margin: 0;
+}
+.dialog-body .share-grant {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
 }
 .grant-project.grant-all {
   font-weight: 600;

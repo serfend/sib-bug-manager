@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Check, Copy, KeyRound, RotateCw, ShieldCheck, UserRoundCog, X } from 'lucide-react'
+import { Check, Copy, FolderKanban, KeyRound, Layers, RotateCw, ShieldCheck, UserRoundCog, X } from 'lucide-react'
 import { accessLevel, canCollaborate, hasAccess, isAdmin, roles } from '../../../../shared/permissions.mjs'
 import { useApp, type Member } from '../../core/workspace'
 import { IconButton, Modal } from '../../ui/controls'
@@ -8,19 +8,47 @@ import { usePageGuard, useSubmission } from '../../core/draft-guard'
 import { request } from './session'
 import { AccessGuide, Level, RolePicker } from './role-picker'
 
-type Invite = { id: number; role: string; project: number; expires: number }
+type Invite = { id: number; role: string; project: number | null; expires: number }
 
-export function InviteDialog({ close }: { close: () => void }) {
+function ShareLink({ label, link, busy }: { label: string; link: string; busy: boolean }) {
+  const { toast } = useApp()
+  const [copied, setCopied] = useState(false)
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(link)
+      setCopied(true)
+    } catch {
+      toast('无法自动复制，请选中链接复制')
+    }
+  }
+  return (
+    <div className="field">
+      {label}
+      <div className="share-link">
+        <input aria-label={label} readOnly value={link} onFocus={(e) => e.target.select()} />
+        <button className="btn" disabled={busy} onClick={copy}>
+          {copied ? <Check size={16} /> : <Copy size={16} />}
+          {copied ? '已复制' : '复制链接'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+export function InviteDialog({ close, share = false }: { close: () => void; share?: boolean }) {
   const { project, user, toast } = useApp()
-  const [role, setRole] = useState(roles[1])
+  const admin = isAdmin(user)
+  const [workspace, setWorkspace] = useState(false)
+  const [role, setRole] = useState(share ? '观察员' : roles[1])
   const [pending, setPending] = useState<(Invite & { code?: string })[]>()
   const [loadError, report] = useState('')
   const [busy, run] = useSubmission()
-  const [copied, setCopied] = useState(false)
-  const loading = !pending && !loadError
-  const invitations = pending?.filter((i) => i.project === project.id) ?? []
+  const loading = admin && !pending && !loadError
+  const target = workspace ? null : project.id
+  const invitations = pending?.filter((i) => i.project === target) ?? []
   const created = invitations.find((i) => i.code)
-  const link = created && location.origin + '/team#invite=' + created.code
+  const team = location.origin + '/team'
+  const direct = workspace ? team : team + '#project=' + project.id
   usePageGuard(busy ? { busy } : undefined)
   useEffect(() => {
     // The snapshot covers all projects. Finish loading it before accepting any writes.
@@ -41,18 +69,14 @@ export function InviteDialog({ close }: { close: () => void }) {
     if (!pending) return
     return run(async () => {
       try {
-        const data = await request(id ? 'admin/revoke' : 'admin/invites', {
-          actor: user.id,
-          id,
-          project: project.id,
-          role,
-        })
+        const actor = user.id
+        const data = id
+          ? await request('admin/revoke', { actor, id })
+          : await request('admin/invites', { actor, role, ...(workspace ? { scope: 'workspace' } : { project: target }) })
         if (id) {
           setPending(pending.filter((i) => i.id !== id))
         } else {
-          const invite = { id: data.id, code: data.code, expires: data.expires, project: project.id, role }
-          setCopied(false)
-          // SQLite can reuse the ID of an invite consumed since the initial load.
+          const invite = { id: data.id, code: data.code, expires: data.expires, project: target, role }
           setPending([invite, ...pending.filter((i) => i.id !== invite.id)])
         }
       } catch (e) {
@@ -65,15 +89,15 @@ export function InviteDialog({ close }: { close: () => void }) {
   }
   return (
     <Modal
-      title="邀请成员"
+      title={share ? '分享' : '邀请成员'}
       close={dismiss}
       small
       footer={
         <>
           <button className="btn" disabled={busy} onClick={dismiss}>
-            {created ? '完成' : '取消'}
+            {created || !admin ? '完成' : '取消'}
           </button>
-          {!created && (
+          {admin && !created && (
             <button className="btn primary" disabled={!pending || busy} onClick={() => submit()}>
               <KeyRound size={15} />
               生成邀请
@@ -82,39 +106,39 @@ export function InviteDialog({ close }: { close: () => void }) {
         </>
       }
     >
-      <div className="field">
-        项目<strong className="invite-project">{project.name}</strong>
+      <div className="share-scope" role="group" aria-label="分享范围">
+        <button aria-pressed={!workspace} disabled={busy} onClick={() => setWorkspace(false)}>
+          <FolderKanban size={16} />分享项目
+        </button>
+        <button aria-pressed={workspace} disabled={busy} onClick={() => setWorkspace(true)}>
+          <Layers size={16} />分享工作区
+        </button>
       </div>
-      {!link ? (
-        <RolePicker label="成员角色" role={role} disabled={!pending || busy} onChange={setRole} />
-      ) : (
+      <strong className="invite-project">{workspace ? '整个工作区' : project.name}</strong>
+      {share && !created && (
         <>
-          <div className="field">成员角色　{created.role} <Level role={created.role} /></div>
-          <label className="field">
-            邀请链接
-            <input readOnly value={link} onFocus={(e) => e.target.select()} />
-          </label>
-          <button
-            className="btn primary"
-            disabled={busy}
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(link)
-                setCopied(true)
-              } catch {
-                toast('无法自动复制，请选中邀请链接复制')
-              }
-            }}
-          >
-            {copied ? <Check size={16} /> : <Copy size={16} />}
-            {copied ? '已复制' : '复制链接'}
-          </button>
+          <ShareLink key={direct} label={workspace ? '工作区链接' : '项目链接'} link={direct} busy={busy} />
+          <p className="invite-caption">仅限已有权限的成员，访问范围不变。</p>
         </>
       )}
-      <p className="invite-caption">
-        邀请仅可使用一次，24 小时内有效。
-        {['127.0.0.1', 'localhost'].includes(location.hostname) ? '当前链接仅在本机可用。' : ''}
-      </p>
+      {admin && (
+        <>
+          {share && !created && <h3 className="share-grant">邀请并授权</h3>}
+          {workspace && <p className="warning">授权范围包括全部现有项目和今后新建的项目。</p>}
+          {created ? (
+            <>
+              <div className="field">成员角色　{created.role} <Level role={created.role} /></div>
+              <ShareLink key={created.id} label="邀请链接" link={team + '#invite=' + created.code} busy={busy} />
+            </>
+          ) : (
+            <RolePicker label="成员角色" role={role} disabled={!pending || busy} onChange={setRole} />
+          )}
+          <p className="invite-caption">邀请仅可使用一次，24 小时内有效。</p>
+        </>
+      )}
+      {['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname) && (
+        <p className="invite-caption">当前链接仅在本机可用。</p>
+      )}
       {loading && <p role="status">正在加载邀请列表…</p>}
       {loadError && (
         <div className="warning" role="alert">

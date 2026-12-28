@@ -14,6 +14,7 @@ import {
   PanelLeftOpen,
   Plus,
   Settings,
+  Share2,
   SquarePen,
   Star,
   UserRoundCheck,
@@ -71,6 +72,15 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     if (!target.issue) show('消息中心')
   })
   useEffect(() => {
+    const followProject = () => {
+      if (!location.hash.startsWith('#project=')) return
+      const id = Number(location.hash.slice('#project='.length))
+      history.replaceState(null, '', location.pathname)
+      select(0)
+      if (data.projects.some((p) => p.id === id)) changeProject(id)
+      else toast('项目不存在或当前账号没有访问权限')
+    }
+    followProject()
     const checkHash = (event: HashChangeEvent) => {
       if (canLeaveDialog.current?.() === false) {
         history.replaceState(history.state, '', event.oldURL)
@@ -78,6 +88,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       }
       select(+location.hash.slice(1))
       show('')
+      followProject()
     }
     const escape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') expand(false)
@@ -90,7 +101,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       removeEventListener('keydown', escape)
       clearInterval(interval)
     }
-  }, [])
+  }, [data.projects])
   // Storage preserves repeated tag IDs in order. Present each tag once without changing the sync snapshot.
   const rows = useMemo(() => data.issues.map((issue) => {
     if (issue.tags.length < 2) return issue
@@ -359,6 +370,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               {members.length > 4 && <span>+{members.length - 4}</span>}
             </button>
             <span className="divide" />
+            <IconButton icon={Share2} name="分享" onClick={() => showDialog('分享')} />
             <button
               className="icon-btn bell"
               aria-label="消息中心"
