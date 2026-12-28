@@ -56,7 +56,7 @@ flowchart LR
 | [`scripts/release.bat`](../../scripts/release.bat) | 同版本发布服务端（含网页）和 Windows 安装包。传 `desktop` 只发布 PC 端。成功后补丁版本加一。 |
 | `npm run desktop:pack` | 在 Windows x64 按当前版本构建安装器和解包目录，不升版。 |
 | `npm test` | 业务规则、通知去重、过滤、静音与摘要。 |
-| `npm run build` 后运行 `npm run test:ui` 和 `npm run test:desktop` | 需要 Playwright Chromium。独立内存库，端口 18424、18425。桌面测试在系统投递边界模拟点击，实际使用预加载、IPC、托盘收起及恢复流程。 |
+| `npm run build` 后运行 `npm run test:ui` 和 `npm run test:desktop` | 需要 Playwright Chromium。独立内存库，浏览器使用 18424，桌面使用临时端口。桌面测试在系统投递边界模拟点击，实际使用预加载、IPC、托盘收起及恢复流程。 |
 | PowerShell 设置 `$env:SIB_TEST_EXE = (Resolve-Path 'release/win-unpacked/SibTrack.exe').Path` 后运行 `npm run test:desktop` | 将同一套桌面测试跑在已打包的程序上。 |
 
 **人工复验**：桌面和浏览器分别登录同一项目的两个账号。桌面选择“只收分派和 @我”，再关闭窗口。浏览器新建缺陷并指派给桌面账号。点击系统提醒，桌面应恢复并显示该缺陷；普通评论不提醒，提及桌面账号时提醒。

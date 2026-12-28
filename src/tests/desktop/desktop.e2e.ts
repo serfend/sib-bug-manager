@@ -1,4 +1,6 @@
 import { _electron, expect, test } from '@playwright/test'
+import { once } from 'node:events'
+import { createServer, type AddressInfo } from 'node:net'
 import { startService } from '../../api/service.mjs'
 
 test('quitting with a draft can be cancelled from the tray and confirmed later', async ({}, testInfo) => {
@@ -6,7 +8,7 @@ test('quitting with a draft can be cancelled from the tray and confirmed later',
   const desktop = await _electron.launch({
     executablePath,
     args: [...(executablePath ? [] : ['.']), '--user-data-dir=' + testInfo.outputPath('profile')],
-    env: { ...process.env, PORT: '18425', SIB_DB: ':memory:', SIB_SERVER_URL: '' },
+    env: { ...process.env, PORT: '0', SIB_DB: ':memory:', SIB_SERVER_URL: '' },
     timeout: 12000,
   })
   try {
@@ -46,7 +48,12 @@ test('quitting with a draft can be cancelled from the tray and confirmed later',
 })
 
 test('desktop serves its own frontend when connected to an API-only backend', async ({}, testInfo) => {
-  const web = 'http://127.0.0.1:18426'
+  // The API needs the frontend origin before Electron starts its static server.
+  const reservation = createServer().listen(0, '127.0.0.1')
+  await once(reservation, 'listening')
+  const web = 'http://127.0.0.1:' + (reservation.address() as AddressInfo).port
+  reservation.close()
+  await once(reservation, 'close')
   const api = await startService({ filename: ':memory:', port: 0, allowedOrigins: web })
   const executablePath = process.env.SIB_TEST_EXE
   try {
@@ -78,13 +85,14 @@ test('desktop hosts shared web UI, receives assignments in tray and opens the ri
   const app = await _electron.launch({
     executablePath,
     args: [...(executablePath ? [] : ['.']), '--user-data-dir=' + testInfo.outputPath('profile')],
-    env: { ...process.env, PORT: '18425', SIB_DB: ':memory:', SIB_SERVER_URL: '' },
+    env: { ...process.env, PORT: '0', SIB_DB: ':memory:', SIB_SERVER_URL: '' },
     timeout: 12000,
   })
   try {
     const page = await app.firstWindow()
     const web = await browser.newPage()
-    const origin = 'http://127.0.0.1:18425'
+    await page.waitForURL('**/team')
+    const origin = new URL(page.url()).origin
     const api = origin + '/team/api/'
     const password = 'SibTrack-test-account'
     await page.getByLabel('首个项目名称').fill('客户端')
@@ -173,7 +181,7 @@ test('desktop team sessions accept browser assignments and share authenticated a
   const app = await _electron.launch({
     executablePath,
     args: [...(executablePath ? [] : ['.']), '--user-data-dir=' + testInfo.outputPath('profile')],
-    env: { ...process.env, PORT: '18425', SIB_DB: ':memory:', SIB_SERVER_URL: '' },
+    env: { ...process.env, PORT: '0', SIB_DB: ':memory:', SIB_SERVER_URL: '' },
     timeout: 12000,
   })
   try {

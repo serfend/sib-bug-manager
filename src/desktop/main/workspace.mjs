@@ -5,6 +5,13 @@ import { startFrontend, webFrontend } from '../../web/host.mjs'
 export async function connectWorkspace(localDir) {
   const port = Number(process.env.PORT || 18423)
   const remote = process.env.SIB_SERVER_URL
+  const startLocal = () => startService({
+    filename: process.env.SIB_DB || join(localDir, 'sib.sqlite'),
+    port,
+    frontend: webFrontend(),
+  })
+  // An ephemeral port requests a private service, never an existing workspace.
+  if (!remote && port === 0) return startLocal()
   const url = new URL(remote || 'http://127.0.0.1:' + port)
   const local = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
   if (
@@ -27,11 +34,7 @@ export async function connectWorkspace(localDir) {
   } catch (error) {
     // An explicitly configured team server must never fall back to a different local database.
     if (remote || error.cause?.code !== 'ECONNREFUSED') throw Error('连接工作空间失败：' + url.origin)
-    return startService({
-      filename: process.env.SIB_DB || join(localDir, 'sib.sqlite'),
-      port,
-      frontend: webFrontend(),
-    })
+    return startLocal()
   }
   const health = await response.json().catch(() => null)
   if (!response.ok || health?.service !== 'SibTrack' || health.protocol !== 1) {
