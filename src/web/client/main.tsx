@@ -32,7 +32,7 @@ function Root() {
         {online ? '正在载入工作空间…' : '连接中断，正在重试…'}
       </div>
     )
-  if (!data.projects.length) return <NoProjects />
+  if (!data.projects.length) return <NoProjects key={data.actor} data={data} refresh={refresh} />
   return <App key={data.actor} data={data} online={online} refresh={refresh} />
 }
 

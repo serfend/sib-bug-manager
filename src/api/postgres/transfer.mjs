@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
+import { isAdmin } from '../../shared/permissions.mjs'
 
 // Identifiers are fixed by the importer, never supplied as CLI arguments.
 function table(name, fields, rows, order, start) {
@@ -66,7 +67,8 @@ export function directorySources(sqlite) {
   const members = get('members')
   const projects = get('projects')
   const accounts = sqlite.prepare('SELECT count(*) AS n FROM accounts').get().n
-  if (!accounts || accounts !== members.length || !projects.length ||
+  if (!accounts || accounts !== members.length || !Array.isArray(projects) ||
+      (!projects.length && !members.some(isAdmin)) ||
       members.some((m) => !Array.isArray(m.projects))) {
     throw Error('PostgreSQL: 只允许导入已初始化且账号完整的 SQLite 团队库')
   }

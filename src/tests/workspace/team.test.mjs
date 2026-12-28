@@ -34,6 +34,25 @@ async function fixture(t) {
 const password = 'test-only-password-42'
 const owner = { login: 'owner', name: '周燕', password, project: '支付平台' }
 
+test('an administrator can initialize the team before creating the first project', async (t) => {
+  const client = await fixture(t)
+  const admin = client()
+  for (const project of [1, '长'.repeat(19)]) {
+    await admin('auth/register', { ...owner, project }, 400)
+  }
+  const { member } = await admin('auth/register', { login: owner.login, name: owner.name, password })
+  assert.equal((await admin('auth/status')).initialized, true)
+  const empty = await admin('sync')
+  assert.equal(empty.actor, member)
+  assert.deepEqual(empty.projects, [])
+  await client()('auth/register', { ...owner, login: 'other', name: '其他人' }, 403)
+  await admin('admin/invites', { project: 1, role: '开发工程师' }, 400)
+  await admin('changes', { kind: 'project', name: '   ' }, 400)
+  const { result } = await admin('changes', { kind: 'project', name: owner.project })
+  assert.equal(result, 1)
+  assert.deepEqual((await admin('sync?cursor=' + empty.cursor)).projects, [{ id: 1, name: owner.project }])
+})
+
 test('only the team file is used, even with the old opt-out and an existing unsuffixed file', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'sib-team-'))
   const filename = join(dir, 'sib.sqlite')

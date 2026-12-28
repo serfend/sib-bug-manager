@@ -79,9 +79,13 @@ export function installAccounts(router, store, broadcast) {
     const { name, password, code, project, key } = req.body
     const login = loginId(req.body.login)
     const first = !await accounts.initialized()
+    let firstProject = null
     if (first) {
       check(!process.env.SIB_SETUP_KEY || key === process.env.SIB_SETUP_KEY, '初始化密钥不正确', 403)
-      check(label(project), '请输入首个项目名称')
+      if (project != null) {
+        check(typeof project === 'string' && project.trim().length <= 18, '项目名称无效，最多 18 个字符')
+        firstProject = project.trim() || null
+      }
     } else check(typeof code === 'string' && await accounts.invite(digest(code)), '邀请无效、已使用或已过期', 403)
     check(label(name) && /^[a-z0-9_.@-]{3,80}$/.test(login), '账号请使用 3 到 80 位字母、数字或 . _ - @')
     check(
@@ -94,7 +98,7 @@ export function installAccounts(router, store, broadcast) {
       // Recheck setup / consume the invite atomically after password derivation.
       await issueSession(req, res, (session) => accounts.register({
         first, code: first ? null : digest(code), name: name.trim(),
-        project: first ? project.trim() : null, login, salt, hash,
+        project: firstProject, login, salt, hash,
       }, session))
       broadcast()
     })

@@ -58,7 +58,7 @@ export function sqliteAccounts({ db, getMembers, transaction, get, set, snapshot
           ...members,
           { id, name, role: row?.role ?? roles[0], projects: row ? [row.project] : [] },
         ])
-        if (first) set('projects', [{ id: 1, name: project }])
+        if (first && project) set('projects', [{ id: 1, name: project }])
         if (row) db.prepare('DELETE FROM invites WHERE id=?').run(row.id)
         db.prepare('INSERT INTO accounts VALUES (?,?,?,?)').run(id, login, salt, hash)
         replaceSession(id, session)

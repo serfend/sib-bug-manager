@@ -26,7 +26,9 @@ async function exercise(store, clock) {
       },
     }
   }
-  const admin = await register('admin', { first: true, project: 'A' })
+  const admin = await register('admin', { first: true })
+  assert.deepEqual((await admin.snapshot()).projects, [])
+  assert.equal(await admin.change({ kind: 'project', name: 'A' }), 1)
   await accounts.createInvite('admin', { code: 'join', role: roles[1], project: 1, expires })
   const member = await register('member', { code: 'join' })
   const project = await admin.change({ kind: 'project', name: 'B' })

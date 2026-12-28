@@ -31,6 +31,30 @@ function request(service) {
   }
 }
 
+test('a team can migrate before the administrator creates the first project', isolated, async (t) => {
+  const { root, url } = await temporaryCluster(t)
+  const base = join(root, 'setup.sqlite')
+  const owner = { login: 'owner', password: 'setup-import-test', name: '管理员' }
+  delete process.env.SIB_SETUP_KEY
+  const source = await startService({ filename: base, port: 0 })
+  try {
+    await request(source)('auth/register', { ...owner, project: '   ' })
+  } finally {
+    await source.close()
+  }
+  const counts = await migrateTeam({ filename: base + '.team', url, importing: true })
+  assert.equal(counts.projects, 0)
+  const target = await startService({ filename: ':memory:', port: 0, teamPostgresUrl: url })
+  try {
+    const admin = request(target)
+    await admin('auth/login', owner)
+    assert.deepEqual((await admin('workspace')).projects, [])
+    assert.equal((await admin('changes', { kind: 'project', name: '迁移后创建' })).result, 1)
+  } finally {
+    await target.close()
+  }
+})
+
 test('PostgreSQL preserves current output through import, verification and native uploads', isolated, async (t) => {
   const { root, url } = await temporaryCluster(t)
   const base = join(root, 'output.sqlite')

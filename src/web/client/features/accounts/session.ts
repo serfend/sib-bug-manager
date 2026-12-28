@@ -10,16 +10,17 @@ export async function loadSessionStatus(signal: AbortSignal): Promise<SessionSta
   return response.json()
 }
 
-export async function request(path: string, payload?: object) {
+export async function request(path: string, payload?: object, signal?: AbortSignal) {
   const response = await apiFetch(
     path,
     payload
       ? {
           method: 'POST',
+          signal,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         }
-      : undefined,
+      : { signal },
   )
   const result = await response.json()
   if (!response.ok) throw Object.assign(new Error(result.message || '暂时无法完成操作'), { code: result.code })

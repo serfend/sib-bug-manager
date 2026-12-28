@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react'
-import { ArrowRight, LogOut } from 'lucide-react'
-import { useApp } from '../../core/workspace'
+import { ArrowRight, LogOut, Plus } from 'lucide-react'
+import { canChange } from '../../../../shared/permissions.mjs'
+import { useApp, type Workspace } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
 import { usePageGuard, useSubmission } from '../../core/draft-guard'
 import { loadSessionStatus, request, signOut, type SessionStatus } from './session'
@@ -13,19 +14,68 @@ function Logo() {
     </div>
   )
 }
-export function NoProjects() {
+export function NoProjects({ data, refresh }: { data: Workspace; refresh: () => Promise<void> }) {
+  const admin = data.members.find((m) => m.id === data.actor && canChange(m, 'project'))
+  const [name, setName] = useState('')
   const [error, setError] = useState('')
+  const [busy, run] = useSubmission()
+  const [created, setCreated] = useState(false)
+  const locked = busy || created
+  function create(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (!admin || !name.trim() || locked) return
+    return run(async () => {
+      setError('')
+      try {
+        await request('changes', { kind: 'project', actor: admin.id, name: name.trim() }, AbortSignal.timeout(20000))
+        setCreated(true)
+      } catch (e) {
+        setError(e instanceof Error && e.name === 'Error' ? e.message : '暂时无法连接服务器，请稍后重试')
+      }
+      void refresh()
+    })
+  }
   return (
     <main className="sign-page">
       <section>
         <Logo />
-        <h1>暂无可访问的项目</h1>
-        <p>请联系管理员为你的账号分配项目。</p>
-        <button className="btn" onClick={() => signOut().catch((e) => setError(e.message))}>
+        {admin ? (
+          <>
+            <h1>创建首个项目</h1>
+            <form onSubmit={create}>
+              <label className="field">
+                项目名称
+                <input
+                  autoFocus
+                  required
+                  maxLength={18}
+                  placeholder="如：商城客户端"
+                  disabled={locked}
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value)
+                    setError('')
+                  }}
+                />
+              </label>
+              <div className="sign-feedback">{error && <p role="alert">{error}</p>}</div>
+              <button className="btn primary" disabled={!name.trim() || locked} aria-busy={locked}>
+                <Plus size={16} />
+                {created ? '正在进入项目…' : busy ? '创建中…' : '创建项目'}
+              </button>
+            </form>
+          </>
+        ) : (
+          <>
+            <h1>暂无可访问的项目</h1>
+            <p>请联系管理员为你的账号分配项目。</p>
+            {error && <p role="alert">{error}</p>}
+          </>
+        )}
+        <button className="btn" disabled={busy} onClick={() => signOut().catch((e) => setError(e.message))}>
           <LogOut size={16} />
           退出登录
         </button>
-        {error && <p role="alert">{error}</p>}
       </section>
     </main>
   )
@@ -83,8 +133,8 @@ export function Login() {
             <form onSubmit={submit}>
               {first && (
                 <label className="field">
-                  首个项目名称
-                  <input disabled={busy} name="project" required maxLength={18} placeholder="如：商城客户端" />
+                  首个项目名称（选填）
+                  <input disabled={busy} name="project" maxLength={18} placeholder="可在登录后创建" />
                 </label>
               )}
               {first && status.setupKey && (

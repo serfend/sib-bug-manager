@@ -39,7 +39,7 @@ export function postgresAccounts(db) {
         check(first || row, '邀请无效、已使用或已过期', 403)
         check(!await tx.one(`SELECT 1 FROM members WHERE name=$1
           UNION ALL SELECT 1 FROM accounts WHERE login=$2`, [name, login]), '姓名或账号已使用', 409)
-        if (first) await tx.query('INSERT INTO projects(name) VALUES ($1)', [project])
+        if (first && project) await tx.query('INSERT INTO projects(name) VALUES ($1)', [project])
         const { id } = await tx.one('INSERT INTO members(name,role) VALUES ($1,$2) RETURNING id',
           [name, row?.role ?? roles[0]])
         if (row) {
