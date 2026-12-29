@@ -95,6 +95,20 @@ const migrations = [
       REFERENCES projects(id) CHECK ("parentId" <> id);
   `,
   `ALTER TABLE projects ADD COLUMN "testPlans" text;`,
+  `
+    ALTER TABLE projects ADD COLUMN "libraryRev" bigint;
+    CREATE TABLE library_versions (
+      project integer REFERENCES projects, id bigint NOT NULL, version bigint NOT NULL CHECK (version > 0),
+      data text NOT NULL, PRIMARY KEY (project,id,version)
+    );
+    CREATE TABLE library_cases (
+      project integer NOT NULL, id bigint NOT NULL, version bigint NOT NULL,
+      code text COLLATE "C" NOT NULL, title text NOT NULL, module text COLLATE "C" NOT NULL,
+      PRIMARY KEY (project,id), UNIQUE (project,code),
+      FOREIGN KEY (project,id,version) REFERENCES library_versions(project,id,version)
+    );
+    CREATE INDEX library_module ON library_cases(project,module,id DESC);
+  `,
 ]
 
 /** @param {import('./transaction.js').Transaction} tx @param {boolean} migrate */

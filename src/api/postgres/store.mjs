@@ -1,16 +1,18 @@
 // @ts-check
-/** @import { Issue, Member, Project } from '../../shared/workspace-types.js' */
+/** @import { Issue, LibraryQuery, LibrarySearch, Member, Project } from '../../shared/workspace-types.js' */
 /** @import { IssueEvent, Mutation, MutationResult } from '../workspace/repository.js' */
 /** @import { Transaction } from './transaction.js' */
 import { applyWorkspaceChange, readWorkspace } from '../workspace/workspace-service.mjs'
 import { maxIssueTargets } from '../workspace/issue-service.mjs'
 import { committedChange } from '../sync/workspace-sync.mjs'
 import { check, checkChange } from '../workspace/workspace-rules.mjs'
+import { requireLibrary } from '../workspace/library-access.mjs'
 import { openPostgres } from './connection.mjs'
 import { eventTransport, members, projects, requireSession, teamWriter } from './team.mjs'
 import { postgresAccounts } from './accounts.mjs'
 import { postgresAttachments } from './attachments.mjs'
 import { loadIssues, saveChanges } from './issues.mjs'
+import { libraryPage, librarySearch, loadLibrary } from './library.mjs'
 
 /** @param {Transaction} tx @param {number} id */
 async function getSeen(tx, id) {
@@ -70,6 +72,12 @@ async function mutate(tx, input, session, directory, events) {
   checkChange(actor, kind)
   const create = kind === 'create'
   const items = directory || create ? await projects(tx) : []
+  let library
+  if (kind === 'testLibrary') {
+    const project = items.find((p) => p.id === input.project)
+    requireLibrary(actor, project, input)
+    if (project) library = await loadLibrary(tx, project.id, input)
+  }
   const targets = kind === 'edit' || kind === 'archivePlan' || kind === 'watch' || kind === 'comment'
     ? input.targets : []
   const ids = Array.isArray(targets) && targets.length <= maxIssueTargets
@@ -83,8 +91,9 @@ async function mutate(tx, input, session, directory, events) {
   )
   const verifyOwner = kind === 'edit' && (input.fields?.state === 0 || input.fields?.state === 1) &&
     locked.some((issue) => issue.owner && issue.owner !== actor.id)
+  const maintaining = kind === 'testLibrary' && input.action === 'save'
   const planning = kind === 'testPlan' && ['create', 'settings', 'copy'].includes(input.action)
-  const users = assigning || assigningCase || verifyOwner || planning
+  const users = assigning || assigningCase || verifyOwner || maintaining || planning
     ? await members(tx) : [actor]
   const byId = new Map(locked.map((issue) => [issue.id, issue]))
   /** @type {{ id: number } | undefined} */
@@ -94,6 +103,7 @@ async function mutate(tx, input, session, directory, events) {
   /** @type {{ seen?: number; project?: Project }} */
   const pending = {}
   const result = applyWorkspaceChange({
+    library: library?.writer,
     getMembers: () => users,
     getProjects: () => items,
     nextIssueId() {
@@ -119,7 +129,11 @@ async function mutate(tx, input, session, directory, events) {
     if (!created) throw Error('PostgreSQL: 未分配项目编号')
     return created.id
   }
-  if (project && kind === 'testPlan') {
+  if (project && kind === 'testLibrary' && input.action === 'save') {
+    check(library, '用例库存储不可用', 503)
+    await library.flush()
+    await tx.query('UPDATE projects SET "libraryRev"=$2 WHERE id=$1', [project.id, project.libraryRev])
+  } else if (project && (kind === 'testPlan' || kind === 'testLibrary')) {
     await tx.query('UPDATE projects SET "testPlans"=$2 WHERE id=$1', [project.id, JSON.stringify(project.testPlans)])
   } else if (project) await tx.query('UPDATE projects SET name=$2,"parentId"=$3 WHERE id=$1',
     [project.id, project.name, project.parentId ?? null])
@@ -142,6 +156,12 @@ export async function openTeamPostgres(url) {
         const actor = await requireSession(tx, session)
         return snapshot(tx, actor, await loadIssues(tx, actor))
       }),
+      /** @param {Member} actor @param {LibraryQuery} query @param {string} [session] */
+      libraryPage: (actor, query, session) => db.read((/** @type {Transaction} */ tx) =>
+        libraryPage(tx, actor, query, session)),
+      /** @param {Member} actor @param {LibrarySearch} query @param {string} [session] */
+      librarySearch: (actor, query, session) => db.read((/** @type {Transaction} */ tx) =>
+        librarySearch(tx, actor, query, session)),
       /**
        * @param {ReturnType<typeof import('../sync/workspace-sync.mjs').createWorkspaceSync>} sync
        * @param {{ cursor?: string; limit?: string }} query
@@ -153,7 +173,7 @@ export async function openTeamPostgres(url) {
       }),
       /** @param {Mutation} input @param {string} session @param {IssueEvent[]} [events] */
       mutate(input, session, events) {
-        const directory = ['project', 'rename', 'testPlan'].includes(input.kind)
+        const directory = ['project', 'rename', 'testPlan', 'testLibrary'].includes(input.kind)
         return write((tx) => mutate(tx, input, session, directory, events), {
           directory, change: (result) => committedChange(input, result),
         })

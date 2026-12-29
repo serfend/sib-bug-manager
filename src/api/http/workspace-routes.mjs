@@ -1,5 +1,6 @@
 import express from 'express'
 import { check, hasAccess } from '../workspace/workspace-rules.mjs'
+import { libraryQuery, librarySearchQuery } from '../workspace/test-library.mjs'
 import { sqliteSyncSource } from '../sqlite/sync-source.mjs'
 import { committedChange, createWorkspaceSync } from '../sync/workspace-sync.mjs'
 import { openWorkspaceEvents } from '../sync/workspace-events.mjs'
@@ -23,6 +24,13 @@ export async function mountWorkspace(app, store, transport, issueNotifications, 
   })
   router.get('/api/workspace', async (req, res) =>
     res.json({ ...await store.snapshot(req.sibActor, req.sibSession), teamOnly: true }))
+  router.get('/api/test-library', async (req, res) => {
+    const query = libraryQuery(req.query)
+    res.json(await store.libraryPage(req.sibActor, query, req.sibSession))
+  })
+  router.get('/api/test-library/search', async (req, res) => {
+    res.json(await store.librarySearch(req.sibActor, librarySearchQuery(req.query), req.sibSession))
+  })
   router.get('/api/events', streams.connect)
   router.post('/api/changes', async (req, res) => {
     if (!req.is('application/json') || !req.body) return res.sendStatus(400)

@@ -1,5 +1,5 @@
 import type { DatabaseSync, StatementResultingChanges } from 'node:sqlite'
-import type { Member } from '../../shared/workspace-types.js'
+import type { LibraryPage, LibraryQuery, LibraryResults, LibrarySearch, Member } from '../../shared/workspace-types.js'
 import type { WorkspaceRepository } from '../workspace/repository.js'
 
 export interface SqliteRepository extends WorkspaceRepository {
@@ -7,6 +7,9 @@ export interface SqliteRepository extends WorkspaceRepository {
   close(): void
   hasWorkspace(): boolean
   saveMembers(members: Member[]): void
+  libraryWriter(project: number, actor: number, session?: string): NonNullable<WorkspaceRepository['library']>
+  libraryPage(actor: Member, query: LibraryQuery, session?: string): LibraryPage
+  librarySearch(actor: Member, query: LibrarySearch, session?: string): LibraryResults
   get(key: string): unknown
   set(key: string, value: unknown): StatementResultingChanges
 }

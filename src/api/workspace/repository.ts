@@ -1,4 +1,4 @@
-import type { Activity, Change, Issue, Member, Project, Workspace } from '../../shared/workspace-types.js'
+import type { Activity, Change, Issue, LibraryVersion, Member, Project, Workspace } from '../../shared/workspace-types.js'
 
 // Older clients may still submit member creation; the service rejects it explicitly.
 export type Mutation = (Change | { kind: 'member' }) & { actor: number; project?: number }
@@ -42,6 +42,11 @@ export interface IssueWriter {
 
 // Within a single transaction. An async adapter can preload locked rows and flush after validation.
 export interface WorkspaceWriter extends Directory, IssueWriter {
+  library?: {
+    latest(id: number): LibraryVersion | undefined
+    byCode(code: string): LibraryVersion | undefined
+    append(item: LibraryVersion): void
+  }
   setSeen(member: number, time: number): void
   nextIssueId(): number
   saveProjects(projects: Project[]): void

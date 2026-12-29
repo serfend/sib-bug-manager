@@ -1,6 +1,7 @@
 // @ts-check
+/** @import { IssueEvent, Mutation } from './workspace/repository.js' */
 import { openSqliteRepository } from './sqlite/sqlite-repository.mjs'
-import { createWorkspaceService } from './workspace/workspace-service.mjs'
+import { applyWorkspaceChange, createWorkspaceService } from './workspace/workspace-service.mjs'
 
 export { check, hasAccess } from './workspace/workspace-rules.mjs'
 
@@ -13,9 +14,19 @@ export function openStore(filename) {
   })
   const { db, close, transaction, getMembers, getProjects, getSeen, listSeen, getIssue, saveIssue, get, set } = repository
   try {
-    const { snapshot, mutate } = createWorkspaceService(repository)
+    const { libraryPage, librarySearch } = repository
+    const service = createWorkspaceService(repository)
+    /** @param {Mutation} input @param {string} [session] @param {IssueEvent[]} [events] */
+    function mutate(input, session, events) {
+      if (input.kind !== 'testLibrary') return service.mutate(input, session, events)
+      return transaction(() => {
+        const library = repository.libraryWriter(input.project ?? 0, input.actor, session)
+        return applyWorkspaceChange({ ...repository, library }, input, Date.now(), events)
+      })
+    }
     // Accounts and attachments share this connection and its synchronous transaction.
-    return { snapshot, mutate, close, db, getMembers, getProjects, getSeen, listSeen, getIssue, saveIssue, transaction, get, set }
+    return { snapshot: service.snapshot, mutate, libraryPage, librarySearch, close, db, getMembers, getProjects,
+      getSeen, listSeen, getIssue, saveIssue, transaction, get, set }
   } catch (error) {
     close()
     throw error

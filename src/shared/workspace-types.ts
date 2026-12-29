@@ -37,6 +37,15 @@ export type LibraryFields = {
   maintainer: number
 }
 export type LibraryVersion = LibraryFields & { id: number; version: number; author: number; updated: number }
+export type LibraryAccess = 'none' | 'read' | 'maintain'
+export type LibraryPolicy = { rev: number; grants: Record<number, LibraryAccess> }
+export type LibrarySearch = { q: string; current?: number; page: number }
+export type LibraryHit = Pick<LibraryVersion, 'id' | 'code' | 'title' | 'version' | 'updated'> & { project: number }
+export type LibraryResults = { items: LibraryHit[]; more: boolean }
+export type LibraryQuery = {
+  project: number; id?: number; q: string; module: string; children: boolean; page: number; size: number
+}
+export type LibraryPage = { items: LibraryVersion[]; total: number; modules: string[]; page: number }
 export type CaseFields = {
   code: string
   title: string
@@ -101,7 +110,8 @@ export type Draft = Pick<
   'title' | 'description' | 'owner' | 'priority' | 'module' | 'version' | 'productModel' | 'environment' | 'tags' | 'sampleChange'
 >
 export type Project = {
-  id: number; name: string; parentId?: number; testPlans?: TestPlan[]
+  id: number; name: string; parentId?: number; testPlans?: TestPlan[]; libraryRev?: number
+  libraryPolicy?: LibraryPolicy
 }
 export interface Workspace {
   actor: number
@@ -114,6 +124,8 @@ export interface Workspace {
 export type IssueFields = Partial<Draft & Pick<Issue, 'state'>>
 type Target = Pick<Issue, 'id'> & Partial<Pick<Issue, 'rev'>>
 export type Change =
+  | { kind: 'testLibrary'; action: 'save'; project?: number; id?: number; version?: number; fields: LibraryFields }
+  | { kind: 'testLibrary'; action: 'plan'; planId: number; rev: number; items: { id: number; version: number }[] }
   | { kind: 'testPlan'; action: 'create'; name: string; details?: TestPlanDetails }
   | ({ kind: 'testPlan'; planId: number; rev: number } & (
       | { action: 'settings'; name: string; details: TestPlanDetails }

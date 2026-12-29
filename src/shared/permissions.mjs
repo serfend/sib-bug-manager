@@ -1,5 +1,5 @@
 // @ts-check
-/** @import { Member, Issue } from './workspace-types.js' */
+/** @import { Member, Issue, LibraryAccess, Project } from './workspace-types.js' */
 
 // Role strings are persisted in both databases. Keep the four original slots stable.
 export const roles = ['项目管理员', '开发工程师', '测试工程师', '产品经理', '观察员']
@@ -30,6 +30,21 @@ export const hasAccess = (member, project) =>
 /** @param {Member} member */
 export const canCollaborate = (member) => accessLevel(member.role) !== '只读'
 
+/**
+ * An explicit grant replaces project inheritance, never the role's write ceiling.
+ * @param {Member} member
+ * @param {Pick<Project, 'id' | 'libraryPolicy'>} project
+ * @returns {LibraryAccess}
+ */
+export function libraryAccess(member, project) {
+  if (isAdmin(member)) return 'maintain'
+  const grant = project.libraryPolicy?.grants[member.id]
+  if (grant === undefined && !hasAccess(member, project.id)) return 'none'
+  if (grant === 'read') return 'read'
+  if (grant !== undefined && grant !== 'maintain') return 'none'
+  return canCollaborate(member) ? 'maintain' : 'read'
+}
+
 /** @param {Member} member @param {Pick<Issue, 'reporter'>} issue */
 export const canAccept = (member, issue) =>
   canCollaborate(member) && (isAdmin(member) || member.role === tester || issue.reporter === member.id)
@@ -53,6 +68,7 @@ export function canChange(member, kind) {
     case 'edit':
     case 'archivePlan':
     case 'testPlan':
+    case 'testLibrary':
     case 'comment':
       return canCollaborate(member)
     case 'project':

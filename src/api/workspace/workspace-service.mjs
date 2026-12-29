@@ -5,6 +5,7 @@ import { hasWorkspaceAccess, isAdmin } from '../../shared/permissions.mjs'
 import { projectTree } from '../../shared/project-tree.mjs'
 import { mutateIssues } from './issue-service.mjs'
 import { updateTestPlan } from './test-plans.mjs'
+import { updateLibrary } from './test-library.mjs'
 import { check, checkChange, hasAccess, valid } from './workspace-rules.mjs'
 
 /** @param {Member[]} members @param {Set<number>} allowed */
@@ -103,6 +104,8 @@ export function applyWorkspaceChange(repository, input, time, events) {
       return updateWorkspace(repository, input)
     case 'testPlan':
       return updateTestPlan(repository, input, user, time)
+    case 'testLibrary':
+      return updateLibrary(repository, input, user, time)
     case 'create':
     case 'edit':
     case 'archivePlan':

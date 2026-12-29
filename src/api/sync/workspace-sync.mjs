@@ -16,6 +16,7 @@ export function committedChange(input, result) {
     case 'project':
     case 'rename':
     case 'testPlan':
+    case 'testLibrary':
       return { directory: true }
   }
 }

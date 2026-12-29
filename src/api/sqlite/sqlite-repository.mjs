@@ -3,6 +3,9 @@
 import { DatabaseSync } from 'node:sqlite'
 import { migrateIssues } from './issue-migration.mjs'
 import { createIssueStorage } from './issue-storage.mjs'
+import { sqliteLibrary } from './library.mjs'
+import { check } from '../workspace/workspace-rules.mjs'
+import { readableLibraries, requireLibrary } from '../workspace/library-access.mjs'
 
 /** @param {string} filename @param {(repository: SqliteRepository) => void} [bootstrap] */
 export function openSqliteRepository(filename, bootstrap) {
@@ -62,6 +65,8 @@ function initialize(db, transaction, atomic) {
   `)
   migrateIssues(db)
   const issues = createIssueStorage(db)
+  const library = sqliteLibrary(db)
+  const hasSessions = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='sessions'")
   const readKey = db.prepare('SELECT data FROM workspace WHERE key=?')
   const writeKey = db.prepare('INSERT OR REPLACE INTO workspace VALUES (?,?)')
   const nextId = db.prepare('SELECT coalesce(max(id),0)+1 AS id FROM issues')
@@ -80,6 +85,21 @@ function initialize(db, transaction, atomic) {
   /** @type {SqliteRepository['set']} */
   const set = (key, value) => writeKey.run(key, JSON.stringify(value))
 
+  /** @type {SqliteRepository['getMembers']} */
+  const getMembers = () => get('members')
+  /** @type {SqliteRepository['getProjects']} */
+  const getProjects = () => get('projects')
+  /** @param {number} id @param {string} [session] */
+  function libraryMember(id, session) {
+    const member = getMembers().find((m) => m.id === id)
+    check(member, '登录已失效，请重新登录', 401)
+    // Local repositories without accounts have no session table.
+    if (hasSessions.get()) {
+      check(session && db.prepare('SELECT 1 FROM sessions WHERE digest=? AND member=? AND expires>?')
+        .get(session, id, Date.now()), '登录已失效，请重新登录', 401)
+    } else check(session === undefined, '登录已失效，请重新登录', 401)
+    return member
+  }
   return {
     db,
     close: () => db.close(),
@@ -89,15 +109,29 @@ function initialize(db, transaction, atomic) {
     hasWorkspace() {
       const keys = db.prepare("SELECT count(*) AS n FROM workspace WHERE key IN ('members','projects')")
       if (keys.get()?.n === 2) return true
-      if (db.prepare('SELECT 1 FROM workspace').get() || db.prepare('SELECT 1 FROM issues').get()) {
+      if (db.prepare('SELECT 1 FROM workspace').get() || db.prepare('SELECT 1 FROM issues').get() ||
+          db.prepare('SELECT 1 FROM library_versions').get()) {
         throw Error('工作区不完整，拒绝重新初始化')
       }
       return false
     },
-    getMembers: () => get('members'),
+    getMembers,
     saveMembers: (members) => set('members', members),
-    getProjects: () => get('projects'),
+    getProjects,
     saveProjects: (projects) => set('projects', projects),
+    libraryWriter(project, actor, session) {
+      libraryMember(actor, session)
+      return library.writer(project)
+    },
+    librarySearch: (actor, query, session) => atomic(() => {
+      const member = libraryMember(actor?.id, session)
+      return library.search(readableLibraries(member, getProjects()), query)
+    }),
+    libraryPage: (actor, query, session) => atomic(() => {
+      const member = libraryMember(actor?.id, session)
+      requireLibrary(member, getProjects().find((p) => p.id === query.project))
+      return library.page(query)
+    }),
     getSeen(member) {
       const row = readSeen.get(member)
       return row && Number(row.time)
