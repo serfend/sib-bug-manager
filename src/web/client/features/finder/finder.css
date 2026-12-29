@@ -1,0 +1,259 @@
+.finder {
+  display: contents;
+  --finder-limit: 622px;
+}
+.finder > .backdrop {
+  inset: var(--finder-top, 0) 0 auto;
+  height: var(--finder-height, 100dvh);
+}
+.finder .dialog {
+  --pad: 20px;
+  width: min(680px, 100%);
+  height: min(var(--finder-limit), 100%);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.finder .dialog > header {
+  padding-block: 10px;
+  border: 0;
+}
+.finder .dialog > header h2 {
+  font-size: 16px;
+}
+.finder .dialog-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  padding: 0;
+  min-height: 0;
+  line-height: 1.45;
+  overflow: hidden;
+}
+.finder-input {
+  margin: 0 var(--pad) 5px;
+  padding: 0 4px 0 12px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.finder-input:focus-within {
+  border-color: #7ca8ff;
+  box-shadow: 0 0 0 2px var(--soft);
+  color: var(--blue);
+}
+.finder-input input {
+  min-width: 0;
+  flex: 1;
+  height: 40px;
+  border: 0;
+  color: var(--ink);
+  padding: 0;
+  font-size: 16px;
+}
+.finder-types {
+  flex: none;
+  display: flex;
+  margin-inline: var(--pad);
+  justify-content: space-between;
+}
+.finder-types button {
+  color: var(--body);
+  border-bottom: 2px solid transparent;
+  gap: 0;
+  height: 42px;
+  padding-inline: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  min-width: 0;
+}
+.finder-types small {
+  color: inherit;
+  opacity: .8;
+  margin-left: 5px;
+  max-width: 5ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.finder-types button:hover,
+.finder-types button[aria-pressed="true"] {
+  color: var(--blue);
+  border-bottom-color: currentColor;
+}
+.finder-summary {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  padding: 0 calc(var(--pad) - 6px) 0 var(--pad);
+  min-height: 36px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: #5a6981;
+  background: var(--subtle);
+  border-block: 1px solid var(--line);
+}
+.finder-summary [role="status"] {
+  margin-right: auto;
+}
+.finder-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.finder-list [role="option"] {
+  display: flex;
+  gap: 11px;
+  cursor: pointer;
+  align-items: center;
+  min-height: 62px;
+  padding: 9px var(--pad);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+}
+.finder-list [role="option"]:hover {
+  background: var(--subtle);
+}
+.finder-list [aria-selected="true"] {
+  background: var(--soft);
+  box-shadow: inset 3px 0 var(--blue);
+}
+.finder-list [data-kind="issue"] > svg { color: #cf4651; }
+.finder-list [data-kind="project"] > svg { color: var(--blue); }
+.finder-list [data-kind="plan"] > svg { color: #7857bc; }
+.finder-list [data-kind="case"] > svg { color: #0d8073; }
+.finder-list [data-kind="library"] > svg { color: #286896; }
+.finder-list [data-kind="baseline"] > svg { color: #ae6b13; }
+.finder-text {
+  flex: 1;
+  min-width: 0;
+}
+.finder-line,
+.finder-context {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.finder-code,
+.finder-context span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.finder-code {
+  color: #475975;
+  flex: none;
+  max-width: 36%;
+  font-size: 13px;
+  font-weight: 500;
+}
+.finder-list mark {
+  background: #ffedb3;
+  color: inherit;
+}
+.finder-context,
+.finder-meta {
+  color: #5d6d84;
+  font-size: 12px;
+}
+.finder-context {
+  margin-top: 4px;
+}
+.finder-context span:first-child {
+  flex: none;
+}
+.finder-context span:nth-child(2):not(:last-child) {
+  flex: none;
+  max-width: 45%;
+}
+.finder-context span + span {
+  border-left: 1px solid #cbd5e2;
+  padding-left: 7px;
+}
+.finder-meta {
+  display: grid;
+  text-align: right;
+  gap: 4px;
+  flex: none;
+}
+.finder-meta [data-status] {
+  font-weight: 500;
+  color: var(--body);
+}
+.finder-meta :is([data-status="通过"], [data-status="已通过"], [data-status="已完成"], [data-status="已发布"]) {
+  color: #08776f;
+}
+.finder-meta :is([data-status="失败"], [data-status="受阻"], [data-status="已驳回"], [data-status="已拒绝"]) {
+  color: #b72c40;
+}
+.finder-meta :is([data-status="当前项目"], [data-status="处理中"], [data-status="进行中"], [data-status="评审中"]) {
+  color: var(--blue);
+}
+.finder-empty {
+  display: flex;
+  flex: 1 1 auto;
+  padding-block: 26px;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  overflow-y: auto;
+}
+@media (min-width: 666px) {
+  .finder > .backdrop:not(.to-right) {
+    align-items: flex-start;
+    padding-top: max(24px, (var(--finder-height, 100dvh) - var(--finder-limit)) / 2);
+  }
+  .finder .dialog {
+    height: auto;
+    max-height: min(var(--finder-limit), 100%);
+  }
+}
+@media (max-width: 665px) {
+  .finder .dialog { --pad: 14px; }
+  .finder-types {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .finder-types small { display: none; }
+}
+@media (max-width: 480px) {
+  .finder .dialog { --pad: 12px; }
+  .finder .dialog > header { padding-block: 6px; }
+  .finder .icon-btn { width: 38px; height: 38px; }
+  .finder-types button { height: 40px; padding-inline: 0; font-size: 12px; }
+  .finder-summary { flex-wrap: wrap; }
+  .finder-types button span,
+  .finder-meta time { display: none; }
+  .finder-list [role="option"] {
+    position: relative;
+    padding-left: calc(var(--pad) + 24px);
+    min-height: 65px;
+  }
+  .finder-list [role="option"] > svg {
+    position: absolute;
+    top: 12px;
+    left: var(--pad);
+    width: 16px;
+  }
+  .finder-line strong.truncate {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .finder-line { align-items: baseline; gap: 5px; }
+  .finder-code { font-size: 12px; }
+  .finder-context { gap: 4px; }
+  .finder-context span + span { padding-left: 4px; }
+  .finder-meta { align-self: flex-start; margin-top: 2px; }
+}
+@media (max-width: 370px) {
+  .finder-summary [role="status"]:not(:only-child) > span { display: none; }
+}

@@ -18,6 +18,7 @@ import {
   PanelLeftOpen,
   Plus,
   Settings,
+  Search,
   Share2,
   BookOpen,
   ListChecks,
@@ -53,9 +54,11 @@ import { ProjectPages } from './project-pages'
 import type { ReleasePosition } from '../features/release/quality-check'
 import { WorkspaceDialog } from './workspace-dialog'
 import { UpdateNotice } from '../features/updates/system-update'
+import { Finder } from '../features/finder/finder'
 import { libraryScopes } from '../features/issues/library-scope'
 import { projectLink } from '../features/issues/view-preferences'
 
+const searchPage = '全局搜索'
 const UserManagement = lazy(() => import('../features/accounts/user-management').catch(() => ({
   default: () => <div className="empty" role="alert">
     用户管理加载失败<button className="link" onClick={() => location.reload()}>刷新页面</button>
@@ -135,6 +138,19 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   const modal = dialog || visit.panel
   const project = visibleProject(projectId)
   const parent = data.projects.find((p) => p.id === project.parentId)
+  useEffect(() => {
+    function find(e: KeyboardEvent) {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k' ||
+          e.isComposing || e.repeat || e.defaultPrevented) return
+      if (document.querySelector('[role="dialog"], dialog:modal') ||
+          (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.closest('textarea, input, select')))) return
+      e.preventDefault()
+      expand(false)
+      showDialog(searchPage)
+    }
+    document.addEventListener('keydown', find)
+    return () => document.removeEventListener('keydown', find)
+  }, [visit])
   useDesktop(data, actor, (target) => {
     if (target.actor && actor !== target.actor) return
     if (target.issue && target.issue === selected && !modal) return
@@ -289,7 +305,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   function showDialog(name: string) {
     expand(false)
     if (name === '新建缺陷') setLink(undefined)
-    if (name === '消息中心') write({ screen, source: visit.source, panel: name, panelMemory: new Map() })
+    if (name === searchPage || name === '消息中心') write({ screen, source: visit.source, panel: name, panelMemory: new Map() })
     else show(name)
   }
   const context = { user, project, issues, members, directory: data.members, projects: data.projects,
@@ -499,6 +515,10 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                 <WifiOff size={16} />
               </span>
             )}
+            <button className="work-find" aria-label={searchPage} title={searchPage}
+              aria-keyshortcuts="Control+k Meta+k" onClick={() => showDialog(searchPage)}>
+              <Search size={17} /><span>{searchPage}</span>
+            </button>
             {!workspacePage && <><button className="group" title="查看项目成员" onClick={() => navigate(pages[4])}>
               {members.slice(0, 4).map((m) => (
                 <Avatar key={m.id} member={m} size={30} />
@@ -555,7 +575,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
           <Detail key={current.id} issue={current} review={review} close={back} />
         </Context.Provider>}
         <BrowseMemory.Provider value={visit.panelMemory ?? null}>
-        {modal === '新建缺陷' ? (
+        {modal === searchPage ? <Finder rows={rows} jump={jump} close={back} /> :
+          modal === '新建缺陷' ? (
           <Editor link={link} close={() => show('')} />
         ) : (
           modal && (
