@@ -3,7 +3,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import test from 'node:test'
 import { path7za } from '7zip-bin'
 
@@ -34,6 +34,7 @@ test('a failed desktop build does not consume a release; the server ZIP runs out
   mkdirSync(join(root, 'release/backend'), { recursive: true })
   writeFileSync(join(root, 'release/backend/postgres.cjs'), 'Test CLI')
   writeFileSync(join(root, 'release/backend/private.sqlite'), 'Not for distribution')
+  const output = join(root, 'release')
   const run = (...args) => spawnSync(process.execPath, [shortcuts, 'release', ...args], {
     cwd: root, env: { ...env, SIB_NO_PAUSE: '1' }, windowsHide: true, encoding: 'utf8', timeout: 30000,
   })
@@ -59,6 +60,13 @@ test('a failed desktop build does not consume a release; the server ZIP runs out
   assert.deepEqual(readdirSync(dir).sort(), [
     'dist', 'postgres.cjs', 'runtime', 'server.cjs', 'server.env.example', 'start.bat',
   ])
+  const ready = join(output, 'SibTrack-Server-1.2.10')
+  assert.deepEqual(readdirSync(ready, { recursive: true }).sort(), readdirSync(dir, { recursive: true }).sort())
+  for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue
+    const file = join(entry.parentPath, entry.name)
+    assert.ok(readFileSync(file).equals(readFileSync(join(ready, relative(dir, file)))), file)
+  }
   const launch = (vars = {}, cwd = dir) => {
     const windows = process.platform === 'win32'
     const result = spawnSync(windows ? 'cmd.exe' : process.execPath,
@@ -74,7 +82,7 @@ test('a failed desktop build does not consume a release; the server ZIP runs out
   assert.match(launch({ PORT: '0', SIB_DB: 'dist/data.sqlite' }).output, /dist/)
   assert.ok(!existsSync(join(dir, 'dist/data.sqlite.team')))
   const child = spawn(process.execPath, [join(dir, 'server.cjs')], {
-    cwd: tmpdir(), env: { ...env, HOST: '127.0.0.1', PORT: '0', SIB_DB: ':memory:' }, timeout: 15000,
+    cwd: tmpdir(), env: { ...env, HOST: '127.0.0.1', PORT: '0', SIB_DB: ':memory:' }, timeout: 45000,
   })
   const exit = once(child, 'exit')
   try {
@@ -91,8 +99,15 @@ test('a failed desktop build does not consume a release; the server ZIP runs out
     assert.equal(again.status, 0, again.output)
     assert.match(again.output, /未启动新实例/)
     assert.ok(!existsSync(join(dir, 'data folder')))
-    const upgrade = extract('upgrade')
-    writeFileSync(join(upgrade, 'dist/version.json'), '{"version":"1.2.11"}')
+    // Build both targets with the previous server still listening.
+    scripts['desktop:installer'] = `node -e "require('fs').writeFileSync('release/SibTrack-Setup-1.2.11-x64.exe','test')" --`
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ ...read('package.json'), scripts }))
+    const all = run()
+    assert.equal(all.status, 0, all.stdout + all.stderr)
+    assert.ok(existsSync(join(output, 'SibTrack-Server-1.2.11.zip')))
+    assert.equal(read('release/SibTrack-Server-1.2.10/dist/version.json').version, '1.2.10')
+    assert.equal(read('release/SibTrack-Server-1.2.11/dist/version.json').version, '1.2.11')
+    const upgrade = join(output, 'SibTrack-Server-1.2.11')
     const conflict = launch({ PORT: port, SIB_DB: 'data folder/sib.sqlite' }, upgrade)
     assert.equal(conflict.status, 1, conflict.output)
     assert.match(conflict.output, /端口 .* 已被占用/)
@@ -105,4 +120,15 @@ test('a failed desktop build does not consume a release; the server ZIP runs out
     child.kill()
     await exit
   }
+
+  const existing = join(output, 'SibTrack-Server-1.2.12')
+  mkdirSync(existing)
+  writeFileSync(join(existing, 'server.env'), 'PORT=9999')
+  const blocked = run('backend')
+  assert.equal(blocked.status, 1, blocked.stdout + blocked.stderr)
+  assert.match(blocked.stderr, /已存在，不会覆盖/)
+  assert.equal(readFileSync(join(existing, 'server.env'), 'utf8'), 'PORT=9999')
+  assert.ok(!existsSync(existing + '.zip'))
+  assert.equal(read('package.json').version, '1.2.11')
+  assert.equal(read('package-lock.json').version, '1.2.11')
 })

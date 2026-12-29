@@ -89,11 +89,12 @@ npm run desktop
 
 ### 打包发布
 
-在 Windows x64 上首次构建先运行 `npm ci`。双击 `scripts/release.bat` 或执行 `.\scripts\release.bat all`，共用一次网页构建，生成两个同版本的本地发布包：
+在 Windows x64 上首次构建先运行 `npm ci`。双击 `scripts/release.bat` 或执行 `.\scripts\release.bat all`，共用一次网页构建，生成以下同版本的本地产物：
 
 | 交付物 | 使用方式 |
 | --- | --- |
 | `release/SibTrack-Server-<版本>.zip` | Windows x64：完整解压，双击与 `server.cjs` 同级的 [start.bat](src/deploy/server/start.bat)，自动打开[团队空间](http://127.0.0.1:18423/team)。网页与 API 共用端口。 |
+| `release/SibTrack-Server-<版本>/` | 与 ZIP 内容一致的本机启动目录，直接运行其中的 `start.bat`，无需再解压。不会覆盖同名目录。 |
 | `release/SibTrack-Setup-<版本>-x64.exe` | Windows 安装包。连接共享服务时，按[桌面端说明](docs/architecture/desktop.md)设置 `SIB_SERVER_URL` 后启动。 |
 
 默认或 `all` 同时发布两端；`backend` 只发布服务端（含网页），`desktop` 只发布 PC 端。每次成功后按 `npm version patch` 规则更新 `package.json` 和 `package-lock.json` 一次，失败不升版，不提交 Git、不打标签、不上传。仅刷新网页用 `frontend`，仅构建独立 API 用 `npm run build:backend`，这两项不升版。

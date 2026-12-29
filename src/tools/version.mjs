@@ -1,4 +1,4 @@
-import { linkSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { linkSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
 // Version the copies first. A client batch can include its build counter in the same commit.
@@ -13,7 +13,7 @@ export function stageVersion(stage, npm, increment, extra = []) {
   if (!/^\d+\.\d+\.\d+$/.test(version) || lock.version !== version || lock.packages[''].version !== version)
     throw Error('无法同步发布版本号。')
 
-  function commit(output, artifacts) {
+  function commit(output, artifacts, directory) {
     const published = []
     let replaced = 0
     // Serialize the short compare-and-publish step across both release entry points.
@@ -30,6 +30,13 @@ export function stageVersion(stage, npm, increment, extra = []) {
       for (const [i, file] of files.entries()) {
         renameSync(staged[i], file)
         replaced++
+      }
+      // Publish the runnable tree last so rollback never has to delete a live installation.
+      if (directory) {
+        const destination = join(output, directory)
+        if (lstatSync(destination, { throwIfNoEntry: false }))
+          throw Error('发布目录已存在，不会覆盖：' + destination)
+        renameSync(join(stage, directory), destination)
       }
     } catch (error) {
       for (let i = 0; i < replaced; i++) writeFileSync(files[i], originals[i])
