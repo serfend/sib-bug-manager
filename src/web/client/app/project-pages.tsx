@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react'
-import { ChevronRight, FolderKanban, FolderPlus, UserPlus } from 'lucide-react'
+import { ChevronRight, FolderKanban, FolderPlus, Plus, UserPlus } from 'lucide-react'
 import { issueKey } from '../../../shared/workspace.mjs'
-import { isAdmin } from '../../../shared/permissions.mjs'
+import { canCollaborate, isAdmin } from '../../../shared/permissions.mjs'
 import type { ReleaseNavigation } from '../features/release/quality-check'
 import { useApp, type Issue } from '../core/workspace'
 import { pages, pageTitle } from '../core/navigation'
@@ -88,6 +88,19 @@ export function ProjectPages({ page, show, rows, switchProject, jump, position }
             choose={(v) => go('缺陷管理', v === -1 ? {} : { state: v })}
           />
           <Subprojects rows={rows} switchProject={switchProject} />
+          <div className="overview-links">
+            {!issues.length && canCollaborate(user) &&
+              <button className="link" onClick={() => show('新建缺陷')}><Plus size={14} />新建缺陷</button>}
+            <button className="link" onClick={() => go(pages[5])}>测试计划 · {project.testPlans?.length ?? 0}</button>
+            <button className="link" onClick={() => go(pages[2])}>查看版本风险<ChevronRight size={14} /></button>
+            {!issues.length && isAdmin(user) && <button className="link" onClick={() => show('邀请成员')}>邀请成员</button>}
+          </div>
+          {project.testPlans?.filter((plan) => plan.details?.state !== '已完成').slice(0, 3).map((plan) =>
+            <button key={plan.id} className="flat-row" onClick={() => jump({ kind: 'plan', project: project.id, plan: plan.id })}>
+              <strong className="truncate grow">{plan.name}</strong>
+              <span>已测 {plan.cases.filter((c) => c.result).length} / {plan.cases.length}</span>
+              <ChevronRight size={16} />
+            </button>)}
           <h3>{top}与高优先级 · {project.workflow === 'kanban' ? '未发布' : '未关闭'}</h3>
           {!active.some((i) => i.priority <= 1) && <div className="empty">暂无{top}或高优先级缺陷</div>}
           {active
