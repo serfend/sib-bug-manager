@@ -27,29 +27,43 @@ function merge(data, { issues, projects, members, seen }) {
   return next
 }
 
-function roleOnlyReset(current, next) {
-  if (!current.actor || current.actor !== next.actor) return false
-  const before = current.members.find((m) => m.id === current.actor)
-  const after = next.members.find((m) => m.id === next.actor)
-  if (!before || !after || before.role === after.role) return false
-  const visible = new Set(next.projects.map((p) => p.id))
-  return current.projects.length === visible.size && current.projects.every((p) => visible.has(p.id))
+function snapshotScope({ actor, members, projects }) {
+  if (!actor || !Array.isArray(members) || !Array.isArray(projects)) return
+  const role = members.find((m) => m?.id === actor)?.role
+  if (!role || !projects.every((p) => Number.isSafeInteger(p?.id))) return
+  return { role, visible: new Set(projects.map((p) => p.id)) }
+}
+
+function retainSnapshot(current, next) {
+  if (current.actor !== next.actor) return
+  const before = snapshotScope(current)
+  const after = snapshotScope(next)
+  if (!before || !after || before.visible.size !== after.visible.size) return
+  if (!current.projects.every((p) => after.visible.has(p.id))) return
+  // Apply role changes immediately, but never expose the incoming first page.
+  return before.role === after.role ? current : { ...next, issues: current.issues }
 }
 
 export function createSyncClient({ request, publish, online, unauthorized }) {
   const controller = new AbortController()
   const { signal } = controller
   let cursor = ''
-  let data
-  let loading = false
-  let retained = false
+  let displayed
+  let pending
   let legacy = false
   let retry
+
+  function display(data) {
+    if (data === displayed) return
+    displayed = data
+    publish(data)
+  }
 
   async function get(path) {
     const response = await request(path, { signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]) })
     if (response.status === 401 && !signal.aborted) {
       controller.abort()
+      pending = displayed = undefined
       publish(undefined)
       unauthorized()
     }
@@ -68,28 +82,25 @@ export function createSyncClient({ request, publish, online, unauthorized }) {
       const result = await get(legacy ? 'workspace' : path)
       if (signal.aborted) return
       if (legacy) {
-        publish(result)
+        pending = undefined
+        display(result)
         return
       }
       const { type, cursor: next, more, ...fields } = result
       if (!next || (more && next === cursor)) throw Error('Invalid sync cursor')
-      const previous = data
+      let data = pending ?? displayed
       if (type === 'reset') {
-        // Apply a new role immediately without unmounting drafts. Never keep a
-        // previous scope or a partial page across a grant change or another reset.
-        if (data && more && (!loading || retained)) {
-          retained = !loading && roleOnlyReset(data, fields)
-          publish(retained ? { ...fields, issues: data.issues } : undefined)
-        }
+        // A second reset must recheck the displayed scope, not the discarded pages.
+        if (more && displayed) display(retainSnapshot(displayed, fields))
         // Non-sticky routing between independent journals can invalidate every page.
         // Fall back to a single authenticated snapshot instead of spinning forever.
-        if (loading && more && ++restarts > 1) {
+        if (pending && more && ++restarts > 1) {
           legacy = true
-          data = undefined
+          pending = undefined
           continue
         }
         data = fields
-      } else if (type === 'page' && loading) {
+      } else if (type === 'page' && pending) {
         // Only unpublished arrays are ever mutated.
         data.issues.push(...fields.issues)
       } else if (type === 'delta' && data) {
@@ -97,12 +108,11 @@ export function createSyncClient({ request, publish, online, unauthorized }) {
       } else throw Error('Invalid sync response')
       cursor = next
       if (!more) {
-        if (loading || previous !== data) publish(data)
-        loading = false
-        retained = false
+        pending = undefined
+        display(data)
         return
       }
-      loading = true
+      pending = data
     }
   }
 

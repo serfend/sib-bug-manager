@@ -64,6 +64,104 @@ test('paged bootstrap resumes after interruption, then catches up without publis
   assert.equal(client.state.updates.length, 1)
 })
 
+test('a same-scope reset keeps the complete snapshot through interruption and resumes at the last page', async (t) => {
+  const { sync, store, write } = fixture(t)
+  const actor = store.getMembers()[1]
+  const paths = []
+  const client = clientFor(t, async (path) => {
+    paths.push(path)
+    if (paths.length === 4) throw Error('interrupted')
+    return Response.json(await sync.read(actor, { ...query(path), limit: paths.length === 1 ? 200 : 40 }))
+  })
+  await client.refresh()
+  const original = structuredClone(client.state.updates[0])
+  const id = write({ kind: 'create', actor: actor.id, project: 1, fields: { title: 'after restart' } })
+  sync.record()
+  await client.refresh()
+  assert.deepEqual(client.state.updates, [original])
+  await client.refresh()
+  assert.equal(paths[3], paths[4])
+  assert.deepEqual(client.state.online, [true, false, true])
+  assert.equal(client.state.updates.length, 2)
+  assert.deepEqual(client.state.updates[0], original)
+  assert.deepEqual(client.state.updates[1].issues.map((i) => i.id), [id, ...original.issues.map((i) => i.id)])
+})
+
+const snapshot = {
+  actor: 1, members: [{ id: 1, role: '开发工程师' }], projects: [{ id: 1 }, { id: 2 }],
+  issues: [{ id: 2, project: 2 }, { id: 1, project: 1 }],
+}
+const restart = {
+  type: 'reset', ...snapshot, cursor: 'b', more: true, issues: [{ id: 3, project: 1 }],
+}
+
+function resyncClient(t, ...responses) {
+  responses.unshift({ type: 'reset', cursor: 'a', ...snapshot })
+  return clientFor(t, async () => {
+    const next = responses.shift()
+    if (!next) throw Error('interrupted')
+    return next instanceof Response ? next : Response.json(next)
+  })
+}
+
+test('a second reset discards partial pages and applies a new role to the last complete rows', async (t) => {
+  const members = [{ id: 1, role: '观察员' }]
+  const projects = snapshot.projects.toReversed()
+  const issues = [{ id: 5, project: 2 }, { id: 4, project: 1 }]
+  const client = resyncClient(t,
+    restart,
+    { type: 'page', cursor: 'c', more: true, issues: [{ id: 2, project: 2 }] },
+    { ...restart, cursor: 'd', members, projects, issues: issues.slice(0, 1) },
+    null,
+    { type: 'page', cursor: 'e', issues: issues.slice(1) },
+  )
+  await client.refresh()
+  await client.refresh()
+  const locked = { ...snapshot, members, projects }
+  assert.deepEqual(client.state.updates, [snapshot, locked])
+  await client.refresh()
+  assert.deepEqual(client.state.updates, [snapshot, locked, { ...locked, issues }])
+})
+
+test('repeated same-scope resets keep the last complete rows until the legacy fallback completes', async (t) => {
+  const complete = { ...snapshot, issues: [...restart.issues, ...snapshot.issues] }
+  const client = resyncClient(t, restart, { ...restart, cursor: 'c' }, { ...restart, cursor: 'd' }, complete)
+  await client.refresh()
+  await client.refresh()
+  assert.deepEqual(client.state.updates, [snapshot, complete])
+})
+
+test('a reset that changes or cannot confirm the retained scope clears it before the next page', async (t) => {
+  for (const change of [
+    { actor: 2, members: [{ id: 2, role: '开发工程师' }] },
+    { projects: [{ id: 2 }] },
+    { projects: [{ id: 1 }, { id: 3 }] },
+    { actor: undefined },
+    { projects: undefined },
+    { projects: [{ id: 1 }, {}] },
+    { members: undefined },
+    { members: [] },
+    { members: [{ id: 1 }] },
+  ]) {
+    const client = resyncClient(t, restart, null, { ...restart, cursor: 'c', ...change }, null)
+    await client.refresh()
+    await client.refresh()
+    assert.deepEqual(client.state.updates, [snapshot])
+    await client.refresh()
+    assert.deepEqual(client.state.updates, [snapshot, undefined], JSON.stringify(change))
+  }
+})
+
+test('401 while replacing a retained snapshot clears it and stops retries', async (t) => {
+  const client = resyncClient(t, restart, new Response(null, { status: 401 }))
+  await client.refresh()
+  await client.refresh()
+  await client.refresh()
+  assert.deepEqual(client.state.updates, [snapshot, undefined])
+  assert.equal(client.state.expired, 1)
+  assert.deepEqual(client.state.online, [true])
+})
+
 test('delta reads distinct changed issues only; seen, directory and empty polls read none', async (t) => {
   const { store, source, sync, write } = fixture(t)
   const { cursor, issues } = await sync.read(undefined, { limit: 200 })
