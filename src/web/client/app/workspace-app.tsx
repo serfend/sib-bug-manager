@@ -132,9 +132,9 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   const messages = useMemo(() => {
     const result: Message[] = []
     for (const issue of data.issues) {
-      for (const event of issue.history) {
+      for (const [historyIndex, event] of issue.history.entries()) {
         const reason = relevance(issue, event, user)
-        if (reason) result.push({ issue, event, mentioned: reason === 'mention' })
+        if (reason) result.push({ issue, historyIndex, event, mentioned: reason === 'mention' })
       }
     }
     return result.sort((a, b) => b.event.time - a.event.time)

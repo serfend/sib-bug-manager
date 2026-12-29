@@ -7,7 +7,7 @@ import { IconButton, Modal } from '../../ui/controls'
 import { Avatar } from '../../ui/people'
 import { DesktopSettings } from './desktop'
 
-export type Message = { issue: Issue; event: Activity; mentioned: boolean }
+export type Message = { issue: Issue; historyIndex: number; event: Activity; mentioned: boolean }
 
 const filters = [
   { name: '全部', icon: Inbox, empty: '暂无消息' },
@@ -41,10 +41,11 @@ export function MessageCenter({
   const rows = useMemo(() => {
     const senders = new Map(directory.map((member) => [member.id, member]))
     const projectNames = new Map(projects.map((project) => [project.id, project.name]))
-    return messages.map(({ issue, event, mentioned }) => {
+    return messages.map(({ issue, historyIndex, event, mentioned }) => {
       const sender = senders.get(event.user)
       return {
         issue,
+        historyIndex,
         event,
         mentioned,
         sender,
@@ -138,8 +139,8 @@ export function MessageCenter({
           {q ? '没有匹配的消息' : filter.empty}
         </div>
       )}
-      {visible.map(({ issue, event, sender, author, action, project }, j) => (
-        <button className="message" key={j} onClick={() => open(issue.id)}>
+      {visible.map(({ issue, historyIndex, event, sender, author, action, project }) => (
+        <button className="message" key={issue.id + ':' + historyIndex} onClick={() => open(issue.id)}>
           <Avatar member={sender} size={32} />
           <span>
             <strong>{author}</strong> {action}
