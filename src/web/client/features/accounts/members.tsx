@@ -9,7 +9,7 @@ import { usePageGuard, useSubmission } from '../../core/draft-guard'
 import { request } from './session'
 import { AccessGuide, Level, RolePicker } from './role-picker'
 
-type Invite = { id: number; role: string; project: number | null; expires: number }
+export type Invite = { id: number; role: string; project: number | null; expires: number }
 
 function ShareLink({ label, link, busy }: { label: string; link: string; busy: boolean }) {
   const { toast } = useApp()
@@ -36,17 +36,22 @@ function ShareLink({ label, link, busy }: { label: string; link: string; busy: b
   )
 }
 
-export function InviteDialog({ close, share = false }: { close: () => void; share?: boolean }) {
-  const { project, user, toast } = useApp()
+export function InviteDialog({ close, share = false, chooseProject = false }: {
+  close: () => void; share?: boolean; chooseProject?: boolean
+}) {
+  const { project, projects, user, toast } = useApp()
+  const [projectId, setProject] = useState(project.id)
   const admin = isAdmin(user)
+  const [authorizing, authorize] = useState(!share)
+  const grant = admin && authorizing
   const [workspace, setWorkspace] = useState(false)
   const [role, setRole] = useState(share ? '观察员' : roles[1])
   const [pending, setPending] = useState<(Invite & { code?: string })[]>()
-  const [loading, setLoading] = useState(admin)
+  const [loading, setLoading] = useState(grant)
   const [loadError, report] = useState('')
   const [busy, run] = useSubmission()
   const locked = loading || busy
-  const target = workspace ? null : project.id
+  const target = workspace ? null : projectId
   const invitations = pending?.filter((i) => i.project === target) ?? []
   const created = invitations.find((i) => i.code)
   const team = location.origin + '/team'
@@ -82,7 +87,7 @@ export function InviteDialog({ close, share = false }: { close: () => void; shar
     setLoading(true)
   }
   function submit(id?: number) {
-    if (!pending || locked) return
+    if (!grant || !pending || locked) return
     return run(async () => {
       try {
         const actor = user.id
@@ -105,15 +110,20 @@ export function InviteDialog({ close, share = false }: { close: () => void; shar
   }
   return (
     <Modal
-      title={share ? '分享' : '邀请成员'}
+      title={!share ? '邀请成员' : grant ? '邀请并授权' : '分享'}
       close={dismiss}
       small
       footer={
         <>
           <button className="btn" disabled={busy} onClick={dismiss}>
-            {created || !admin ? '完成' : '取消'}
+            {created || !grant ? '完成' : '取消'}
           </button>
-          {admin && !created && (
+          {admin && !grant && (
+            <button className="btn" onClick={() => { authorize(true); setLoading(true) }}>
+              <KeyRound size={15} />邀请并授权
+            </button>
+          )}
+          {grant && !created && (
             <button className="btn primary" disabled={!pending || locked} onClick={() => submit()}>
               <KeyRound size={15} />
               生成邀请
@@ -130,16 +140,22 @@ export function InviteDialog({ close, share = false }: { close: () => void; shar
           <Layers size={16} />分享工作区
         </button>
       </div>
-      <strong className="invite-project">{workspace ? '整个工作区' : project.name}</strong>
-      {share && !created && (
+      {chooseProject && !workspace ? (
+        <label className="field invite-project">授权项目
+          <select disabled={busy} value={projectId} onChange={(e) => setProject(Number(e.target.value))}>
+            {projectTree(projects).map(({ project: p, depth }) =>
+              <option value={p.id} key={p.id}>{'　'.repeat(Math.min(depth, 6))}{p.name}</option>)}
+          </select>
+        </label>
+      ) : <strong className="invite-project">{workspace ? '整个工作区' : project.name}</strong>}
+      {share && !grant && (
         <>
           <ShareLink key={direct} label={workspace ? '工作区链接' : '项目链接'} link={direct} busy={busy} />
           <p className="invite-caption">仅限已有权限的成员，访问范围不变。</p>
         </>
       )}
-      {admin && (
+      {grant && (
         <>
-          {share && !created && <h3 className="share-grant">邀请并授权</h3>}
           {workspace && <p className="warning">授权范围包括全部现有项目和今后新建的项目。</p>}
           {created ? (
             <>
@@ -155,7 +171,7 @@ export function InviteDialog({ close, share = false }: { close: () => void; shar
       {['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname) && (
         <p className="invite-caption">当前链接仅在本机可用。</p>
       )}
-      {admin && (
+      {grant && (
         <div className="invite-heading">
           <h3 className="grow">待接受{pending && ' · ' + invitations.length}</h3>
           {loading && <small role="status">{pending ? '正在刷新…' : '正在加载邀请列表…'}</small>}

@@ -29,6 +29,9 @@ test('project and workspace shares separate navigation from grants and allow nar
     await expect(peer.getByRole('dialog')).toBeInViewport()
     await button(peer, '完成').click()
 
+    await expect(button(page, '生成邀请')).toHaveCount(0)
+    await expect(page.getByLabel('成员角色')).toHaveCount(0)
+    await button(page, '邀请并授权').click()
     await expect(page.getByLabel('成员角色')).toHaveValue(role)
     await button(page, '生成邀请').click()
     const project = await page.getByLabel('邀请链接').inputValue()
@@ -57,7 +60,7 @@ test('project and workspace shares separate navigation from grants and allow nar
     await expect(peer.getByRole('heading')).toHaveText('工作区邀请')
     await button(peer, '接受邀请').click()
     await expect(peer.locator('.crumbs')).toBeVisible()
-    await button(page, '团队成员').click()
+    await button(page, '项目成员').click()
     await expect(page.locator('.access-row').filter({ hasText: '分享访客' })).toContainText('整个工作区')
     await button(page, '管理 分享访客 的权限').click()
     await page.getByRole('checkbox', { name: /整个工作区/ }).uncheck()
