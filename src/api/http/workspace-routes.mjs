@@ -5,6 +5,7 @@ import { sqliteSyncSource } from '../sqlite/sync-source.mjs'
 import { committedChange, createWorkspaceSync } from '../sync/workspace-sync.mjs'
 import { openWorkspaceEvents } from '../sync/workspace-events.mjs'
 import { installAccounts } from './accounts.mjs'
+import { mountSharedViews } from './shared-views.mjs'
 import { mountAttachments } from './attachments.mjs'
 import { mountStepEvidence } from './step-evidence.mjs'
 import { createEventStreams } from './event-streams.mjs'
@@ -17,6 +18,7 @@ export async function mountWorkspace(app, store, transport, issueNotifications, 
     events.broadcast()
   }
   const accounts = installAccounts(router, store, () => broadcast({ directory: true }), updates)
+  mountSharedViews(router, store, accounts)
   const streams = createEventStreams(accounts, store.eventTransport?.audience)
   router.get('/api/sync', async (req, res) => {
     res.json(store.sync

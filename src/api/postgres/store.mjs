@@ -10,6 +10,7 @@ import { requireLibrary } from '../workspace/library-access.mjs'
 import { openPostgres } from './connection.mjs'
 import { eventTransport, members, projects, requireSession, teamWriter } from './team.mjs'
 import { postgresAccounts } from './accounts.mjs'
+import { postgresSharedViews } from './shared-views.mjs'
 import { postgresAttachments } from './attachments.mjs'
 import { postgresStepEvidence } from './step-evidence.mjs'
 import { loadIssues, saveChanges } from './issues.mjs'
@@ -156,6 +157,7 @@ export async function openTeamPostgres(url) {
   try {
     return {
       accounts: postgresAccounts(db),
+      sharedViews: postgresSharedViews(db),
       attachments: await postgresAttachments(db),
       stepEvidence: postgresStepEvidence(db),
       eventTransport: eventTransport(db),
