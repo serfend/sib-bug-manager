@@ -94,7 +94,8 @@ async function mutate(tx, input, session, directory, events) {
     locked.some((issue) => issue.state !== input.fields.state && issue.owner && issue.owner !== actor.id)
   const maintaining = kind === 'testLibrary' && input.action === 'save'
   const planning = kind === 'testPlan' && ['create', 'settings', 'copy'].includes(input.action)
-  const users = assigning || assigningCase || verifyOwner || maintaining || planning
+  const reviewing = kind === 'baseline' && input.action === 'freeze'
+  const users = assigning || assigningCase || verifyOwner || maintaining || planning || reviewing
     ? await members(tx) : [actor]
   const byId = new Map(locked.map((issue) => [issue.id, issue]))
   /** @type {{ id: number } | undefined} */
@@ -135,7 +136,9 @@ async function mutate(tx, input, session, directory, events) {
     check(library, '用例库存储不可用', 503)
     await library.flush()
     await tx.query('UPDATE projects SET "libraryRev"=$2 WHERE id=$1', [project.id, project.libraryRev])
-  } else if (project && (kind === 'testPlan' || kind === 'testLibrary')) {
+  } else if (project && kind === 'baseline' && input.action !== 'plan') {
+    await tx.query('UPDATE projects SET baselines=$2 WHERE id=$1', [project.id, JSON.stringify(project.baselines)])
+  } else if (project && (kind === 'testPlan' || kind === 'testLibrary' || kind === 'baseline')) {
     await tx.query('UPDATE projects SET "testPlans"=$2 WHERE id=$1', [project.id, JSON.stringify(project.testPlans)])
   } else if (project) await tx.query('UPDATE projects SET name=$2,"parentId"=$3 WHERE id=$1',
     [project.id, project.name, project.parentId ?? null])
@@ -175,7 +178,7 @@ export async function openTeamPostgres(url) {
       }),
       /** @param {Mutation} input @param {string} session @param {IssueEvent[]} [events] */
       mutate(input, session, events) {
-        const directory = ['project', 'rename', 'testPlan', 'testLibrary'].includes(input.kind)
+        const directory = ['project', 'rename', 'testPlan', 'testLibrary', 'baseline'].includes(input.kind)
         return write((tx) => mutate(tx, input, session, directory, events), {
           directory, change: (result) => committedChange(input, result),
         })

@@ -112,6 +112,7 @@ const migrations = [
   `ALTER TABLE projects ADD COLUMN workflow text
     CHECK (workflow IN ('scrum','kanban','waterfall','hybrid'));`,
   `ALTER TABLE projects ADD COLUMN "defectProfile" text CHECK ("defectProfile" = 'gsx');`,
+  `ALTER TABLE projects ADD COLUMN baselines text;`,
 ]
 
 /** @param {import('./transaction.js').Transaction} tx @param {boolean} migrate */

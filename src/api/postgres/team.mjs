@@ -10,12 +10,13 @@ const memberFields = `
 export const members = (tx) => tx.all('SELECT ' + memberFields + ' FROM members m ORDER BY m.id')
 /** @param {Transaction} tx @returns {Promise<Project[]>} */
 export async function projects(tx) {
-  const rows = await tx.all(`SELECT id,name,"parentId","testPlans","libraryRev",workflow,"defectProfile"
+  const rows = await tx.all(`SELECT id,name,"parentId","testPlans","libraryRev",workflow,"defectProfile",baselines
     FROM projects ORDER BY id`)
-  return rows.map(({ id, name, parentId, testPlans, libraryRev, workflow, defectProfile }) => ({
+  return rows.map(({ id, name, parentId, testPlans, libraryRev, workflow, defectProfile, baselines }) => ({
     id, name, ...(parentId !== null && { parentId }), ...(testPlans && { testPlans: JSON.parse(testPlans) }),
     ...(libraryRev !== null && { libraryRev }), ...(workflow !== null && { workflow }),
     ...(defectProfile !== null && { defectProfile }),
+    ...(baselines && { baselines: JSON.parse(baselines) }),
   }))
 }
 

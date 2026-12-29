@@ -43,6 +43,14 @@ export type LibraryPolicy = { rev: number; grants: Record<number, LibraryAccess>
 export type LibrarySearch = { q: string; current?: number; page: number }
 export type LibraryHit = Pick<LibraryVersion, 'id' | 'code' | 'title' | 'version' | 'updated'> & { project: number }
 export type LibraryResults = { items: LibraryHit[]; more: boolean }
+export type CaseDecision = {
+  sourceId: number; result: '通过' | '驳回'; comment: string; time: number; user: number
+}
+export type TestBaseline = {
+  id: number; rev: number; name: string; description: string; planId: number; planName: string
+  owner: number; reviewer: number; created: number; completed?: number
+  items: LibraryVersion[]; decisions: CaseDecision[]
+}
 export type LibraryQuery = {
   project: number; id?: number; q: string; module: string; children: boolean; page: number; size: number
 }
@@ -125,6 +133,7 @@ export type Project = {
   id: number; name: string; parentId?: number; workflow?: WorkflowKey; testPlans?: TestPlan[]; libraryRev?: number
   libraryPolicy?: LibraryPolicy
   defectProfile?: 'gsx'
+  baselines?: TestBaseline[]
 }
 export interface Workspace {
   actor: number
@@ -137,6 +146,11 @@ export interface Workspace {
 export type IssueFields = Partial<Draft & Pick<Issue, 'state'>>
 type Target = Pick<Issue, 'id'> & Partial<Pick<Issue, 'rev'>>
 export type Change =
+  | { kind: 'baseline'; action: 'freeze'; planId: number; rev: number; name: string; description: string; reviewer: number }
+  | { kind: 'baseline'; action: 'decide'; baselineId: number; rev: number; sourceId: number;
+      result: '通过' | '驳回'; comment: string }
+  | { kind: 'baseline'; action: 'complete'; baselineId: number; rev: number }
+  | { kind: 'baseline'; action: 'plan'; baselineId: number; rev: number; name: string }
   | { kind: 'testLibrary'; action: 'save'; project?: number; id?: number; version?: number; fields: LibraryFields }
   | { kind: 'testLibrary'; action: 'plan'; planId: number; rev: number; items: { id: number; version: number }[] }
   | { kind: 'testPlan'; action: 'create'; name: string; details?: TestPlanDetails }

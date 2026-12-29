@@ -69,6 +69,7 @@ export function canChange(member, kind) {
     case 'archivePlan':
     case 'testPlan':
     case 'testLibrary':
+    case 'baseline':
     case 'comment':
       return canCollaborate(member)
     case 'project':
