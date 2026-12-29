@@ -1,5 +1,6 @@
 // @ts-check
 import { randomBytes } from 'node:crypto'
+import { mailPreferencesTable } from '../notifications/mail-storage.mjs'
 import { stepEvidenceSchema } from './step-evidence.mjs'
 import { sharedViewsSchema } from './shared-views.mjs'
 
@@ -119,6 +120,7 @@ const migrations = [
   stepEvidenceSchema,
   sharedViewsSchema,
   `ALTER TABLE accounts ADD COLUMN disabled boolean NOT NULL DEFAULT false;`,
+  `ALTER TABLE settings ADD COLUMN mail jsonb; ${mailPreferencesTable};`,
 ]
 
 /** @param {import('./transaction.js').Transaction} tx @param {boolean} migrate */

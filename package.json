@@ -1,7 +1,7 @@
 {
   "name": "sib-bug-manager",
   "productName": "SibTrack",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "author": "SibTrack",
   "description": "SibTrack 多人协作缺陷管理",
   "main": "src/desktop/main.mjs",
@@ -69,6 +69,7 @@
     "@fontsource-variable/noto-sans-sc": "^5.3.2",
     "express": "^5.1.0",
     "lucide-react": "^0.545.0",
+    "nodemailer": "^11.4.1",
     "pg": "^8.23.1",
     "react": "^19.1.1",
     "react-dom": "^19.1.1"

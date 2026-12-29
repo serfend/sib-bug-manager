@@ -15,6 +15,7 @@ node_modules/
 
 # Local databases, logs and environment overrides
 .data/
+*.team.mail-key
 .env
 .env.*
 !.env.example

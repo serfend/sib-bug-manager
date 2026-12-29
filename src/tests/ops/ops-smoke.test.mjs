@@ -18,7 +18,8 @@ env.PATH = process.env.PATH
 
 // Exercise the release script without writing into the workspace's release/ or .data/.
 function build(dir) {
-  for (const item of ['package.json', 'src/api', 'src/shared', 'node_modules/@types/node', 'node_modules/undici-types']) {
+  for (const item of ['package.json', 'src/api', 'src/shared', 'node_modules/@types/node',
+    'node_modules/undici-types', 'node_modules/nodemailer']) {
     cpSync(join(root, item), join(dir, item), { recursive: true })
   }
   const modules = join(root, 'node_modules')

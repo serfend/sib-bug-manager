@@ -21,18 +21,19 @@ export function canDiscard(status: DraftStatus) {
 }
 
 export function usePageGuard(status?: DraftStatus) {
-  const { canLeaveDialog } = useApp()
+  // System dialogs are also available before the first project exists.
+  const canLeaveDialog = useApp()?.canLeaveDialog
   useLayoutEffect(() => {
     if (!status) return
     // The workspace checks this before handling hash navigation or a desktop activation.
-    canLeaveDialog.current = () => canDiscard(status)
+    if (canLeaveDialog) canLeaveDialog.current = () => canDiscard(status)
     const unload = (event: BeforeUnloadEvent) => {
       event.preventDefault()
       event.returnValue = true
     }
     if (status.busy || unsaved(status)) window.addEventListener('beforeunload', unload)
     return () => {
-      canLeaveDialog.current = null
+      if (canLeaveDialog) canLeaveDialog.current = null
       window.removeEventListener('beforeunload', unload)
     }
   }, [canLeaveDialog, status])

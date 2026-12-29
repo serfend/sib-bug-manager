@@ -24,6 +24,8 @@ import {
   WifiOff,
   LogOut,
   KeyRound,
+  Mail,
+  Mailbox,
   PackageOpen,
 } from 'lucide-react'
 import { tags } from '../../../shared/workspace.mjs'
@@ -350,6 +352,22 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                   <KeyRound size={16} />
                   修改密码
                 </MenuItem>
+                <MenuItem onClick={() => {
+                  close()
+                  showDialog('邮件提醒')
+                }}>
+                  <Mail size={16} />
+                  邮件提醒
+                </MenuItem>
+                {isAdmin(user) && (
+                  <MenuItem onClick={() => {
+                    close()
+                    showDialog('系统邮箱')
+                  }}>
+                    <Mailbox size={16} />
+                    系统邮箱
+                  </MenuItem>
+                )}
                 {isAdmin(user) && (
                   <MenuItem onClick={() => {
                     close()

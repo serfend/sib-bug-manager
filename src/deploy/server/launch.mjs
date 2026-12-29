@@ -8,7 +8,7 @@ import { localOrigin, runningVersion } from './running.mjs'
 
 const settings = new Set([
   'HOST', 'PORT', 'SIB_NO_BROWSER', 'SIB_DB', 'SIB_ATTACHMENT_ROOT', 'SIB_SETUP_KEY',
-  'SIB_TEAM_POSTGRES_URL', 'SIB_CORS_ORIGINS', 'SIB_SECURE_COOKIE', 'SIB_CROSS_SITE_COOKIE',
+  'SIB_TEAM_POSTGRES_URL', 'SIB_CORS_ORIGINS', 'SIB_SECURE_COOKIE', 'SIB_CROSS_SITE_COOKIE', 'SIB_MAIL_KEY',
 ])
 
 function configure(root) {

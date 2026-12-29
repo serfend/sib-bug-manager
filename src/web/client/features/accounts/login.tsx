@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react'
-import { ArrowRight, Eye, EyeOff, LoaderCircle, LogOut, PackageOpen, Plus } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, LoaderCircle, LogOut, Mailbox, PackageOpen, Plus } from 'lucide-react'
 import { canChange } from '../../../../shared/permissions.mjs'
 import { useApp, type Workspace } from '../../core/workspace'
 import { IconButton, Modal } from '../../ui/controls'
@@ -7,6 +7,7 @@ import { usePageGuard, useSubmission } from '../../core/draft-guard'
 import { request, signOut, type SessionStatus } from './session'
 import { AcceptInvite, InviteSummary, useInvitePreview } from './accept-invite'
 import { SystemUpdate } from '../updates/system-update'
+import { MailDialog } from '../notifications/mail-dialog'
 
 function Logo() {
   return (
@@ -22,7 +23,7 @@ export function NoProjects({ data, refresh }: { data: Workspace; refresh: () => 
   const [error, setError] = useState('')
   const [busy, run] = useSubmission()
   const [created, setCreated] = useState(false)
-  const [updating, update] = useState(false)
+  const [dialog, show] = useState<'mail' | 'update'>()
   const locked = busy || created
   function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -75,7 +76,10 @@ export function NoProjects({ data, refresh }: { data: Workspace; refresh: () => 
             {error && <p role="alert">{error}</p>}
           </>
         )}
-        {admin && <button className="btn" disabled={locked} onClick={() => update(true)}>
+        {admin && <button className="btn" disabled={locked} onClick={() => show('mail')}>
+          <Mailbox size={16} />系统邮箱
+        </button>}
+        {admin && <button className="btn" disabled={locked} onClick={() => show('update')}>
           <PackageOpen size={16} />系统更新
         </button>}
         <button className="btn" disabled={busy} onClick={() => signOut().catch((e) => setError(e.message))}>
@@ -83,7 +87,8 @@ export function NoProjects({ data, refresh }: { data: Workspace; refresh: () => 
           退出登录
         </button>
       </section>
-      {admin && updating && <SystemUpdate actor={admin.id} close={() => update(false)} />}
+      {admin && dialog === 'mail' && <MailDialog title="系统邮箱" actor={admin.id} close={() => show(undefined)} />}
+      {admin && dialog === 'update' && <SystemUpdate actor={admin.id} close={() => show(undefined)} />}
     </main>
   )
 }

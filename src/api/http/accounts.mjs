@@ -267,5 +267,5 @@ export function installAccounts(router, store, broadcast, updates) {
     res.json({ ok: true })
     broadcast()
   })
-  return { current }
+  return { current, currentSession: accounts.current, founder: accounts.founder }
 }

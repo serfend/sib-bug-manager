@@ -23,6 +23,7 @@ import './features/issues/board.css'
 import './app/project-pages.css'
 import './app/responsive.css'
 import './features/updates/updates.css'
+import './features/notifications/mail-settings.css'
 
 function Root() {
   const { data, online, refresh, session, signedIn, reconnect } = useWorkspace()

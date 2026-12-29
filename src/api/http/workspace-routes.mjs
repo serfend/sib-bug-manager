@@ -5,12 +5,16 @@ import { sqliteSyncSource } from '../sqlite/sync-source.mjs'
 import { committedChange, createWorkspaceSync } from '../sync/workspace-sync.mjs'
 import { openWorkspaceEvents } from '../sync/workspace-events.mjs'
 import { installAccounts } from './accounts.mjs'
+import { sqliteMail } from '../sqlite/mail.mjs'
+import { createMailService } from '../notifications/mail.mjs'
+import { mountAdminMail } from './mail.mjs'
+import { mountMailPreferences } from './mail-preferences.mjs'
 import { mountSharedViews } from './shared-views.mjs'
 import { mountAttachments } from './attachments.mjs'
 import { mountStepEvidence } from './step-evidence.mjs'
 import { createEventStreams } from './event-streams.mjs'
 
-export async function mountWorkspace(app, store, transport, issueNotifications, updates) {
+export async function mountWorkspace(app, store, transport, issueNotifications, updates, { key, send }) {
   const router = express.Router()
   const sync = createWorkspaceSync(store.sync ? null : sqliteSyncSource(store))
   const broadcast = (change) => {
@@ -18,6 +22,10 @@ export async function mountWorkspace(app, store, transport, issueNotifications, 
     events.broadcast()
   }
   const accounts = installAccounts(router, store, () => broadcast({ directory: true }), updates)
+  const storage = store.mail ?? sqliteMail(store, accounts)
+  const mail = createMailService({ storage, key, send })
+  mountAdminMail(router, mail, accounts)
+  mountMailPreferences(router, { storage, mail, key })
   mountSharedViews(router, store, accounts)
   const streams = createEventStreams(accounts, store.eventTransport?.audience)
   router.get('/api/sync', async (req, res) => {

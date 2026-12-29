@@ -5,6 +5,7 @@ import { attachmentKindHeader } from '../shared/attachments.mjs'
 import { httpOrigin } from '../shared/http.mjs'
 import { openStore } from './store.mjs'
 import { mountWorkspace } from './http/workspace-routes.mjs'
+import { mailKey } from './notifications/mail-key.mjs'
 
 export async function startService({
   filename,
@@ -15,6 +16,8 @@ export async function startService({
   teamPostgresUrl,
   teamEventTransport,
   issueNotifications,
+  mailKeyHex = process.env.SIB_MAIL_KEY,
+  sendMail,
 }) {
   const origins = new Set(allowedOrigins.split(',').map((s) => s.trim()).filter(Boolean).map(httpOrigin))
   const app = express()
@@ -57,7 +60,9 @@ export async function startService({
     : openStore(teamFile)
   let workspace
   try {
-    workspace = await mountWorkspace(app, store, teamEventTransport, issueNotifications, frontend?.updates)
+    workspace = await mountWorkspace(app, store, teamEventTransport, issueNotifications, frontend?.updates, {
+      key: mailKey(usePostgres ? undefined : teamFile, mailKeyHex), send: sendMail,
+    })
   } catch (error) {
     await store.close()
     throw error
