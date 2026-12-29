@@ -1,0 +1,72 @@
+.case-bulk-tools,
+.case-bulk-tools label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.case-bulk-tools {
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-bottom: 8px;
+  padding: 0 4px;
+  color: var(--body);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.case-bulk-tools label {
+  cursor: pointer;
+  min-height: 36px;
+}
+.case-bulk-tools .btn { margin-left: auto; }
+.case-bulk-tools input,
+.case-bulk-choice input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+.case-bulk-choice {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: center;
+}
+.case-bulk-choice input { grid-row: 1 / 3; }
+.plan-case:has(.case-bulk-choice input:checked) { background: var(--soft); }
+#bulk-cases details {
+  margin-bottom: 16px;
+  font-size: 13px;
+}
+#bulk-cases summary {
+  color: var(--blue);
+  cursor: pointer;
+}
+#bulk-cases details > div {
+  overflow: auto;
+  max-height: 160px;
+  overflow-wrap: anywhere;
+}
+#bulk-cases details > div > div {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.case-bulk-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.case-bulk-grid .field {
+  min-width: 0;
+  margin: 0;
+}
+#bulk-cases .field small {
+  float: right;
+  font-weight: 400;
+}
+@media (max-width: 520px) {
+  .case-bulk-grid { grid-template-columns: minmax(0, 1fr); }
+  .case-bulk-tools { column-gap: 10px; }
+  .case-bulk-tools .btn { padding: 0 8px; }
+}

@@ -1,0 +1,123 @@
+.execution-toolbar,
+.execution-toolbar > :is(label, div):not(.backdrop),
+.execution-actions {
+  display: flex;
+  align-items: center;
+}
+.execution-toolbar {
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: -4px 0 10px;
+  padding-inline: 4px;
+  color: var(--body);
+  font-size: 13px;
+}
+.execution-toolbar > label {
+  gap: 8px;
+  min-height: 32px;
+  cursor: pointer;
+}
+.execution-toolbar select,
+.execution-table select {
+  height: 32px;
+  padding: 0 7px;
+  background: white;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--body);
+}
+.execution-toolbar select { width: 118px; }
+.execution-modes {
+  margin-left: auto;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 6px;
+  background: var(--subtle);
+}
+.execution-modes button {
+  height: 30px;
+  gap: 5px;
+  padding: 0 8px;
+  border-radius: 5px;
+}
+.execution-modes button[aria-pressed="true"] {
+  background: white;
+  box-shadow: 0 1px 3px #202a3c1f;
+  color: var(--blue);
+}
+.execution-scroll {
+  contain: inline-size;
+  overflow: auto;
+  overscroll-behavior-x: contain;
+  max-width: 100%;
+  min-width: 0;
+  max-height: min(64vh, 680px);
+  scroll-padding-top: 42px;
+  border-block: 1px solid var(--line);
+}
+.execution-table {
+  display: table;
+  min-width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.execution-table thead { display: table-header-group; }
+.execution-table tbody { display: table-row-group; }
+.execution-table tbody tr {
+  display: table-row;
+  background: white;
+  cursor: default;
+  padding: 0;
+  border: none;
+}
+.execution-table tbody tr:hover { background: var(--subtle); }
+.execution-table tbody .execution-picked { background: var(--soft); }
+.execution-table :is(th, td) {
+  height: 42px;
+  padding: 0 9px;
+  font-size: 13px;
+}
+.execution-table td { background: inherit; }
+.execution-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.execution-table th[aria-sort] :is(button, svg) { color: var(--blue); }
+.execution-table .execution-fixed {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  box-shadow: inset -1px 0 var(--line);
+}
+.execution-table th.execution-fixed { z-index: 3; }
+.execution-table input[type="checkbox"] { margin: auto; }
+.execution-table select { width: 100%; }
+.execution-table select.result-1 { color: #087a62; }
+.execution-table select.result-3 { color: #9e620a; }
+.execution-table select.result-4 { color: #b13232; }
+.execution-table .execution-text {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.execution-actions .icon-btn { width: 32px; }
+.execution-caption {
+  font-size: 15px;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 620px) {
+  .execution-toolbar {
+    padding-inline: 0;
+    gap: 6px;
+    justify-content: space-between;
+  }
+  .execution-modes { margin-left: 0; }
+}
