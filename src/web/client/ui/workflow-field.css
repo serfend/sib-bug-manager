@@ -1,0 +1,15 @@
+.workflow-rules {
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+.workflow-rules summary { color: var(--blue); cursor: pointer; }
+.workflow-rules dl { margin: 12px 0 0; }
+.workflow-rules dl div {
+  display: grid;
+  grid-template-columns: 62px 1fr;
+  gap: 6px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+.workflow-rules dt { font-weight: 500; }
+.workflow-rules dd { margin: 0; color: var(--body); overflow-wrap: anywhere; }

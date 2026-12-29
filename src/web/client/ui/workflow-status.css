@@ -1,0 +1,16 @@
+.status[data-tone="reopened"] {
+  color: #ac4e07;
+  --tint: #fff0da;
+}
+.status[data-tone="released"] {
+  color: #08776f;
+  --tint: #dff7f2;
+}
+.status[data-tone="rejected"] {
+  color: #ae303e;
+  --tint: #ffecef;
+}
+.status[data-tone="suspended"] {
+  color: #535f73;
+  --tint: #edf0f5;
+}

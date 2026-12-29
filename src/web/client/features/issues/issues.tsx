@@ -43,6 +43,7 @@ import { filterIssues } from './filters'
 import { ModelCaption, ModelCriterion, ProductModelMenu } from './product-model'
 import { columns, useIssueView, ViewMenu, ViewSettings } from './view-controls'
 import { pageSizes, sortKeys } from './views.mjs'
+import './workflow-issues.css'
 
 function sampleChangeCells(issue: Issue) {
   const { changed, content, verification } = sampleChangeValues(issue.sampleChange)

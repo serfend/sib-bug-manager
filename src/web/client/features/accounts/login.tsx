@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react'
 import { ArrowRight, Eye, EyeOff, LoaderCircle, LogOut, Mailbox, PackageOpen, Plus } from 'lucide-react'
 import { canChange } from '../../../../shared/permissions.mjs'
+import type { WorkflowKey } from '../../../../shared/workspace-types'
+import { ProfileField, WorkflowField, WorkflowRules } from '../../ui/workflow-field'
 import { useApp, type Workspace } from '../../core/workspace'
 import { IconButton, Modal } from '../../ui/controls'
 import { usePageGuard, useSubmission } from '../../core/draft-guard'
@@ -20,6 +22,8 @@ function Logo() {
 export function NoProjects({ data, refresh }: { data: Workspace; refresh: () => Promise<void> }) {
   const admin = data.members.find((m) => m.id === data.actor && canChange(m, 'project'))
   const [name, setName] = useState('')
+  const [workflow, selectWorkflow] = useState<WorkflowKey>('legacy')
+  const [defectProfile, selectProfile] = useState<'gsx'>()
   const [error, setError] = useState('')
   const [busy, run] = useSubmission()
   const [created, setCreated] = useState(false)
@@ -31,7 +35,8 @@ export function NoProjects({ data, refresh }: { data: Workspace; refresh: () => 
     return run(async () => {
       setError('')
       try {
-        await request('changes', { kind: 'project', actor: admin.id, name: name.trim() }, AbortSignal.timeout(20000))
+        await request('changes', { kind: 'project', actor: admin.id, name: name.trim(),
+          ...(workflow !== 'legacy' && { workflow }), defectProfile }, AbortSignal.timeout(20000))
         setCreated(true)
       } catch (e) {
         setError(e instanceof Error && e.name === 'Error' ? e.message : '暂时无法连接服务器，请稍后重试')
@@ -62,6 +67,9 @@ export function NoProjects({ data, refresh }: { data: Workspace; refresh: () => 
                   }}
                 />
               </label>
+              <WorkflowField value={workflow} select={selectWorkflow} disabled={locked} />
+              <ProfileField value={defectProfile} select={selectProfile} disabled={locked} />
+              {workflow !== 'legacy' && <WorkflowRules value={workflow} />}
               <div className="sign-feedback">{error && <p role="alert">{error}</p>}</div>
               <button className="btn primary" disabled={!name.trim() || locked} aria-busy={locked}>
                 <Plus size={16} />

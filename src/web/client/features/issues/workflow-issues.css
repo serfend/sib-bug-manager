@@ -1,0 +1,47 @@
+.board.workflow-board {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(225px, 1fr);
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding-bottom: 8px;
+}
+.workflow-board:focus-visible {
+  outline: 2px solid #83abff;
+  outline-offset: 1px;
+}
+.workflow-board > section {
+  min-width: 0;
+}
+.flow.workflow-flow {
+  align-items: flex-start;
+}
+.workflow-flow .status {
+  margin-block: 4px;
+}
+.workflow-flow .flow-actions {
+  flex: 1 1 290px;
+  gap: 6px;
+}
+.workflow-flow .flow-actions .btn {
+  padding-inline: 9px;
+  gap: 4px;
+}
+@media (max-width: 700px) {
+  .board.workflow-board {
+    grid-auto-columns: min(88%, 300px);
+    scroll-snap-type: x proximity;
+    gap: 10px;
+  }
+  .workflow-board > section {
+    scroll-snap-align: start;
+  }
+}
+@media (max-width: 480px) {
+  .workflow-flow .flow-actions {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+}

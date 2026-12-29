@@ -2,6 +2,8 @@ import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Check, Plus } from 'lucide-react'
 import { accessLevel, isAdmin } from '../../../shared/permissions.mjs'
 import { projectTree } from '../../../shared/project-tree.mjs'
+import type { WorkflowKey } from '../../../shared/workspace-types'
+import { ProfileField, WorkflowField, WorkflowRules } from '../ui/workflow-field'
 import { useApp } from '../core/workspace'
 import { PasswordDialog } from '../features/accounts/login'
 import { SystemUpdate } from '../features/updates/system-update'
@@ -46,6 +48,7 @@ export function WorkspaceDialog({
           '重要功能异常，本轮发布前解决',
           '一般缺陷，纳入迭代排期',
           '轻微视觉或体验问题，择期优化',
+          ...(project.defectProfile === 'gsx' ? ['不影响当前使用，保留待评估'] : []),
         ].map((label, n) => (
           <p className="guide" key={n}>
             <Priority value={n} full />
@@ -53,9 +56,10 @@ export function WorkspaceDialog({
           </p>
         ))}
         <h3>流转与验收</h3>
-        <p>待处理 → 处理中 → 待验证 → 已关闭。验证不通过时退回处理中，已关闭的缺陷可重新打开。</p>
+        {project.workflow && project.workflow !== 'legacy' ? <WorkflowRules value={project.workflow} /> :
+          <p>待处理 → 处理中 → 待验证 → 已关闭。验证不通过时退回处理中，已关闭的缺陷可重新打开。</p>}
         <p>测试工程师和项目管理员可验收所有可见缺陷。协作成员可验收自己创建的缺陷，观察员不能验收。</p>
-        <p>未分配的缺陷开始处理时由操作人领取。</p>
+        {!project.defectProfile && <p>未分配的缺陷开始处理时由操作人领取。</p>}
         <h3>项目范围</h3>
         <p>只有已获授权的项目成员可以查看缺陷与附件。管理员在团队成员中管理项目权限。</p>
       </Modal>
@@ -77,6 +81,8 @@ function ProjectDialog({ title, close, switchProject }: ProjectDialogProps) {
   const formId = useId()
   const input = useRef<HTMLInputElement>(null)
   const [name, setName] = useState(settings ? project.name : '')
+  const [workflow, selectWorkflow] = useState<WorkflowKey>(settings ? project.workflow ?? 'legacy' : 'legacy')
+  const [defectProfile, selectProfile] = useState<'gsx' | undefined>(settings ? project.defectProfile : undefined)
   const [base, setBase] = useState(project)
   const [parentId, setParentId] = useState(
     settings ? project.parentId : title === '新建子项目' ? project.id : undefined,
@@ -123,7 +129,7 @@ function ProjectDialog({ title, close, switchProject }: ProjectDialogProps) {
               kind: 'rename', name: value, baseName: base.name,
               ...(moved && { parentId: parentId ?? null, baseParentId: base.parentId ?? null }),
             }
-          : { kind: 'project', name: value, parentId },
+          : { kind: 'project', name: value, parentId, ...(workflow !== 'legacy' && { workflow }), defectProfile },
         settings ? (moved ? '已更新项目设置' : '已更新项目名称') : (parentId ? '已创建子项目' : '已创建项目'),
         settings ? () => setRejected(project) : undefined,
       )
@@ -220,6 +226,9 @@ function ProjectDialog({ title, close, switchProject }: ProjectDialogProps) {
             </select>
           </label>
         )}
+        {!settings && <WorkflowField value={workflow} select={selectWorkflow} disabled={locked} />}
+        <ProfileField value={defectProfile} select={selectProfile} disabled={settings || locked} />
+        {(settings || workflow !== 'legacy') && <WorkflowRules value={workflow} />}
       </form>
       {settings && <p>当前角色：{user.role} · {accessLevel(user.role)}</p>}
     </Modal>

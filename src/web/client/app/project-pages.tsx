@@ -7,6 +7,7 @@ import { Metrics } from '../features/analytics/metrics'
 import { Analytics, ReleaseReview } from '../features/analytics/reports'
 import { Priority, Status } from '../ui/issue-fields'
 import { Person } from '../ui/people'
+import { WorkflowRules } from '../ui/workflow-field'
 
 type SubprojectProps = { rows: Issue[]; switchProject: (id: number) => void }
 
@@ -31,7 +32,7 @@ function Subprojects({ rows, switchProject }: SubprojectProps) {
             <FolderKanban size={17} />
             <strong className="truncate grow" title={p.name}>{p.name}</strong>
             <span className="subproject-counts">
-              <span>未关闭 {open}</span>
+              <span>{p.workflow === 'kanban' ? '未发布' : '未关闭'} {open}</span>
               <span>共 {total} 条</span>
             </span>
             <ChevronRight size={16} />
@@ -46,8 +47,9 @@ export function ProjectPages({ page, show, rows, switchProject }: SubprojectProp
   page: string
   show: (name: string) => void
 }) {
-  const { issues, user, go, open } = useApp()
+  const { project, issues, user, go, open } = useApp()
   const active = issues.filter((i) => i.state !== 3)
+  const top = project.defectProfile === 'gsx' ? '最高' : '紧急'
   return (
     <section className="secondary">
       <div className="heading">
@@ -68,14 +70,18 @@ export function ProjectPages({ page, show, rows, switchProject }: SubprojectProp
       </div>
       {page === '项目概览' && (
         <>
+          <details className="flow-guide">
+            <summary>项目工作流</summary>
+            <WorkflowRules value={project.workflow ?? 'legacy'} />
+          </details>
           <Metrics
             issues={issues}
             history
             choose={(v) => go('缺陷管理', v === -1 ? {} : { state: v })}
           />
           <Subprojects rows={rows} switchProject={switchProject} />
-          <h3>紧急与高优先级 · 未关闭</h3>
-          {!active.some((i) => i.priority <= 1) && <div className="empty">暂无紧急或高优先级缺陷</div>}
+          <h3>{top}与高优先级 · {project.workflow === 'kanban' ? '未发布' : '未关闭'}</h3>
+          {!active.some((i) => i.priority <= 1) && <div className="empty">暂无{top}或高优先级缺陷</div>}
           {active
             .filter((i) => i.priority <= 1)
             .sort((a, b) => a.priority - b.priority || b.updated - a.updated)

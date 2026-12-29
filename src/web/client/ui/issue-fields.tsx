@@ -1,11 +1,15 @@
 import type { ReactNode } from 'react'
-import { ChevronDown, CircleCheck, CircleDashed, CircleDot, CircleStar, Clock3 } from 'lucide-react'
-import { states, priorities, modules, environments, versions, tags } from '../../../shared/workspace.mjs'
+import {
+  ChevronDown, CircleCheck, CircleDashed, CircleDot, CirclePause, CircleStar, CircleX,
+  Clock3, PackageCheck, RotateCcw, type LucideIcon,
+} from 'lucide-react'
+import { statesFor, prioritiesFor, modules, environmentsFor, versions, tags } from '../../../shared/workspace.mjs'
 import { canCollaborate } from '../../../shared/permissions.mjs'
 import { useApp, type Field, type FilterField, type Issue } from '../core/workspace'
 import { sampleFilterOptions } from '../features/issues/views.mjs'
 import { MenuItem, Popup } from './controls'
 import { Person } from './people'
+import './workflow-status.css'
 
 export const fields: Record<FilterField, string> = {
   state: '状态',
@@ -21,16 +25,26 @@ export const fields: Record<FilterField, string> = {
 }
 export const tagColors = ['#f26360', '#4387fa', '#9771ef', '#f4a836', '#20b889', '#e967a7']
 
+const badges: Record<string, { icon: LucideIcon; tone: string }> = {
+  重新打开: { icon: RotateCcw, tone: 'reopened' },
+  已发布: { icon: PackageCheck, tone: 'released' },
+  已拒绝: { icon: CircleX, tone: 'rejected' },
+  挂起: { icon: CirclePause, tone: 'suspended' },
+}
+
 export function Status({ value }: { value: number }) {
-  const Icon = [CircleDashed, CircleDot, Clock3, CircleCheck][value] || CircleStar
+  const label = statesFor(useApp()?.project.workflow)[value]
+  const badge = badges[label]
+  const Icon = badge?.icon ?? [CircleDashed, CircleDot, Clock3, CircleCheck][value] ?? CircleStar
   return (
-    <span className={'status s' + value}>
+    <span className={'status s' + value} data-tone={badge?.tone}>
       <Icon size={14} strokeWidth={2.3} />
-      {states[value]}
+      {label}
     </span>
   )
 }
 export function Priority({ value, full = false }: { value: number; full?: boolean }) {
+  const priorities = prioritiesFor(useApp()?.project.defectProfile)
   return (
     <span className={'priority p' + value} title={priorities[value]}>
       <span className="signal">
@@ -42,6 +56,10 @@ export function Priority({ value, full = false }: { value: number; full?: boolea
       {full && ' ' + priorities[value]}
     </span>
   )
+}
+
+function Environment({ value }: { value: number }) {
+  return environmentsFor(useApp()?.project.defectProfile)[value]
 }
 
 function personFilterIds(issues: Issue[], field: 'owner' | 'reporter', initial: number[] = []) {
@@ -68,7 +86,7 @@ export function display(field: FilterField, v: number, full = false): ReactNode 
     case 'version':
       return versions[v]
     case 'environment':
-      return environments[v]
+      return <Environment value={v} />
     case 'sampleChanged':
     case 'sampleVerification':
       return sampleFilterOptions[field][v]
@@ -102,16 +120,16 @@ export function Picker({
   label?: string
   align?: 'left' | 'right'
 } & ({ field: Field; filter?: boolean } | { field: FilterField; filter: true })) {
-  const { members, issues, user } = useApp()
+  const { members, issues, user, project } = useApp()
   if (!filter && !canCollaborate(user)) {
     return <span className="read-value">{trigger ?? (value !== undefined && display(field, value))}</span>
   }
   const values = {
-    state: states,
-    priority: priorities,
+    state: statesFor(project.workflow),
+    priority: prioritiesFor(project.defectProfile),
     module: modules,
     version: versions,
-    environment: environments,
+    environment: environmentsFor(project.defectProfile),
     tag: tags,
     ...sampleFilterOptions,
   }
@@ -120,7 +138,7 @@ export function Picker({
     (field === 'owner'
       ? filter
         ? personFilterIds(issues, field, [0, ...members.map((m) => m.id)])
-        : [...(ownerRequired ? [] : [0]), ...members.filter(canCollaborate).map((m) => m.id)]
+        : [...(ownerRequired || project.defectProfile === 'gsx' ? [] : [0]), ...members.filter(canCollaborate).map((m) => m.id)]
       : field === 'reporter'
         ? personFilterIds(issues, field)
         : values[field].map((_, i) => i))
@@ -133,7 +151,9 @@ export function Picker({
       trigger={
         trigger ?? (
           <>
-            {value === undefined ? fields[field] : display(field, value, !filter)}
+            {value === undefined ? fields[field] :
+              !filter && field === 'owner' && !value && project.defectProfile === 'gsx'
+                ? '请选择' : display(field, value, !filter)}
             <ChevronDown size={14} />
           </>
         )

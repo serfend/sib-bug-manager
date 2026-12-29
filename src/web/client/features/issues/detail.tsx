@@ -1,7 +1,7 @@
 import { useState, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowRight, AtSign, Link, Pencil, RotateCcw, Send, Star } from 'lucide-react'
-import { actions, canMove, issueKey, transitions } from '../../../../shared/workspace.mjs'
+import { actions, canMove, issueKey, statesFor, transitionsFor } from '../../../../shared/workspace.mjs'
 import { productModelText } from '../../../../shared/product-model.mjs'
 import { canCollaborate } from '../../../../shared/permissions.mjs'
 import { relative, stamp } from '../../core/time'
@@ -37,9 +37,13 @@ export function Detail({ issue: i, close }: { issue: Issue; close: () => void })
   usePageGuard(edit || plan ? undefined : status)
   const watching = i.followers.includes(user.id)
   const reporter = directory.find((m) => m.id === i.reporter)
-  const back = transitions[i.state].at(-2)
-  const next = transitions[i.state].at(-1)!
-  const allowed = canMove(i, next, user)
+  const legacy = (i.workflow ?? 'legacy') === 'legacy'
+  const states = statesFor(i.workflow)
+  const destinations = transitionsFor(i.workflow)[i.state] ?? []
+  // Only the four-state workflow assigns meanings to the last two edges.
+  const back = legacy ? destinations.at(-2) : undefined
+  const next = legacy ? destinations.at(-1) : undefined
+  const allowed = next !== undefined && canMove(i, next, user)
   const history = i.history
     .filter((h) => tab === '全部动态' || (tab === '评论' ? !!h.text : !h.text))
     .slice()
@@ -172,16 +176,16 @@ export function Detail({ issue: i, close }: { issue: Issue; close: () => void })
         <Avatar member={reporter} size={20} />
         {reporter?.name ?? '成员 #' + i.reporter} 创建于 {stamp(i.created)}
       </div>
-      <div className="flow">
+      <div className={legacy ? 'flow' : 'flow workflow-flow'}>
         <Status value={i.state} />
-        <div className="flow-actions" aria-busy={moving}>
+        <div className="flow-actions" role="group" aria-label="状态变更" aria-busy={moving}>
           {back !== undefined && canMove(i, back, user) && (
             <button className="btn" disabled={moving} onClick={() => changeState(back)}>
               <RotateCcw size={15} />
               {back === 0 ? '退回待处理' : '退回'}
             </button>
           )}
-          {editable ? (
+          {!editable ? <span className="access-level">只读</span> : next !== undefined ? (
             <button
               className="btn primary"
               disabled={moving || !allowed}
@@ -191,10 +195,17 @@ export function Detail({ issue: i, close }: { issue: Issue; close: () => void })
               {actions[i.state]}
               <ArrowRight size={15} />
             </button>
-          ) : <span className="access-level">只读</span>}
+          ) : destinations.map((state) => {
+            const permitted = canMove(i, state, user)
+            return <button key={state} className="btn" disabled={moving || !permitted}
+              title={permitted ? undefined : '仅测试、可协作的创建人或管理员可以验收'}
+              onClick={() => changeState(state)}>
+              <ArrowRight size={15} />转为{states[state]}
+            </button>
+          })}
         </div>
       </div>
-      {editable && !allowed && <small>等待测试工程师、有协作权限的创建人或项目管理员验收</small>}
+      {editable && next !== undefined && !allowed && <small>等待测试工程师、有协作权限的创建人或项目管理员验收</small>}
       <div className="properties">
         {(['priority', 'owner', 'module', 'version', 'environment'] as const).map((k) => (
           <div key={k}>

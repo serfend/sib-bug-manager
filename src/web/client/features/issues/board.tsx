@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type DragEvent } from 'react'
-import { canMove, issueKey, modules, states } from '../../../../shared/workspace.mjs'
+import { canMove, issueKey, modules, statesFor } from '../../../../shared/workspace.mjs'
 import { canCollaborate } from '../../../../shared/permissions.mjs'
 import { targets, useApp, type Filter, type Issue } from '../../core/workspace'
 import { Priority, Status } from '../../ui/issue-fields'
@@ -17,7 +17,8 @@ export function Board({
   q: string
   clearState: () => void
 }) {
-  const { open, user, change, toast } = useApp()
+  const { open, user, change, toast, project } = useApp()
+  const states = statesFor(project.workflow)
   const editable = canCollaborate(user)
   const board = useRef<HTMLDivElement>(null)
   const search = useRef<{ filters: Filter; q: string; lane?: number }>({ filters, q })
@@ -31,8 +32,8 @@ export function Board({
     if (!el || el.scrollWidth <= el.clientWidth) return
     const state = filters.state ?? target ?? states.findIndex((_, s) => items.some((i) => i.state === s))
     const lane = el.children[Math.max(0, state)]
-    el.scrollLeft += lane.getBoundingClientRect().left - el.getBoundingClientRect().left
-  }, [filters, q])
+    if (lane) el.scrollLeft += lane.getBoundingClientRect().left - el.getBoundingClientRect().left
+  }, [filters, q, states])
   async function drop(e: DragEvent, s: number) {
     e.preventDefault()
     start(undefined)
@@ -60,12 +61,14 @@ export function Board({
     toast(moved)
   }
   return (
-    <div className="board" ref={board}>
-      {states.map((_, s) => {
+    <div className={states.length > 4 ? 'board workflow-board' : 'board'} ref={board}
+      role="region" aria-label="缺陷看板" tabIndex={states.length > 4 ? 0 : undefined}>
+      {states.map((label, s) => {
         const rows = items.filter((i) => i.state === s)
         return (
           <section
             key={s}
+            aria-label={label}
             className={
               editable && hover === s && current && current.state !== s
                 ? canMove(current, s, user)
