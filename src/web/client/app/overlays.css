@@ -53,9 +53,17 @@
 }
 .more-panel {
   display: grid;
-  padding: 10px;
-  gap: 10px;
+  padding: 6px 10px;
+  gap: 6px;
   font-size: 13px;
+}
+.filter-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
 }
 .more-panel label {
   display: flex;
@@ -64,6 +72,7 @@
 }
 .more-panel label .filter {
   width: 150px;
+  height: 32px;
   justify-content: space-between;
   margin-left: auto;
 }

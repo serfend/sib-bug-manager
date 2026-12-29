@@ -39,6 +39,7 @@ import { signOut } from '../features/accounts/session'
 import { Detail } from '../features/issues/detail'
 import { Editor } from '../features/issues/editor'
 import { Issues } from '../features/issues/issues'
+import { ViewShortcuts } from '../features/issues/view-controls'
 import { useDesktop } from '../features/notifications/desktop'
 import type { Message } from '../features/notifications/message-center'
 import { relevance } from '../features/notifications/notifications.mjs'
@@ -375,6 +376,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
             <div className="nav-title">质量</div>
             {item(pages[2], Layers)}
             {item(pages[3], ChartNoAxesCombined)}
+            <ViewShortcuts />
           </nav>
           <nav className="project-admin" aria-label="项目管理">
             {item(pages[4], UsersRound)}

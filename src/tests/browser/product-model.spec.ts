@@ -8,6 +8,7 @@ async function filter(page: Page, model: string) {
   await button(page, '更多筛选').click()
   await button(page, '产品型号').click()
   await button(page, model).click()
+  await button(page, '应用筛选').click()
 }
 
 test('a new draft can reuse models from its own project or enter a new one', async ({ page }) => {

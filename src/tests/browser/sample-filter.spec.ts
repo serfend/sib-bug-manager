@@ -8,6 +8,7 @@ async function choose(page: Page, field: '样品是否变更' | '验证类型', 
   await button(page, '更多筛选').click()
   await button(page, field).click()
   await page.getByRole('dialog', { name: field }).getByRole('button', { name: value, exact: true }).click()
+  await button(page, '应用筛选').click()
 }
 
 test.beforeEach(async ({ page }) => {
@@ -79,8 +80,13 @@ test('verification is exact and sample filters never enter a quick edit', async 
 
 test('saved sample criteria scope the list, board, status metrics and CSV together', async ({ page }) => {
   await page.getByLabel('选择 SIB-17').check()
-  await choose(page, '样品是否变更', '是')
-  await choose(page, '验证类型', '体内和体外')
+  await button(page, '更多筛选').click()
+  await button(page, '样品是否变更').click()
+  await button(page, '是').click()
+  await button(page, '验证类型').click()
+  await button(page, '体内和体外').click()
+  await expect(page.getByLabel('选择 SIB-17')).toBeChecked()
+  await button(page, '应用筛选').click()
   await expect(page.locator('tbody .col-id')).toHaveText(['SIB-17', 'SIB-16'])
   await expect(button(page, '导出')).toHaveAttribute('title', '导出 2 条缺陷为 CSV')
   await expect(button(page, '更多筛选')).toContainText('2')
@@ -131,6 +137,7 @@ test('both sample menus and applied criteria fit a narrow viewport', async ({ pa
     .evaluateAll((nodes) => nodes.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.className))
   expect(overflow).toEqual([])
   await button(page, '全部验证类型').click()
+  await button(page, '应用筛选').click()
   await expect(page.locator('.applied')).toContainText('样品是否变更：是')
   await expect(page.locator('tbody tr')).toHaveCount(3)
 })

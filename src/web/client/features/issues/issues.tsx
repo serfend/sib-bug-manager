@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useLayoutEffect, useRef } from 'react'
+import { useBrowse } from '../../core/journey'
 import {
   ArrowDown,
   ArrowUp,
@@ -22,17 +23,17 @@ import {
 } from 'lucide-react'
 import {
   canMove,
-  environments,
   issueKey,
   modules,
-  priorities,
-  states,
+  statesFor,
   versions,
   tags,
 } from '../../../../shared/workspace.mjs'
 import { sampleChangeValues } from '../../../../shared/sample-change.mjs'
+import { defectKeys, defectLabels } from '../../../../shared/defect-fields.mjs'
+import type { TestLink } from '../../../../shared/workspace-types'
 import { canChange, canCollaborate } from '../../../../shared/permissions.mjs'
-import { pages, personal, personalFilters } from '../../core/navigation'
+import { pages, personal, personalFilters, type PlanArrival } from '../../core/navigation'
 import { productModelText } from '../../../../shared/product-model.mjs'
 import { relative, stamp } from '../../core/time'
 import { targets, useApp, type Filter, type FilterField, type Issue, type Field } from '../../core/workspace'
@@ -42,8 +43,11 @@ import { Metrics } from '../analytics/metrics'
 import { Board } from './board'
 import { filterIssues } from './filters'
 import { ModelCaption, ModelCriterion, ProductModelMenu } from './product-model'
-import { columns, useIssueView, ViewMenu, ViewSettings } from './view-controls'
-import { pageSizes, sortKeys } from './views.mjs'
+import { PinView, useIssueView, ViewMenu, ViewSettings, type SortKey } from './view-controls'
+import { pageSizes } from './views.mjs'
+import { baseKeys, columnLabels, defaultAsc, gsxKeys, issueColumns, optionalColumn, scopes } from './columns.mjs'
+import { matchesQuery, parseQuery } from './query.mjs'
+import { QueryDialog } from './query-dialog'
 import './workflow-issues.css'
 
 function sampleChangeCells(issue: Issue) {
@@ -51,28 +55,33 @@ function sampleChangeCells(issue: Issue) {
   return [changed, content, verification]
 }
 
-function useExport() {
-  const { directory, project, toast } = useApp()
+function useExport(data: ReturnType<typeof issueColumns>) {
+  const { project, toast } = useApp()
   return (issues: Issue[]) => {
-    const names = new Map(directory.map((m) => [m.id, m.name]))
-    const name = (id: number) => (id ? names.get(id) ?? '成员 #' + id : '未分配')
+    const profileKeys = project.defectProfile === 'gsx' ? gsxKeys : []
     const rows = [
-      [...columns, '版本', '创建人', '创建时间', '产品型号', '样品是否变更', '变更内容', '验证类型', '描述', '环境', '标签'],
+      [...baseKeys.map((k) => columnLabels[k]), '版本', '创建人', '创建时间', '产品型号', '样品是否变更', '变更内容', '验证类型',
+        '所属计划', '用例编号', ...defectKeys.map((k) => defectLabels[k]), ...profileKeys.map((k) => columnLabels[k]),
+        '描述', '环境', '标签'],
       ...issues.map((i) => [
         issueKey(i.id),
         i.title,
-        'P' + i.priority + ' ' + priorities[i.priority],
-        states[i.state],
+        data.text(i, 'priority'),
+        data.text(i, 'state'),
         modules[i.module],
-        name(i.owner),
+        data.text(i, 'owner'),
         stamp(i.updated),
         versions[i.version],
-        name(i.reporter),
+        data.text(i, 'reporter'),
         stamp(i.created),
         productModelText(i.productModel),
         ...sampleChangeCells(i),
+        data.text(i, 'plan'),
+        data.text(i, 'caseCode'),
+        ...defectKeys.map((k) => i[k] ?? ''),
+        ...profileKeys.map((k) => data.text(i, k)),
         i.description,
-        environments[i.environment],
+        data.text(i, 'environment'),
         i.tags.map((id) => tags[id]).join('、'),
       ]),
     ]
@@ -92,6 +101,42 @@ function useExport() {
     toast('已导出 ' + issues.length + ' 条缺陷')
   }
 }
+export function Issues({ page, initial, create, arrival }: {
+  page: string; initial: Filter; create: (link?: TestLink) => void; arrival?: PlanArrival
+}) {
+  const { issues } = useApp()
+  const model = useIssueView(page, initial, arrival?.plan)
+  return <IssueList model={model} issues={issues} create={() => create()} />
+}
+
+const extra = [
+  'module', 'version', 'environment', 'tag', 'reporter', 'sampleChanged', 'sampleVerification',
+] as const
+
+function MoreFilters({ filters, submit }: { filters: Filter; submit: (draft: Filter, advanced: boolean) => void }) {
+  const [draft, update] = useState(filters)
+  function change(key: keyof Filter, value?: number | string) {
+    const next = { ...draft, [key]: value }
+    if (value === undefined || value === -1) delete next[key]
+    update(next)
+  }
+  return <div className="more-panel">
+    <strong>更多筛选</strong>
+    {extra.map((k) => <label key={k}>
+      {fields[k]}
+      <Picker field={k} value={draft[k]} filter onChange={(value) => change(k, value)} />
+    </label>)}
+    <label>
+      产品型号
+      <ProductModelMenu filter value={draft.productModel} onChange={(value) => change('productModel', value)} />
+    </label>
+    <div className="filter-footer">
+      <button className="link" onClick={() => submit(draft, true)}><Funnel size={15} />组合筛选</button>
+      <button className="btn primary" onClick={() => submit(draft, false)}>应用筛选</button>
+    </div>
+  </div>
+}
+
 function TagOptions({ active, choose }: { active?: number; choose: (id: number) => void }) {
   const [query, search] = useState('')
   const choices = tags.map((tag, id) => ({ tag, id })).filter(({ tag }) => tag.includes(query.trim()))
@@ -104,30 +149,52 @@ function TagOptions({ active, choose }: { active?: number; choose: (id: number) 
   </>
 }
 
-export function Issues({ page, initial, create }: { page: string; initial: Filter; create: () => void }) {
-  const { issues, user, change, toast, go } = useApp()
+function IssueList({ model, issues, create }: {
+  model: ReturnType<typeof useIssueView>; issues: Issue[]; create: () => void
+}) {
+  const { user, change, toast, go, directory, project } = useApp()
   const editable = canCollaborate(user)
-  const model = useIssueView(page, initial)
   const { view, patch, navigate, activeId } = model
-  const { mode, filters, q, sort, asc, size, hidden, compact } = view
-  const [pageNo, jump] = useState(1)
+  const { page, mode, filters, q, sort, asc, size, hidden, compact, scope = '全部', query = '' } = view
+  const [editing, edit] = useState<Filter>()
+  const data = useMemo(() => issueColumns(directory, project.testPlans ?? []), [directory, project.testPlans])
+  const pinned = view.pinned ?? []
+  const keys = [...pinned, ...(view.order ?? model.columns.sortKeys).filter((k) => !hidden.includes(k) && !pinned.includes(k))]
+  const table = useRef<HTMLTableElement>(null)
+  const layout = keys.join()
+  useLayoutEffect(() => {
+    const grid = table.current
+    if (!grid || !pinned.length) return
+    const row = grid.tHead!.rows[0]
+    const observer = new ResizeObserver(() => {
+      let offset = 0
+      for (let n = 0; n < pinned.length; n++) {
+        grid.style.setProperty('--pin-' + n, offset + 'px')
+        offset += row.cells[n + 1].getBoundingClientRect().width
+      }
+    })
+    for (const cell of Array.from(row.cells)) observer.observe(cell)
+    return () => observer.disconnect()
+  }, [layout, pinned.length, mode])
+  const [pageNo, jump] = useBrowse('pageNo:' + (view.planId ?? 0), 1)
   const [selectedIds, select] = useState<number[]>([])
   const [updating, setUpdating] = useState(0)
   const [conflict, setConflict] = useState(false)
-  const exportRows = useExport()
+  const exportRows = useExport(data)
   const personalIndex = personal.indexOf(page)
   const metricIssues = useMemo(() => {
-    const scope = personalIndex < 0 ? issues : issues.filter(personalFilters(user.id)[personalIndex])
+    const source = personalIndex < 0 ? issues : issues.filter(personalFilters(user.id)[personalIndex])
     const criteria = { ...filters }
     delete criteria.state
-    return filterIssues(scope, criteria, q)
-  }, [issues, personalIndex, user.id, filters, q])
+    const rows = filterIssues(source, criteria, q, scope, directory)
+    if (!query) return rows
+    const parsed = parseQuery(query, project.defectProfile)
+    return rows.filter((i) => matchesQuery(parsed, (key) =>
+      key === 'plan' || key === 'caseCode' ? data.values(i, key) : data.text(i, key)))
+  }, [issues, personalIndex, user.id, filters, q, query, scope, data, directory, project.defectProfile])
   const found = metricIssues
     .filter((i) => filters.state === undefined || i.state === filters.state)
-    .sort((a, b) => {
-      const res = sort === 'title' ? a.title.localeCompare(b.title, 'zh-CN') : a[sort] - b[sort]
-      return asc ? res : -res
-    })
+    .sort(data.compare(sort, asc))
   const max = Math.max(1, Math.ceil(found.length / size))
   const current = Math.min(pageNo, max)
   const visible = found.slice((current - 1) * size, current * size)
@@ -135,7 +202,7 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
   const selection = visible.filter((i) => selectedIds.includes(i.id))
   const all = visible.length > 0 && selection.length === visible.length
   const exportLabel = selection.length ? '导出所选' : '导出'
-  const batchStates = states
+  const batchStates = statesFor(project.workflow)
     .map((_, i) => i)
     .filter(
       (v) =>
@@ -146,9 +213,6 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
     if (selection.length !== selectedIds.length) select(selection.map((i) => i.id))
     if (pageNo !== current) jump(current)
   }, [selection, selectedIds, pageNo, current])
-  const extra = [
-    'module', 'version', 'environment', 'tag', 'reporter', 'sampleChanged', 'sampleVerification',
-  ] as const
   const active = Object.keys(filters) as (keyof Filter)[]
   const details = active.filter((k) => k === 'productModel' || extra.some((v) => k === v))
   function clearPage() {
@@ -157,29 +221,30 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
   }
   function reset() {
     if (tags.includes(page)) {
-      navigate({ ...view, page: '缺陷管理', filters: {}, q: '' }, activeId)
+      navigate({ ...view, page: '缺陷管理', filters: {}, q: '', query: '' }, activeId)
       return
     }
-    patch({ filters: {}, q: '' })
+    patch({ filters: {}, q: '', query: '' })
     clearPage()
   }
   function filter(field: FilterField, value: number) {
     const next = { ...filters }
     if (value < 0) delete next[field]
     else next[field] = value
-    if (field === 'tag' && tags.includes(page)) {
-      navigate({ ...view, page: value < 0 ? '缺陷管理' : tags[value], filters: next }, activeId)
+    applyFilters(next)
+  }
+  function applyFilters(next: Filter, expression = query) {
+    if (tags.includes(page) && next.tag !== filters.tag) {
+      navigate({ ...view, page: next.tag == null ? pages[1] : tags[next.tag], filters: next, query: expression }, activeId)
       return
     }
-    patch({ filters: next })
+    patch({ filters: next, query: expression })
     clearPage()
   }
-  function filterModel(value?: string) {
+  function removeFilter(field: keyof Filter) {
     const next = { ...filters }
-    if (value === undefined) delete next.productModel
-    else next.productModel = value
-    patch({ filters: next })
-    clearPage()
+    delete next[field]
+    applyFilters(next)
   }
   function turn(page: number) {
     jump(page)
@@ -200,6 +265,7 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
   }, [conflict, updating, toast])
   async function batch(key: 'owner' | 'priority' | 'state', value: number) {
     if (!editable || updating || !selection.length) return
+    if (key === 'state' && !batchStates.includes(value)) return
     const count = selection.filter((issue) => issue[key] !== value).length
     if (!count) return toast('所选缺陷的' + fields[key] + '已经是该值')
     setUpdating(count)
@@ -221,7 +287,8 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
   return (
     <>
       <div className="heading">
-        <h1>{page}</h1>
+        {view.planId ? <h3>{issues.length} 个缺陷</h3> : <h1>{page}</h1>}
+        <PinView model={model} />
         <div className="grow" />
         <button
           className="btn export"
@@ -240,7 +307,7 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
           </button>
         ) : <span className="access-level">只读</span>}
       </div>
-      <div className="issue-scopes" role="group" aria-label="项目缺陷范围">
+      {!view.planId && <div className="issue-scopes" role="group" aria-label="项目缺陷范围">
         {[pages[1], ...personal].map((name, index) => <button key={name}
           aria-pressed={page === name || (!index && tags.includes(page))}
           onClick={() => { if (page !== name) go(name) }}>
@@ -254,7 +321,8 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
             else filter('tag', id)
           }} />}
         </Popup>
-      </div>
+      </div>}
+      {view.planId && <button className="link plan-all-issues" onClick={() => go(pages[1])}>查看项目全部缺陷</button>}
       <Metrics
         issues={metricIssues}
         active={filters.state}
@@ -267,8 +335,8 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
             <Search size={17} />
             <input
               aria-label="搜索缺陷"
-              title="搜索标题、编号、描述、模块、标签或产品型号"
-              placeholder="搜索缺陷标题或编号"
+              title="搜索标题、编号、描述、状态、模块、标签或产品型号"
+              placeholder={scope === '全部' ? '搜索缺陷标题或编号' : '搜索缺陷' + scope}
               value={q}
               onChange={(e) => {
                 patch({ q: e.target.value })
@@ -285,6 +353,14 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
                 }}
               />
             )}
+            <Popup name="搜索范围" tip={'搜索范围：' + scope} className="search-scope"
+              trigger={<ChevronDown size={15} />}>
+              {(close) => <>
+                <div className="menu-label">搜索范围</div>
+                {scopes.map((item) => <MenuItem key={item} selected={item === scope}
+                  onClick={() => { patch({ scope: item }); clearPage(); close() }}>{item}</MenuItem>)}
+              </>}
+            </Popup>
           </div>
           <div className="filters">
             {(['state', 'priority', 'owner'] as const).map((k) => (
@@ -294,7 +370,7 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
               name="更多筛选"
               tip="更多筛选"
               wide={288}
-              className={'btn more' + (details.length ? ' chosen' : '')}
+              className={'btn more' + (details.length || query ? ' chosen' : '')}
               trigger={
                 <>
                   <Funnel size={15} />
@@ -303,36 +379,11 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
                 </>
               }
             >
-              {(close) => (
-                <div className="more-panel">
-                  <strong>更多筛选</strong>
-                  {extra.map((k) => (
-                    <label key={k}>
-                      {fields[k]}
-                      <Picker
-                        field={k}
-                        value={filters[k]}
-                        filter
-                        onChange={(v) => {
-                          filter(k, v)
-                          close()
-                        }}
-                      />
-                    </label>
-                  ))}
-                  <label>
-                    产品型号
-                    <ProductModelMenu
-                      filter
-                      value={filters.productModel}
-                      onChange={(value) => {
-                        filterModel(value)
-                        close()
-                      }}
-                    />
-                  </label>
-                </div>
-              )}
+              {(close) => <MoreFilters filters={filters} submit={(draft, advanced) => {
+                close()
+                if (advanced) edit(draft)
+                else applyFilters(draft)
+              }} />}
             </Popup>
           </div>
           <div className="grow" />
@@ -359,11 +410,14 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
           <ViewSettings model={model} reset={clearPage} />
         </div>
       </div>
-      {(active.length > 0 || q) && (
+      {editing && <QueryDialog source={query} close={() => edit(undefined)}
+        apply={(value) => { applyFilters(editing, value); edit(undefined) }} />}
+      {(active.length > 0 || q || query) && (
         <div className="applied">
           <span>找到 {found.length} 条</span>
+          {query && <button title={query} onClick={() => edit(filters)}><span className="truncate">{query}</span></button>}
           {active.map((f) => (
-            <button key={f} onClick={() => f === 'productModel' ? filterModel() : filter(f, -1)}>
+            <button key={f} onClick={() => removeFilter(f)}>
               {f === 'productModel' ? (
                 <ModelCriterion value={filters[f]!} />
               ) : (
@@ -403,7 +457,8 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
       {mode === '列表' ? (
         <section className={'list-frame' + (compact ? ' dense' : '')}>
           <div className="table-wrap">
-            <table>
+            <table ref={table} className={keys.some(optionalColumn) || pinned.length ? 'custom-grid' : ''}
+              style={{ '--grid-width': (keys.length * 134 + 230) + 'px' } as React.CSSProperties}>
               <thead>
                 <tr>
                   <th className="check">
@@ -418,18 +473,18 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
                       onChange={() => select(all ? [] : visible.map((i) => i.id))}
                     />
                   </th>
-                  {columns.map((col, k) => {
-                    const key = sortKeys[k]
+                  {keys.map((key) => {
+                    const col = columnLabels[key]
                     const Icon = sort === key ? (asc ? ArrowUp : ArrowDown) : ArrowUpDown
-                    return hidden.includes(key) ? null : (
+                    return (
                       <th
                         key={col}
-                        className={'col-' + key}
+                        className={cellClass(key, pinned)}
                         aria-sort={sort === key ? (asc ? 'ascending' : 'descending') : undefined}
                       >
                         <button
                           onClick={() => {
-                            patch({ sort: key, asc: sort === key ? !asc : key !== 'updated' })
+                            patch({ sort: key, asc: sort === key ? !asc : defaultAsc(key) })
                             clearPage()
                           }}
                         >
@@ -447,7 +502,10 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
                   <Row
                     key={i.id}
                     item={i}
-                    hidden={hidden}
+                    results={found}
+                    keys={keys}
+                    pinned={pinned}
+                    data={data}
                     disabled={!!updating}
                     checked={selectedIds.includes(i.id)}
                     toggle={() =>
@@ -463,7 +521,7 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
           {!found.length && (
             <div className="empty" role="status">
               <Inbox />
-              {q || active.length ? (
+              {q || active.length || query ? (
                 '暂无符合条件的缺陷'
               ) : personalIndex >= 0 ? (
                 <>
@@ -474,10 +532,10 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
                 </>
               ) : (
                 <>
-                  当前项目暂无缺陷
-                  <button className="link" onClick={create}>
+                  {view.planId ? '当前计划暂无缺陷' : '当前项目暂无缺陷'}
+                  {editable && <button className="link" onClick={create}>
                     创建首条缺陷
-                  </button>
+                  </button>}
                 </>
               )}
             </div>
@@ -539,13 +597,21 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
             <button aria-label="下一页" disabled={current >= max} onClick={() => turn(current + 1)}>
               <ChevronRight size={16} />
             </button>
+            {max > 1 && <form key={current} className="page-jump" onSubmit={(e) => {
+              e.preventDefault()
+              const n = Number(new FormData(e.currentTarget).get('page'))
+              if (Number.isInteger(n) && n > 0 && n <= max) turn(n)
+            }}>
+              跳至<input aria-label="跳至页码" name="page" type="number" min={1} max={max} required defaultValue={current} />
+              <button type="submit" aria-label="跳转" title="跳转"><ChevronRight size={14} /></button>
+            </form>}
           </div>
         </section>
       ) : (
         <Board
           items={found}
           filters={filters}
-          q={q}
+          q={JSON.stringify([q, scope, query])}
           clearState={() => {
             const next = { ...filters }
             delete next.state
@@ -557,15 +623,27 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
   )
 }
 
+function cellClass(key: SortKey, pinned: SortKey[]) {
+  const index = pinned.indexOf(key)
+  return 'col-' + key + (optionalColumn(key) ? ' optional-col' : '') +
+    (index < 0 ? '' : ' pinned pin-' + index + (index === pinned.length - 1 ? ' last-pin' : ''))
+}
+
 function Row({
   item: i,
-  hidden,
+  results,
+  keys,
+  pinned,
+  data,
   checked,
   disabled,
   toggle,
 }: {
   item: Issue
-  hidden: string[]
+  results: Issue[]
+  keys: SortKey[]
+  pinned: SortKey[]
+  data: ReturnType<typeof issueColumns>
   checked: boolean
   disabled: boolean
   toggle: () => void
@@ -573,10 +651,12 @@ function Row({
   const { open, change, user } = useApp()
   const comments = i.history.filter((h) => h.text).length
   const watching = i.followers.includes(user.id)
-  const update = (k: Exclude<Field, 'reporter'>, v: number) =>
-    change({ kind: 'edit', targets: targets([i]), fields: { [k]: v } }, '已更新 ' + issueKey(i.id))
+  function update(k: Exclude<Field, 'reporter'>, v: number) {
+    if (k === 'state' && !canMove(i, v, user)) return
+    return change({ kind: 'edit', targets: targets([i]), fields: { [k]: v } }, '已更新 ' + issueKey(i.id))
+  }
   function openRow() {
-    open(i.id)
+    open(i.id, { order: results.map((row) => row.id) })
   }
   return (
     <tr onClick={openRow} className={checked ? 'checked' : ''}>
@@ -589,25 +669,25 @@ function Row({
           onChange={toggle}
         />
       </td>
-      {!hidden.includes('id') && <td className="col-id">{issueKey(i.id)}</td>}
-      <td className="col-title">
-        <div>
-          <button title={i.title} className="truncate">
-            {i.title}
-          </button>
-          {comments > 0 && (
-            <span className="comments">
-              <MessageSquare size={13} />
-              {comments}
-            </span>
-          )}
-        </div>
-        <ModelCaption value={i.productModel} />
-      </td>
-      {(['priority', 'state', 'module', 'owner'] as const).map(
-        (k) =>
-          !hidden.includes(k) && (
-            <td className={'col-' + k} key={k}>
+      {keys.map((k) => {
+        const className = cellClass(k, pinned)
+        if (k === 'id') return <td key={k} className={className}>{issueKey(i.id)}</td>
+        if (k === 'title') return (
+          <td key={k} className={className}>
+            <div>
+              <button title={i.title} data-review-id={i.id} className="truncate">{i.title}</button>
+              {comments > 0 && (
+                <span className="comments">
+                  <MessageSquare size={13} />
+                  {comments}
+                </span>
+              )}
+            </div>
+            <ModelCaption value={i.productModel} />
+          </td>
+        )
+        if (k === 'priority' || k === 'state' || k === 'module' || k === 'owner') return (
+            <td className={className} key={k}>
               <Picker
                 field={k}
                 value={i[k]}
@@ -617,19 +697,18 @@ function Row({
                 ownerRequired={i.state === 1}
                 choices={
                   k === 'state'
-                    ? states.map((_, x) => x).filter((s) => i.state === s || canMove(i, s, user))
+                    ? statesFor(i.workflow).map((_, x) => x).filter((s) => i.state === s || canMove(i, s, user))
                     : undefined
                 }
                 trigger={display(k, i[k])}
               />
             </td>
-          ),
-      )}
-      {!hidden.includes('updated') && (
-        <td className="col-updated" title={stamp(i.updated)}>
-          {relative(i.updated)}
+          )
+        const value = k === 'created' || k === 'updated' ? stamp(i[k]) : data.text(i, k)
+        return <td key={k} className={className} title={value} data-label={columnLabels[k]}>
+          {k === 'updated' ? relative(i.updated) : <span className="truncate">{value || '未填写'}</span>}
         </td>
-      )}
+      })}
       <td className="end">
         <Popup
           name={'操作 ' + issueKey(i.id)}

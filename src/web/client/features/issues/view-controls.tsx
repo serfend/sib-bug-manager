@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { BrowseMemory, useBrowse } from '../../core/journey'
 import { createPortal } from 'react-dom'
 import {
   ArrowDown,
@@ -9,24 +10,34 @@ import {
   Columns3,
   List,
   Pencil,
+  Pin,
+  PinOff,
   Plus,
   RotateCcw,
   Save,
   SlidersHorizontal,
   Trash2,
 } from 'lucide-react'
-import { tags } from '../../../../shared/workspace.mjs'
+import { statesFor, tags } from '../../../../shared/workspace.mjs'
+import type { WorkflowKey } from '../../../../shared/workspace-types'
 import { storageKey } from '../../core/api'
 import { pages, personal } from '../../core/navigation'
 import { useApp, type Filter } from '../../core/workspace'
 import { IconButton, MenuItem, Modal, Popup } from '../../ui/controls'
 import { display, fields } from '../../ui/issue-fields'
-import { nameError, nameLimit, parseViews, sameView, sortKeys, viewKey } from './views.mjs'
+import { nameError, nameLimit, parseViews, sameView, viewKey } from './views.mjs'
+import { baseKeys, columnLabels, columnsFor, defaultAsc, planPinned, scopes } from './columns.mjs'
+import { ColumnDialog } from './column-dialog'
 import { ModelCriterion } from './product-model'
 
-export const columns = ['编号', '缺陷标题', '优先级', '状态', '所属模块', '负责人', '更新时间']
-type SortKey = (typeof sortKeys)[number]
-type View = {
+type Columns = ReturnType<typeof columnsFor>
+export type SortKey = keyof typeof columnLabels
+export type View = {
+  scope?: (typeof scopes)[number]
+  query?: string
+  order?: SortKey[]
+  pinned?: SortKey[]
+  planId?: number
   page: string
   filters: Filter
   q: string
@@ -37,33 +48,49 @@ type View = {
   compact: boolean
   size: number
 }
-type Saved = { id: string; name: string; view: View }
-const sources = [pages[1], ...personal, ...tags]
+export type Saved = { id: string; name: string; view: View; scope?: 'personal' | 'team' }
+const sources = [pages[1], pages[5], ...personal, ...tags]
 
-function defaults(page = pages[1], filters: Filter = {}, mode: View['mode'] = '列表'): View {
-  return { page, filters, mode, q: '', sort: 'updated', asc: false, hidden: [], compact: false, size: 10 }
+function defaults({ sortKeys, extraKeys }: Columns, page = pages[1], filters: Filter = {}, mode: View['mode'] = '列表'): View {
+  return { page, filters, mode, q: '', sort: 'updated', asc: false, hidden: extraKeys, order: sortKeys, compact: false, size: 10 }
+}
+
+function planView(columns: Columns, planId?: number): View {
+  return { ...defaults(columns, pages[5]), planId, size: 50, sort: 'id', asc: true, pinned: planPinned, hidden: columns.planHidden }
 }
 
 // go() remounts Issues with the exact Filter object. Associate the rest of the
 // navigation with that object, without adding fields to the issue predicate.
 const routes = new WeakMap<Filter, { key: string; view: View; baseline?: Saved }>()
 
-export function useIssueView(page: string, initial: Filter) {
+export function useIssueView(page: string, initial: Filter, preferredPlan?: number) {
   const { user, project, go } = useApp()
+  const columns = columnsFor(project.defectProfile)
   const key = storageKey(viewKey(user.id, project.id))
   const route = routes.get(initial)
   const entry = route?.key === key && route.view.page === page ? route : undefined
-  const [baseline, activate] = useState(entry?.baseline)
-  const [view, setView] = useState(() => {
+  const touched = useRef(useContext(BrowseMemory)?.has('view:' + key) ?? false)
+  const [baseline, activate] = useBrowse('baseline:' + key, entry?.baseline)
+  const [view, setView] = useBrowse('view:' + key, () => {
     if (entry) return entry.view
     // A permissions change can remount this page in another project with the old route.
-    const filters = { ...initial }
-    if (route && route.key !== key) delete filters.productModel
-    return defaults(page, filters, sessionStorage.getItem(key + '.mode') === '看板' ? '看板' : '列表')
+    const filters = route && route.key !== key
+      ? (tags.includes(page) ? { tag: tags.indexOf(page) } : {})
+      : { ...initial }
+    if (page === pages[5]) {
+      const only = project.testPlans?.length === 1 ? project.testPlans[0].id : undefined
+      return { ...planView(columns, preferredPlan ?? only), filters }
+    }
+    return defaults(columns, page, filters, sessionStorage.getItem(key + '.mode') === '看板' ? '看板' : '列表')
   })
   useEffect(() => {
     sessionStorage.setItem(key + '.mode', view.mode)
   }, [key, view.mode])
+
+  const firstPlan = project.testPlans?.[0]?.id
+  useEffect(() => {
+    if (page === pages[5] && !view.planId && project.testPlans?.length === 1) setView(planView(columns, firstPlan))
+  }, [page, firstPlan, view.planId, columns])
 
   function open(next: View, source?: Saved) {
     const filters = { ...next.filters }
@@ -74,30 +101,135 @@ export function useIssueView(page: string, initial: Filter) {
   function navigate(next: View, id?: string) {
     open(next, id === baseline?.id ? baseline : undefined)
   }
-  function apply(record?: Saved) {
-    open(record?.view ?? defaults(), record)
+  function apply(record?: Saved, automatic = false) {
+    open(record?.view ?? (view.planId ? planView(columns, view.planId) : defaults(columns)), record)
+    if (!automatic) requestAnimationFrame(() => {
+      if (document.activeElement === document.body) {
+        document.querySelector<HTMLButtonElement>('main .view-toggle')?.focus({ preventScroll: true })
+      }
+    })
   }
   function patch(changes: Partial<View>) {
+    touched.current = true
     setView((prev) => ({ ...prev, ...changes }))
   }
-  return { key, view, patch, navigate, apply, activeId: baseline?.id, baseline, activate }
+  const [plans, remember] = useBrowse('planViews:' + key, () => new Map<number, { view: View; baseline?: Saved }>())
+  const selectPlan = (id: number) => {
+    if (view.planId) remember(new Map(plans).set(view.planId, { view, baseline }))
+    const previous = plans.get(id)
+    setView(previous?.view ?? planView(columns, id))
+    activate(previous?.baseline)
+  }
+  return { key, view, columns, patch, navigate, apply, selectPlan, activeId: baseline?.id, baseline, activate }
 }
 
-type ViewModel = ReturnType<typeof useIssueView>
+export type ViewModel = ReturnType<typeof useIssueView>
 type Editor = { action: '保存为新视图' } | { action: '重命名视图' | '删除视图'; target: Saved }
 
-function read(key: string): Saved[] {
+function read(key: string, workflow?: WorkflowKey, profile?: 'gsx'): Saved[] {
   try {
-    return parseViews(localStorage.getItem(key), sources)
+    const { sortKeys, extraKeys } = columnsFor(profile)
+    // Normalize the baseline and current view together; old snapshots only knew seven columns.
+    return parseViews(localStorage.getItem(key), sources, workflow, profile).map((record: Saved) => {
+      const { view } = record
+      if (view.order) return record
+      const hidden = [...new Set([...view.hidden, ...extraKeys])]
+      return { ...record, view: { ...view, order: sortKeys, hidden } }
+    })
   } catch {
     return []
   }
 }
 
+const pinEvent = 'sib:view-shortcuts'
+type Shortcut = { id: string; name: string; record?: Saved }
+
+function useShortcuts() {
+  const { project, user, toast } = useApp()
+  const key = storageKey(viewKey(user.id, project.id))
+  const storage = key + '.shortcuts'
+  const [revision, refresh] = useState(0)
+  useEffect(() => {
+    function sync(e: Event) {
+      if (!(e instanceof StorageEvent) || !e.key || e.key === key || e.key === storage) refresh((v) => v + 1)
+    }
+    window.addEventListener(pinEvent, sync)
+    window.addEventListener('storage', sync)
+    return () => {
+      window.removeEventListener(pinEvent, sync)
+      window.removeEventListener('storage', sync)
+    }
+  }, [key, storage])
+  function load() {
+    const entries = new Map<string, Shortcut>()
+    try {
+      const ids = JSON.parse(localStorage.getItem(storage) ?? '[]')
+      if (!Array.isArray(ids) || !ids.length) return entries
+      const saved = read(key, project.workflow, project.defectProfile)
+      for (const id of ids.slice(0, 2)) {
+        if (personal.includes(id) || tags.includes(id)) entries.set(id, { id, name: id })
+        else {
+          const record = saved.find((s) => s.id === id)
+          const plan = record?.view.planId
+          if (record && (!plan || project.testPlans?.some((p) => p.id === plan)))
+            entries.set(id, { id, name: record.name, record })
+        }
+      }
+    } catch { /* Unavailable device storage must not block project navigation. */ }
+    return entries
+  }
+  const entries = useMemo(load, [key, project, revision])
+  function toggle(id: string) {
+    const latest = load()
+    const adding = !latest.delete(id)
+    if (adding && latest.size === 2) return toast('每个项目可固定两项，请先取消一项')
+    const ids = [...latest.keys()]
+    if (adding) ids.push(id)
+    try {
+      localStorage.setItem(storage, JSON.stringify(ids))
+      window.dispatchEvent(new Event(pinEvent))
+      toast(adding ? '已固定到当前项目的快捷访问' : '已取消固定')
+    } catch { toast('无法保存快捷访问，请检查本机存储权限') }
+  }
+  return { key, entries, toggle }
+}
+
+export function PinView({ model }: { model: ViewModel }) {
+  const { entries, toggle } = useShortcuts()
+  const { view, baseline } = model
+  const id = baseline ? !baseline.scope && baseline.id :
+    (personal.includes(view.page) || tags.includes(view.page)) && view.page
+  if (!id) return null
+  const pinned = entries.has(id)
+  return <IconButton name={(pinned ? '取消固定 ' : '固定到快捷访问 ') + (baseline?.name ?? view.page)}
+    icon={pinned ? PinOff : Pin} onClick={() => toggle(id)} aria-pressed={pinned} />
+}
+
+export function ViewShortcuts() {
+  const { go } = useApp()
+  const { key, entries, toggle } = useShortcuts()
+  if (!entries.size) return null
+  function open({ record, id }: Shortcut) {
+    if (!record) return go(id, tags.includes(id) ? { tag: tags.indexOf(id) } : {})
+    const filter = { ...record.view.filters }
+    routes.set(filter, { key, view: record.view, baseline: record })
+    go(record.view.page, filter)
+  }
+  return <>
+    <div className="nav-title">快捷访问</div>
+    {[...entries.values()].map((item) => <div className="work-nav shortcut" key={item.id}>
+      <button onClick={() => open(item)} aria-label={'快捷访问 ' + item.name} title={item.name}>
+        <Bookmark /><span className="truncate">{item.name}</span>
+      </button>
+      <IconButton name={'从快捷访问移除 ' + item.name} icon={PinOff} onClick={() => toggle(item.id)} />
+    </div>)}
+  </>
+}
+
 export function ViewMenu({ model }: { model: ViewModel }) {
   const { key, view, apply, activeId, baseline, activate } = model
-  const { toast } = useApp()
-  const [saved, setSaved] = useState(() => read(key))
+  const { toast, project: { workflow, defectProfile } } = useApp()
+  const [saved, setSaved] = useState(() => read(key, workflow, defectProfile))
   const [editor, edit] = useState<Editor>()
   const [name, setName] = useState('')
   const [error, setError] = useState('')
@@ -110,11 +242,11 @@ export function ViewMenu({ model }: { model: ViewModel }) {
 
   useEffect(() => {
     function sync(e: StorageEvent) {
-      if (e.key === key || e.key === null) setSaved(read(key))
+      if (e.key === key || e.key === null) setSaved(read(key, workflow, defectProfile))
     }
     window.addEventListener('storage', sync)
     return () => window.removeEventListener('storage', sync)
-  }, [key])
+  }, [key, workflow, defectProfile])
 
   function write(next: Saved[], message: string) {
     try {
@@ -124,6 +256,7 @@ export function ViewMenu({ model }: { model: ViewModel }) {
       return false
     }
     setSaved(next)
+    window.dispatchEvent(new Event(pinEvent))
     toast(message)
     return true
   }
@@ -134,7 +267,7 @@ export function ViewMenu({ model }: { model: ViewModel }) {
   }
   function update() {
     if (!baseline) return
-    const latest = read(key)
+    const latest = read(key, workflow, defectProfile)
     const current = latest.find((v) => v.id === baseline.id)
     if (!current || !sameView(current.view, baseline.view)) {
       setSaved(latest)
@@ -146,7 +279,7 @@ export function ViewMenu({ model }: { model: ViewModel }) {
     if (write(records, '已更新视图')) activate(next)
   }
   function submit() {
-    const latest = read(key)
+    const latest = read(key, workflow, defectProfile)
     if (target) {
       const current = latest.find((v) => v.id === target.id)
       if (!current || current.name !== target.name || (deleting && !sameView(current.view, target.view))) {
@@ -191,12 +324,12 @@ export function ViewMenu({ model }: { model: ViewModel }) {
         name="自定义视图"
         tip={(active?.name ?? '自定义视图') + suffix}
         className={'btn view-toggle' + (active ? ' chosen' : '')}
-        wide={324}
+        wide={364}
         align="right"
         trigger={
           <>
             <Bookmark size={16} fill={active ? 'currentColor' : 'none'} />
-            <span className="truncate">{active?.name ?? '视图'}</span>
+            <span className="truncate">{active?.name ?? '已保存视图'}</span>
             {dirty && <i aria-label="未保存" />}
             <ChevronDown size={14} />
           </>
@@ -329,37 +462,14 @@ export function ViewMenu({ model }: { model: ViewModel }) {
                       autoFocus
                       maxLength={nameLimit}
                       value={name}
-                      placeholder="例如：本周待验证"
+                      placeholder={'例如：本周' + statesFor(workflow)[2]}
                       onChange={(e) => {
                         setName(e.target.value)
                         setError('')
                       }}
                     />
                   </label>
-                  {!target && (
-                    <div className="view-summary">
-                      {view.page} · {view.mode} · {columns[sortKeys.indexOf(view.sort)]}
-                      {view.asc ? '升序' : '降序'}
-                      {view.q && (
-                        <div className="truncate" title={view.q}>
-                          搜索：{view.q}
-                        </div>
-                      )}
-                      <div className="view-criteria">
-                        {(Object.keys(view.filters) as (keyof Filter)[]).map((field) =>
-                          field === 'tag' && tags.includes(view.page) ? null : (
-                            <span key={field}>
-                              {field === 'productModel' ? (
-                                <ModelCriterion value={view.filters[field]!} />
-                              ) : (
-                                <>{fields[field]}：{display(field, view.filters[field]!)}</>
-                              )}
-                            </span>
-                          ),
-                        )}
-                      </div>
-                    </div>
-                  )}
+                  {!target && <ViewSummary view={view} />}
                 </>
               )}
               {error && <div role="alert">{error}</div>}
@@ -371,13 +481,43 @@ export function ViewMenu({ model }: { model: ViewModel }) {
   )
 }
 
+function ViewSummary({ view }: { view: View }) {
+  return (
+    <div className="view-summary">
+      {view.page} · {view.mode} · {columnLabels[view.sort]}
+      {view.asc ? '升序' : '降序'}
+      {view.q && (
+        <div className="truncate" title={view.q}>
+          搜索（{view.scope ?? '全部'}）：{view.q}
+        </div>
+      )}
+      {view.query && <div>{view.query}</div>}
+      <div className="view-criteria">
+        {(Object.keys(view.filters) as (keyof Filter)[]).map((field) =>
+          field === 'tag' && tags.includes(view.page) ? null : (
+            <span key={field}>
+              {field === 'productModel' ? (
+                <ModelCriterion value={view.filters[field]!} />
+              ) : (
+                <>{fields[field]}：{display(field, view.filters[field]!)}</>
+              )}
+            </span>
+          ),
+        )}
+      </div>
+    </div>
+  )
+}
+
 export function ViewSettings({ model, reset }: { model: ViewModel; reset: () => void }) {
+  const [editing, edit] = useState(false)
   const {
     view: { mode, sort, asc, hidden, compact },
     patch,
   } = model
   const Direction = asc ? ArrowUp : ArrowDown
   return (
+    <>
     <Popup
       name={mode + '设置'}
       tip={mode + '设置'}
@@ -386,7 +526,7 @@ export function ViewSettings({ model, reset }: { model: ViewModel; reset: () => 
       className="btn square settings"
       trigger={<SlidersHorizontal size={16} />}
     >
-      {() => (
+      {(close) => (
         <>
           <div className="view-sort">
             排序
@@ -395,13 +535,13 @@ export function ViewSettings({ model, reset }: { model: ViewModel; reset: () => 
               value={sort}
               onChange={(e) => {
                 const key = e.target.value as SortKey
-                patch({ sort: key, asc: key !== 'updated' })
+                patch({ sort: key, asc: defaultAsc(key) })
                 reset()
               }}
             >
-              {sortKeys.map((key, i) => (
+              {model.columns.sortKeys.map((key) => (
                 <option key={key} value={key}>
-                  {columns[i]}
+                  {columnLabels[key]}
                 </option>
               ))}
             </select>
@@ -418,23 +558,27 @@ export function ViewSettings({ model, reset }: { model: ViewModel; reset: () => 
             <>
               <hr />
               <div className="menu-label">显示列</div>
-              {sortKeys.map(
-                (key, i) =>
+              {baseKeys.map(
+                (key) =>
                   key !== 'title' && (
                     <div key={key} className={'view-column-' + key}>
                       <MenuItem
                         selected={!hidden.includes(key)}
                         onClick={() =>
                           patch({
+                            pinned: model.view.pinned?.filter((k) => k !== key),
                             hidden: hidden.includes(key) ? hidden.filter((k) => k !== key) : [...hidden, key],
                           })
                         }
                       >
-                        <span>{columns[i]}</span>
+                        <span>{columnLabels[key]}</span>
                       </MenuItem>
                     </div>
                   ),
               )}
+              <MenuItem onClick={() => { close(); edit(true) }}>
+                <Columns3 size={15} />字段设置
+              </MenuItem>
               <hr />
               <MenuItem selected={compact} onClick={() => patch({ compact: !compact })}>
                 <span>紧凑模式</span>
@@ -444,5 +588,7 @@ export function ViewSettings({ model, reset }: { model: ViewModel; reset: () => 
         </>
       )}
     </Popup>
+    {editing && createPortal(<ColumnDialog model={model} close={() => edit(false)} />, document.body)}
+    </>
   )
 }
