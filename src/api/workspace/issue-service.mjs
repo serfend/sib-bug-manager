@@ -9,12 +9,15 @@ import { archivePlan } from './archive-plan.mjs'
 import { applySampleChange, sampleChangeAction } from './sample-change.mjs'
 import { dateError, defectLabels, gsxError, gsxFields } from '../../shared/defect-fields.mjs'
 import { validDefectText } from './defect-profile.mjs'
+import { applyTestLinks } from './test-links.mjs'
 
 export const maxIssueTargets = 100
 /** @satisfies {Record<keyof IssueFields, string>} */
 const labels = {
   ...defectLabels,
   ...gsxFields,
+  testLink: '关联测试',
+  testLinks: '关联测试',
   title: '标题',
   description: '描述',
   sampleChange: '样品变更与验证',
@@ -38,9 +41,11 @@ const defectField = (key) => Object.hasOwn(defectLabels, key)
  * @param {IssueFields} fields
  * @param {Member[]} members
  * @param {Member} actor
+ * @param {WorkspaceWriter} repository
  */
-function applyFields(issue, fields, members, actor) {
+function applyFields(issue, fields, members, actor, repository) {
   const changes = []
+  let linkAction = ''
   const previousState = issue.state
   const legacy = !issue.workflow || issue.workflow === 'legacy'
   const gsx = issue.defectProfile === 'gsx'
@@ -50,6 +55,12 @@ function applyFields(issue, fields, members, actor) {
   }
   for (const [field, value] of Object.entries(fields)) {
     check(editable(field) && (gsx || !Object.hasOwn(gsxFields, field)))
+    if (field === 'testLink' || field === 'testLinks') {
+      const plans = repository.getProjects().find((p) => p.id === issue.project)?.testPlans
+      linkAction = applyTestLinks(issue, fields, plans ?? [])
+      if (linkAction) changes.push(linkAction)
+      continue
+    }
     if (defectField(field) || field === 'department' || field === 'affiliation') {
       check(validDefectText(field, value, issue.defectProfile), labels[field] + '无效')
       const text = value.trim()
@@ -129,7 +140,7 @@ function applyFields(issue, fields, members, actor) {
     const missing = gsxError(issue)
     check(!missing, missing)
   }
-  return changes.join('，')
+  return { action: changes.join('，'), linkAction }
 }
 
 /**
@@ -164,7 +175,8 @@ function createIssue(repository, { project, fields }, { user, members, time, eve
     rev: 1,
     history: [{ user: user.id, time, action: '创建了缺陷' }],
   }
-  applyFields(issue, fields, members, user)
+  const { linkAction } = applyFields(issue, fields, members, user, repository)
+  if (linkAction) issue.history[0].action += '，' + linkAction
   if (issue.sampleChange) issue.history[0].action += '，' + sampleChangeAction(undefined, issue.sampleChange)
   if (issue.owner) issue.history[0].assignedTo = issue.owner
   repository.saveIssue(issue)
@@ -179,11 +191,12 @@ function createIssue(repository, { project, fields }, { user, members, time, eve
  * @param {Issue} issue
  * @param {IssueFields} fields
  * @param {MutationContext} context
+ * @param {WorkspaceWriter} repository
  */
-function editIssue(issue, fields, { user, members, time, events }) {
+function editIssue(issue, fields, { user, members, time, events }, repository) {
   check(fields && typeof fields === 'object')
   const { owner, state } = issue
-  const action = applyFields(issue, fields, members, user)
+  const { action } = applyFields(issue, fields, members, user, repository)
   if (!action) return false
 
   issue.rev++
@@ -239,7 +252,7 @@ export function mutateIssues(repository, input, context) {
     if (kind === 'edit' || kind === 'archivePlan') {
       check(issue.rev === target.rev, '有其他成员更新了此缺陷，请查看最新内容后再提交', 409)
       if (kind === 'archivePlan') archivePlan(issue, input, context)
-      else if (!editIssue(issue, input.fields, context)) continue
+      else if (!editIssue(issue, input.fields, context, repository)) continue
     } else if (kind === 'comment') {
       const { text } = input
       check(valid(text, 2000))

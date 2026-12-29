@@ -44,9 +44,14 @@ async function exercise(store, clock) {
   await admin.change({ kind: 'rename', project, name: 'B3', baseName: 'B2', parentId: 1, baseParentId: null })
   assert.equal((await admin.snapshot()).projects.find((p) => p.id === project).name, 'B3')
   const sampleChange = { changed: true, content: '外壳标识调整', verification: 'both' }
+  const planId = await member.change({ kind: 'testPlan', project: 1, action: 'create', name: '执行计划' })
+  await member.change({ kind: 'testPlan', project: 1, planId, rev: 1, action: 'saveCase',
+    fields: { code: 'T1', title: '同步', module: '导入' } })
+  await admin.change({ kind: 'testPlan', project: 1, planId, rev: 2, action: 'execute', caseId: 1, result: 1 })
   const id = await admin.change({
     kind: 'create', project: 1,
-    fields: { title: 'A1', tags: [2, 0, 2], owner: member.id, productModel: 'A-01', sampleChange },
+    fields: { title: 'A1', tags: [2, 0, 2], owner: member.id, productModel: 'A-01', sampleChange,
+      testLink: { planId, caseId: 1 }, severity: '一般' },
   })
   const other = await admin.change({ kind: 'create', project, fields: { title: 'B1' } })
   const targets = [{ id, rev: 1 }]

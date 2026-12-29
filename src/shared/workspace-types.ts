@@ -22,6 +22,7 @@ export type SampleChange = {
   verification?: 'inVivo' | 'inVitro' | 'both'
 } & ({ changed: true; content: string } | { changed?: false; content?: never })
 
+export type TestLink = { planId: number; caseId?: number; run?: number }
 export type CaseStep = { description: string; expected: string }
 export type StepResult = { actual: string; result: number }
 export type LibraryFields = {
@@ -88,6 +89,8 @@ export type DefectFields = Partial<Record<DefectKey, string>> & {
   tester?: number
   department?: string
   affiliation?: string
+  testLink?: TestLink | null
+  testLinks?: TestLink[] | null
 }
 export type WorkflowKey = 'legacy' | 'scrum' | 'kanban' | 'waterfall' | 'hybrid'
 export interface Issue extends DefectFields {

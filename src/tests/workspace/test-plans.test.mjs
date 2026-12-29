@@ -185,3 +185,27 @@ test('SQLite restart and fresh sync preserve long execution histories without tr
   const fresh = await createWorkspaceSync(sqliteSyncSource(store)).read(member)
   assert.deepEqual(fresh.projects[0].testPlans, [plan])
 })
+
+test('a defect links only to its own project and validates the merged date range on partial edits', (t) => {
+  const { store, write, planId } = setup(t)
+  const testLink = { planId, caseId: 1 }
+  const fields = { title: '崩溃', testLink, severity: '严重', frequency: '偶现', startDate: '2024-02-29',
+    dueDate: '2024-03-04', steps: '打开', cause: '缺少校验', solution: '补齐校验' }
+  assert.throws(() => write({ kind: 'create', project: 2, fields }), { status: 400 })
+  const id = write({ kind: 'create', fields })
+  const edit = (fields) => write({ kind: 'edit', project: 2, targets: [{ id, rev: 1 }], fields })
+  const initial = store.getIssue(id)
+  assert.deepEqual(initial.testLink, testLink)
+  for (const bad of [
+    { testLink: { planId, caseId: 17 } }, { testLink: { planId, title: 'a' } }, { testLink: {} },
+    { severity: '其它' }, { dueDate: '2024-02-28' }, { startDate: '2023-02-29' }, { steps: 'a'.repeat(2001) },
+  ]) assert.throws(() => edit({ title: '回滚', ...bad }), { status: 400 })
+  edit({ ...fields })
+  assert.deepEqual(store.getIssue(id), initial)
+  edit({ testLink: null, severity: '', startDate: '' })
+  const updated = store.getIssue(id)
+  for (const key of ['testLink', 'severity', 'startDate']) assert.ok(!(key in updated))
+  assert.equal(updated.rev, 2)
+  assert.equal(updated.solution, fields.solution)
+  assert.equal(updated.frequency, fields.frequency)
+})

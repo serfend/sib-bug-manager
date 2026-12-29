@@ -109,3 +109,35 @@ test('creation and copying avoid existing plan ids after a gap', (t) => {
   assert.equal(write({ action: 'copy', planId: 2, rev: 7, name: '副本', details }), 4)
   assert.deepEqual(plans().map((plan) => plan.id), [2, 3, 4])
 })
+
+test('copy retains assignments and snapshots, starts fresh, and does not alter the source or its defects', (t) => {
+  const { store, plans, write } = setup(t)
+  const finished = { ...details, category: '发布测试', state: '已完成', summary: '未通过',
+    startDate: '2027-03-01', dueDate: '2027-03-05', actualEnd: '2027-03-03' }
+  const planId = write({ action: 'create', name: '首次', details: finished })
+  const source = { ...fields, id: 12, version: 3, author: 1, updated: 42, notes: '', precondition: '',
+    caseType: '功能测试', importance: 0, automated: false, maintainer: 2,
+    steps: [{ description: '登录', expected: '进入首页' }] }
+  const projects = store.getProjects()
+  const frozen = { ...fields, id: 1, priority: 0, assignee: 2, source }
+  const local = { ...fields, id: 2, code: 'LOCAL' }
+  projects[0].testPlans[0].cases = [
+    { ...frozen, result: 4, executor: 2, executed: 30,
+      history: [{ result: 4, executor: 2, executed: 30, version: 3, stepResults: [{ result: 4, actual: '失败' }] }] },
+    { ...local, result: 0, history: [{ result: 0, executor: 1, executed: 31 }] },
+  ]
+  store.set('projects', projects)
+  const issue = write({ kind: 'create', fields: { title: '登录失败', testLink: { planId, caseId: 1 } } })
+  const before = plans()[0]
+  const defect = store.getIssue(issue)
+  const copy = write({ action: 'copy', name: '复测', planId, rev: 1, details: finished })
+  assert.notEqual(copy, planId)
+  assert.deepEqual(plans(), [before, { id: copy, rev: 1, name: '复测',
+    details: { ...finished, state: '未开始', summary: '', actualEnd: '' },
+    cases: [{ ...frozen, result: 0 }, { ...local, result: 0 }],
+  }])
+  write({ action: 'execute', planId: copy, rev: 1, caseId: 1, result: 4 })
+  assert.equal(plans()[1].details.state, '进行中')
+  assert.deepEqual(plans()[0], before)
+  assert.deepEqual(store.getIssue(issue), defect)
+})

@@ -71,7 +71,8 @@ async function mutate(tx, input, session, directory, events) {
   // Reject before locking issues or consuming a non-transactional sequence value.
   checkChange(actor, kind)
   const create = kind === 'create'
-  const items = directory || create ? await projects(tx) : []
+  const linking = kind === 'edit' && (input.fields?.testLink !== undefined || input.fields?.testLinks !== undefined)
+  const items = directory || create || linking ? await projects(tx) : []
   let library
   if (kind === 'testLibrary') {
     const project = items.find((p) => p.id === input.project)

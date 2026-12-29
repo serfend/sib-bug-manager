@@ -1,5 +1,5 @@
 // @ts-check
-/** @import { CaseRun, DefectKey, DefectFields, IssueFields, TestCase } from './workspace-types.js' */
+/** @import { CaseRun, DefectKey, DefectFields, IssueFields, TestCase, TestLink, TestPlan } from './workspace-types.js' */
 import { prioritiesFor } from './workspace.mjs'
 export const defectLabels = {
   severity: '严重程度', frequency: '复现概率', category: '缺陷类别',
@@ -59,6 +59,21 @@ export function caseHistory(item) {
   return result && executor != null && executed != null ? [{ result, executor, executed, legacy: true }] : []
 }
 
+/** @param {DefectFields} issue @returns {TestLink[]} */
+export function testLinksOf(issue) {
+  return issue.testLinks ?? (issue.testLink ? [issue.testLink] : [])
+}
+
+/** @param {TestLink} link */
+export function testLinkKey(link) {
+  return [link.planId, link.caseId, link.run].join(':')
+}
+
+/** @param {TestLink | null} [a] @param {TestLink | null} [b] */
+export function sameTestLink(a, b) {
+  return a?.planId === b?.planId && a?.caseId === b?.caseId && a?.run === b?.run
+}
+
 /** @param {string} value */
 export function validDate(value) {
   return /^\d{4}-\d\d-\d\d$/.test(value) && Number.isFinite(Date.parse(value)) &&
@@ -68,4 +83,11 @@ export function validDate(value) {
 /** @param {DefectFields} fields */
 export function dateError({ startDate, dueDate }) {
   return startDate && dueDate && startDate > dueDate ? '截止时间不能早于开始时间' : ''
+}
+
+/** @param {TestPlan[]} plans @param {TestLink | null} [link] */
+export function linkedTest(plans, link) {
+  const plan = link && plans.find((p) => p.id === link.planId)
+  const item = plan?.cases.find((c) => c.id === link?.caseId)
+  return { plan, item }
 }
