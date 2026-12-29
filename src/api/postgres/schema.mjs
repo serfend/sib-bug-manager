@@ -109,6 +109,8 @@ const migrations = [
     );
     CREATE INDEX library_module ON library_cases(project,module,id DESC);
   `,
+  `ALTER TABLE projects ADD COLUMN workflow text
+    CHECK (workflow IN ('scrum','kanban','waterfall','hybrid'));`,
 ]
 
 /** @param {import('./transaction.js').Transaction} tx @param {boolean} migrate */

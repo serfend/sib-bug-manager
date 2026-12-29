@@ -2,6 +2,7 @@
 /** @import { Member } from '../../shared/workspace-types.js' */
 /** @import { IssueEvent, Mutation, MutationResult, Snapshot, WorkspaceReader, WorkspaceWriter, WorkspaceRepository } from './repository.js' */
 import { hasWorkspaceAccess, isAdmin } from '../../shared/permissions.mjs'
+import { defectWorkflows } from '../../shared/defect-workflow.mjs'
 import { projectTree } from '../../shared/project-tree.mjs'
 import { mutateIssues } from './issue-service.mjs'
 import { updateTestPlan } from './test-plans.mjs'
@@ -48,7 +49,11 @@ function updateWorkspace(repository, input) {
     if (parentId === null) delete target.parentId
     else if (parentId !== undefined) target.parentId = parentId
   } else {
-    items.push({ id: items.length + 1, name: name.trim(), ...(parentId != null && { parentId }) })
+    const workflow = input.kind === 'project' ? input.workflow : undefined
+    check(workflow === undefined || (typeof workflow === 'string' && Object.hasOwn(defectWorkflows, workflow)),
+      '项目工作流无效')
+    items.push({ id: items.length + 1, name: name.trim(), ...(parentId != null && { parentId }),
+      ...(workflow && workflow !== 'legacy' && { workflow }) })
   }
   repository.saveProjects(items)
   return items.length
@@ -92,6 +97,7 @@ export function applyWorkspaceChange(repository, input, time, events) {
   const user = members.find((m) => m.id === input.actor)
   check(user, '成员不存在', 403)
   checkChange(user, input.kind)
+  check(input.kind === 'project' || !Object.hasOwn(input, 'workflow'), '只能在创建项目时指定工作流')
   switch (input.kind) {
     case 'seen': {
       const { through = time } = input

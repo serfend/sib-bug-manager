@@ -4,7 +4,7 @@ import type { Activity, Change, Issue, LibraryVersion, Member, Project, Workspac
 export type Mutation = (Change | { kind: 'member' }) & { actor: number; project?: number }
 export type IssueMutation = Extract<Mutation, { kind: 'create' | 'edit' | 'archivePlan' | 'comment' | 'watch' }>
 // Staged per write, never part of the HTTP result or the synchronization journal.
-export type IssueEvent = Pick<Issue, 'id' | 'project' | 'rev'> & {
+export type IssueEvent = Pick<Issue, 'id' | 'project' | 'rev' | 'workflow'> & {
   created?: true
   assignment?: 'assign' | 'unassign'
   fromState?: number
@@ -14,7 +14,7 @@ export type MutationContext = { user: Member; members: Member[]; time: number; e
 export type MutationResult = number | undefined
 export type Snapshot = Omit<Workspace, 'actor'> & { actor: number | undefined }
 
-export type IssueColumns = Omit<Issue, 'history' | 'tags' | 'followers' | 'planVersion' | 'productModel' | 'sampleChange'>
+export type IssueColumns = Omit<Issue, 'history' | 'tags' | 'followers' | 'planVersion' | 'productModel' | 'sampleChange' | 'workflow'>
 export type IssueRow = IssueColumns & { extra: string | null }
 export type EventColumns = Omit<Activity, 'archivedPlan'>
 export type EventRow = {

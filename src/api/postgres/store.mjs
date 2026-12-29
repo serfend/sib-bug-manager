@@ -89,8 +89,8 @@ async function mutate(tx, input, session, directory, events) {
     (input.action === 'saveCase' && input.fields?.assignee != null) ||
     (input.action === 'bulk' && input.patch?.assignee != null)
   )
-  const verifyOwner = kind === 'edit' && (input.fields?.state === 0 || input.fields?.state === 1) &&
-    locked.some((issue) => issue.owner && issue.owner !== actor.id)
+  const verifyOwner = kind === 'edit' && input.fields?.state !== undefined && input.fields.state !== 3 &&
+    locked.some((issue) => issue.state !== input.fields.state && issue.owner && issue.owner !== actor.id)
   const maintaining = kind === 'testLibrary' && input.action === 'save'
   const planning = kind === 'testPlan' && ['create', 'settings', 'copy'].includes(input.action)
   const users = assigning || assigningCase || verifyOwner || maintaining || planning
@@ -124,8 +124,9 @@ async function mutate(tx, input, session, directory, events) {
   }
   if (project && kind === 'project') {
     /** @type {{ id: number } | undefined} */
-    const created = await tx.one('INSERT INTO projects(name,"parentId") VALUES ($1,$2) RETURNING id',
-      [project.name, project.parentId ?? null])
+    const created = await tx.one(`INSERT INTO projects(name,"parentId",workflow)
+      VALUES ($1,$2,$3) RETURNING id`,
+      [project.name, project.parentId ?? null, project.workflow ?? null])
     if (!created) throw Error('PostgreSQL: 未分配项目编号')
     return created.id
   }

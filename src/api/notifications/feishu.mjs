@@ -4,7 +4,7 @@
 import { createHmac } from 'node:crypto'
 import { setImmediate as defer, setTimeout as wait } from 'node:timers/promises'
 import { httpOrigin } from '../../shared/http.mjs'
-import { issueKey, states } from '../../shared/workspace.mjs'
+import { issueKey, statesFor } from '../../shared/workspace.mjs'
 
 const hook = /^https:\/\/open\.feishu\.cn\/open-apis\/bot\/v2\/hook\/[A-Za-z0-9_-]{1,256}$/
 
@@ -46,6 +46,7 @@ function line(event, origin) {
   if (event.assignment === 'unassign') actions.push('取消指派')
   const { id, fromState, toState } = event
   if (fromState !== undefined && toState !== undefined) {
+    const states = statesFor(event.workflow)
     actions.push('状态：' + states[fromState] + ' → ' + states[toState])
   }
   return issueKey(id) + ' ' + actions.join('，') + (origin ? ' ' + origin + '/team#' + id : '')

@@ -83,7 +83,9 @@ export type TestPlanDetails = {
   state: '未开始' | '进行中' | '已完成'
 }
 export type TestPlan = { id: number; name: string; rev: number; cases: TestCase[]; details?: TestPlanDetails }
+export type WorkflowKey = 'legacy' | 'scrum' | 'kanban' | 'waterfall' | 'hybrid'
 export interface Issue {
+  workflow?: WorkflowKey
   id: number
   project: number
   title: string
@@ -110,7 +112,7 @@ export type Draft = Pick<
   'title' | 'description' | 'owner' | 'priority' | 'module' | 'version' | 'productModel' | 'environment' | 'tags' | 'sampleChange'
 >
 export type Project = {
-  id: number; name: string; parentId?: number; testPlans?: TestPlan[]; libraryRev?: number
+  id: number; name: string; parentId?: number; workflow?: WorkflowKey; testPlans?: TestPlan[]; libraryRev?: number
   libraryPolicy?: LibraryPolicy
 }
 export interface Workspace {
@@ -142,7 +144,7 @@ export type Change =
   | { kind: 'archivePlan'; targets: Required<Target>[]; plan: PlanFields; basedOn?: number }
   | { kind: 'watch'; targets: Target[]; watch: boolean }
   | { kind: 'comment'; targets: Target[]; text: string }
-  | { kind: 'project'; name: string; parentId?: number | null }
+  | { kind: 'project'; name: string; parentId?: number | null; workflow?: WorkflowKey }
   // Omitting parentId leaves the hierarchy alone; null moves the project to the root.
   | { kind: 'rename'; name: string; baseName?: string; parentId?: number | null; baseParentId?: number | null }
   | { kind: 'seen'; through?: number }

@@ -1,7 +1,7 @@
 // @ts-check
 /** @import { Activity, Issue, IssueFields, Member } from '../../shared/workspace-types.js' */
 /** @import { IssueMutation, MutationContext, WorkspaceWriter } from './repository.js' */
-import { states, priorities, modules, versions, tags, environments, canMove } from '../../shared/workspace.mjs'
+import { statesFor, priorities, modules, versions, tags, environments, canMove } from '../../shared/workspace.mjs'
 import { productModelError, productModelText } from '../../shared/product-model.mjs'
 import { canCollaborate } from '../../shared/permissions.mjs'
 import { check, hasAccess, valid } from './workspace-rules.mjs'
@@ -9,13 +9,6 @@ import { archivePlan } from './archive-plan.mjs'
 import { applySampleChange, sampleChangeAction } from './sample-change.mjs'
 
 export const maxIssueTargets = 100
-const options = {
-  state: states,
-  priority: priorities,
-  module: modules,
-  version: versions,
-  environment: environments,
-}
 /** @satisfies {Record<keyof IssueFields, string>} */
 const labels = {
   title: '标题',
@@ -43,6 +36,11 @@ const editable = (field) => Object.hasOwn(labels, field)
 function applyFields(issue, fields, members, actor) {
   const changes = []
   const previousState = issue.state
+  const legacy = !issue.workflow || issue.workflow === 'legacy'
+  const options = {
+    state: statesFor(issue.workflow), priority: priorities,
+    environment: environments, module: modules, version: versions,
+  }
   for (const [field, value] of Object.entries(fields)) {
     check(editable(field))
     if (field === 'productModel') {
@@ -83,19 +81,21 @@ function applyFields(issue, fields, members, actor) {
     if (JSON.stringify(issue[field]) === JSON.stringify(value)) continue
     if (field === 'state') {
       check(canMove(issue, value, actor), '无法进行此状态变更，请检查流程与验收权限', 403)
-      if (issue.state === 2 && value === 1) display += '（验证未通过）'
-      if (issue.state === 3) display += '（重新打开）'
+      if (legacy && issue.state === 2 && value === 1) display += '（验证未通过）'
+      if (legacy && issue.state === 3) display += '（重新打开）'
     }
     Object.assign(issue, { [field]: value })
     changes.push('将' + labels[field] + '修改' + (display ? '为 ' + display : ''))
   }
-  const reopened = previousState === 3 && issue.state === 0
   const started = previousState !== 1 && issue.state === 1
-  if ((reopened || started) && issue.owner) {
+  // All v1 workflows reserve 3 for completion, but can leave it through different edges.
+  const reopened = previousState === 3 && issue.state !== 3
+  const recheck = legacy ? reopened || started : previousState !== issue.state && issue.state !== 3
+  if (recheck && issue.owner) {
     const owner = members.find((m) => m.id === issue.owner)
     if (!owner || !hasAccess(owner, issue.project) || !canCollaborate(owner)) {
       issue.owner = 0
-      if (reopened) changes.push('将负责人修改为 未分配（原负责人已无项目协作权限）')
+      if (!started) changes.push('将负责人修改为 未分配（原负责人已无项目协作权限）')
     }
   }
   if (issue.state === 1 && !issue.owner) {
@@ -114,11 +114,13 @@ function applyFields(issue, fields, members, actor) {
 function createIssue(repository, { project, fields }, { user, members, time, events }) {
   check(typeof project === 'number')
   check(hasAccess(user, project), '无权访问该项目', 403)
-  check(repository.getProjects().some((p) => p.id === project) && fields && fields.title && !fields.state)
+  const target = repository.getProjects().find((p) => p.id === project)
+  check(target && fields && fields.title && !fields.state)
   /** @type {Issue} */
   const issue = {
     id: repository.nextIssueId(),
     project,
+    ...(target.workflow && target.workflow !== 'legacy' && { workflow: target.workflow }),
     title: '',
     reporter: user.id,
     owner: 0,
@@ -141,6 +143,7 @@ function createIssue(repository, { project, fields }, { user, members, time, eve
   repository.saveIssue(issue)
   events?.push({
     id: issue.id, project, rev: issue.rev, created: true, assignment: issue.owner ? 'assign' : undefined,
+    ...(issue.workflow && { workflow: issue.workflow }),
   })
   return issue.id
 }
@@ -168,6 +171,7 @@ function editIssue(issue, fields, { user, members, time, events }) {
   if (events && (issue.owner !== owner || issue.state !== state)) {
     events.push({
       id: issue.id, project: issue.project, rev: issue.rev,
+      ...(issue.workflow && { workflow: issue.workflow }),
       assignment: issue.owner === owner ? undefined : issue.owner ? 'assign' : 'unassign',
       fromState: entry.fromState, toState: entry.toState,
     })
