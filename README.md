@@ -224,7 +224,7 @@ window.SIB_CONFIG = { apiHost: 'https://api.example.com' }
 | 接口与存储 | [HTTP 路由](src/api/http/workspace-routes.mjs)处理请求与 SSE；[工作空间服务](src/api/workspace/workspace-service.mjs)负责校验、角色限制和批量事务。属性写入检查修订号，评论独立追加。重复关注或取消关注不会重写缺陷或改变关注者顺序。 |
 | 身份与同步 | [账号接口](src/api/http/accounts.mjs)管理团队账号、邀请和会话。服务端按账号裁剪可见项目并检查写入权限；SSE 仅通知刷新，客户端按游标拉取授权范围内的变更。已读时间按成员记录。 |
 | 截图与日志 | [附件接口](src/api/http/attachments.mjs)支持 PNG、JPEG 和 UTF-8 的 .txt、.log，单文件最多 5 MB，每条缺陷最多 10 个、合计 20 MB。可粘贴、拖入或重试失败文件。点击文件名预览图片或纯文本，文本只显示前 64 KB，下载可取得完整原件。上传者或管理员可删除。 |
-| 个人视图 | [个人视图控件](src/web/client/features/issues/view-controls.tsx) 保存范围、搜索、筛选、排序、列设置和列表或看板模式。按空间、成员和项目保存在本地，不跨设备同步。 |
+| 视图与偏好 | [视图控件](src/web/client/features/issues/view-controls.tsx) 保存范围、搜索、筛选、排序、列设置和列表或看板模式。本机视图不自动上传；账号和团队视图由服务端保存。跨端按进入页面或刷新加载。 |
 | 统计与发布 | [统计逻辑](src/web/client/features/analytics/analytics.mjs) 根据缺陷历史还原每日趋势，支持 7、14、30、90 天统计。版本存在未关闭 P0 或 P1 时标记为阻塞，仅余 P2 或 P3 时待评估，无记录时不判为低风险。 |
 | 并发编辑 | [缺陷详情](src/web/client/features/issues/detail.tsx) 对比基线、本地草稿和最新记录。批量操作若任一条被并发修改，整批撤销，需按最新数据重新勾选。 |
 

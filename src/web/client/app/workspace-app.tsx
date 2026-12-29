@@ -49,6 +49,7 @@ import { ProjectPages } from './project-pages'
 import { WorkspaceDialog } from './workspace-dialog'
 import { UpdateNotice } from '../features/updates/system-update'
 import { libraryScopes } from '../features/issues/library-scope'
+import { projectLink } from '../features/issues/view-preferences'
 
 const UserManagement = lazy(() => import('../features/accounts/user-management').catch(() => ({
   default: () => <div className="empty" role="alert">
@@ -144,7 +145,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     const followProject = () => {
       if (!location.hash.startsWith('#project=')) return
       const id = Number(location.hash.slice('#project='.length))
-      if (data.projects.some((p) => p.id === id)) write({ screen: destination(id, pages[1]) }, true)
+      if (data.projects.some((p) => p.id === id)) write({ screen: destination(id, pages[1], projectLink()) }, true)
       else {
         history.replaceState(history.state, '', location.pathname)
         toast('项目不存在或当前账号没有访问权限')

@@ -7,6 +7,7 @@ import {
   Bookmark,
   Check,
   ChevronDown,
+  CloudUpload,
   Columns3,
   List,
   Pencil,
@@ -29,6 +30,8 @@ import { nameError, nameLimit, parseViews, sameView, viewKey } from './views.mjs
 import { baseKeys, columnLabels, columnsFor, defaultAsc, planPinned, scopes } from './columns.mjs'
 import { ColumnDialog } from './column-dialog'
 import { ModelCriterion } from './product-model'
+import { usePristineEntry } from './view-preferences'
+import { useCloudViews } from './shared-views'
 
 type Columns = ReturnType<typeof columnsFor>
 export type SortKey = keyof typeof columnLabels
@@ -69,7 +72,9 @@ export function useIssueView(page: string, initial: Filter, preferredPlan?: numb
   const key = storageKey(viewKey(user.id, project.id))
   const route = routes.get(initial)
   const entry = route?.key === key && route.view.page === page ? route : undefined
+  const pristine = usePristineEntry(initial)
   const touched = useRef(useContext(BrowseMemory)?.has('view:' + key) ?? false)
+  const canDefault = () => !route && page === pages[1] && !preferredPlan && !touched.current && pristine()
   const [baseline, activate] = useBrowse('baseline:' + key, entry?.baseline)
   const [view, setView] = useBrowse('view:' + key, () => {
     if (entry) return entry.view
@@ -120,7 +125,7 @@ export function useIssueView(page: string, initial: Filter, preferredPlan?: numb
     setView(previous?.view ?? planView(columns, id))
     activate(previous?.baseline)
   }
-  return { key, view, columns, patch, navigate, apply, selectPlan, activeId: baseline?.id, baseline, activate }
+  return { key, view, columns, patch, navigate, apply, selectPlan, activeId: baseline?.id, baseline, activate, canDefault }
 }
 
 export type ViewModel = ReturnType<typeof useIssueView>
@@ -233,7 +238,8 @@ export function ViewMenu({ model }: { model: ViewModel }) {
   const [editor, edit] = useState<Editor>()
   const [name, setName] = useState('')
   const [error, setError] = useState('')
-  const active = saved.find((v) => v.id === activeId)
+  const cloud = useCloudViews(model, (view) => <ViewSummary view={view} />)
+  const active = baseline?.scope ? cloud.active : saved.find((v) => v.id === activeId)
   const dirty = baseline && !sameView(baseline.view, view)
   const changed = baseline && active && !sameView(baseline.view, active.view)
   const suffix = dirty ? '（未保存）' : changed ? '（有更新）' : ''
@@ -337,9 +343,6 @@ export function ViewMenu({ model }: { model: ViewModel }) {
       >
         {(close) => (
           <div className="view-menu">
-            <div className="menu-label">
-              个人视图 <small>仅此设备</small>
-            </div>
             <MenuItem
               onClick={() => {
                 close()
@@ -349,9 +352,13 @@ export function ViewMenu({ model }: { model: ViewModel }) {
               <RotateCcw size={15} />
               默认视图
             </MenuItem>
+            {cloud.menu(close)}
+            <div className="menu-label">
+              本机视图 <small>仅此设备</small>
+            </div>
             {saved.map((v) => {
               const Icon = v.view.mode === '列表' ? List : Columns3
-              const selected = v.id === activeId
+              const selected = !baseline?.scope && v.id === activeId
               return (
                 <div key={v.id} className={'view-item' + (selected ? ' selected' : '')}>
                   <button
@@ -374,6 +381,8 @@ export function ViewMenu({ model }: { model: ViewModel }) {
                     </span>
                     {selected && <Check size={15} />}
                   </button>
+                  {cloud.available && <IconButton name={'同步到账号 ' + v.name} icon={CloudUpload}
+                    onClick={() => { close(); cloud.copy(v) }} />}
                   <IconButton
                     name={'重命名 ' + v.name}
                     icon={Pencil}
@@ -394,12 +403,12 @@ export function ViewMenu({ model }: { model: ViewModel }) {
               )
             })}
             <div className="view-actions">
-              {baseline && (!active || changed) && (
+              {baseline && (!baseline.scope || cloud.available) && (!active || changed) && (
                 <div className="menu-label" role="status">
                   {active ? '当前视图有更新，重新选择可应用最新条件' : '视图已被删除，当前条件可保存为新视图'}
                 </div>
               )}
-              {active && dirty && (
+              {active && dirty && !baseline.scope && (
                 <MenuItem
                   onClick={() => {
                     close()
@@ -423,6 +432,7 @@ export function ViewMenu({ model }: { model: ViewModel }) {
           </div>
         )}
       </Popup>
+      {cloud.dialog}
       {editor &&
         createPortal(
           <Modal

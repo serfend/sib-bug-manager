@@ -1,0 +1,88 @@
+.views-sync {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12px;
+  padding: 0 3px 0 10px;
+  background: var(--subtle);
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+}
+.synced-views {
+  border-bottom: 1px solid var(--line);
+  padding: 3px 0 6px;
+}
+.synced-views .menu-label {
+  align-items: center;
+  padding-block: 2px;
+  min-height: 32px;
+}
+.synced-views > small {
+  display: block;
+  padding: 2px 10px 6px;
+}
+.synced-views .view-create,
+.synced-views .menu-item {
+  gap: 6px;
+  color: var(--blue);
+  font-size: 13px;
+}
+.synced-views .view-create {
+  min-height: 30px;
+}
+.synced-views .view-create:hover {
+  text-decoration: underline;
+}
+.synced-views .view-item .icon-btn[aria-pressed='true'] svg {
+  color: var(--blue);
+  fill: currentColor;
+}
+.synced-views .view-item .icon-btn[aria-label^='复制']:hover {
+  color: var(--blue);
+  background: var(--soft);
+}
+.view-menu button {
+  scroll-margin-block: 4px 90px;
+}
+.view-menu .view-apply small {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#synced-view-editor {
+  overflow-wrap: anywhere;
+}
+#synced-view-editor .field {
+  margin: 0;
+}
+#synced-view-editor p {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+#synced-view-editor [role='alert'] {
+  margin-top: 10px;
+  font-size: 13px;
+  color: #bf3333;
+}
+#synced-view-editor .view-criteria > span {
+  white-space: normal;
+}
+#synced-view-editor .view-summary > .truncate {
+  white-space: normal;
+}
+@media (max-width: 400px) {
+  .view-menu .view-item .view-apply {
+    padding-inline: 6px;
+    gap: 5px;
+  }
+  .synced-views .view-apply > svg:first-child {
+    display: none;
+  }
+}
+@media (max-height: 600px) {
+  .view-menu .view-actions {
+    position: static;
+  }
+}
