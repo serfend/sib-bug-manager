@@ -23,6 +23,41 @@
   width: 112px;
   flex: none;
 }
+@media (max-width: 800px) {
+  .flat-row.overview-issue .dim {
+    display: block;
+  }
+}
+@media (max-width: 700px) {
+  .overview-issue {
+    display: grid;
+    grid-template-columns: fit-content(35%) minmax(0, 1fr) auto;
+  }
+  .overview-issue strong {
+    grid-area: 1 / 1 / 2 / 3;
+    line-height: 1.5;
+  }
+  .overview-issue .priority {
+    grid-area: 1 / 3;
+    justify-self: end;
+  }
+  .overview-issue .dim {
+    grid-area: 2 / 1;
+    min-width: 75px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .flat-row.overview-issue .person {
+    grid-area: 2 / 2;
+    max-width: 100%;
+  }
+  .flat-row.overview-issue:not(.member-row) .person span.truncate {
+    display: block;
+  }
+  .overview-issue .status {
+    grid-area: 2 / 3;
+  }
+}
 .subproject-counts {
   display: flex;
   gap: 24px;

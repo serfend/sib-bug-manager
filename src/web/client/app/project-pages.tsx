@@ -80,10 +80,10 @@ export function ProjectPages({ page, show, rows, switchProject }: SubprojectProp
             .filter((i) => i.priority <= 1)
             .sort((a, b) => a.priority - b.priority || b.updated - a.updated)
             .map((i) => (
-              <button key={i.id} className="flat-row" onClick={() => open(i.id)}>
+              <button key={i.id} className="flat-row overview-issue" onClick={() => open(i.id)}>
                 <span className="dim">{issueKey(i.id)}</span>
                 <Priority value={i.priority} />
-                <strong className="truncate grow">{i.title}</strong>
+                <strong className="truncate grow" title={i.title}>{i.title}</strong>
                 <Status value={i.state} />
                 <Person id={i.owner} />
                 <ChevronRight size={16} />
