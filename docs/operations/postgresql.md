@@ -60,6 +60,18 @@ npm run test:postgres
 随机密码、回环空闲端口和临时文件，不接收已有库的 URL；不设目录时跳过真实数据库用例。
 测试失败时如需排查，只检查此次测试生成的临时目录。
 
+浏览器也可在独立网页和打包 API 上验证 PostgreSQL。先设置上述工具目录，在仓库根目录执行：
+
+```powershell
+npm run build
+npm run build:backend
+node src/tests/fixtures/postgres-browser.mjs --timeout=60000 workspace-experience.spec.ts
+```
+
+该入口创建独立临时集群，覆盖子进程的数据库连接，禁用外部通知和外部附件目录，结束时清理集群。
+最后的文件名可换为多个场景，不传文件名则跑完整分离部署套件。输出在 `src/tests/.results/postgres`。
+与常规分离部署共用端口，不要同时启动两套测试。
+
 `openTeamPostgres` 提供 `eventTransport.version()`、`listen(onMessage,onDisconnect)`
 （独立连接，返回异步取消函数）与 `publish(origin)`（仅在提交后调用，通道
 `sibtrack_changes`，只传实例标识）。业务写入在同一事务维护版本和最近 1024 条变更索引；
