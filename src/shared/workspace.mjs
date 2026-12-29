@@ -48,6 +48,14 @@ export const modules = [
 ]
 export const versions = ['v2.5.0', 'v2.4.1', 'v2.4.0']
 export const environments = ['生产环境', '测试环境', '预发布环境', '开发环境']
+const gsxPriorities = ['最高', '高', '中', '低', '最低']
+const gsxEnvironments = ['生产环境', '测试环境', '预生产环境', '注册环境']
+Object.freeze(gsxPriorities)
+Object.freeze(gsxEnvironments)
+/** @param {'gsx'} [profile] */
+export const prioritiesFor = (profile) => profile === 'gsx' ? gsxPriorities : priorities
+/** @param {'gsx'} [profile] */
+export const environmentsFor = (profile) => profile === 'gsx' ? gsxEnvironments : environments
 export const tags = ['线上问题', '前端', '后端', '移动端', '性能', '兼容性']
 export const issueKey = (id) => 'SIB-' + id
 export const canMove = (issue, state, user) => {

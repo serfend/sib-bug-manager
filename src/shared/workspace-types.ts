@@ -83,9 +83,16 @@ export type TestPlanDetails = {
   state: '未开始' | '进行中' | '已完成'
 }
 export type TestPlan = { id: number; name: string; rev: number; cases: TestCase[]; details?: TestPlanDetails }
+export type DefectKey = keyof typeof import('./defect-fields.mjs').defectLabels
+export type DefectFields = Partial<Record<DefectKey, string>> & {
+  tester?: number
+  department?: string
+  affiliation?: string
+}
 export type WorkflowKey = 'legacy' | 'scrum' | 'kanban' | 'waterfall' | 'hybrid'
-export interface Issue {
+export interface Issue extends DefectFields {
   workflow?: WorkflowKey
+  defectProfile?: 'gsx'
   id: number
   project: number
   title: string
@@ -107,13 +114,14 @@ export interface Issue {
   rev: number
   planVersion?: number
 }
-export type Draft = Pick<
+export type Draft = DefectFields & Pick<
   Issue,
   'title' | 'description' | 'owner' | 'priority' | 'module' | 'version' | 'productModel' | 'environment' | 'tags' | 'sampleChange'
 >
 export type Project = {
   id: number; name: string; parentId?: number; workflow?: WorkflowKey; testPlans?: TestPlan[]; libraryRev?: number
   libraryPolicy?: LibraryPolicy
+  defectProfile?: 'gsx'
 }
 export interface Workspace {
   actor: number
@@ -144,7 +152,7 @@ export type Change =
   | { kind: 'archivePlan'; targets: Required<Target>[]; plan: PlanFields; basedOn?: number }
   | { kind: 'watch'; targets: Target[]; watch: boolean }
   | { kind: 'comment'; targets: Target[]; text: string }
-  | { kind: 'project'; name: string; parentId?: number | null; workflow?: WorkflowKey }
+  | { kind: 'project'; name: string; parentId?: number | null; workflow?: WorkflowKey; defectProfile?: 'gsx' }
   // Omitting parentId leaves the hierarchy alone; null moves the project to the root.
   | { kind: 'rename'; name: string; baseName?: string; parentId?: number | null; baseParentId?: number | null }
   | { kind: 'seen'; through?: number }

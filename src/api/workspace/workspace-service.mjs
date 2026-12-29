@@ -50,10 +50,12 @@ function updateWorkspace(repository, input) {
     else if (parentId !== undefined) target.parentId = parentId
   } else {
     const workflow = input.kind === 'project' ? input.workflow : undefined
+    const defectProfile = input.kind === 'project' ? input.defectProfile : undefined
     check(workflow === undefined || (typeof workflow === 'string' && Object.hasOwn(defectWorkflows, workflow)),
       '项目工作流无效')
+    check(defectProfile === undefined || defectProfile === 'gsx', '缺陷模板无效')
     items.push({ id: items.length + 1, name: name.trim(), ...(parentId != null && { parentId }),
-      ...(workflow && workflow !== 'legacy' && { workflow }) })
+      ...(workflow && workflow !== 'legacy' && { workflow }), ...(defectProfile && { defectProfile }) })
   }
   repository.saveProjects(items)
   return items.length
@@ -98,6 +100,7 @@ export function applyWorkspaceChange(repository, input, time, events) {
   check(user, '成员不存在', 403)
   checkChange(user, input.kind)
   check(input.kind === 'project' || !Object.hasOwn(input, 'workflow'), '只能在创建项目时指定工作流')
+  check(input.kind === 'project' || !Object.hasOwn(input, 'defectProfile'), '只能在创建项目时指定缺陷模板')
   switch (input.kind) {
     case 'seen': {
       const { through = time } = input

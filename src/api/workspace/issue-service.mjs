@@ -1,16 +1,20 @@
 // @ts-check
-/** @import { Activity, Issue, IssueFields, Member } from '../../shared/workspace-types.js' */
+/** @import { Activity, DefectKey, Issue, IssueFields, Member } from '../../shared/workspace-types.js' */
 /** @import { IssueMutation, MutationContext, WorkspaceWriter } from './repository.js' */
-import { statesFor, priorities, modules, versions, tags, environments, canMove } from '../../shared/workspace.mjs'
+import { statesFor, prioritiesFor, modules, versions, tags, environmentsFor, canMove } from '../../shared/workspace.mjs'
 import { productModelError, productModelText } from '../../shared/product-model.mjs'
 import { canCollaborate } from '../../shared/permissions.mjs'
 import { check, hasAccess, valid } from './workspace-rules.mjs'
 import { archivePlan } from './archive-plan.mjs'
 import { applySampleChange, sampleChangeAction } from './sample-change.mjs'
+import { dateError, defectLabels, gsxError, gsxFields } from '../../shared/defect-fields.mjs'
+import { validDefectText } from './defect-profile.mjs'
 
 export const maxIssueTargets = 100
 /** @satisfies {Record<keyof IssueFields, string>} */
 const labels = {
+  ...defectLabels,
+  ...gsxFields,
   title: '标题',
   description: '描述',
   sampleChange: '样品变更与验证',
@@ -26,6 +30,8 @@ const labels = {
 
 /** @param {string} field @returns {field is keyof IssueFields} */
 const editable = (field) => Object.hasOwn(labels, field)
+/** @param {string} key @returns {key is DefectKey} */
+const defectField = (key) => Object.hasOwn(defectLabels, key)
 
 /**
  * @param {Issue} issue
@@ -37,12 +43,22 @@ function applyFields(issue, fields, members, actor) {
   const changes = []
   const previousState = issue.state
   const legacy = !issue.workflow || issue.workflow === 'legacy'
+  const gsx = issue.defectProfile === 'gsx'
   const options = {
-    state: statesFor(issue.workflow), priority: priorities,
-    environment: environments, module: modules, version: versions,
+    state: statesFor(issue.workflow), priority: prioritiesFor(issue.defectProfile),
+    environment: environmentsFor(issue.defectProfile), module: modules, version: versions,
   }
   for (const [field, value] of Object.entries(fields)) {
-    check(editable(field))
+    check(editable(field) && (gsx || !Object.hasOwn(gsxFields, field)))
+    if (defectField(field) || field === 'department' || field === 'affiliation') {
+      check(validDefectText(field, value, issue.defectProfile), labels[field] + '无效')
+      const text = value.trim()
+      if (text === (issue[field] ?? '')) continue
+      if (text) issue[field] = text
+      else delete issue[field]
+      changes.push((text ? '修改了' : '清空了') + labels[field])
+      continue
+    }
     if (field === 'productModel') {
       const error = productModelError(value)
       check(!error, error)
@@ -62,21 +78,25 @@ function applyFields(issue, fields, members, actor) {
     }
     let display
     if (field === 'title' || field === 'description') {
-      check(field === 'title' ? valid(value, 120) : typeof value === 'string' && value.length <= 5000)
-    } else if (field === 'owner') {
-      const owner = members.find((m) => m.id === value && hasAccess(m, issue.project))
-      check(value === 0 || (owner && canCollaborate(owner)), '负责人需要该项目的协作权限')
-      display = owner?.name || '未分配'
+      check(field === 'title' ? valid(value, gsx ? 255 : 120) : typeof value === 'string' && value.length <= 5000,
+        labels[field] + '无效或超长')
+    } else if (field === 'owner' || field === 'tester') {
+      const member = members.find((m) => m.id === value && hasAccess(m, issue.project))
+      check((!gsx && field === 'owner' && value === 0) || (member && canCollaborate(member)),
+        labels[field] + '需要该项目的协作权限')
+      display = member?.name.replaceAll('，', ',') || '未分配'
     } else if (field === 'tags') {
+      const ids = fields.tags
       check(
-        Array.isArray(value) &&
-          value.length <= tags.length &&
-          value.every((id) => Number.isInteger(id) && tags[id]),
+        Array.isArray(ids) &&
+          ids.length <= tags.length &&
+          ids.every((id) => Number.isInteger(id) && tags[id]),
       )
-      display = [...new Set(value)].map((id) => tags[id]).join('、') || '无'
+      display = [...new Set(ids)].map((id) => tags[id]).join('、') || '无'
     } else {
-      check(typeof value === 'number' && Number.isInteger(value) && options[field][value])
-      display = field === 'priority' ? 'P' + value : options[field][value]
+      const choices = options[field]
+      check(typeof value === 'number' && Number.isInteger(value) && choices[value])
+      display = field === 'priority' ? 'P' + value + (gsx ? '（' + choices[value] + '）' : '') : choices[value]
     }
     if (JSON.stringify(issue[field]) === JSON.stringify(value)) continue
     if (field === 'state') {
@@ -87,6 +107,8 @@ function applyFields(issue, fields, members, actor) {
     Object.assign(issue, { [field]: value })
     changes.push('将' + labels[field] + '修改' + (display ? '为 ' + display : ''))
   }
+  const error = dateError(issue)
+  check(!error, error)
   const started = previousState !== 1 && issue.state === 1
   // All v1 workflows reserve 3 for completion, but can leave it through different edges.
   const reopened = previousState === 3 && issue.state !== 3
@@ -103,6 +125,10 @@ function applyFields(issue, fields, members, actor) {
     issue.owner = actor.id
     changes.push('领取了缺陷')
   }
+  if (gsx) {
+    const missing = gsxError(issue)
+    check(!missing, missing)
+  }
   return changes.join('，')
 }
 
@@ -115,12 +141,13 @@ function createIssue(repository, { project, fields }, { user, members, time, eve
   check(typeof project === 'number')
   check(hasAccess(user, project), '无权访问该项目', 403)
   const target = repository.getProjects().find((p) => p.id === project)
-  check(target && fields && fields.title && !fields.state)
+  check(target && fields && (target.defectProfile === 'gsx' || fields.title) && !fields.state)
   /** @type {Issue} */
   const issue = {
     id: repository.nextIssueId(),
     project,
     ...(target.workflow && target.workflow !== 'legacy' && { workflow: target.workflow }),
+    ...(target.defectProfile && { defectProfile: target.defectProfile }),
     title: '',
     reporter: user.id,
     owner: 0,

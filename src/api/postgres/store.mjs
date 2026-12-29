@@ -83,8 +83,8 @@ async function mutate(tx, input, session, directory, events) {
   const ids = Array.isArray(targets) && targets.length <= maxIssueTargets
     ? targets.map((t) => t?.id).filter(Number.isSafeInteger) : []
   const locked = await loadIssues(tx, actor, { ids, lock: true })
-  // A closed issue may still name someone who has since lost project access.
-  const assigning = (create || kind === 'edit') && input.fields?.owner
+  // A completed issue may still name someone who has since lost project access.
+  const assigning = (create || kind === 'edit') && (input.fields?.owner || input.fields?.tester !== undefined)
   const assigningCase = kind === 'testPlan' && (
     (input.action === 'saveCase' && input.fields?.assignee != null) ||
     (input.action === 'bulk' && input.patch?.assignee != null)
@@ -124,9 +124,9 @@ async function mutate(tx, input, session, directory, events) {
   }
   if (project && kind === 'project') {
     /** @type {{ id: number } | undefined} */
-    const created = await tx.one(`INSERT INTO projects(name,"parentId",workflow)
-      VALUES ($1,$2,$3) RETURNING id`,
-      [project.name, project.parentId ?? null, project.workflow ?? null])
+    const created = await tx.one(`INSERT INTO projects(name,"parentId",workflow,"defectProfile")
+      VALUES ($1,$2,$3,$4) RETURNING id`,
+      [project.name, project.parentId ?? null, project.workflow ?? null, project.defectProfile ?? null])
     if (!created) throw Error('PostgreSQL: 未分配项目编号')
     return created.id
   }
