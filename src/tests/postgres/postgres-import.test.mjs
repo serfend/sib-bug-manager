@@ -31,6 +31,107 @@ function request(service) {
   }
 }
 
+test('collaboration data survives team import, re-login and undo after retest', isolated, async (t) => {
+  const { root, url } = await temporaryCluster(t)
+  const base = join(root, 'collaboration.sqlite')
+  const filename = base + '.team'
+  const owner = { login: 'owner', password: 'isolated-import-test', project: '移动端', name: '管理员' }
+  const viewer = { login: 'viewer', password: 'isolated-viewer-test', name: '测试员' }
+  const evidence = 'step-evidence/1/1/1/1/1/' + 'b'.repeat(32)
+  const log = Buffer.from('打开登录页：空白')
+  const targets = (rev) => [{ id: 1, rev }, { id: 2, rev }]
+  delete process.env.SIB_SETUP_KEY
+  delete process.env.SIB_ATTACHMENT_ROOT
+  const source = await startService({ filename: base, port: 0 })
+  let actor, expected, views
+  try {
+    const call = request(source)
+    const change = (input) => call('changes', { project: 1, ...input })
+    actor = (await call('auth/register', owner)).member
+    const { code } = await call('admin/invites', { project: 1, role: '测试工程师' })
+    const { member } = await request(source)('auth/register', { ...viewer, code })
+    await change({ kind: 'testLibrary', action: 'access', member, access: 'none', rev: 0 })
+    await change({ kind: 'testLibrary', action: 'save', fields: {
+      code: 'T1', title: '首次登录', module: '认证', precondition: '', notes: '', maintainer: actor,
+      caseType: '功能测试', automated: false, importance: 0, steps: [{ description: '打开登录页', expected: '正常显示' }],
+    } })
+    await change({ kind: 'testPlan', action: 'create', name: '发版检查', details: {
+      category: '发布测试', targetVersion: 0, owner: actor, state: '进行中',
+      startDate: '', dueDate: '', actualEnd: '', summary: '',
+    } })
+    await change({ kind: 'testLibrary', action: 'plan', planId: 1, rev: 1, items: [{ id: 1, version: 1 }] })
+    const execute = { kind: 'testPlan', action: 'execute', planId: 1, caseId: 1 }
+    await change({ ...execute, rev: 2, result: 4, stepResults: [{ result: 4, actual: '空白' }] })
+    await call(evidence, log)
+    await change({ ...execute, rev: 3, result: 0 })
+    await change({ ...execute, rev: 4, result: 1 })
+    for (const title of ['登录空白', '登录页面空白']) {
+      await change({ kind: 'create', fields: { title, testLink: { planId: 1, caseId: 1, run: 1 } } })
+    }
+    await change({ kind: 'duplicate', action: 'merge', targets: targets(1) })
+    const view = { page: '测试计划', planId: 1, q: '登录', filters: {}, mode: '列表', sort: 'updated',
+      asc: false, hidden: [], compact: false, size: 20 }
+    for (const scope of ['personal', 'team']) {
+      views = await call('shared-views', { actor, project: 1, scope, rev: 0, action: 'create', name: '回归', view })
+    }
+    await call('shared-views', { actor, project: 0, scope: 'home', action: 'home', home: 'today', rev: 0 })
+    await call('admin/user-status', { actor, id: member, disabled: true })
+    expected = await call('workspace')
+  } finally {
+    await source.close()
+  }
+
+  const migrate = (importing = false) => migrateTeam({ filename, url, importing })
+  const damaged = new DatabaseSync(filename)
+  try {
+    async function rejectChange(sql, expectedError) {
+      damaged.exec(sql)
+      await assert.rejects(migrate(true), expectedError)
+    }
+    await rejectChange("UPDATE issues SET extra=json_remove(extra,'$.duplicateSources') WHERE id=2", /归并/)
+    damaged.prepare("UPDATE issues SET extra=json_set(extra,'$.duplicateSources',json('[1]')) WHERE id=2").run()
+    await rejectChange('UPDATE step_evidence SET run=2', /执行历史/)
+    damaged.prepare('UPDATE step_evidence SET run=1').run()
+    await rejectChange('UPDATE step_evidence SET data=zeroblob(size)', /步骤附件内容/)
+    damaged.prepare('UPDATE step_evidence SET data=?').run(log)
+    await rejectChange("UPDATE shared_views SET payload='{}' WHERE project=0", /账号偏好/)
+    damaged.prepare('UPDATE shared_views SET payload=? WHERE project=0').run(JSON.stringify({ home: 'today' }))
+  } finally {
+    damaged.close()
+  }
+  const counts = await migrate(true)
+  assert.equal(counts.step_evidence, 1)
+  assert.equal(counts.shared_views, 3)
+  assert.deepEqual(await migrate(), counts)
+  const target = await startService({ filename: ':memory:', port: 0, teamPostgresUrl: url })
+  try {
+    const call = request(target)
+    const other = request(target)
+    await call('auth/login', owner)
+    const account = (await call('admin/users')).find((row) => row.login === viewer.login)
+    assert.equal(account.disabled, true)
+    await assert.rejects(other('auth/login', viewer), /403/)
+    await call('admin/user-status', { actor, id: account.id, disabled: false })
+    const { member } = await other('auth/login', viewer)
+    const mine = { 'x-sib-actor': String(actor) }
+    const theirs = { 'x-sib-actor': String(member) }
+    assert.deepEqual(await call('workspace'), expected)
+    assert.equal(expected.projects[0].testPlans[0].details.targetVersion, 0)
+    assert.equal(await call(evidence), log.toString())
+    await assert.rejects(other('test-library?project=1'), /403/)
+    assert.deepEqual(await call('shared-views?project=1', undefined, mine), views)
+    assert.equal((await call('shared-views?project=0', undefined, mine)).home.home, 'today')
+    const shared = await other('shared-views?project=1', undefined, theirs)
+    assert.deepEqual(shared.team, views.team)
+    assert.deepEqual(shared.personal.views, [])
+    await call('changes', { kind: 'duplicate', project: 1, action: 'undo', targets: targets(2) })
+    const { issues } = await call('workspace')
+    assert.ok(issues.every((issue) => !issue.duplicateOf && !issue.duplicateSources && issue.testLink.run === 1))
+  } finally {
+    await target.close()
+  }
+})
+
 test('a team can migrate before the administrator creates the first project', isolated, async (t) => {
   const { root, url } = await temporaryCluster(t)
   const base = join(root, 'setup.sqlite')
@@ -119,6 +220,7 @@ test('offline import verifies content, retains ids and rejects merges, broken fi
     pending = await call('admin/invites', invite)
     const { result: parentId } = await call('changes', { kind: 'project', name: '上级' })
     await call('changes', { kind: 'rename', project: 1, name: owner.project, parentId })
+    await call('changes', { kind: 'testPlan', project: 1, action: 'create', name: '迁移计划' })
     await call('changes', create)
     await call('changes', { kind: 'comment', targets: [{ id: 1 }], text: 'note' })
     await call('changes', { kind: 'edit', targets: [{ id: 1, rev: 1 }], fields: { state: 1 } })

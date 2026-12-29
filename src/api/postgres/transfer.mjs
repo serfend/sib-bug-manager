@@ -1,6 +1,10 @@
 import { isDeepStrictEqual } from 'node:util'
 import { isAdmin } from '../../shared/permissions.mjs'
 import { projectTree } from '../../shared/project-tree.mjs'
+import { statesFor, versions } from '../../shared/workspace.mjs'
+import { nameError, validSharedView } from '../../shared/view-schema.mjs'
+import { issueCodec } from '../workspace/issue-codec.mjs'
+import { validStoredProfile } from '../workspace/defect-profile.mjs'
 
 // Identifiers are fixed by the importer, never supplied as CLI arguments.
 function table(name, fields, rows, order, start) {
@@ -29,6 +33,7 @@ async function compare(tx, source, records) {
 
 async function scan(tx, source, importing) {
   const batch = []
+  const batchSize = source.name === 'attachments' || source.name === 'step_evidence' ? 1 : 200
   let count = 0
   if (!importing) {
     await tx.query(`DECLARE verification NO SCROLL CURSOR FOR
@@ -43,7 +48,7 @@ async function scan(tx, source, importing) {
     }
     count++
     batch.push(record)
-    if (batch.length >= (source.name === 'attachments' ? 1 : 200)) {
+    if (batch.length >= batchSize) {
       await consume(tx, source, batch)
       batch.length = 0
     }
@@ -63,6 +68,133 @@ async function scan(tx, source, importing) {
   return count
 }
 
+function verifyBaselines(sqlite, projects, tables) {
+  const validId = (id) => Number.isSafeInteger(id) && id > 0
+  const timestamp = (time) => Number.isSafeInteger(time) && time >= 0
+  const text = (value, limit) => typeof value === 'string' && value.length <= limit
+  const version = tables && sqlite.prepare('SELECT data FROM library_versions WHERE project=? AND id=? AND version=?')
+  for (const project of projects) {
+    if (project.baselines === undefined) continue
+    if (!Array.isArray(project.baselines)) throw Error('PostgreSQL: 测试基线无效')
+    const ids = new Set()
+    const names = new Set()
+    for (const b of project.baselines) {
+      if (!validId(b?.id) || ids.has(b.id) || !text(b.name, 128) || !b.name.trim() || names.has(b.name.trim()) ||
+          !text(b.description, 1000) || !validId(b.owner) || !validId(b.reviewer) || !timestamp(b.created) ||
+          !project.testPlans?.some((plan) => plan.id === b.planId) || !text(b.planName, 256) ||
+          !Array.isArray(b.items) || !b.items.length || b.items.length > 500 || !Array.isArray(b.decisions)) {
+        throw Error('PostgreSQL: 测试基线信息无效')
+      }
+      ids.add(b.id)
+      names.add(b.name.trim())
+      const pending = new Set()
+      for (const item of b.items) {
+        // Never compare with the current plan or latest head: both may have moved on.
+        const row = version && validId(item?.id) && validId(item.version) && version.get(project.id, item.id, item.version)
+        if (!row || pending.has(item.id) || !isDeepStrictEqual(item, JSON.parse(row.data))) {
+          throw Error('PostgreSQL: 测试基线与冻结的库版本不一致')
+        }
+        pending.add(item.id)
+      }
+      for (const decision of b.decisions) {
+        if (!pending.delete(decision?.sourceId) || decision.user !== b.reviewer || !timestamp(decision.time) ||
+            !['通过', '驳回'].includes(decision.result) || !text(decision.comment, 1000) ||
+            (decision.result === '驳回' && !decision.comment.trim())) {
+          throw Error('PostgreSQL: 测试基线评审记录无效')
+        }
+      }
+      const completed = b.completed !== undefined
+      if ((completed && (pending.size || !timestamp(b.completed))) || b.rev !== 1 + b.decisions.length + Number(completed)) {
+        throw Error('PostgreSQL: 测试基线评审进度或修订号不一致')
+      }
+    }
+  }
+}
+
+function librarySources(sqlite, projects) {
+  const tables = sqlite.prepare(`SELECT count(*) AS n FROM sqlite_schema
+    WHERE type='table' AND name IN ('library_versions','library_cases')`).get().n
+  // A pre-library source is read-only and has neither table. Still verify an empty target.
+  if (tables === 1) throw Error('PostgreSQL: 用例库表不完整')
+  const revisions = new Map()
+  if (tables) {
+    for (const { project, n } of sqlite.prepare('SELECT project,count(*) AS n FROM library_versions GROUP BY project').iterate()) {
+      revisions.set(project, n)
+    }
+    const invalid = sqlite.prepare(`SELECT 1 FROM (
+        SELECT project,id,max(version) AS latest,count(*) AS n FROM library_versions GROUP BY project,id
+      ) v LEFT JOIN library_cases c USING(project,id)
+      WHERE c.version IS NULL OR c.version<>v.latest OR v.latest<>v.n LIMIT 1`).get()
+    if (invalid) throw Error('PostgreSQL: 用例库版本链与索引不一致')
+  }
+  for (const project of projects) {
+    if ((project.libraryRev ?? 0) !== (revisions.get(project.id) ?? 0)) {
+      throw Error('PostgreSQL: 用例库修订号与版本数不一致')
+    }
+    revisions.delete(project.id)
+  }
+  if (revisions.size) throw Error('PostgreSQL: 用例库缺少所属项目')
+  verifyBaselines(sqlite, projects, tables)
+  function* versions() {
+    if (!tables) return
+    const rows = sqlite.prepare(`SELECT v.*,c.version AS latest,c.code,c.title,c.module
+      FROM library_versions v JOIN library_cases c USING(project,id) ORDER BY v.project,v.id,v.version`)
+    for (const row of rows.iterate()) {
+      let item
+      try {
+        item = JSON.parse(row.data)
+      } catch {
+        throw Error('PostgreSQL: 用例版本 JSON 无效')
+      }
+      if (item?.id !== row.id || item.version !== row.version || typeof item.code !== 'string' ||
+          item.code.trim().toLowerCase() !== row.code || (row.version === row.latest &&
+            (typeof item.title !== 'string' || item.title.toLowerCase() !== row.title || item.module !== row.module))) {
+        throw Error('PostgreSQL: 用例版本内容与索引不一致')
+      }
+      yield row
+    }
+  }
+  return [
+    table('library_versions', 'project id version data', versions, 'project,id,version'),
+    table('library_cases', 'project id version code title module', () => tables
+      ? sqlite.prepare('SELECT * FROM library_cases ORDER BY project,id').iterate() : [], 'project,id'),
+  ]
+}
+
+function viewSource(sqlite, projects, members) {
+  const exists = sqlite.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='shared_views'").get()
+  const accounts = new Set(members.map((member) => member.id))
+  function valid(row) {
+    const data = JSON.parse(row.payload)
+    if (row.member !== 0 && !accounts.has(row.member)) return false
+    if (row.project === 0) return row.member !== 0 && ['today', 'issues'].includes(data.home)
+    const project = projects.get(row.project)
+    if (!project || !Array.isArray(data.views) || data.views.length > 50) return false
+    const seen = new Set()
+    for (const entry of data.views) {
+      if (!entry.id || typeof entry.id !== 'string' || seen.has(entry.id) ||
+          nameError(entry.name, data.views, entry.id) || !validSharedView(entry.view, project)) return false
+      seen.add(entry.id)
+    }
+    return data.defaultId === null || seen.has(data.defaultId)
+  }
+  function* views() {
+    if (!exists) return
+    for (const row of sqlite.prepare('SELECT * FROM shared_views ORDER BY project,member').iterate()) {
+      let accepted
+      try {
+        accepted = valid(row)
+      } catch {
+        // Never report private query text from a malformed payload.
+        accepted = false
+      }
+      if (!accepted) throw Error('PostgreSQL: 共享视图或账号偏好无效')
+      yield row
+    }
+  }
+  return table('shared_views', 'project member rev payload', views, 'project,member')
+}
+
 export function directorySources(sqlite) {
   const get = (key) => JSON.parse(sqlite.prepare('SELECT data FROM workspace WHERE key=?').get(key).data)
   const members = get('members')
@@ -77,21 +209,75 @@ export function directorySources(sqlite) {
   if (tree.length !== projects.length) {
     throw Error('PostgreSQL: 项目层级无效')
   }
+  // Project configuration is stored in columns; issues carry immutable copies in extra.
+  const byId = new Map(projects.map((project) => [project.id, project]))
+  const memberIds = new Set(members.map((m) => String(m.id)))
+  for (const { workflow, defectProfile, libraryPolicy, testPlans } of projects) {
+    for (const plan of testPlans ?? []) {
+      const version = plan.details?.targetVersion
+      if (version != null && (!Number.isInteger(version) || !versions[version])) {
+        throw Error('PostgreSQL: 测试计划目标版本无效')
+      }
+    }
+    if (libraryPolicy !== undefined && (!Number.isSafeInteger(libraryPolicy?.rev) || libraryPolicy.rev < 1 ||
+        !libraryPolicy.grants || typeof libraryPolicy.grants !== 'object' || Array.isArray(libraryPolicy.grants) ||
+        Object.entries(libraryPolicy.grants).some(([id, level]) =>
+          !memberIds.has(id) || !['none', 'read', 'maintain'].includes(level)))) {
+      throw Error('PostgreSQL: 用例库授权无效')
+    }
+    if (!statesFor(workflow).length) throw Error('PostgreSQL: 项目工作流无效')
+    if (defectProfile !== undefined && defectProfile !== 'gsx') throw Error('PostgreSQL: 项目缺陷模板无效')
+  }
+  // Both directions must describe the same project-local pairs. Retain only linked IDs.
+  const forward = new Map()
+  const reverse = new Map()
+  const invalidMerge = () => { throw Error('PostgreSQL: 缺陷归并关系不一致') }
+  for (const row of sqlite.prepare('SELECT * FROM issues').iterate()) {
+    const issue = issueCodec.issueFrom(row)
+    const project = byId.get(row.project)
+    if (!project || project.workflow !== issue.workflow || !statesFor(issue.workflow)[issue.state]) {
+      throw Error('PostgreSQL: 缺陷状态或工作流与项目不一致')
+    }
+    if (!validStoredProfile(issue, project.defectProfile)) throw Error('PostgreSQL: 缺陷字段与项目模板不一致')
+    if (issue.duplicateOf !== undefined) {
+      if (issue.duplicateSources !== undefined || !Number.isSafeInteger(issue.duplicateOf)) invalidMerge()
+      forward.set(issue.id, { project: issue.project, primary: issue.duplicateOf })
+    }
+    if (issue.duplicateSources !== undefined) {
+      if (!Array.isArray(issue.duplicateSources)) invalidMerge()
+      for (const id of issue.duplicateSources) {
+        if (reverse.has(id)) invalidMerge()
+        reverse.set(id, { project: issue.project, primary: issue.id })
+      }
+    }
+  }
+  if (!isDeepStrictEqual(forward, reverse)) invalidMerge()
   return [
     // Parents may have newer IDs than their children. Insert parent-first across
     // batch boundaries, but compare in the same ID order as the SQL cursor.
-    table('projects', 'id name parentId', (importing) => {
+    table('projects', 'id name parentId testPlans libraryRev libraryPolicy workflow defectProfile baselines', (importing) => {
       const rows = importing ? tree.map(({ project }) => project) : projects
-      return rows.map((p) => ({ ...p, parentId: p.parentId ?? null }))
+      return rows.map((p) => ({ ...p, parentId: p.parentId ?? null,
+        testPlans: p.testPlans ? JSON.stringify(p.testPlans) : null, libraryRev: p.libraryRev ?? null,
+        libraryPolicy: p.libraryPolicy ? JSON.stringify(p.libraryPolicy) : null,
+        workflow: p.workflow ?? null, defectProfile: p.defectProfile ?? null,
+        baselines: p.baselines ? JSON.stringify(p.baselines) : null }))
     }, 'id', 1),
+    ...librarySources(sqlite, projects),
     table('members', 'id name role workspace', () =>
       members.map((m) => ({ ...m, workspace: m.workspace === true })), 'id', 100001),
     table('member_projects', 'member project position', () =>
       members.flatMap(({ id, projects }) => projects.map((project, position) => ({ member: id, project, position }))),
       'member,position'),
-    table('accounts', 'member login salt hash', () => sqlite.prepare('SELECT * FROM accounts ORDER BY member').iterate()),
+    table('accounts', 'member login salt hash disabled', function* () {
+      // SQLite teams created before login suspension have no disabled column.
+      for (const row of sqlite.prepare('SELECT * FROM accounts ORDER BY member').iterate()) {
+        yield { ...row, disabled: !!row.disabled }
+      }
+    }),
     table('invites', 'id digest project role expires', () => sqlite.prepare('SELECT * FROM invites ORDER BY id').iterate(), 'id', 1),
     table('seen', 'member time', () => sqlite.prepare('SELECT * FROM seen ORDER BY member').iterate()),
+    viewSource(sqlite, byId, members),
   ]
 }
 

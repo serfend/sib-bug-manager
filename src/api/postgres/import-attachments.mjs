@@ -1,4 +1,5 @@
 import { generalAttachment } from '../../shared/attachments.mjs'
+import { evidenceLimits } from '../../shared/step-evidence.mjs'
 import { openAttachmentStorage } from '../sqlite/attachment-storage.mjs'
 import { verifyBytes } from '../attachments/attachment-files.mjs'
 import { checksum } from './files.mjs'
@@ -27,4 +28,39 @@ export function attachmentSource(sqlite) {
   }
   return table('attachments', 'id issue user name type size width height created kind data key sha256',
     attachments, 'id', start)
+}
+
+export function stepEvidenceSource(sqlite) {
+  const exists = sqlite.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='step_evidence'").get()
+  function* rows() {
+    // Pre-evidence sources must still verify that the target table is empty.
+    if (!exists) return
+    const projects = JSON.parse(sqlite.prepare("SELECT data FROM workspace WHERE key='projects'").get().data)
+    const cases = new Map()
+    for (const project of projects) {
+      for (const plan of project.testPlans ?? []) {
+        for (const item of plan.cases) {
+          if (item.history?.length) cases.set([project.id, plan.id, item.id].join(':'), item.history)
+        }
+      }
+    }
+    for (const row of sqlite.prepare('SELECT * FROM step_evidence ORDER BY id').iterate()) {
+      const history = cases.get([row.project, row.plan, row.case_id].join(':'))
+      const run = history?.[row.run - 1]
+      if (!run?.result || run.legacy || !Number.isInteger(row.step) || row.step < 0 ||
+          (row.step && !run.stepResults?.[row.step - 1]?.result)) {
+        throw Error('PostgreSQL: 步骤附件与执行历史不一致')
+      }
+      const limit = row.type === 'image/png' ? evidenceLimits.file : row.type === 'text/plain' ? evidenceLimits.log : 0
+      if (row.size > limit || !/^[0-9a-f]{32}$/.test(row.id)) throw Error('PostgreSQL: 步骤附件元数据无效')
+      try {
+        verifyBytes(row.data, row.size, row.sha256)
+      } catch {
+        throw Error('PostgreSQL: 步骤附件内容核对失败')
+      }
+      yield row
+    }
+  }
+  return table('step_evidence', 'id project plan case_id run step user type size created sha256 data',
+    rows, 'id COLLATE "C"')
 }

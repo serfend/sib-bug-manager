@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { issueSchemaVersion, migrateIssues } from '../sqlite/issue-migration.mjs'
 import { issueCodec } from '../workspace/issue-codec.mjs'
 import { directorySources, table, transfer } from './transfer.mjs'
-import { attachmentSource } from './import-attachments.mjs'
+import { attachmentSource, stepEvidenceSource } from './import-attachments.mjs'
 import { openPostgres } from './connection.mjs'
 
 function sources(sqlite) {
@@ -18,6 +18,7 @@ function sources(sqlite) {
     sql('issue_followers', 'issue_id position member'),
     sql('issue_tags', 'issue_id position tag'),
     attachmentSource(sqlite),
+    stepEvidenceSource(sqlite),
   ]
 }
 
