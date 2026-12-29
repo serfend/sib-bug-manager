@@ -263,18 +263,92 @@ const riskNames: Record<string, string> = {
   empty: '未评估',
 }
 
+type ReleaseDetailsProps = {
+  id: number
+  list: ReturnType<typeof useApp>['issues']
+  report: ReturnType<typeof releaseRisk>
+  known: Set<number>
+}
+
+function ReleaseDetails({ id, list, report, known }: ReleaseDetailsProps) {
+  const { go, open } = useApp()
+  const { risk, verifying, p0, p1, blockers } = report
+  const active = list.filter((issue) => issue.state !== 3)
+  const groups = { 未关闭: active, 未分配: active.filter((issue) => issue.owner === 0) }
+  type Scope = keyof typeof groups
+  const [scope, select] = useState<Scope>()
+  const panel = 'release-issues-' + id
+  const rows = scope
+    ? groups[scope].sort((a, b) => a.priority - b.priority || b.updated - a.updated)
+    : blockers
+
+  function toggle(name: Scope) {
+    const expanded = scope === name
+    return (
+      <button
+        aria-expanded={expanded}
+        aria-controls={expanded ? panel : undefined}
+        onClick={() => select(expanded ? undefined : name)}
+      >
+        {name} {groups[name].length} 条<ChevronDown size={13} />
+      </button>
+    )
+  }
+
+  const items = rows.map((issue) => (
+    <button key={issue.id} className="flat-row" onClick={() => open(issue.id)}>
+      <span className="dim">{issueKey(issue.id)}</span>
+      <Priority value={issue.priority} />
+      <strong className="truncate grow" title={issue.title}>{issue.title}</strong>
+      <Status value={issue.state} />
+      {issue.owner && !known.has(issue.owner) ? (
+        <span className="person">{formerOwner(issue.owner)}</span>
+      ) : (
+        <Person id={issue.owner} />
+      )}
+      <ChevronRight size={16} />
+    </button>
+  ))
+  return (
+    <>
+      <div className="sr-stats">
+        {toggle('未关闭')}
+        <button onClick={() => go('缺陷管理', { version: id, state: 2 })}>
+          待验证 {verifying} 条<ChevronRight size={13} />
+        </button>
+        {toggle('未分配')}
+      </div>
+      {risk === 'review' && <p>仅余 P2 / P3 缺陷，发布前需确认延期处理范围。</p>}
+      {scope ? (
+        <div id={panel} role="group" aria-label={scope === '未分配' ? '未关闭且未分配的缺陷' : '未关闭缺陷'}>
+          {items.length ? items : <p role="status">所有未关闭缺陷均已分配。</p>}
+        </div>
+      ) : !!blockers.length && (
+        <details open>
+          <summary>
+            <ChevronDown size={16} />
+            阻塞缺陷 {blockers.length} 条<span>未关闭 P0：{p0}</span>
+            <span>P1：{p1}</span>
+          </summary>
+          {items}
+        </details>
+      )}
+    </>
+  )
+}
+
 export function ReleaseReview() {
-  const { issues, members, go, open } = useApp()
+  const { project, issues, members, go } = useApp()
   const known = new Set(members.map((member) => member.id))
   return (
-    <div className="sib-release">
+    <div className="sib-release" key={project.id}>
       {versions.map((version, id) => {
         const list = issues.filter((issue) => issue.version === id)
-        const { risk, closed, verifying, unassigned, p0, p1, blockers } = releaseRisk(list)
-        const remaining = list.length - closed
+        const report = releaseRisk(list)
+        const { risk, closed } = report
         const rate = closed / (list.length || 1)
         return (
-          <section key={version} className="version">
+          <section key={version} className="version" aria-label={version}>
             <h2>
               <GitBranch size={18} />
               {version}
@@ -296,42 +370,10 @@ export function ReleaseReview() {
                     已关闭 {closed} / {list.length}（{percent(rate)}）
                   </button>
                 </div>
-                <div className="sr-stats">
-                  {remaining ? (
-                    <>
-                      <span>未关闭 {remaining} 条</span>
-                      <button onClick={() => go('缺陷管理', { version: id, state: 2 })}>
-                        待验证 {verifying} 条<ChevronRight size={13} />
-                      </button>
-                      <span>未分配 {unassigned} 条</span>
-                    </>
-                  ) : (
-                    <span>所有缺陷均已关闭</span>
-                  )}
-                </div>
-                {risk === 'review' && <p>仅余 P2 / P3 缺陷，发布前需确认延期处理范围。</p>}
-                {!!blockers.length && (
-                  <details open>
-                    <summary>
-                      <ChevronDown size={16} />
-                      阻塞缺陷 {blockers.length} 条<span>未关闭 P0：{p0}</span>
-                      <span>P1：{p1}</span>
-                    </summary>
-                    {blockers.map((issue) => (
-                      <button key={issue.id} className="flat-row" onClick={() => open(issue.id)}>
-                        <span className="dim">{issueKey(issue.id)}</span>
-                        <Priority value={issue.priority} />
-                        <strong className="truncate grow">{issue.title}</strong>
-                        <Status value={issue.state} />
-                        {issue.owner && !known.has(issue.owner) ? (
-                          <span className="person">{formerOwner(issue.owner)}</span>
-                        ) : (
-                          <Person id={issue.owner} />
-                        )}
-                        <ChevronRight size={16} />
-                      </button>
-                    ))}
-                  </details>
+                {closed === list.length ? (
+                  <div className="sr-stats">所有缺陷均已关闭</div>
+                ) : (
+                  <ReleaseDetails id={id} list={list} report={report} known={known} />
                 )}
               </>
             )}

@@ -238,6 +238,18 @@
   gap: 3px;
   min-height: 25px;
 }
+.sib-release .sr-stats button[aria-expanded] {
+  padding: 0 5px;
+  border-radius: 5px;
+  color: var(--body);
+}
+.sib-release .sr-stats button[aria-expanded='true'] {
+  color: var(--blue);
+  background: var(--soft);
+}
+.sib-release .sr-stats button[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
 .sib-release .sr-progress button:hover,
 .sib-release .sr-stats button:hover,
 .sib-release summary:hover {
@@ -329,6 +341,9 @@
   }
   .sib-release .sr-risk {
     padding: 0 6px;
+  }
+  .sib-release .sr-stats button {
+    min-height: 40px;
   }
   .sib-release .flat-row {
     display: grid;
