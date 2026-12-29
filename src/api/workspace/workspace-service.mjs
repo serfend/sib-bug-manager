@@ -4,6 +4,7 @@
 import { hasWorkspaceAccess, isAdmin } from '../../shared/permissions.mjs'
 import { projectTree } from '../../shared/project-tree.mjs'
 import { mutateIssues } from './issue-service.mjs'
+import { updateTestPlan } from './test-plans.mjs'
 import { check, checkChange, hasAccess, valid } from './workspace-rules.mjs'
 
 /** @param {Member[]} members @param {Set<number>} allowed */
@@ -67,8 +68,10 @@ export function readWorkspace(repository, actor, seen) {
     actor: actor?.id,
     members: scoped ? visibleMembers(members, allowed) : members,
     // An independently granted child must not reveal its hidden parent's ID.
-    projects: projects.map((p) => p.parentId !== undefined && !allowed.has(p.parentId)
-      ? { id: p.id, name: p.name } : p),
+    projects: projects.map(({ parentId, ...p }) => {
+      const item = p
+      return parentId !== undefined && allowed.has(parentId) ? { ...item, parentId } : item
+    }),
     seen,
     // Repositories may narrow the query, but the service still enforces project visibility.
     issues: repository.listIssues(scoped ? [...allowed] : undefined).filter((i) => allowed.has(i.project)),
@@ -98,6 +101,8 @@ export function applyWorkspaceChange(repository, input, time, events) {
     case 'project':
     case 'rename':
       return updateWorkspace(repository, input)
+    case 'testPlan':
+      return updateTestPlan(repository, input, user, time)
     case 'create':
     case 'edit':
     case 'archivePlan':

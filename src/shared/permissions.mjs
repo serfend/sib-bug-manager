@@ -52,6 +52,7 @@ export function canChange(member, kind) {
     case 'create':
     case 'edit':
     case 'archivePlan':
+    case 'testPlan':
     case 'comment':
       return canCollaborate(member)
     case 'project':

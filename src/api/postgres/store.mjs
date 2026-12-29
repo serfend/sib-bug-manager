@@ -77,9 +77,15 @@ async function mutate(tx, input, session, directory, events) {
   const locked = await loadIssues(tx, actor, { ids, lock: true })
   // A closed issue may still name someone who has since lost project access.
   const assigning = (create || kind === 'edit') && input.fields?.owner
+  const assigningCase = kind === 'testPlan' && (
+    (input.action === 'saveCase' && input.fields?.assignee != null) ||
+    (input.action === 'bulk' && input.patch?.assignee != null)
+  )
   const verifyOwner = kind === 'edit' && (input.fields?.state === 0 || input.fields?.state === 1) &&
     locked.some((issue) => issue.owner && issue.owner !== actor.id)
-  const users = assigning || verifyOwner ? await members(tx) : [actor]
+  const planning = kind === 'testPlan' && ['create', 'settings', 'copy'].includes(input.action)
+  const users = assigning || assigningCase || verifyOwner || planning
+    ? await members(tx) : [actor]
   const byId = new Map(locked.map((issue) => [issue.id, issue]))
   /** @type {{ id: number } | undefined} */
   const next = create ? await tx.one("SELECT nextval(pg_get_serial_sequence('issues','id')) AS id") : undefined
@@ -97,7 +103,7 @@ async function mutate(tx, input, session, directory, events) {
     getIssue: (id) => byId.get(id),
     saveIssue: (issue) => dirty.set(issue.id, issue),
     saveProjects: (list) => {
-      pending.project = kind === 'rename' ? list.find((p) => p.id === input.project) : list.at(-1)
+      pending.project = kind === 'project' ? list.at(-1) : list.find((p) => p.id === input.project)
     },
     setSeen: (_, time) => { pending.seen = time },
   }, input, Date.now(), events)
@@ -113,7 +119,9 @@ async function mutate(tx, input, session, directory, events) {
     if (!created) throw Error('PostgreSQL: 未分配项目编号')
     return created.id
   }
-  if (project) await tx.query('UPDATE projects SET name=$2,"parentId"=$3 WHERE id=$1',
+  if (project && kind === 'testPlan') {
+    await tx.query('UPDATE projects SET "testPlans"=$2 WHERE id=$1', [project.id, JSON.stringify(project.testPlans)])
+  } else if (project) await tx.query('UPDATE projects SET name=$2,"parentId"=$3 WHERE id=$1',
     [project.id, project.name, project.parentId ?? null])
   for (const issue of dirty.values()) await saveChanges(tx, issue, input)
   return result
@@ -145,7 +153,7 @@ export async function openTeamPostgres(url) {
       }),
       /** @param {Mutation} input @param {string} session @param {IssueEvent[]} [events] */
       mutate(input, session, events) {
-        const directory = ['project', 'rename'].includes(input.kind)
+        const directory = ['project', 'rename', 'testPlan'].includes(input.kind)
         return write((tx) => mutate(tx, input, session, directory, events), {
           directory, change: (result) => committedChange(input, result),
         })

@@ -22,6 +22,58 @@ export type SampleChange = {
   verification?: 'inVivo' | 'inVitro' | 'both'
 } & ({ changed: true; content: string } | { changed?: false; content?: never })
 
+export type CaseStep = { description: string; expected: string }
+export type StepResult = { actual: string; result: number }
+export type LibraryFields = {
+  code: string
+  title: string
+  module: string
+  precondition: string
+  notes: string
+  steps: CaseStep[]
+  caseType: string
+  importance: number
+  automated: boolean
+  maintainer: number
+}
+export type LibraryVersion = LibraryFields & { id: number; version: number; author: number; updated: number }
+export type CaseFields = {
+  code: string
+  title: string
+  module: string
+  // On edit, omitted values are preserved; null clears the field.
+  assignee?: number | null
+  priority?: number | null
+}
+export type CaseRun = {
+  version?: number
+  stepResults?: StepResult[]
+  result: number
+  executor: number
+  executed: number
+  note?: string
+  legacy?: boolean
+}
+export type TestCase = CaseFields & {
+  id: number
+  source?: LibraryVersion
+  result: number
+  executor?: number
+  executed?: number
+  history?: CaseRun[]
+}
+export type TestPlanDetails = {
+  category: '普通测试' | '迭代测试' | '发布测试'
+  // Same index as Issue.version. Omit to preserve on edit; null explicitly unbinds.
+  targetVersion?: number | null
+  owner: number
+  startDate: string
+  dueDate: string
+  actualEnd: string
+  summary: string
+  state: '未开始' | '进行中' | '已完成'
+}
+export type TestPlan = { id: number; name: string; rev: number; cases: TestCase[]; details?: TestPlanDetails }
 export interface Issue {
   id: number
   project: number
@@ -48,7 +100,9 @@ export type Draft = Pick<
   Issue,
   'title' | 'description' | 'owner' | 'priority' | 'module' | 'version' | 'productModel' | 'environment' | 'tags' | 'sampleChange'
 >
-export type Project = { id: number; name: string; parentId?: number }
+export type Project = {
+  id: number; name: string; parentId?: number; testPlans?: TestPlan[]
+}
 export interface Workspace {
   actor: number
   issues: Issue[]
@@ -60,6 +114,17 @@ export interface Workspace {
 export type IssueFields = Partial<Draft & Pick<Issue, 'state'>>
 type Target = Pick<Issue, 'id'> & Partial<Pick<Issue, 'rev'>>
 export type Change =
+  | { kind: 'testPlan'; action: 'create'; name: string; details?: TestPlanDetails }
+  | ({ kind: 'testPlan'; planId: number; rev: number } & (
+      | { action: 'settings'; name: string; details: TestPlanDetails }
+      | { action: 'copy'; name: string; details: TestPlanDetails }
+      | { action: 'rename'; name: string }
+      | { action: 'saveCase'; caseId?: number; fields: CaseFields }
+      | { action: 'execute'; caseId: number; result: number; note?: string; stepResults?: StepResult[] }
+      | { action: 'bulk'; caseIds: number[]; patch: {
+          assignee?: number | null; priority?: number | null; result?: number; note?: string
+        } }
+    ))
   | { kind: 'create'; fields: IssueFields & Pick<Issue, 'title'> }
   | { kind: 'edit'; targets: Required<Target>[]; fields: IssueFields }
   | { kind: 'archivePlan'; targets: Required<Target>[]; plan: PlanFields; basedOn?: number }

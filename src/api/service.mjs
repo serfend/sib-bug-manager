@@ -40,6 +40,8 @@ export async function startService({
     }
     next()
   })
+  // A full 50-step case can exceed 128 KB with multi-byte descriptions and expectations.
+  app.post('/team/api/changes', express.json({ limit: '640kb' }))
   app.use(express.json({ limit: '128kb' }))
   app.get('/api/health', (_, res) =>
     res.json({ service: 'SibTrack', protocol: 1, teamOnly: true, frontend: !!frontend }),

@@ -94,6 +94,7 @@ const migrations = [
     ALTER TABLE projects ADD COLUMN "parentId" integer
       REFERENCES projects(id) CHECK ("parentId" <> id);
   `,
+  `ALTER TABLE projects ADD COLUMN "testPlans" text;`,
 ]
 
 /** @param {import('./transaction.js').Transaction} tx @param {boolean} migrate */

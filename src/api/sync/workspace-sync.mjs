@@ -15,6 +15,7 @@ export function committedChange(input, result) {
       return { seen: input.actor }
     case 'project':
     case 'rename':
+    case 'testPlan':
       return { directory: true }
   }
 }
