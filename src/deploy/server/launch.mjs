@@ -4,6 +4,7 @@ import { createServer } from 'node:net'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parseEnv } from 'node:util'
 import { serve } from '../../api/serve.mjs'
+import { localOrigin, runningVersion } from './running.mjs'
 
 const settings = new Set([
   'HOST', 'PORT', 'SIB_NO_BROWSER', 'SIB_DB', 'SIB_ATTACHMENT_ROOT', 'SIB_SETUP_KEY',
@@ -58,12 +59,6 @@ function checkStorage(dist, path) {
     throw Error('数据库和附件不能存放在公开的 dist 目录内，请检查 server.env。')
 }
 
-function localOrigin(host, port) {
-  if (host === '::1' || host === '::') return 'http://[::1]:' + port
-  if (host === 'localhost') return 'http://localhost:' + port
-  if (host === '127.0.0.1' || host === '0.0.0.0') return 'http://127.0.0.1:' + port
-}
-
 async function alreadyRunning(host, port, version) {
   if (!port) return false
   // Check before opening or migrating a database on a second double-click.
@@ -77,19 +72,10 @@ async function alreadyRunning(host, port, version) {
   } catch (error) {
     if (error.code !== 'EADDRINUSE') throw Error('无法监听 ' + host + ':' + port + '，请检查 HOST、PORT 和权限。')
   }
-  const origin = localOrigin(host, port)
-  if (origin) {
-    const options = { signal: AbortSignal.timeout(2000), redirect: 'error' }
-    const get = async (path) => {
-      const response = await fetch(origin + path, options)
-      if (response.ok) return response.json()
-    }
-    const health = await get('/api/health').catch(() => null)
-    if (health?.service === 'SibTrack' && health.protocol === 1 && health.teamOnly && health.frontend) {
-      const current = await get('/version.json').catch(() => null)
-      if (current?.version === version) return true
-    }
-  }
+  const current = await runningVersion(localOrigin(host, port))
+  if (current === version) return true
+  if (current)
+    throw Error(`端口 ${port} 已被占用，正在运行 SibTrack ${current}。请先停止原服务并备份数据，再启动 ${version}。`)
   throw Error(`端口 ${port} 已被占用。请先停止原服务，或在 server.env 中修改 PORT 后重试。`)
 }
 

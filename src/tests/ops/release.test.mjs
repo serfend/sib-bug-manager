@@ -6,8 +6,23 @@ import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import test from 'node:test'
 import { path7za } from '7zip-bin'
+import { localOrigin, runningVersion } from '../../deploy/server/running.mjs'
 
 const shortcuts = join(import.meta.dirname, '../../tools/shortcuts.mjs')
+
+test('the local release check reports the installed server, not a newer web update', async t => {
+  const origin = localOrigin('0.0.0.0', 18423)
+  assert.equal(origin, 'http://127.0.0.1:18423')
+  assert.equal(localOrigin('remote.example', 18423), undefined)
+  const health = { service: 'SibTrack', protocol: 1, teamOnly: true, frontend: true }
+  const info = { version: '1.2.3' }
+  t.mock.method(globalThis, 'fetch', async url => Response.json(url === origin + '/api/health' ? health : info))
+  assert.equal(await runningVersion(origin), '1.2.3')
+  info.baseVersion = '1.2.2'
+  assert.equal(await runningVersion(origin), '1.2.2')
+  health.frontend = false
+  assert.equal(await runningVersion(origin), undefined)
+})
 
 test('a failed desktop build does not consume a release; the server ZIP runs outside the project', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'sib release '))
@@ -35,8 +50,9 @@ test('a failed desktop build does not consume a release; the server ZIP runs out
   writeFileSync(join(root, 'release/backend/postgres.cjs'), 'Test CLI')
   writeFileSync(join(root, 'release/backend/private.sqlite'), 'Not for distribution')
   const output = join(root, 'release')
+  const releaseEnv = { ...env, SIB_NO_PAUSE: '1', PORT: '0' }
   const run = (...args) => spawnSync(process.execPath, [shortcuts, 'release', ...args], {
-    cwd: root, env: { ...env, SIB_NO_PAUSE: '1' }, windowsHide: true, encoding: 'utf8', timeout: 30000,
+    cwd: root, env: releaseEnv, windowsHide: true, encoding: 'utf8', timeout: 30000,
   })
   const read = (file) => JSON.parse(readFileSync(join(root, file), 'utf8'))
   const failed = run()
@@ -61,6 +77,7 @@ test('a failed desktop build does not consume a release; the server ZIP runs out
     'dist', 'postgres.cjs', 'runtime', 'server.cjs', 'server.env.example', 'start.bat',
   ])
   const ready = join(output, 'SibTrack-Server-1.2.10')
+  assert.ok(retry.stdout.includes(join(ready, 'start.bat')))
   assert.deepEqual(readdirSync(ready, { recursive: true }).sort(), readdirSync(dir, { recursive: true }).sort())
   for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue
@@ -100,10 +117,12 @@ test('a failed desktop build does not consume a release; the server ZIP runs out
     assert.match(again.output, /未启动新实例/)
     assert.ok(!existsSync(join(dir, 'data folder')))
     // Build both targets with the previous server still listening.
+    releaseEnv.PORT = port
     scripts['desktop:installer'] = `node -e "require('fs').writeFileSync('release/SibTrack-Setup-1.2.11-x64.exe','test')" --`
     writeFileSync(join(root, 'package.json'), JSON.stringify({ ...read('package.json'), scripts }))
     const all = run()
     assert.equal(all.status, 0, all.stdout + all.stderr)
+    assert.match(all.stderr, /仍在运行 SibTrack 1\.2\.10，尚未切换到 1\.2\.11/)
     assert.ok(existsSync(join(output, 'SibTrack-Server-1.2.11.zip')))
     assert.equal(read('release/SibTrack-Server-1.2.10/dist/version.json').version, '1.2.10')
     assert.equal(read('release/SibTrack-Server-1.2.11/dist/version.json').version, '1.2.11')
@@ -111,6 +130,7 @@ test('a failed desktop build does not consume a release; the server ZIP runs out
     const conflict = launch({ PORT: port, SIB_DB: 'data folder/sib.sqlite' }, upgrade)
     assert.equal(conflict.status, 1, conflict.output)
     assert.match(conflict.output, /端口 .* 已被占用/)
+    assert.match(conflict.output, /正在运行 SibTrack 1\.2\.10.*启动 1\.2\.11/)
     assert.ok(!existsSync(join(upgrade, 'data folder')))
     rmSync(join(dir, 'dist/assets/test.js'))
     const incomplete = launch({ PORT: port })

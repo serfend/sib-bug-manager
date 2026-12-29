@@ -5,6 +5,7 @@ import {
 import { isAbsolute, join, resolve } from 'node:path'
 import { path7za } from '7zip-bin'
 import { buildSync } from 'esbuild'
+import { localOrigin, runningVersion } from '../deploy/server/running.mjs'
 import { stageVersion } from './version.mjs'
 
 function packageServer(stage, name, npm) {
@@ -35,7 +36,16 @@ function packageServer(stage, name, npm) {
   execFileSync(path7za, ['t', archive], { stdio: 'inherit' })
 }
 
-export function release(target, npm) {
+async function reportServer(name, version) {
+  console.log('服务端启动入口：' + resolve('release', name, 'start.bat'))
+  console.log('打包不会启动或替换正在运行的服务。升级前请停服、备份数据并核对 server.env 和数据库路径。')
+  const origin = localOrigin(process.env.HOST || '127.0.0.1', process.env.PORT ?? 18423)
+  const current = await runningVersion(origin)
+  if (current && current !== version)
+    console.warn(`注意：${origin} 仍在运行 SibTrack ${current}，尚未切换到 ${version}。请运行上面的 start.bat 后访问 ${origin}/version.json 核对。`)
+}
+
+export async function release(target, npm) {
   mkdirSync('release', { recursive: true })
   const stage = mkdtempSync(join('release', '.pending-'))
   let pendingWebVersion = false
@@ -69,6 +79,7 @@ export function release(target, npm) {
     pendingWebVersion = false
     console.log(`SibTrack ${version} 发布完成：`)
     for (const name of artifacts) console.log(resolve('release', name))
+    if (server) await reportServer(server, version)
   } finally {
     rmSync(stage, { recursive: true, force: true, maxRetries: 3 })
     if (pendingWebVersion) rmSync('dist/version.json', { force: true })

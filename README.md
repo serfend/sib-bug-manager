@@ -97,6 +97,8 @@ npm run desktop
 | `release/SibTrack-Server-<版本>/` | 与 ZIP 内容一致的本机启动目录，直接运行其中的 `start.bat`，无需再解压。不会覆盖同名目录。 |
 | `release/SibTrack-Setup-<版本>-x64.exe` | Windows 安装包。连接共享服务时，按[桌面端说明](docs/architecture/desktop.md)设置 `SIB_SERVER_URL` 后启动。 |
 
+**发布不等于切换服务**。脚本不会停止或替换运行中的进程。若在本机检测到其他版本，会显示当前版本和新版本。升级时先停止旧服务、备份数据和附件，核对新目录的 `server.env` 与实际数据路径（不会自动复制旧配置或数据库），再运行新目录的 `start.bat`。访问 [版本接口](http://127.0.0.1:18423/version.json) 确认切换，非默认端口请替换地址。服务端版本以 `baseVersion` 为准，旧包没有该字段时看 `version`。
+
 默认或 `all` 同时发布两端；`backend` 只发布服务端（含网页），`desktop` 只发布 PC 端。每次成功后按 `npm version patch` 规则更新 `package.json` 和 `package-lock.json` 一次，失败不升版，不提交 Git、不打标签、不上传。仅刷新网页用 `frontend`，仅构建独立 API 用 `npm run build:backend`，这两项不升版。
 
 **按环境发布客户端**：先按[客户端发布说明](app-builder/README.md)设置测试服、正式服的 HTTPS 地址和工具链，再执行 `.\scripts\release.bat clients --skip-ipa`。去掉 `--skip-ipa` 时，Windows 会推送临时 GitHub 分支，用 macOS Actions 构建未签名 IPA。单渠道可用 `.\scripts\release.bat apk dev`、`exe prod` 或 `ipa prod`。这些入口按批次升一次次版本，产物在 `app-builder/dist/`，不包含服务端。
