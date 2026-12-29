@@ -1,5 +1,5 @@
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowRight, BookOpen, Bug, ClipboardCheck, ClipboardPenLine, Copy, Ellipsis, FileChartColumn, Funnel, History, Link2, ListChecks, Pencil, Plus, X } from 'lucide-react'
+import { ArrowRight, BookOpen, Bug, ClipboardCheck, ClipboardPenLine, Copy, Ellipsis, FileChartColumn, Funnel, History, Link2, ListChecks, Pencil, Plus, Snowflake, X } from 'lucide-react'
 import { BrowseMemory, useBrowse } from '../../core/journey'
 import { baselinePage, libraryPage } from '../../core/navigation'
 import { isProblemResult } from './run-evidence.mjs'
@@ -9,6 +9,9 @@ import { issueKey, priorities } from '../../../../shared/workspace.mjs'
 import { planProgress } from './plan-metrics.mjs'
 import { PlanReport } from './plan-report'
 import { TestLibrary } from './test-library'
+import { TestBaselines } from './baselines'
+import { FreezeBaseline } from './baseline-dialogs'
+import { freezeError } from './baseline-rules'
 import { PlanSettings } from './plan-settings'
 import { CaseDefects } from './case-defects'
 import { BulkCases } from './bulk-cases'
@@ -366,6 +369,7 @@ export function TestPlans({ page, plan, issues, select, create, children, saved,
   const [focusCase, focus] = useBrowse('focusCase', arrival?.caseId)
   const [form, edit] = useState<Form>()
   const [mode, configure] = useState<'create' | 'settings' | 'copy'>()
+  const [freezing, freeze] = useState<TestPlan>()
   const editable = canCollaborate(user)
   const plans = project.testPlans ?? []
   const [listing, list] = useBrowse('listing', !plan && plans.length > 1)
@@ -387,7 +391,7 @@ export function TestPlans({ page, plan, issues, select, create, children, saved,
       if (page === libraryPage || page === baselinePage) choose(id)
       else if (mode !== 'settings') { pick(id); show(0) }
     }} />
-  if (page === libraryPage) {
+  if (page === libraryPage || page === baselinePage) {
     const selected = plans.find((p) => p.id === target)
     const library = page === libraryPage
     const heading = (showTarget: boolean) =>
@@ -401,7 +405,8 @@ export function TestPlans({ page, plan, issues, select, create, children, saved,
         </label> : createPlan)}
       </div>
     return <>
-      <TestLibrary plan={selected} initial={arrival?.library} selectPlan={openPlan} heading={heading} />
+      {library ? <TestLibrary plan={selected} initial={arrival?.library} selectPlan={openPlan} heading={heading} /> :
+        <>{heading(true)}<TestBaselines plan={selected} initialBaseline={arrival?.baseline} selectPlan={openPlan} /></>}
       {settings}
     </>
   }
@@ -433,6 +438,7 @@ export function TestPlans({ page, plan, issues, select, create, children, saved,
   ]
   if (plan.cases.length && (project.libraryAccess ?? 'maintain') === 'maintain')
     actions.push({ name: '从库选用', icon: BookOpen, run: () => visitPlan({ project: project.id, plan: plan.id }, libraryPage) })
+  if (!freezeError(plan)) actions.push({ name: '冻结基线', icon: Snowflake, run: () => freeze(plan) })
   return <>
     <div className="heading plan-head">
       <h1>测试计划</h1>
@@ -470,6 +476,8 @@ export function TestPlans({ page, plan, issues, select, create, children, saved,
       focusCase={focusCase} clearFocus={() => focus(undefined)} /> :
       tab === 1 ? children : <PlanReport key={plan.id} plan={plan} issues={issues} progress={progress} />}
     {form && editable && <CaseForm form={form} plan={plan} close={() => edit(undefined)} />}
+    {freezing && editable && <FreezeBaseline original={freezing} plan={plan} close={() => freeze(undefined)}
+      saved={(id) => visitPlan({ project: project.id, plan: plan.id, baseline: id }, baselinePage)} />}
     {settings}
   </>
 }

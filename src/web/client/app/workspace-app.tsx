@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Bug,
   ChartNoAxesCombined,
+  ClipboardCheck,
   ChevronRight,
   ChevronsUpDown,
   CircleHelp,
@@ -383,6 +384,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
             <div className="nav-title">测试</div>
             {item(pages[5], ListChecks)}
             {(project.libraryAccess !== 'none' || !!user.libraryShares?.length) && item(libraryPage, BookOpen)}
+            {item(baselinePage, ClipboardCheck)}
             <div className="nav-title">质量</div>
             {item(pages[2], Layers)}
             {item(pages[3], ChartNoAxesCombined)}

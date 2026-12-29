@@ -1,0 +1,169 @@
+.baselines,
+.baseline-form,
+.baseline-decision {
+  color: var(--body);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.baseline-hint {
+  color: #945c09;
+  margin-bottom: 14px;
+}
+.baseline-layout {
+  display: grid;
+  grid-template-columns: minmax(200px, 26%) minmax(0, 1fr);
+  border-top: 1px solid var(--line);
+  gap: 24px;
+}
+.baseline-list {
+  max-height: 65vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-right: 1px solid var(--line);
+}
+.baseline-list button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 2px;
+  width: 100%;
+  padding: 12px 14px;
+  text-align: left;
+  white-space: normal;
+  border-bottom: 1px solid var(--line);
+  border-left: 3px solid transparent;
+}
+.baseline-list button:hover { background: var(--subtle); }
+.baseline-list button[aria-pressed="true"] {
+  background: var(--soft);
+  border-left-color: var(--blue);
+}
+.baseline-list strong {
+  font-size: 14px;
+  color: var(--ink);
+}
+.baseline-list button[aria-pressed="true"] strong { color: var(--blue); }
+.baseline-heading,
+.baseline-progress,
+.baseline-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px 14px;
+  flex-wrap: wrap;
+}
+.baseline-detail { min-width: 0; }
+.baseline-heading { margin: 14px 0 8px; }
+.baseline-heading h3 {
+  min-width: 0;
+  margin: 0;
+  font-size: 16px;
+  color: var(--ink);
+}
+.baseline-heading .btn { margin-left: auto; }
+.baseline-meta {
+  color: var(--muted);
+  gap: 3px 14px;
+}
+.baseline-description,
+.baseline-comment {
+  margin-top: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.baseline-progress {
+  font-variant-numeric: tabular-nums;
+  margin: 14px 0;
+}
+.baseline-progress progress {
+  flex: 1;
+  min-width: 48px;
+  width: 0;
+  max-width: 240px;
+  height: 10px;
+  accent-color: var(--blue);
+}
+:is(.baselines, .baseline-form, .baseline-decision) :is([data-status="通过"], [data-status="已通过"]) {
+  color: #087a62;
+}
+:is(.baselines, .baseline-form, .baseline-decision) :is([data-status="驳回"], [data-status="已驳回"]) {
+  color: #b13232;
+}
+.baselines [data-status="评审中"] { color: #945c09; }
+.baseline-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  padding: 11px 0;
+}
+.baseline-item .link {
+  display: block;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  margin-block: 3px;
+}
+.baseline-item .btn { min-height: 32px; padding-inline: 9px; }
+.baseline-item .baseline-comment,
+.baseline-decision {
+  padding-left: 10px;
+  border-left: 2px solid var(--edge);
+}
+.baseline-decision { margin-block: 12px; }
+.baseline-source { color: var(--ink); font-weight: 500; }
+.baseline-preview { margin: 4px 0 14px; }
+.baseline-preview summary {
+  color: var(--blue);
+  cursor: pointer;
+}
+.baseline-preview > div {
+  max-height: 156px;
+  overflow: auto;
+  margin-top: 6px;
+}
+.baseline-preview > div > div { padding: 3px 0; }
+.baseline-form .warning button,
+.baseline-form.warning button { display: block; }
+#baseline-review fieldset {
+  border: 0;
+  padding: 0;
+  margin: 16px 0 10px;
+  min-width: 0;
+}
+#baseline-review legend { font-weight: 500; padding: 0; }
+#baseline-review fieldset label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  margin-right: 20px;
+  cursor: pointer;
+}
+#baseline-review input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--blue);
+}
+@media (max-width: 900px) {
+  .baseline-layout { gap: 14px; }
+  .baseline-heading h3 { flex-basis: 100%; }
+  .baseline-tools .grow { display: none; }
+  .baseline-tools .btn { margin-left: auto; }
+}
+@media (max-width: 700px) {
+  .baseline-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .baseline-list {
+    max-height: 176px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .baseline-list button { padding: 8px 10px; }
+  .plan-tools.baseline-tools select { flex: 1 1 42%; }
+  .baseline-progress { column-gap: 8px; }
+  .baseline-item { align-items: start; }
+  .baseline-item .btn { min-height: 38px; }
+}
