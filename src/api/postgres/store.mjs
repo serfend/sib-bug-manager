@@ -11,6 +11,7 @@ import { openPostgres } from './connection.mjs'
 import { eventTransport, members, projects, requireSession, teamWriter } from './team.mjs'
 import { postgresAccounts } from './accounts.mjs'
 import { postgresAttachments } from './attachments.mjs'
+import { postgresStepEvidence } from './step-evidence.mjs'
 import { loadIssues, saveChanges } from './issues.mjs'
 import { libraryPage, librarySearch, loadLibrary } from './library.mjs'
 
@@ -156,6 +157,7 @@ export async function openTeamPostgres(url) {
     return {
       accounts: postgresAccounts(db),
       attachments: await postgresAttachments(db),
+      stepEvidence: postgresStepEvidence(db),
       eventTransport: eventTransport(db),
       close: db.close,
       /** @param {Member | undefined} _actor @param {string} session */

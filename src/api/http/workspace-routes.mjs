@@ -6,6 +6,7 @@ import { committedChange, createWorkspaceSync } from '../sync/workspace-sync.mjs
 import { openWorkspaceEvents } from '../sync/workspace-events.mjs'
 import { installAccounts } from './accounts.mjs'
 import { mountAttachments } from './attachments.mjs'
+import { mountStepEvidence } from './step-evidence.mjs'
 import { createEventStreams } from './event-streams.mjs'
 
 export async function mountWorkspace(app, store, transport, issueNotifications, updates) {
@@ -55,6 +56,7 @@ export async function mountWorkspace(app, store, transport, issueNotifications, 
     req.recheckAccess()
     next()
   })
+  mountStepEvidence(router, store, accounts)
   mountAttachments(router, { ...store, broadcast })
   app.use('/team', router)
   const events = await openWorkspaceEvents({

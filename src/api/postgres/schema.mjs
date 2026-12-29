@@ -1,5 +1,6 @@
 // @ts-check
 import { randomBytes } from 'node:crypto'
+import { stepEvidenceSchema } from './step-evidence.mjs'
 
 // Append only. Entry i is recorded as version i + 1 in the same transaction.
 const migrations = [
@@ -114,6 +115,7 @@ const migrations = [
   `ALTER TABLE projects ADD COLUMN "defectProfile" text CHECK ("defectProfile" = 'gsx');`,
   `ALTER TABLE projects ADD COLUMN baselines text;`,
   `ALTER TABLE projects ADD COLUMN "libraryPolicy" text;`,
+  stepEvidenceSchema,
 ]
 
 /** @param {import('./transaction.js').Transaction} tx @param {boolean} migrate */
