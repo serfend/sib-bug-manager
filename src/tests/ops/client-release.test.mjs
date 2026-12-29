@@ -55,7 +55,7 @@ test('all six clients commit one minor version only after the last artifact succ
   const previous = process.cwd()
   const root = mkdtempSync(join(tmpdir(), 'sib client release '))
   const product = 'app-builder/common/product.json'
-  const env = ['SIB_DEV_SERVER_URL', 'SIB_PROD_SERVER_URL']
+  const env = ['SIB_DEV_SERVER_URL', 'SIB_PROD_SERVER_URL', 'SIB_HOT_SIGNING_KEY']
   const old = env.map(key => process.env[key])
   t.after(() => {
     process.chdir(previous)
@@ -68,6 +68,7 @@ test('all six clients commit one minor version only after the last artifact succ
   process.chdir(root)
   process.env.SIB_DEV_SERVER_URL = 'https://dev.test'
   process.env.SIB_PROD_SERVER_URL = 'https://prod.test'
+  delete process.env.SIB_HOT_SIGNING_KEY
   const pkg = { name: 'fixture', version: '1.2.9' }
   writeFileSync('package.json', JSON.stringify(pkg))
   writeFileSync('package-lock.json', JSON.stringify({ ...pkg, packages: { '': pkg }, lockfileVersion: 3 }))
@@ -75,7 +76,10 @@ test('all six clients commit one minor version only after the last artifact succ
   copyFileSync(resolve(previous, product), product)
   const read = file => JSON.parse(readFileSync(file))
   const initial = read(product)
-  const npm = args => process.platform === 'win32'
+  mkdirSync('dist/assets', { recursive: true })
+  writeFileSync('dist/index.html', '<script src="/assets/test.js"></script>')
+  writeFileSync('dist/assets/test.js', '/* app */')
+  const npm = args => args === 'build:frontend' ? undefined : process.platform === 'win32'
     ? execFileSync('cmd.exe', ['/d', '/c', 'npm.cmd', ...args])
     : execFileSync('npm', args)
   const artifact = channel => (stage, clients) => {
@@ -90,14 +94,16 @@ test('all six clients commit one minor version only after the last artifact succ
   const builders = { apk: artifact('apk'), exe: artifact('exe'), ipa: () => {} }
   const run = () => releaseClients('clients', [], npm, builders)
   assert.throws(run, /缺少有效产物.*ipa/)
+  assert.equal(readdirSync('dist').includes('version.json'), false)
   assert.deepEqual(readdirSync('release'), [])
   assert.deepEqual(read(product), initial)
   assert.equal(read('package.json').version, '1.2.9')
   assert.equal(read('package-lock.json').version, '1.2.9')
   builders.ipa = artifact('ipa')
   run()
-  assert.deepEqual(readdirSync('app-builder/dist').sort(), ['dev', 'prod'].flatMap(p =>
-    ['apk', 'exe', 'ipa'].map(ext => initial.artifact_base_name + '-v1.3.0-' + p + '.' + ext)))
+  assert.deepEqual(readdirSync('app-builder/dist').sort(), ['SibTrack-HotUpdate-1.3.0.sibhot', ...['dev', 'prod'].flatMap(p =>
+    ['apk', 'exe', 'ipa'].map(ext => initial.artifact_base_name + '-v1.3.0-' + p + '.' + ext))].sort())
+  assert.equal(read('dist/version.json').version, '1.3.0')
   assert.equal(read('package.json').version, '1.3.0')
   assert.equal(read('package-lock.json').packages[''].version, '1.3.0')
   assert.equal(read(product).build_number, initial.build_number + 1)

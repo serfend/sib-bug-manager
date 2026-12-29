@@ -55,6 +55,8 @@ $env:SIB_BUILDER_TOOLS = (Resolve-Path '..\jx3baobao\app-builder\.tools').Path
 
 版本源是仓库根目录 `package.json`。客户端发布按 `npm version minor` 升版（例如 `1.2.2 → 1.3.0`），整批共享同一版本和内部构建号。全部成功后才更新 `package.json`、`package-lock.json` 和 [product.json](common/product.json) 中的构建号及客户端发布历史。失败不升版，不覆盖已有同名产物。不要在同一个工作目录并行打包。
 
+每次升版同时在 `app-builder/dist/` 生成一个 `SibTrack-HotUpdate-<版本>.sibhot`，不分测试服和正式服，仅更新网页。发布机需与目标完整服务端使用相同的发布签名密钥；密钥管理、适用范围和恢复步骤见[网页热更新](../README.md#网页热更新)。
+
 ## 签名与远端
 
 - Android 8.0+：首次构建自动生成本项目独立的签名文件。**在对外分发前备份整个 `app-builder/apk/signing/` 目录**。它包含私钥与明文密码，不纳入 Git。换机要先恢复，换密钥后无法直接覆盖安装。已有密钥可放入该目录，在 `signing.json` 中填写 `file`（文件名）、`alias`、`password`，密钥密码不同时另填 `keyPassword`。

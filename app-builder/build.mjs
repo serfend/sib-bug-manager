@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { stageVersion } from '../src/tools/version.mjs'
+import { buildHotPackage, hotPackageName } from '../src/tools/hot-release.mjs'
 import { buildApk } from './apk/build.mjs'
 import { buildIpa } from './ipa/build.mjs'
 
@@ -46,7 +47,6 @@ function environment(profile, product) {
 
 function buildExe(stage, clients, npm) {
   const pkg = read('package.json')
-  npm('build:frontend', { VITE_API_HOST: '' })
   for (const { profile, name, serverUrl, windows, version, base } of clients) {
     const dir = join(stage, 'windows-' + profile)
     const config = join(stage, profile + '.json')
@@ -77,6 +77,7 @@ export function releaseClients(target, flags, npm, build = builders) {
   const { profiles, channels, check } = selectChannels(target, flags)
   mkdirSync('release', { recursive: true })
   const stage = mkdtempSync(join('release', '.clients-'))
+  let pendingWebVersion = false
   try {
     const { version, commit } = stageVersion(stage, npm, 'minor', [manifest])
     const product = read(join(stage, 'product.json'))
@@ -89,6 +90,7 @@ export function releaseClients(target, flags, npm, build = builders) {
       base: `${product.artifact_base_name}-v${version}-${profile}`,
     }))
     const artifacts = channels.flatMap(channel => clients.map(client => client.base + '.' + channel))
+    artifacts.push(hotPackageName(version))
     console.log(`SibTrack ${version} (#${buildNumber})`)
     for (const { profile, serverUrl } of clients) console.log(profile + ': ' + serverUrl)
     console.log(artifacts.join('\n'))
@@ -97,6 +99,9 @@ export function releaseClients(target, flags, npm, build = builders) {
     if (check) return
     product.release_versions.push(version)
     writeFileSync(join(stage, 'product.json'), json(product))
+    npm('build:frontend', { VITE_API_HOST: '' })
+    buildHotPackage(stage, version)
+    pendingWebVersion = true
     for (const channel of channels) {
       build[channel](stage, clients, npm)
       for (const { base } of clients) {
@@ -107,8 +112,10 @@ export function releaseClients(target, flags, npm, build = builders) {
     }
     mkdirSync(output, { recursive: true })
     commit(output, artifacts)
+    pendingWebVersion = false
     console.log('客户端发布完成：' + resolve(output))
   } finally {
+    if (pendingWebVersion) rmSync('dist/version.json', { force: true })
     rmSync(stage, { recursive: true, force: true, maxRetries: 3 })
   }
 }
