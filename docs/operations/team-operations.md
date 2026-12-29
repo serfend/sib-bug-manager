@@ -2,6 +2,19 @@
 
 单机、单 API 实例、SQLite WAL、内置附件。沿用独立发布产物，Nginx 同源提供 Web 和 API；只发布 `127.0.0.1:18080`，不修改防火墙或系统服务。以下以 Linux、Docker Engine 28+（[回环端口注意事项](https://docs.docker.com/engine/network/port-publishing/)）、Compose v2.24+、Node 22.13+ 为例。使用本地磁盘，不把 WAL 库放在网络共享盘上。
 
+## 默认 SSH 服务器（Windows）
+
+在项目根目录运行 `.\scripts\deploy-ssh.ps1 --check` 可离线查看默认目标；运行 `.\scripts\deploy-ssh.ps1` 登录，或在命令后附加远程命令。登录不会自动发布或重启服务。
+
+默认目标取自本机 `.data/deploy/ssh_config` 的 `Host default`（`HostName`、`User`、`Port`）。首次连接时请核对主机指纹，按提示登录。主机已在 `known_hosts` 中且账号、地址和端口都匹配时，脚本才使用当前 Windows 用户加密保存的密码。更新密码可在 PowerShell 中执行：
+
+```powershell
+$target = .\scripts\deploy-ssh.ps1 --check
+Get-Credential -UserName $target -Message 'SibTrack SSH' | Export-Clixml .data/deploy/credential.xml
+```
+
+`.data/deploy/` 不提交、不上传到服务器。SSH 账号与下文的应用初始化密钥相互独立。
+
 ## 首次部署
 
 在干净的构建工作区执行，保留锁文件。使用默认 `src/web/public/config.js`，不要配置 `VITE_API_HOST` 或改写 `apiHost`。不需要构建桌面安装包。
