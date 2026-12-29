@@ -1,0 +1,33 @@
+.library-switcher {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 12px;
+  font-size: 13px;
+  color: var(--body);
+}
+.library-switcher :is(strong, select) {
+  min-width: 0;
+  max-width: min(320px, 70%);
+}
+.library-switcher > span,
+.library-grants small {
+  color: var(--muted);
+}
+.library-switcher > .btn {
+  margin-left: auto;
+}
+.library-grants {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.library-grants :is(label, select) {
+  min-width: 0;
+  max-width: 100%;
+}
+.library-grants small {
+  line-height: 1.65;
+}

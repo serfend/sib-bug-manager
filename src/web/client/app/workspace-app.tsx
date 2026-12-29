@@ -18,6 +18,7 @@ import {
   Plus,
   Settings,
   Share2,
+  BookOpen,
   ListChecks,
   type LucideIcon,
   UsersRound,
@@ -265,7 +266,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       const result = await apiFetch('changes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...input, actor: user.id, project: project.id }),
+        body: JSON.stringify({ ...input, actor: user.id,
+          project: input.kind === 'testLibrary' && input.action === 'save' ? input.project ?? project.id : project.id }),
       })
       const response = await result.json()
       if (!result.ok) {
@@ -380,6 +382,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
             {item(pages[1], Bug)}
             <div className="nav-title">测试</div>
             {item(pages[5], ListChecks)}
+            {(project.libraryAccess !== 'none' || !!user.libraryShares?.length) && item(libraryPage, BookOpen)}
             <div className="nav-title">质量</div>
             {item(pages[2], Layers)}
             {item(pages[3], ChartNoAxesCombined)}

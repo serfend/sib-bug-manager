@@ -1,5 +1,5 @@
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowRight, Bug, ClipboardCheck, ClipboardPenLine, Copy, Ellipsis, FileChartColumn, Funnel, History, Link2, ListChecks, Pencil, Plus, X } from 'lucide-react'
+import { ArrowRight, BookOpen, Bug, ClipboardCheck, ClipboardPenLine, Copy, Ellipsis, FileChartColumn, Funnel, History, Link2, ListChecks, Pencil, Plus, X } from 'lucide-react'
 import { BrowseMemory, useBrowse } from '../../core/journey'
 import { baselinePage, libraryPage } from '../../core/navigation'
 import { isProblemResult } from './run-evidence.mjs'
@@ -8,6 +8,7 @@ import { canCollaborate } from '../../../../shared/permissions.mjs'
 import { issueKey, priorities } from '../../../../shared/workspace.mjs'
 import { planProgress } from './plan-metrics.mjs'
 import { PlanReport } from './plan-report'
+import { TestLibrary } from './test-library'
 import { PlanSettings } from './plan-settings'
 import { CaseDefects } from './case-defects'
 import { BulkCases } from './bulk-cases'
@@ -284,6 +285,8 @@ function Runs({ plan, issues, edit, create, focusCase, clearFocus, arrival, repo
         </button>
       </div>}
       {!cases.length && <div className="empty"><ListChecks />{plan.cases.length ? '无匹配用例' : '暂无用例'}
+        {!plan.cases.length && editable && (project.libraryAccess ?? 'maintain') === 'maintain' &&
+          <button className="link" onClick={() => visitPlan({ project: project.id, plan: plan.id }, libraryPage)}>从库选用</button>}
         {!!plan.cases.length && <button className="link" onClick={() => {
           search(''); filter(''); choose(''); setPriority(''); setAssignee(''); setSelection(undefined); clearFocus()
         }}>清空用例筛选</button>}
@@ -381,8 +384,27 @@ export function TestPlans({ page, plan, issues, select, create, children, saved,
   const createPlan = editable && <button className="btn" onClick={() => configure('create')}><Plus size={16} />新建计划</button>
   const settings = mode && editable && <PlanSettings mode={mode} plan={plan} close={() => configure(undefined)}
     select={(id) => {
-      if (mode !== 'settings') { pick(id); show(0) }
+      if (page === libraryPage || page === baselinePage) choose(id)
+      else if (mode !== 'settings') { pick(id); show(0) }
     }} />
+  if (page === libraryPage) {
+    const selected = plans.find((p) => p.id === target)
+    const library = page === libraryPage
+    const heading = (showTarget: boolean) =>
+      <div className="heading plan-head">
+        <h1>{page}</h1><span className="grow" />
+        {showTarget && (plans.length ? <label className="plan-target">{library ? '规划到' : '来源计划'}
+          <select aria-label="切换测试计划" value={selected?.id ?? ''} onChange={(e) => choose(+e.target.value || undefined)}>
+            <option value="">选择计划</option>
+            {plans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </label> : createPlan)}
+      </div>
+    return <>
+      <TestLibrary plan={selected} initial={arrival?.library} selectPlan={openPlan} heading={heading} />
+      {settings}
+    </>
+  }
   if (!plan || listing) return <>
     <div className="heading plan-head"><h1>测试计划</h1>
       {plans.length > 0 && <select aria-label="切换测试计划" value="" onChange={(e) => pick(+e.target.value)}>
@@ -409,6 +431,8 @@ export function TestPlans({ page, plan, issues, select, create, children, saved,
     { name: '编辑计划', icon: Pencil, run: () => configure('settings') },
     { name: '复制计划', icon: Copy, run: () => configure('copy') },
   ]
+  if (plan.cases.length && (project.libraryAccess ?? 'maintain') === 'maintain')
+    actions.push({ name: '从库选用', icon: BookOpen, run: () => visitPlan({ project: project.id, plan: plan.id }, libraryPage) })
   return <>
     <div className="heading plan-head">
       <h1>测试计划</h1>
