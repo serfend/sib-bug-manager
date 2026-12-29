@@ -10,6 +10,7 @@ import { applySampleChange, sampleChangeAction } from './sample-change.mjs'
 import { dateError, defectLabels, gsxError, gsxFields } from '../../shared/defect-fields.mjs'
 import { validDefectText } from './defect-profile.mjs'
 import { applyTestLinks } from './test-links.mjs'
+import { changeDuplicate } from './duplicate-merge.mjs'
 
 export const maxIssueTargets = 100
 /** @satisfies {Record<keyof IssueFields, string>} */
@@ -229,6 +230,10 @@ export function mutateIssues(repository, input, context) {
   const { user, time } = context
   const { kind } = input
   if (kind === 'create') return createIssue(repository, input, context)
+  if (kind === 'duplicate') {
+    changeDuplicate(repository.issueChanges ?? repository, input, context)
+    return
+  }
   const { targets } = input
   check(
     ['edit', 'archivePlan', 'comment', 'watch'].includes(kind) &&

@@ -105,6 +105,8 @@ export type DefectFields = Partial<Record<DefectKey, string>> & {
 }
 export type WorkflowKey = 'legacy' | 'scrum' | 'kanban' | 'waterfall' | 'hybrid'
 export interface Issue extends DefectFields {
+  duplicateOf?: number
+  duplicateSources?: number[]
   workflow?: WorkflowKey
   defectProfile?: 'gsx'
   id: number
@@ -171,6 +173,7 @@ export type Change =
     ))
   | { kind: 'create'; fields: IssueFields & Pick<Issue, 'title'> }
   | { kind: 'edit'; targets: Required<Target>[]; fields: IssueFields }
+  | { kind: 'duplicate'; action: 'merge' | 'undo'; targets: [source: Required<Target>, primary: Required<Target>] }
   | { kind: 'archivePlan'; targets: Required<Target>[]; plan: PlanFields; basedOn?: number }
   | { kind: 'watch'; targets: Target[]; watch: boolean }
   | { kind: 'comment'; targets: Target[]; text: string }

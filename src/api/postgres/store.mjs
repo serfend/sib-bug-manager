@@ -79,7 +79,7 @@ async function mutate(tx, input, session, directory, events) {
     requireLibrary(actor, project, input)
     if (project && input.action !== 'access') library = await loadLibrary(tx, project.id, input)
   }
-  const targets = kind === 'edit' || kind === 'archivePlan' || kind === 'watch' || kind === 'comment'
+  const targets = kind === 'edit' || kind === 'duplicate' || kind === 'archivePlan' || kind === 'watch' || kind === 'comment'
     ? input.targets : []
   const ids = Array.isArray(targets) && targets.length <= maxIssueTargets
     ? targets.map((t) => t?.id).filter(Number.isSafeInteger) : []

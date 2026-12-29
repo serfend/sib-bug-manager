@@ -2,7 +2,7 @@ import type { Activity, Change, DefectFields, Issue, LibraryVersion, Member, Pro
 
 // Older clients may still submit member creation; the service rejects it explicitly.
 export type Mutation = (Change | { kind: 'member' }) & { actor: number; project?: number }
-export type IssueMutation = Extract<Mutation, { kind: 'create' | 'edit' | 'archivePlan' | 'comment' | 'watch' }>
+export type IssueMutation = Extract<Mutation, { kind: 'create' | 'edit' | 'duplicate' | 'archivePlan' | 'comment' | 'watch' }>
 // Staged per write, never part of the HTTP result or the synchronization journal.
 export type IssueEvent = Pick<Issue, 'id' | 'project' | 'rev' | 'workflow'> & {
   created?: true
@@ -15,7 +15,7 @@ export type MutationResult = number | undefined
 export type Snapshot = Omit<Workspace, 'actor'> & { actor: number | undefined }
 
 export type IssueColumns = Omit<Issue, keyof DefectFields | 'history' | 'tags' | 'followers' | 'planVersion' |
-  'productModel' | 'sampleChange' | 'workflow' | 'defectProfile'>
+  'productModel' | 'sampleChange' | 'workflow' | 'defectProfile' | 'duplicateOf' | 'duplicateSources'>
 export type IssueRow = IssueColumns & { extra: string | null }
 export type EventColumns = Omit<Activity, 'archivedPlan'>
 export type EventRow = {

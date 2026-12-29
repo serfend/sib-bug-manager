@@ -124,6 +124,7 @@ export function applyWorkspaceChange(repository, input, time, events) {
       return updateBaseline(repository, input, user, time)
     case 'create':
     case 'edit':
+    case 'duplicate':
     case 'archivePlan':
     case 'watch':
     case 'comment':

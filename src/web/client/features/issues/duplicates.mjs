@@ -28,6 +28,7 @@ export function profileSimilarity(a, b) {
 export function duplicateCandidates(issues) {
   const candidates = []
   for (const issue of issues) {
+    if (issue.duplicateOf) continue
     const profile = titleProfile(issue.title)
     if (profile) candidates.push({ issue, profile })
   }

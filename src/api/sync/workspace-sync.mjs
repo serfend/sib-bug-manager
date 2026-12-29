@@ -7,6 +7,7 @@ export function committedChange(input, result) {
     case 'create':
       return { issues: [result] }
     case 'edit':
+    case 'duplicate':
     case 'archivePlan':
     case 'comment':
     case 'watch':

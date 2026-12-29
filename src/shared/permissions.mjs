@@ -49,6 +49,11 @@ export function libraryAccess(member, project) {
 export const canAccept = (member, issue) =>
   canCollaborate(member) && (isAdmin(member) || member.role === tester || issue.reporter === member.id)
 
+/** @param {Member} member @param {Issue} source @param {Issue} primary */
+export const canManageDuplicate = (member, source, primary) =>
+  source.project === primary.project && hasAccess(member, source.project) &&
+  canAccept(member, source) && canAccept(member, primary)
+
 /** @param {Member} member @param {{ user: number }} file */
 export const canDeleteAttachment = (member, file) =>
   canCollaborate(member) && (isAdmin(member) || file.user === member.id)
@@ -66,6 +71,7 @@ export function canChange(member, kind) {
       return true
     case 'create':
     case 'edit':
+    case 'duplicate':
     case 'archivePlan':
     case 'testPlan':
     case 'testLibrary':
