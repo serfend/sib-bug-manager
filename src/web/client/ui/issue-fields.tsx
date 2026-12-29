@@ -41,10 +41,11 @@ export function Priority({ value, full = false }: { value: number; full?: boolea
   )
 }
 
-function reporterIds(issues: Issue[]) {
-  const ids = new Set<number>()
-  for (const { reporter } of issues) {
-    if (Number.isSafeInteger(reporter) && reporter > 0) ids.add(reporter)
+function personFilterIds(issues: Issue[], field: 'owner' | 'reporter', initial: number[] = []) {
+  const ids = new Set(initial)
+  for (const issue of issues) {
+    const id = issue[field]
+    if (Number.isSafeInteger(id) && id > 0) ids.add(id)
   }
   return [...ids]
 }
@@ -112,9 +113,11 @@ export function Picker({
   const options =
     choices ??
     (field === 'owner'
-      ? [...(ownerRequired ? [] : [0]), ...(filter ? members : members.filter(canCollaborate)).map((m) => m.id)]
+      ? filter
+        ? personFilterIds(issues, field, [0, ...members.map((m) => m.id)])
+        : [...(ownerRequired ? [] : [0]), ...members.filter(canCollaborate).map((m) => m.id)]
       : field === 'reporter'
-        ? reporterIds(issues)
+        ? personFilterIds(issues, field)
         : values[field].map((_, i) => i))
   return (
     <Popup
