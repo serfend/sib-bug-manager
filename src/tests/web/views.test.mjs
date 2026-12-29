@@ -64,6 +64,37 @@ test('an invalid reporter rejects the whole snapshot without affecting neighbori
   }
 })
 
+test('sample filters round trip independently and distinguish unspecified choices from no filter', () => {
+  const scoped = (filters) => ({ ...view, filters: { ...view.filters, ...filters } })
+  for (const sampleChanged of [0, 1, 2]) {
+    for (const sampleVerification of [0, 1, 2, 3]) {
+      const both = scoped({ sampleChanged, sampleVerification })
+      const records = [
+        saved,
+        { id: 'change', name: '样品变更', view: scoped({ sampleChanged }) },
+        { id: 'verification', name: '验证类型', view: scoped({ sampleVerification }) },
+        { id: 'sample', name: '样品复核', view: both },
+      ]
+      assert.deepEqual(parseViews(JSON.stringify(records), pages), records)
+      assert.equal(sameView(both, records[1].view), false)
+      assert.equal(sameView(both, records[2].view), false)
+    }
+  }
+  const unspecified = scoped({ sampleChanged: 2, sampleVerification: 3 })
+  assert.equal(sameView(unspecified, scoped({ sampleChanged: 1, sampleVerification: 3 })), false)
+  assert.equal(sameView(unspecified, scoped({ sampleChanged: 2, sampleVerification: 2 })), false)
+})
+
+test('invalid sample criteria reject the entire view, preserving other saved scopes', () => {
+  for (const [field, limit] of Object.entries({ sampleChanged: 3, sampleVerification: 4 })) {
+    for (const value of [-1, limit, 1.5, '0', '未注明', null, false, [0], {}]) {
+      const filters = { ...view.filters, sampleChanged: 0, sampleVerification: 0, [field]: value }
+      const invalid = { id: 'bad', name: '无效样品筛选', view: { ...view, filters } }
+      assert.deepEqual(parseViews(JSON.stringify([invalid, saved]), pages), [saved])
+    }
+  }
+})
+
 test('ignores corrupt storage and invalid snapshots without widening filters or hiding the title', () => {
   for (const raw of [null, '{}', '{', 'null', '[null,42]']) assert.deepEqual(parseViews(raw, pages), [])
   const invalid = [

@@ -34,7 +34,7 @@ import { canChange, canCollaborate } from '../../../../shared/permissions.mjs'
 import { personal, personalFilters } from '../../core/navigation'
 import { productModelText } from '../../../../shared/product-model.mjs'
 import { relative, stamp } from '../../core/time'
-import { targets, useApp, type Filter, type Issue, type Field } from '../../core/workspace'
+import { targets, useApp, type Filter, type FilterField, type Issue, type Field } from '../../core/workspace'
 import { IconButton, MenuItem, Popup } from '../../ui/controls'
 import { display, fields, Picker } from '../../ui/issue-fields'
 import { Metrics } from '../analytics/metrics'
@@ -132,7 +132,9 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
     if (selection.length !== selectedIds.length) select(selection.map((i) => i.id))
     if (pageNo !== current) jump(current)
   }, [selection, selectedIds, pageNo, current])
-  const extra = ['module', 'version', 'environment', 'tag', 'reporter'] as const
+  const extra = [
+    'module', 'version', 'environment', 'tag', 'reporter', 'sampleChanged', 'sampleVerification',
+  ] as const
   const active = Object.keys(filters) as (keyof Filter)[]
   const details = active.filter((k) => k === 'productModel' || extra.some((v) => k === v))
   function clearPage() {
@@ -147,7 +149,7 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
     patch({ filters: {}, q: '' })
     clearPage()
   }
-  function filter(field: Field, value: number) {
+  function filter(field: FilterField, value: number) {
     const next = { ...filters }
     if (value < 0) delete next[field]
     else next[field] = value
@@ -262,7 +264,7 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
             <Popup
               name="更多筛选"
               tip="更多筛选"
-              wide={260}
+              wide={288}
               className={'btn more' + (details.length ? ' chosen' : '')}
               trigger={
                 <>

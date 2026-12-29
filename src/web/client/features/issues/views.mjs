@@ -1,5 +1,6 @@
 import { environments, modules, priorities, states, tags, versions } from '../../../../shared/workspace.mjs'
 import { productModelError } from '../../../../shared/product-model.mjs'
+import { verificationLabels } from '../../../../shared/sample-change.mjs'
 
 export const sortKeys = /** @type {const} */ ([
   'id',
@@ -14,6 +15,12 @@ export const pageSizes = [10, 20, 50]
 export const nameLimit = 32
 export const viewKey = (user, project) => 'sib.views.v1.team.' + user + '.' + project
 
+// Personal views persist option indices, including the explicit "unspecified" choices.
+export const sampleFilterOptions = {
+  sampleChanged: ['是', '否', '未注明'],
+  sampleVerification: [verificationLabels.inVivo, verificationLabels.inVitro, verificationLabels.both, '未注明'],
+}
+
 const options = {
   state: states,
   priority: priorities,
@@ -21,6 +28,7 @@ const options = {
   version: versions,
   environment: environments,
   tag: tags,
+  ...sampleFilterOptions,
 }
 
 export function nameError(name, views, exceptId) {
