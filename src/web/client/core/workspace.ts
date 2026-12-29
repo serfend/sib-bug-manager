@@ -1,10 +1,12 @@
 import { createContext, useContext } from 'react'
 import type { Change, Issue, Member, Project } from '../../../shared/workspace-types'
+import type { PlanArrival } from './navigation'
 
 export type { Activity, Draft, Issue, Member, Project, Workspace } from '../../../shared/workspace-types'
 export type Field = 'state' | 'priority' | 'owner' | 'module' | 'version' | 'tag' | 'environment' | 'reporter'
 export type FilterField = Field | 'sampleChanged' | 'sampleVerification'
 export type Filter = Partial<Record<FilterField, number>> & { productModel?: string }
+export type Review = { order: number[]; step?: -1 | 1; column?: number }
 export const targets = (issues: Issue[]) => issues.map(({ id, rev }) => ({ id, rev }))
 
 export const Context = createContext<{
@@ -17,7 +19,9 @@ export const Context = createContext<{
   canLeaveDialog: React.RefObject<(() => boolean) | null>
   change: (input: Change, success?: string, onConflict?: () => void) => Promise<number | undefined>
   toast: (text: string) => void
-  open: (id: number) => void
+  open: (id: number, review?: Review) => void
   go: (page: string, filter?: Filter) => void
+  visitPlan: (target: PlanArrival, page?: string) => void
+  changePlanTab: (tab: number) => void
 }>(null!)
 export const useApp = () => useContext(Context)

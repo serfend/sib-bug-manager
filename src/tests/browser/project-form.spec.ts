@@ -153,7 +153,7 @@ test('a non-admin can only inspect project settings', async ({ page }) => {
   await button(page, '切换项目').click()
   await expect(button(page, '新建项目')).toHaveCount(0)
   await page.keyboard.press('Escape')
-  await button(page, '项目设置').click()
+  await button(page, '项目信息').click()
   await expect(projectName(page)).toBeDisabled()
   await expect(button(page, '保存')).toHaveCount(0)
   await projectName(page).evaluate((input: HTMLInputElement) => input.form!.requestSubmit())

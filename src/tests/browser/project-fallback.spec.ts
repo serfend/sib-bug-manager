@@ -53,7 +53,7 @@ async function start(page: Page, projects: number[]) {
 
 test('the first detail in the only visible project preserves personal scope and search', async ({ page }) => {
   const member = await start(page, [2])
-  await page.locator('nav button').filter({ hasText: '我负责的' }).click()
+  await page.locator('.issue-scopes button').filter({ hasText: '我负责的' }).click()
   const search = page.getByLabel('搜索缺陷')
   await search.fill('超时')
   await button(page, '数据中心超时').click()

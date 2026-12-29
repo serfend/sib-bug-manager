@@ -100,7 +100,8 @@ export function Board({
                   start(undefined)
                   over(-1)
                 }}
-                onClick={() => open(i.id)}
+                data-review-id={i.id} data-review-column={s}
+                onClick={() => open(i.id, { order: rows.map((row) => row.id), column: s })}
                 key={i.id}
               >
                 <span className="line">

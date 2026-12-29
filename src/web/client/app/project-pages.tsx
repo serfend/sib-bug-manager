@@ -2,6 +2,7 @@ import { ChevronRight, FolderKanban, FolderPlus, UserPlus } from 'lucide-react'
 import { issueKey } from '../../../shared/workspace.mjs'
 import { isAdmin } from '../../../shared/permissions.mjs'
 import { useApp, type Issue } from '../core/workspace'
+import { pages, pageTitle } from '../core/navigation'
 import { MemberAccess } from '../features/accounts/members'
 import { Metrics } from '../features/analytics/metrics'
 import { Analytics, ReleaseReview } from '../features/analytics/reports'
@@ -53,7 +54,7 @@ export function ProjectPages({ page, show, rows, switchProject }: SubprojectProp
   return (
     <section className="secondary">
       <div className="heading">
-        <h1>{page}</h1>
+        <h1>{pageTitle(page)}</h1>
         <div className="grow" />
         {page === '项目概览' && isAdmin(user) && (
           <button className="btn primary" onClick={() => show('新建子项目')}>

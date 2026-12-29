@@ -61,7 +61,7 @@ export function WorkspaceDialog({
         <p>测试工程师和项目管理员可验收所有可见缺陷。协作成员可验收自己创建的缺陷，观察员不能验收。</p>
         {!project.defectProfile && <p>未分配的缺陷开始处理时由操作人领取。</p>}
         <h3>项目范围</h3>
-        <p>只有已获授权的项目成员可以查看缺陷与附件。管理员在团队成员中管理项目权限。</p>
+        <p>只有已获授权的项目成员可以查看缺陷与附件。管理员在项目成员中管理项目权限。</p>
       </Modal>
     )
   return (
@@ -141,7 +141,7 @@ function ProjectDialog({ title, close, switchProject }: ProjectDialogProps) {
   }
   return (
     <Modal
-      title={title}
+      title={settings && !admin ? '项目信息' : title}
       small
       close={close}
       footer={

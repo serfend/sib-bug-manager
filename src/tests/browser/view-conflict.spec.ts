@@ -20,7 +20,8 @@ async function saveAs(page: Page, name: string) {
 async function openPair(page: Page) {
   await login(page)
   await page.goto('/')
-  await page.locator('nav .tag-link').filter({ hasText: '线上问题' }).click()
+  await page.getByRole('button', { name: '标签筛选' }).click()
+  await page.getByRole('button', { name: '线上问题', exact: true }).click()
   await search(page).fill('原条件')
   await saveAs(page, '分诊')
 

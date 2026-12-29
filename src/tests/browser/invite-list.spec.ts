@@ -23,7 +23,7 @@ test.beforeEach(async ({ page }) => {
     return route.abort()
   })
   await page.goto('/')
-  await button(page, '团队成员').click()
+  await button(page, '项目成员').click()
 })
 
 async function expectLocked(page: Page, action: string) {

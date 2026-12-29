@@ -24,7 +24,7 @@ test('two independent members report, fix, discuss and verify the same ticket', 
   await page.locator('.menu-item').filter({ hasText: '陈良' }).click()
   await btn(page, '创建缺陷').click()
   await expect(page.locator('.issue-title')).toHaveText(title)
-  await dev.locator('nav button').filter({ hasText: '我负责的' }).click()
+  await dev.locator('.issue-scopes button').filter({ hasText: '我负责的' }).click()
   await btn(dev, title).click()
   await btn(dev, '开始处理').click()
   await expect(page.locator('.flow')).toContainText('处理中')

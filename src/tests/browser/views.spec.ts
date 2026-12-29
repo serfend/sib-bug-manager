@@ -35,7 +35,7 @@ test.beforeEach(async ({ page }) => {
 test('a personal view restores scope, sort, search, filters and table settings, and supports explicit updates', async ({
   page,
 }) => {
-  await page.locator('nav button').filter({ hasText: '我关注的' }).click()
+  await page.locator('.issue-scopes button').filter({ hasText: '我关注的' }).click()
   await search(page).fill('SIB-')
   await filter(page, '优先级', 'P1')
   await page.locator('th.col-id button').click()
@@ -49,7 +49,7 @@ test('a personal view restores scope, sort, search, filters and table settings, 
   expect(ids.length).toBeGreaterThan(0)
   await save(page, '  关注清单  ')
   await page.reload()
-  await page.locator('nav button').filter({ hasText: '我负责的' }).click()
+  await page.locator('.issue-scopes button').filter({ hasText: '我负责的' }).click()
   await page.locator('tbody input').first().check()
   await apply(page, '关注清单')
   await expect(page.locator('h1')).toHaveText('我关注的')
@@ -74,7 +74,7 @@ test('a personal view restores scope, sort, search, filters and table settings, 
 })
 
 test('rename, conflict validation, deletion and project/member isolation', async ({ page }) => {
-  await page.locator('nav button').filter({ hasText: '我负责的' }).click()
+  await page.locator('.issue-scopes button').filter({ hasText: '我负责的' }).click()
   await save(page, '分诊')
   await apply(page, '保存为新视图')
   await page.getByLabel('视图名称').fill(' 分诊 ')
@@ -115,8 +115,8 @@ test('mobile view controls retain a tag source and never overflow with long name
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 })
-  await button(page, '展开导航').click()
-  await page.locator('nav .tag-link').filter({ hasText: '线上问题' }).click()
+  await page.getByRole('button', { name: '标签筛选' }).click()
+  await page.getByRole('button', { name: '线上问题', exact: true }).click()
   await button(page, '看板').click()
   await button(page, '看板设置').click()
   await page.getByLabel('排序字段').selectOption('priority')

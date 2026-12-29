@@ -1,6 +1,26 @@
-import type { Issue } from './workspace'
+import type { Filter, Issue } from './workspace'
 
-export const pages = ['项目概览', '缺陷管理', '版本管理', '统计分析', '团队成员']
+export const myWork = '我的工作台'
+export const userManagement = '用户管理'
+export type JumpTarget =
+  | { kind: 'issue'; id: number }
+  | { kind: 'project'; project: number }
+  | { kind: 'library'; project: number; id: number }
+  | { kind: 'plan'; project: number; plan: number; caseId?: number }
+  | { kind: 'baseline'; project: number; baseline: number }
+
+export type PlanArrival = {
+  project: number; plan?: number; caseId?: number; baseline?: number
+  library?: { project: number; id: number }
+  tab?: number; result?: number; run?: number; filter?: Filter
+}
+
+// Stored views use the original page names. Change labels, not those identifiers.
+export const pages = ['项目概览', '缺陷管理', '版本管理', '统计分析', '团队成员', '测试计划']
+export const libraryPage = '用例库'
+export const baselinePage = '基线评审'
+export const planPages = [pages[5], libraryPage, baselinePage]
+export const pageTitle = (page: string) => page === pages[2] ? '版本风险' : page === pages[4] ? '项目成员' : page
 export const personal = ['我负责的', '我创建的', '我关注的']
 export const personalFilters = (id: number) => [
   (i: Issue) => i.owner === id,

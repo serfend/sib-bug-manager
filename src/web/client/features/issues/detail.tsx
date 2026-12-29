@@ -1,11 +1,11 @@
-import { useState, useRef } from 'react'
+import { useLayoutEffect, useState, useRef } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowRight, AtSign, Link, Pencil, RotateCcw, Send, Star } from 'lucide-react'
+import { ArrowRight, AtSign, ChevronLeft, ChevronRight, Link, Pencil, RotateCcw, Send, Star } from 'lucide-react'
 import { actions, canMove, issueKey, statesFor, transitionsFor } from '../../../../shared/workspace.mjs'
 import { productModelText } from '../../../../shared/product-model.mjs'
 import { canCollaborate } from '../../../../shared/permissions.mjs'
 import { relative, stamp } from '../../core/time'
-import { targets, useApp, type Issue } from '../../core/workspace'
+import { targets, useApp, type Issue, type Review } from '../../core/workspace'
 import { IconButton, MenuItem, Modal, Popup } from '../../ui/controls'
 import { display, fields, Picker, Priority, Status } from '../../ui/issue-fields'
 import { Avatar } from '../../ui/people'
@@ -17,8 +17,41 @@ import { SampleChangeDetails } from './sample-change'
 import { PlanArchive, type PlanDraft } from './plan-archive'
 import { modelLabel } from './product-model'
 
-export function Detail({ issue: i, close }: { issue: Issue; close: () => void }) {
-  const { members, directory, user, change, toast } = useApp()
+function Neighbors({ id, review, busy, leave }: {
+  id: number; review: Review; busy: boolean; leave: () => boolean
+}) {
+  const { issues, open } = useApp()
+  const controls = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    if (!review.step || !controls.current) return
+    const group = controls.current
+    const button = group.querySelector<HTMLButtonElement>(review.step === 1 ? 'button:last-child' : 'button:first-child')
+    ;(button && !button.disabled ? button : group).focus({ preventScroll: true })
+  }, [review.step])
+  // Keep the order from the original click: editing a record often changes its sort position.
+  const visible = new Set(issues.map((issue) => issue.id))
+  const ids = review.order.filter((item) => visible.has(item))
+  const index = ids.indexOf(id)
+  if (index < 0 || ids.length < 2) return null
+  function visit(step: -1 | 1) {
+    const target = ids[index + step]
+    if (!busy && target && leave()) open(target, { ...review, order: ids, step })
+  }
+  return <span className="review-order" role="group" aria-label="连续查看缺陷" tabIndex={-1} ref={controls}
+    onKeyDown={(e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.nativeEvent.isComposing) return
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+      e.preventDefault()
+      if (!e.repeat) visit(e.key === 'ArrowLeft' ? -1 : 1)
+    }}>
+    <IconButton icon={ChevronLeft} name="上一条缺陷" disabled={busy || !index} onClick={() => visit(-1)} />
+    <small>{index + 1} / {ids.length}</small>
+    <IconButton icon={ChevronRight} name="下一条缺陷" disabled={busy || index + 1 === ids.length} onClick={() => visit(1)} />
+  </span>
+}
+
+export function Detail({ issue: i, close, review }: { issue: Issue; close: () => void; review?: Review }) {
+  const { project, members, directory, user, change, toast } = useApp()
   const editable = canCollaborate(user)
   const [edit, start] = useState<Issue>()
   const [plan, setPlan] = useState<PlanDraft>()
@@ -85,7 +118,9 @@ export function Detail({ issue: i, close }: { issue: Issue; close: () => void })
       drawer
       title={
         <>
-          <span>{issueKey(i.id)}</span>
+          <span className="review-key">{issueKey(i.id)}</span>
+          {review && review.order.length > 1 && <Neighbors id={i.id} review={review}
+            busy={status.busy || !!plan} leave={() => canDiscard(status)} />}
           <span className="grow" />
           <button
             className={'icon-btn' + (watching ? ' starred' : '')}
@@ -171,6 +206,7 @@ export function Detail({ issue: i, close }: { issue: Issue; close: () => void })
         </label>
       )}
     >
+      <div className="detail-project truncate" title={project.name}>{project.name}</div>
       <h2 className="issue-title">{i.title}</h2>
       <div className="byline">
         <Avatar member={reporter} size={20} />

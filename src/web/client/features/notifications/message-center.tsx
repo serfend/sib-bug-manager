@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useBrowse } from '../../core/journey'
 import { AtSign, CheckCheck, Inbox, MailCheck, Search, X } from 'lucide-react'
 import { issueKey } from '../../../../shared/workspace.mjs'
 import { relative, stamp } from '../../core/time'
@@ -27,14 +28,17 @@ export function MessageCenter({
   seen: number
 }) {
   const { directory, projects, change, open } = useApp()
-  const [filter, setFilter] = useState<(typeof filters)[number]>(filters[0])
-  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useBrowse<(typeof filters)[number]>('filter', filters[0])
+  const [search, setSearch] = useBrowse('search', '')
+  const [position] = useBrowse('position', { top: 0 })
   const input = useRef<HTMLInputElement>(null)
   const [marking, setMarking] = useState(false)
 
   // Keep initial focus on Close instead of opening the keyboard when browsing messages.
   useLayoutEffect(() => {
     const drawer = input.current?.closest('[role="dialog"]')
+    const body = drawer?.querySelector('.dialog-body')
+    if (body) body.scrollTop = position.top
     drawer?.querySelector<HTMLButtonElement>(':scope > header > button')?.focus()
   }, [])
 
@@ -140,7 +144,10 @@ export function MessageCenter({
         </div>
       )}
       {visible.map(({ issue, historyIndex, event, sender, author, action, project }) => (
-        <button className="message" key={issue.id + ':' + historyIndex} onClick={() => open(issue.id)}>
+        <button className="message" key={issue.id + ':' + historyIndex} onClick={(e) => {
+          position.top = e.currentTarget.closest('.dialog-body')?.scrollTop ?? 0
+          open(issue.id)
+        }}>
           <Avatar member={sender} size={32} />
           <span>
             <strong>{author}</strong> {action}

@@ -157,9 +157,11 @@ test('desktop hosts shared web UI, receives assignments in tray and opens the ri
     await app.evaluate(() => globalThis.receipts[0].emit('click', {}))
     await expect.poll(visible).toBe(true)
     await expect(page.locator('.issue-title')).toHaveText(title)
-    await expect(page.locator('.project')).toContainText('服务端')
+    await expect(page.locator('.crumbs')).toContainText('服务端')
+    await expect(page).toHaveURL(new RegExp('#' + result + '$'))
     await page.getByRole('button', { name: '关闭', exact: true }).click()
-    await page.locator('.bell').click()
+    await expect(page.getByLabel('桌面通知范围')).toHaveValue('direct')
+    await expect(page.locator('.project')).toContainText('客户端')
     await app.evaluate(() => {
       globalThis.failToast = true
     })
@@ -202,7 +204,7 @@ test('desktop team sessions accept browser assignments and share authenticated a
     await page.getByLabel('密码', { exact: true }).fill(password)
     await page.getByRole('button', { name: '创建并登录' }).click()
     await expect(page.locator('tbody tr')).toHaveCount(0)
-    await page.getByRole('button', { name: '团队成员', exact: true }).click()
+    await page.getByRole('button', { name: '项目成员', exact: true }).click()
     await page.getByRole('button', { name: '邀请成员' }).click()
     await page.getByRole('button', { name: '生成邀请' }).click()
     const url = new URL(await page.getByLabel('邀请链接').inputValue())

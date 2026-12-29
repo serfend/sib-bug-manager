@@ -5,6 +5,7 @@ import {
   ArrowUpDown,
   Check,
   ChevronLeft,
+  ChevronDown,
   ChevronRight,
   Columns3,
   Download,
@@ -31,7 +32,7 @@ import {
 } from '../../../../shared/workspace.mjs'
 import { sampleChangeValues } from '../../../../shared/sample-change.mjs'
 import { canChange, canCollaborate } from '../../../../shared/permissions.mjs'
-import { personal, personalFilters } from '../../core/navigation'
+import { pages, personal, personalFilters } from '../../core/navigation'
 import { productModelText } from '../../../../shared/product-model.mjs'
 import { relative, stamp } from '../../core/time'
 import { targets, useApp, type Filter, type FilterField, type Issue, type Field } from '../../core/workspace'
@@ -91,6 +92,18 @@ function useExport() {
     toast('已导出 ' + issues.length + ' 条缺陷')
   }
 }
+function TagOptions({ active, choose }: { active?: number; choose: (id: number) => void }) {
+  const [query, search] = useState('')
+  const choices = tags.map((tag, id) => ({ tag, id })).filter(({ tag }) => tag.includes(query.trim()))
+  return <>
+    <input className="project-search" type="search" placeholder="搜索标签" aria-label="搜索标签"
+      value={query} onChange={(e) => search(e.target.value)} />
+    {choices.map(({ tag, id }) => <MenuItem key={tag} selected={active === id}
+      onClick={() => choose(active === id ? -1 : id)}>{tag}</MenuItem>)}
+    {!choices.length && <div className="menu-label">没有匹配的标签</div>}
+  </>
+}
+
 export function Issues({ page, initial, create }: { page: string; initial: Filter; create: () => void }) {
   const { issues, user, change, toast, go } = useApp()
   const editable = canCollaborate(user)
@@ -226,6 +239,21 @@ export function Issues({ page, initial, create }: { page: string; initial: Filte
             新建缺陷
           </button>
         ) : <span className="access-level">只读</span>}
+      </div>
+      <div className="issue-scopes" role="group" aria-label="项目缺陷范围">
+        {[pages[1], ...personal].map((name, index) => <button key={name}
+          aria-pressed={page === name || (!index && tags.includes(page))}
+          onClick={() => { if (page !== name) go(name) }}>
+          {index ? name : '全部'}<small>{index ? issues.filter(personalFilters(user.id)[index - 1]).length : issues.length}</small>
+        </button>)}
+        <Popup name="标签筛选" className="issue-tags" trigger={<>标签<ChevronDown size={14} /></>}>
+          {(close) => <TagOptions active={filters.tag} choose={(id) => {
+            close()
+            if (page === pages[1] && id >= 0)
+              navigate({ ...view, page: tags[id], filters: { ...filters, tag: id } }, activeId)
+            else filter('tag', id)
+          }} />}
+        </Popup>
       </div>
       <Metrics
         issues={metricIssues}

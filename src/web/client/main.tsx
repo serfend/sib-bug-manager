@@ -24,6 +24,7 @@ import './app/project-pages.css'
 import './app/responsive.css'
 import './features/updates/updates.css'
 import './features/notifications/mail-settings.css'
+import './app/work-navigation.css'
 
 function Root() {
   const { data, online, refresh, session, signedIn, reconnect } = useWorkspace()

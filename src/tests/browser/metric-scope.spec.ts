@@ -95,7 +95,8 @@ test('status cards and trends stay scoped to the search while toggling or switch
 })
 
 test('board metrics retain the tag and combined filters until explicitly cleared', async ({ page }) => {
-  await page.locator('nav .tag-link').filter({ hasText: '线上问题' }).click()
+  await page.getByRole('button', { name: '标签筛选' }).click()
+  await page.getByRole('button', { name: '线上问题', exact: true }).click()
   await page.getByRole('button', { name: '看板', exact: true }).click()
   await search(page).fill('退款')
   await filter(page, '优先级', 'P1')
@@ -124,7 +125,7 @@ test('board metrics retain the tag and combined filters until explicitly cleared
 })
 
 test('personal scope survives total clicks, including when the search has no matches', async ({ page }) => {
-  await page.locator('nav button').filter({ hasText: '我负责的' }).click()
+  await page.locator('.issue-scopes button').filter({ hasText: '我负责的' }).click()
   await search(page).fill('支付')
   await expect(counts(page)).toHaveText(['1', '1', '0', '0', '0'])
   await metric(page, '处理中').click()

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Bell,
+  ArrowLeft,
   Bug,
   ChartNoAxesCombined,
   ChevronRight,
@@ -17,9 +18,7 @@ import {
   Plus,
   Settings,
   Share2,
-  SquarePen,
-  Star,
-  UserRoundCheck,
+  type LucideIcon,
   UsersRound,
   WifiOff,
   LogOut,
@@ -32,8 +31,9 @@ import { tags } from '../../../shared/workspace.mjs'
 import { projectTree } from '../../../shared/project-tree.mjs'
 import { canChange, hasAccess, isAdmin } from '../../../shared/permissions.mjs'
 import { apiFetch, storageKey } from '../core/api'
-import { pages, personal, personalFilters } from '../core/navigation'
-import { Context, type Filter, type Workspace } from '../core/workspace'
+import { myWork, userManagement, pages, pageTitle, personal, libraryPage, baselinePage, type JumpTarget, type PlanArrival } from '../core/navigation'
+import { BrowseMemory, destination, useJourney } from '../core/journey'
+import { Context, useApp, type Filter, type Review, type Workspace } from '../core/workspace'
 import { signOut } from '../features/accounts/session'
 import { Detail } from '../features/issues/detail'
 import { Editor } from '../features/issues/editor'
@@ -42,31 +42,84 @@ import { useDesktop } from '../features/notifications/desktop'
 import type { Message } from '../features/notifications/message-center'
 import { relevance } from '../features/notifications/notifications.mjs'
 import { IconButton, Popup, MenuItem } from '../ui/controls'
-import { tagColors } from '../ui/issue-fields'
 import { Avatar } from '../ui/people'
 import { ProjectPages } from './project-pages'
 import { WorkspaceDialog } from './workspace-dialog'
 import { UpdateNotice } from '../features/updates/system-update'
+import { libraryScopes } from '../features/issues/library-scope'
+
+function ProjectList({ choose, recent }: { choose: (id: number) => void; recent: number[] }) {
+  const { projects, project } = useApp()
+  const [q, search] = useState('')
+  const tree = projectTree(projects)
+  const query = q.trim().toLowerCase()
+  // Move whole branches, not individual children, so the project tree stays intact.
+  const branches: (typeof tree)[] = []
+  for (const row of tree) {
+    if (!row.depth) branches.push([])
+    branches[branches.length - 1].push(row)
+  }
+  const latest = new Set<typeof tree>()
+  if (projects.length > 4 && !query) {
+    for (const id of recent) {
+      const branch = branches.find((group) => group.some((row) => row.project.id === id))
+      if (branch) latest.add(branch)
+    }
+  }
+  const matches = branches.filter((branch) => !latest.has(branch)).flat()
+    .filter(({ project: p }) => p.name.toLowerCase().includes(query))
+  const item = ({ project: p, depth }: typeof tree[number]) =>
+    <MenuItem key={p.id} selected={project.id === p.id} onClick={() => choose(p.id)}>
+      {depth && !query ? <CornerDownRight size={16} style={{ marginLeft: Math.min(depth, 6) * 14 }} /> :
+        <FolderKanban size={16} />}
+      <span className="project-name">{p.name}</span>
+    </MenuItem>
+  return <>
+    <div className="menu-label">项目空间</div>
+    {projects.length > 4 && <input className="project-search" type="search" placeholder="搜索项目" aria-label="搜索项目"
+      value={q} onChange={(e) => search(e.target.value)} />}
+    {latest.size > 0 && <>
+      <div className="menu-label">最近访问</div>
+      {[...latest].flat().map(item)}
+      {!!matches.length && <div className="menu-label">其他项目</div>}
+    </>}
+    {matches.map(item)}
+    {!matches.length && !latest.size && <div className="menu-label">没有匹配的项目</div>}
+  </>
+}
 
 export function App({ data, online, refresh }: { data: Workspace; online: boolean; refresh: () => Promise<void> }) {
   const actor = data.actor
+  const user = data.members.find((m) => m.id === actor)!
   const projectKey = storageKey('sibProject.' + actor)
   const visibleProject = (id: number) => data.projects.find((p) => p.id === id) ?? data.projects[0]
-  const [projectId, switchProject] = useState(() => visibleProject(+sessionStorage[projectKey]).id)
-  const project = visibleProject(projectId)
-  const parent = data.projects.find((p) => p.id === project.parentId)
-  const [page, setPage] = useState(pages[1])
-  const [initial, setInitial] = useState<Filter>({})
-  const [viewId, reset] = useState(0)
-  const [modal, show] = useState('')
-  const [selected, select] = useState(+location.hash.slice(1))
+  const [dialog, show] = useState('')
   const [collapsed, collapse] = useState(false)
   const [mobile, expand] = useState(false)
   const [alert, setAlert] = useState('')
   const timer = useRef(0)
   const main = useRef<HTMLElement>(null)
   const canLeaveDialog = useRef<(() => boolean) | null>(null)
+  const pendingLink = useRef(Number(location.hash.slice(1)))
   const [now, tick] = useState(Date.now)
+  const visibleIds = useMemo(() => new Set(data.projects.map((p) => p.id)), [data.projects])
+  const issueIds = useMemo(() => new Set(data.issues.map((i) => i.id)), [data.issues])
+  const { visit, enter, write, back, recent, recentProjects, changePlanTab, ownsHash } = useJourney(() => {
+    const id = Number(location.hash.slice(1))
+    const home = data.issues.find((i) => i.id === id)?.project ?? +sessionStorage[projectKey]
+    return { screen: destination(visibleProject(home).id, pages[1]),
+      selected: id || undefined }
+  }, main, canLeaveDialog, (v) => visibleIds.has(v.screen.project) && (!v.selected || issueIds.has(v.selected)) &&
+    (v.screen.page !== userManagement || isAdmin(user)),
+    () => { show(''); expand(false) }, () => {
+      write({ screen: destination(project.id, pages[1]) }, true)
+      toast('内容已变更或当前账号没有访问权限')
+    })
+  const { screen, selected, review } = visit
+  const { project: projectId, page, initial } = screen
+  const modal = dialog || visit.panel
+  const project = visibleProject(projectId)
+  const parent = data.projects.find((p) => p.id === project.parentId)
   useDesktop(data, actor, (target) => {
     if (target.actor && actor !== target.actor) return
     if (target.issue && target.issue === selected && !modal) return
@@ -76,28 +129,33 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       if (!window.confirm('离开当前编辑会丢失未保存的内容。仍要打开通知吗？')) return
     }
     expand(false)
-    open(target.issue)
-    if (!target.issue) show('消息中心')
+    if (target.issue) open(target.issue)
+    else showDialog('消息中心')
   })
   useEffect(() => {
     const followProject = () => {
       if (!location.hash.startsWith('#project=')) return
       const id = Number(location.hash.slice('#project='.length))
-      history.replaceState(null, '', location.pathname)
-      select(0)
-      if (data.projects.some((p) => p.id === id)) changeProject(id)
-      else toast('项目不存在或当前账号没有访问权限')
+      if (data.projects.some((p) => p.id === id)) write({ screen: destination(id, pages[1]) }, true)
+      else {
+        history.replaceState(history.state, '', location.pathname)
+        toast('项目不存在或当前账号没有访问权限')
+      }
     }
     followProject()
     const checkHash = (event: HashChangeEvent) => {
+      if (ownsHash()) return
       if (canLeaveDialog.current?.() === false) {
         history.replaceState(history.state, '', event.oldURL)
         return
       }
       if (location.hash.startsWith('#invite=')) return location.reload()
-      select(+location.hash.slice(1))
-      show('')
-      followProject()
+      if (location.hash.startsWith('#project=')) return followProject()
+      const id = Number(location.hash.slice(1))
+      pendingLink.current = id
+      const owner = data.issues.find((i) => i.id === id)?.project
+      const target = owner && owner !== project.id ? destination(owner, pages[1]) : screen
+      write({ screen: target, selected: id || undefined }, false, true)
     }
     const escape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') expand(false)
@@ -110,7 +168,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       removeEventListener('keydown', escape)
       clearInterval(interval)
     }
-  }, [data.projects])
+  }, [data.projects, data.issues, visit])
   // Storage preserves repeated tag IDs in order. Present each tag once without changing the sync snapshot.
   const rows = useMemo(() => data.issues.map((issue) => {
     if (issue.tags.length < 2) return issue
@@ -122,15 +180,15 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     sessionStorage[projectKey] = project.id
   }, [projectKey, project.id])
   useEffect(() => {
-    if (!modal && current && current.project !== project.id) {
-      changeProject(current.project)
-    } else if (projectId !== project.id) {
-      // Losing access must not dismiss a draft or reopen the old detail on regrant.
-      switchProject(project.id)
-      if (!modal && selected && !current) open(0)
+    // A pasted link can precede a grant. Never revive details hidden by a later revocation.
+    if (current || pendingLink.current !== selected) pendingLink.current = 0
+    if (projectId !== project.id || (selected && !current && !modal && !pendingLink.current)) {
+      if (modal && canLeaveDialog.current) return
+      write({ screen: destination(project.id, tags.includes(page) ? pages[1] : page) }, true)
+      toast('内容已变更或当前账号没有访问权限')
     }
   }, [projectId, project.id, selected, current?.project, modal])
-  const user = data.members.find((m) => m.id === actor)!
+  const workspacePage = page === myWork || page === userManagement
   const members = data.members.filter((m) => hasAccess(m, project.id))
   const issues = useMemo(() => rows.filter((i) => i.project === project.id), [rows, project.id])
   const messages = useMemo(() => {
@@ -151,23 +209,42 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     timer.current = window.setTimeout(() => setAlert(''), 3400)
   }
   function go(name: string, filter: Filter = {}) {
-    setPage(name)
-    setInitial(filter)
-    reset((v) => v + 1)
-    expand(false)
-    show('')
-    main.current?.scrollTo(0, 0)
+    enter(destination(project.id, name, filter), page !== name && pages.includes(page) && page !== pages[1])
   }
-  function changeProject(id: number, destination = pages[1]) {
-    switchProject(id)
-    go(destination)
+  function changeProject(id: number, target = pages[1]) {
+    enter(destination(id, target))
   }
-  function open(id: number) {
-    show('')
-    select(id)
-    history.replaceState(null, '', id ? '#' + id : location.pathname)
+  function visitPlan(target: PlanArrival, name = pages[5]) {
+    enter(destination(target.project, name, target.filter, target), true)
   }
-  const change: React.ContextType<typeof Context>['change'] = async (input, success, onConflict) => {
+  function open(id: number, sequence?: Review) {
+    if (!id) return back()
+    write({ screen, source: visit.source, selected: id, review: sequence }, !!selected)
+  }
+  function jump(target: JumpTarget) {
+    // Resolve IDs against the latest authorized snapshot, never a cached search row.
+    const unavailable = () => toast('内容已变更或当前账号没有访问权限')
+    if (target.kind === 'library') {
+      const library = libraryScopes(data.projects, user).get(target.project)
+      if (!library) return unavailable()
+      const host = library.external ? project.id : library.id
+      visitPlan({ project: host, library: { project: library.id, id: target.id } }, libraryPage)
+      return
+    }
+    const issue = target.kind === 'issue' ? rows.find((i) => i.id === target.id) : undefined
+    const projectId = target.kind === 'issue' ? issue?.project : target.project
+    const next = data.projects.find((p) => p.id === projectId)
+    if (!next || !hasAccess(user, next.id)) return unavailable()
+    if (target.kind === 'issue') return open(target.id)
+    if (target.kind === 'project') return enter(destination(next.id, pages[0]), true)
+    const baseline = target.kind === 'baseline' ? next.baselines?.find((b) => b.id === target.baseline) : undefined
+    const planId = target.kind === 'plan' ? target.plan : baseline?.planId
+    const plan = next.testPlans?.find((p) => p.id === planId)
+    const caseId = target.kind === 'plan' ? target.caseId : undefined
+    if (!plan || (caseId != null && !plan.cases.some((c) => c.id === caseId))) return unavailable()
+    visitPlan({ project: next.id, plan: plan.id, caseId, baseline: baseline?.id }, baseline ? baselinePage : pages[5])
+  }
+  const changeFor = (project: typeof data.projects[number]): React.ContextType<typeof Context>['change'] => async (input, success, onConflict) => {
     if (!canChange(user, input.kind)) {
       toast('当前角色无权执行此操作')
       return
@@ -194,25 +271,32 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   }
   function showDialog(name: string) {
     expand(false)
-    show(name)
+    if (name === '消息中心') write({ screen, source: visit.source, panel: name, panelMemory: new Map() })
+    else show(name)
   }
-  const labels = personalFilters(user.id)
+  const context = { user, project, issues, members, directory: data.members, projects: data.projects,
+    canLeaveDialog, change: changeFor(project), toast, open, go, visitPlan, changePlanTab }
+  const detailProject = current && visibleProject(current.project)
+  const detailContext = !detailProject || detailProject.id === project.id ? context : { ...context,
+    project: detailProject, issues: rows.filter((i) => i.project === detailProject.id),
+    members: data.members.filter((m) => hasAccess(m, detailProject.id)), change: changeFor(detailProject) }
+  const section = personal.includes(page) || tags.includes(page) ? pages[1] : page
+  function navigate(name: string) {
+    expand(false)
+    if (page === name) return
+    if (name === pages[5]) return enter(recent(project.id, name) ?? destination(project.id, name))
+    if (name === libraryPage || name === baselinePage) {
+      const plan = recent(project.id, pages[5])?.memory.get('currentPlan') as number | undefined
+      return enter(destination(project.id, name, {}, { project: project.id, plan }))
+    }
+    enter(destination(project.id, name))
+  }
+  function item(name: string, Icon: LucideIcon) {
+    return <button className={section === name ? 'active' : ''} onClick={() => navigate(name)}
+      aria-current={section === name ? 'page' : undefined}><Icon />{pageTitle(name)}</button>
+  }
   return (
-    <Context.Provider
-      value={{
-        user,
-        project,
-        issues,
-        members,
-        directory: data.members,
-        projects: data.projects,
-        canLeaveDialog,
-        change,
-        toast,
-        open,
-        go,
-      }}
-    >
+    <Context.Provider value={context}>
       <div className={'app' + (collapsed ? ' compact' : '') + (mobile ? ' show-nav' : '')}>
         {mobile && <div className="scrim" onClick={() => expand(false)} />}
         <aside>
@@ -245,22 +329,10 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
           >
             {(close) => (
               <>
-                <div className="menu-label">项目空间</div>
-                {projectTree(data.projects).map(({ project: p, depth }) => (
-                  <MenuItem
-                    key={p.id}
-                    selected={project.id === p.id}
-                    onClick={() => {
-                      close()
-                      changeProject(p.id)
-                    }}
-                  >
-                    {depth ? (
-                      <CornerDownRight size={16} style={{ marginLeft: Math.min(depth, 6) * 14 }} />
-                    ) : <FolderKanban size={16} />}
-                    <span className="project-name">{p.name}</span>
-                  </MenuItem>
-                ))}
+                <ProjectList recent={recentProjects()} choose={(id) => {
+                  close()
+                  if (id !== project.id || workspacePage) changeProject(id, workspacePage ? pages[0] : section)
+                }} />
                 {canChange(user, 'project') && (
                   <>
                     <hr />
@@ -287,40 +359,17 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               </>
             )}
           </Popup>
-          <nav>
-            {[LayoutDashboard, Bug, Layers, ChartNoAxesCombined, UsersRound].map((Icon, i) => (
-              <button className={page === pages[i] ? 'active' : ''} key={i} onClick={() => go(pages[i])}>
-                <Icon />
-                {pages[i]}
-              </button>
-            ))}
-            <div className="nav-title">我的视图</div>
-            {[UserRoundCheck, SquarePen, Star].map((Icon, i) => (
-              <button
-                className={page === personal[i] ? 'active' : ''}
-                key={i}
-                onClick={() => go(personal[i])}
-              >
-                <Icon />
-                {personal[i]}
-                <small>{issues.filter(labels[i]).length}</small>
-              </button>
-            ))}
-            <div className="nav-title">常用标签</div>
-            {tags.slice(0, 4).map((tag, i) => (
-              <button
-                key={tag}
-                className={'tag-link' + (tag === page ? ' active' : '')}
-                onClick={() => go(tag, { tag: i })}
-              >
-                <i style={{ background: tagColors[i] }} />
-                {tag}
-              </button>
-            ))}
-            <div className="nav-space" />
+          <nav className="project-nav" aria-label="项目导航">
+            {item(pages[0], LayoutDashboard)}
+            {item(pages[1], Bug)}
+            <div className="nav-title">质量</div>
+            {item(pages[2], Layers)}
+            {item(pages[3], ChartNoAxesCombined)}
+          </nav>
+          <nav className="project-admin" aria-label="项目管理">
+            {item(pages[4], UsersRound)}
             <button onClick={() => showDialog('项目设置')}>
-              <Settings />
-              项目设置
+              <Settings />{isAdmin(user) ? '项目设置' : '项目信息'}
             </button>
           </nav>
           <Popup
@@ -395,6 +444,10 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                 <PanelLeftOpen size={18} />
               </button>
             )}
+            {visit.source && <button className="back-link" aria-label={'返回' + visit.source} title={'返回' + visit.source}
+              onClick={back}><ArrowLeft size={17} /><span>返回{visit.source}</span></button>}
+            {detailProject && detailProject !== project ?
+              <div className="crumbs"><FolderKanban size={17} /><span className="truncate">{detailProject.name}</span></div> :
             <div className={parent ? 'crumbs has-parent' : 'crumbs'}>
               {parent && (
                 <>
@@ -410,22 +463,22 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                 <span className="truncate">{project.name}</span>
               </button>
               <ChevronRight size={14} />
-              <strong>{page}</strong>
-            </div>
+              <strong>{pageTitle(page)}</strong>
+            </div>}
             <div className="grow" />
             {!online && (
               <span className="offline" title="正在重新连接">
                 <WifiOff size={16} />
               </span>
             )}
-            <button className="group" title="查看团队成员" onClick={() => go(pages[4])}>
+            {!workspacePage && <><button className="group" title="查看项目成员" onClick={() => navigate(pages[4])}>
               {members.slice(0, 4).map((m) => (
                 <Avatar key={m.id} member={m} size={30} />
               ))}
               {members.length > 4 && <span>+{members.length - 4}</span>}
             </button>
             <span className="divide" />
-            <IconButton icon={Share2} name="分享" onClick={() => showDialog('分享')} />
+            <IconButton icon={Share2} name="分享" title={'分享项目：' + project.name} onClick={() => showDialog('分享')} /></>}
             <button
               className="icon-btn bell"
               aria-label="消息中心"
@@ -445,33 +498,39 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
             </button>
           </header>
           <UpdateNotice />
+          <BrowseMemory.Provider value={screen.memory}>
           <main ref={main}>
             {page !== pages[1] && pages.includes(page) ? (
-              <ProjectPages page={page} show={showDialog} rows={rows} switchProject={changeProject} />
+              <ProjectPages key={screen.id} page={page} show={showDialog} rows={rows} switchProject={changeProject} />
             ) : (
               <Issues
-                key={project.id + ':' + viewId}
+                key={project.id + ':' + screen.id}
                 page={page}
                 initial={initial}
                 create={() => show('新建缺陷')}
               />
             )}
           </main>
+          </BrowseMemory.Provider>
         </div>
-        {current && !modal && <Detail key={current.id} issue={current} close={() => open(0)} />}
+        {current && !modal && <Context.Provider value={detailContext}>
+          <Detail key={current.id} issue={current} review={review} close={back} />
+        </Context.Provider>}
+        <BrowseMemory.Provider value={visit.panelMemory ?? null}>
         {modal === '新建缺陷' ? (
           <Editor close={() => show('')} />
         ) : (
           modal && (
             <WorkspaceDialog
               title={modal}
-              close={() => show('')}
+              close={visit.panel ? back : () => show('')}
               switchProject={changeProject}
               messages={messages}
               seen={seen}
             />
           )
         )}
+        </BrowseMemory.Provider>
         {alert && (
           <div className="toast" role="status">
             {alert}

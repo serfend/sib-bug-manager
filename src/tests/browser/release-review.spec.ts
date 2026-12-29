@@ -38,7 +38,7 @@ async function start(page: Page) {
     return route.abort()
   })
   await page.goto('/')
-  await button(page, '版本管理').click()
+  await button(page, '版本风险').click()
   return data
 }
 
@@ -109,10 +109,10 @@ test('verification, closed and all keep their version-specific navigation', asyn
   await button(latest, '未关闭 4 条').click()
   await button(latest, '待验证 1 条').click()
   await expect(results).toHaveText(['SIB-12'])
-  await button(page, '版本管理').click()
+  await button(page, '版本风险').click()
   await latest.getByRole('button', { name: /^已关闭/ }).click()
   await expect(results).toHaveText(['SIB-15'])
-  await button(page, '版本管理').click()
+  await button(page, '版本风险').click()
   await button(latest, '全部 5 条').click()
   await expect(results).toHaveCount(5)
   await expect(results.filter({ hasText: 'SIB-15' })).toBeVisible()
