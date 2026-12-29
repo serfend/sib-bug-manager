@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Check, ChevronRight } from 'lucide-react'
 import { sameSampleChange } from '../../../../shared/sample-change.mjs'
 import { issueKey, tags } from '../../../../shared/workspace.mjs'
@@ -8,6 +8,7 @@ import { targets, useApp, type Draft, type Issue } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
 import { display, fields, Picker } from '../../ui/issue-fields'
 import { AttachmentPicker, useAttachmentQueue } from './attachments'
+import { duplicateCandidates, duplicateMatches, titleProfile } from './duplicates.mjs'
 import { modelLabel, ProductModelInput } from './product-model'
 import { SampleChangeDetails, SampleChangeFields, sampleChangeSummary, sampleContentMissing } from './sample-change'
 import { canDiscard, usePageGuard, useSubmission, type DraftStatus } from '../../core/draft-guard'
@@ -37,16 +38,6 @@ function changedKeys(draft: Draft, base: Draft) {
   })
 }
 
-function similarity(a: string, b: string) {
-  const clean = (s: string) => s.toLowerCase().replace(/[\s\p{P}]/gu, '')
-  const x = clean(a),
-    y = clean(b)
-  if (x.length < 3) return 0
-  if (y.includes(x) || x.includes(y)) return 1
-  let common = 0
-  for (let i = 1; i < x.length; i++) if (y.includes(x.slice(i - 1, i + 1))) common++
-  return (2 * common) / (x.length + y.length - 2)
-}
 function summary(key: keyof Draft, draft: Draft) {
   if (key === 'sampleChange') return sampleChangeSummary(draft[key])
   if (key === 'productModel') return modelLabel(productModelText(draft[key]))
@@ -137,9 +128,10 @@ export function Editor({
   const [base, rebase] = useState(existing)
   const latest = existing ? issues.find((i) => i.id === existing.id) : undefined
   const conflict = base && latest && latest.rev !== base.rev
-  const matches = !existing && !projectChanged && draft.title.trim().length >= 3
-    ? issues.filter((i) => similarity(draft.title, i.title) > 0.48).slice(0, 3)
-    : []
+  const query = useMemo(() => titleProfile(draft.title), [draft.title])
+  const suggest = !existing && !projectChanged && editable && created === undefined && !!query
+  const candidates = useMemo(() => suggest ? duplicateCandidates(issues) : [], [issues, suggest])
+  const matches = useMemo(() => duplicateMatches(query, candidates), [query, candidates])
   const action = existing ? '保存修改' : '创建缺陷'
   const changed = changedKeys(draft, base ?? defaults)
   const status = {
