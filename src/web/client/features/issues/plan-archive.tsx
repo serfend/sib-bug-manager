@@ -25,7 +25,41 @@ function hasPlan(event: Activity): event is PlanEvent {
     planFields.every(({ key }) => typeof plan[key] === 'string')
 }
 
-function PlanContent({ event }: { event: PlanEvent }) {
+function PlanComparison({ plan, events }: { plan: ArchivedPlan; events: PlanEvent[] }) {
+  const older = events.filter(({ archivedPlan }) => archivedPlan.version < plan.version)
+  const source = older.find(({ archivedPlan }) => archivedPlan.version === plan.basedOn)
+  const before = (source ?? older[0])?.archivedPlan
+  if (!before) return <div><small>暂无可对比的上一版</small></div>
+
+  const changes = planFields.filter(({ key }) => before[key] !== plan[key])
+  return (
+    <details className="plan-comparison">
+      <summary tabIndex={0}>
+        版本对比：V{before.version} → V{plan.version} · {changes.length} 项变更
+      </summary>
+      {plan.basedOn !== undefined && !source && <small>来源版本不可用，已与上一可用版对比</small>}
+      {!changes.length ? <p>两个版本的方案内容无差异</p> : (
+        <dl>
+          {changes.map(({ key, label }) => (
+            <div key={key}>
+              <dt>{label} · {!before[key] ? '新增' : !plan[key] ? '清空' : '修改'}</dt>
+              <dd>
+                <small>变更前 · V{before.version}</small>
+                {before[key] || <span className="dim">未填写</span>}
+              </dd>
+              <dd>
+                <small>变更后 · V{plan.version}</small>
+                {plan[key] || <span className="dim">已清空</span>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </details>
+  )
+}
+
+function PlanContent({ event, events }: { event: PlanEvent; events?: PlanEvent[] }) {
   const { directory } = useApp()
   const { archivedPlan: plan, user, time } = event
   const author = directory.find((m) => m.id === user)?.name ?? '成员 #' + user
@@ -35,6 +69,7 @@ function PlanContent({ event }: { event: PlanEvent }) {
         {author} 归档于 {stamp(time)}
         {plan.basedOn && ' · 基于 V' + plan.basedOn}
       </small>
+      {events && <PlanComparison plan={plan} events={events} />}
       <dl>
         {planFields.map(({ key, label }) => (
           <div key={key}>
@@ -123,7 +158,7 @@ export function PlanArchive({ issue, draft, setDraft, background, canEdit }: Arc
                     </button>
                   )}
                 </div>
-                <PlanContent event={selected} />
+                <PlanContent event={selected} events={events} />
               </>
             )}
           </div>

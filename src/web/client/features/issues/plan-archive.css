@@ -68,6 +68,43 @@
   margin: 3px 0 0;
   white-space: pre-wrap;
 }
+.plan-comparison summary {
+  cursor: pointer;
+  color: var(--blue);
+  font-size: 13px;
+  padding: 7px 0;
+}
+.plan-comparison[open] + dl {
+  display: none;
+}
+.plan-comparison dl {
+  margin: 0;
+}
+.plan-comparison dl > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 6px 10px;
+  margin-bottom: 12px;
+}
+.plan-comparison dt {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.plan-comparison dd {
+  margin: 0;
+  padding: 8px 10px;
+  background: var(--subtle);
+  border-radius: 5px;
+}
+.plan-comparison dd:last-child {
+  background: var(--soft);
+  color: var(--ink);
+}
+.plan-comparison dd small {
+  display: block;
+  color: var(--body);
+  margin-bottom: 3px;
+}
 .plan-field small {
   float: right;
   font-weight: 400;
