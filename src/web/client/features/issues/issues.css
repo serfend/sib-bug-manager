@@ -328,6 +328,16 @@ tr.checked {
 .status svg {
   stroke-width: 2.2;
 }
+.flow,
+.flow-actions {
+  flex-wrap: wrap;
+}
+.flow-actions {
+  display: flex;
+  gap: inherit;
+  justify-content: flex-end;
+  margin-left: auto;
+}
 .s0 {
   color: #c97b08;
 }

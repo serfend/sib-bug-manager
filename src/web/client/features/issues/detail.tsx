@@ -25,25 +25,31 @@ export function Detail({ issue: i, close }: { issue: Issue; close: () => void })
   const [tab, switchTo] = useState('全部动态')
   const [text, set] = useState('')
   const [sending, send] = useSubmission()
+  const [moving, move] = useSubmission()
   const content = useRef<HTMLTextAreaElement>(null)
   const queue = useAttachmentQueue()
   const hasComment = !!text.trim()
   const status = {
-    busy: sending || !!queue.progress,
+    busy: sending || moving || !!queue.progress,
     attachments: queue.pending.length > 0,
     comment: hasComment,
   }
   usePageGuard(edit || plan ? undefined : status)
   const watching = i.followers.includes(user.id)
   const reporter = directory.find((m) => m.id === i.reporter)
+  const back = transitions[i.state].at(-2)
   const next = transitions[i.state].at(-1)!
   const allowed = canMove(i, next, user)
   const history = i.history
     .filter((h) => tab === '全部动态' || (tab === '评论' ? !!h.text : !h.text))
     .slice()
     .reverse()
-  const changeState = (state: number) =>
-    change({ kind: 'edit', targets: targets([i]), fields: { state } }, '状态已更新')
+  function changeState(state: number) {
+    if (!canMove(i, state, user)) return
+    return move(async () => {
+      await change({ kind: 'edit', targets: targets([i]), fields: { state } }, '状态已更新')
+    })
+  }
   function mention(name: string, dismiss: () => void) {
     dismiss()
     const input = content.current
@@ -168,24 +174,25 @@ export function Detail({ issue: i, close }: { issue: Issue; close: () => void })
       </div>
       <div className="flow">
         <Status value={i.state} />
-        <div className="grow" />
-        {editable && i.state === 2 && (
-          <button className="btn" onClick={() => changeState(1)}>
-            <RotateCcw size={15} />
-            退回
-          </button>
-        )}
-        {editable ? (
-          <button
-            className="btn primary"
-            disabled={!allowed}
-            title={!allowed ? '仅测试、可协作的创建人或管理员可以验收' : ''}
-            onClick={() => changeState(next)}
-          >
-            {actions[i.state]}
-            <ArrowRight size={15} />
-          </button>
-        ) : <span className="access-level">只读</span>}
+        <div className="flow-actions" aria-busy={moving}>
+          {back !== undefined && canMove(i, back, user) && (
+            <button className="btn" disabled={moving} onClick={() => changeState(back)}>
+              <RotateCcw size={15} />
+              {back === 0 ? '退回待处理' : '退回'}
+            </button>
+          )}
+          {editable ? (
+            <button
+              className="btn primary"
+              disabled={moving || !allowed}
+              title={!allowed ? '仅测试、可协作的创建人或管理员可以验收' : ''}
+              onClick={() => changeState(next)}
+            >
+              {actions[i.state]}
+              <ArrowRight size={15} />
+            </button>
+          ) : <span className="access-level">只读</span>}
+        </div>
       </div>
       {editable && !allowed && <small>等待测试工程师、有协作权限的创建人或项目管理员验收</small>}
       <div className="properties">
