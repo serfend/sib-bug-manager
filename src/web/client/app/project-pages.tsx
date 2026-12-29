@@ -19,7 +19,7 @@ function Subprojects({ rows, switchProject }: SubprojectProps) {
   const counts = new Map(children.map((p) => [p.id, { open: 0, total: 0 }]))
   for (const issue of rows) {
     const count = counts.get(issue.project)
-    if (!count) continue
+    if (!count || issue.duplicateOf) continue
     count.total++
     if (issue.state !== 3) count.open++
   }
@@ -49,7 +49,7 @@ export function ProjectPages({ page, show, rows, switchProject }: SubprojectProp
   show: (name: string) => void
 }) {
   const { project, issues, user, go, open } = useApp()
-  const active = issues.filter((i) => i.state !== 3)
+  const active = issues.filter((i) => !i.duplicateOf && i.state !== 3)
   const top = project.defectProfile === 'gsx' ? '最高' : '紧急'
   return (
     <section className="secondary">

@@ -41,6 +41,7 @@ import { IconButton, MenuItem, Popup } from '../../ui/controls'
 import { display, fields, Picker } from '../../ui/issue-fields'
 import { Metrics } from '../analytics/metrics'
 import { Board } from './board'
+import { DuplicateMark } from './duplicate-merge'
 import { filterIssues } from './filters'
 import { ModelCaption, ModelCriterion, ProductModelMenu } from './product-model'
 import { PinView, useIssueView, ViewMenu, ViewSettings, type SortKey } from './view-controls'
@@ -193,7 +194,7 @@ function IssueList({ model, issues, create }: {
       key === 'plan' || key === 'caseCode' ? data.values(i, key) : data.text(i, key)))
   }, [issues, personalIndex, user.id, filters, q, query, scope, data, directory, project.defectProfile])
   const found = metricIssues
-    .filter((i) => filters.state === undefined || i.state === filters.state)
+    .filter((i) => filters.state === undefined || (!i.duplicateOf && i.state === filters.state))
     .sort(data.compare(sort, asc))
   const max = Math.max(1, Math.ceil(found.length / size))
   const current = Math.min(pageNo, max)
@@ -676,6 +677,7 @@ function Row({
           <td key={k} className={className}>
             <div>
               <button title={i.title} data-review-id={i.id} className="truncate">{i.title}</button>
+              <DuplicateMark issue={i} />
               {comments > 0 && (
                 <span className="comments">
                   <MessageSquare size={13} />

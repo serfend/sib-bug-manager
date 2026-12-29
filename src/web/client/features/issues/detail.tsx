@@ -13,6 +13,7 @@ import { appendMention } from '../notifications/notifications.mjs'
 import { Attachments, useAttachmentQueue } from './attachments'
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
 import { Editor } from './editor'
+import { DuplicateLinks } from './duplicate-merge'
 import { SampleChangeDetails } from './sample-change'
 import { PlanArchive, type PlanDraft } from './plan-archive'
 import { modelLabel } from './product-model'
@@ -59,11 +60,12 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
   const [text, set] = useState('')
   const [sending, send] = useSubmission()
   const [moving, move] = useSubmission()
+  const [merging, merge] = useSubmission()
   const content = useRef<HTMLTextAreaElement>(null)
   const queue = useAttachmentQueue()
   const hasComment = !!text.trim()
   const status = {
-    busy: sending || moving || !!queue.progress,
+    busy: sending || moving || merging || !!queue.progress,
     attachments: queue.pending.length > 0,
     comment: hasComment,
   }
@@ -212,6 +214,7 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
         <Avatar member={reporter} size={20} />
         {reporter?.name ?? '成员 #' + i.reporter} 创建于 {stamp(i.created)}
       </div>
+      <DuplicateLinks issue={i} busy={status.busy} submit={merge} leave={() => canDiscard(status)} />
       <div className={legacy ? 'flow' : 'flow workflow-flow'}>
         <Status value={i.state} />
         <div className="flow-actions" role="group" aria-label="状态变更" aria-busy={moving}>

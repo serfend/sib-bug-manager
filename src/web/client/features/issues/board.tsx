@@ -5,6 +5,7 @@ import { targets, useApp, type Filter, type Issue } from '../../core/workspace'
 import { Priority, Status } from '../../ui/issue-fields'
 import { Person } from '../../ui/people'
 import { ModelCaption } from './product-model'
+import { DuplicateMark } from './duplicate-merge'
 
 export function Board({
   items,
@@ -65,6 +66,7 @@ export function Board({
       role="region" aria-label="缺陷看板" tabIndex={states.length > 4 ? 0 : undefined}>
       {states.map((label, s) => {
         const rows = items.filter((i) => i.state === s)
+        const duplicates = rows.filter((i) => i.duplicateOf).length
         return (
           <section
             key={s}
@@ -85,7 +87,8 @@ export function Board({
           >
             <h3>
               <Status value={s} />
-              {rows.length}
+              {rows.length - duplicates}
+              {!!duplicates && <small>另有重复 {duplicates}</small>}
             </h3>
             {rows.map((i) => (
               <button
@@ -108,7 +111,7 @@ export function Board({
                   {issueKey(i.id)}
                   <Priority value={i.priority} />
                 </span>
-                <strong>{i.title}</strong>
+                <strong><DuplicateMark issue={i} />{i.title}</strong>
                 <ModelCaption value={i.productModel} />
                 <span className="line">
                   <Person id={i.owner} size={21} />

@@ -83,13 +83,14 @@ export function Metrics({
   const icons = [Bug, Clock3, CirclePlay, ClipboardCheck, CircleCheck, RotateCcw,
     ...(workflow === 'kanban' ? [] : [Rocket]), CircleX, CirclePause]
   const today = dayStart(Date.now())
+  const independent = useMemo(() => issues.filter((i) => !i.duplicateOf), [issues])
   const trend = useMemo(() => history ? analyze(issues, 14, Date.now(), workflow).days : null,
     [history, issues, today, workflow])
   return (
     <div className={'metrics workflow-' + states.length}>
-      {['缺陷总数', ...states].map((name, k) => {
+      {[independent.length === issues.length ? '缺陷总数' : '去重总数', ...states].map((name, k) => {
         const Icon = icons[k]
-        const count = k === 0 ? issues.length : issues.filter((i) => i.state === k - 1).length
+        const count = k === 0 ? independent.length : independent.filter((i) => i.state === k - 1).length
         const large = count >= 1000
         return (
           <button

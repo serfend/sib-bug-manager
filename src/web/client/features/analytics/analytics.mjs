@@ -72,6 +72,8 @@ export function analyze(issues, length = 14, now = Date.now(), workflow = issues
   // Accumulate changes rather than rescanning the entire project for every day.
   // Pre-window changes establish the opening balance but are not period activity.
   for (const issue of issues) {
+    // Recompute this cohort with today's grouping. A merge is not a closure.
+    if (issue.duplicateOf) continue
     if (!Number.isFinite(issue.created) || issue.created > now) continue
     if (!Number.isInteger(issue.state) || !states[issue.state]) continue
     const events = changes(issue, states, edges)
@@ -130,14 +132,15 @@ export function analyze(issues, length = 14, now = Date.now(), workflow = issues
 
 /** @param {import('../../../../shared/workspace-types').Issue[]} issues */
 export function releaseRisk(issues) {
-  const active = issues.filter((issue) => issue.state !== 3)
+  const independent = issues.filter((issue) => !issue.duplicateOf)
+  const active = independent.filter((issue) => issue.state !== 3)
   const blockers = active
     .filter((issue) => issue.priority <= 1)
     .sort((a, b) => a.priority - b.priority || b.updated - a.updated)
   const p0 = blockers.filter((issue) => issue.priority === 0).length
   return {
-    risk: !issues.length ? 'empty' : blockers.length ? 'blocked' : active.length ? 'review' : 'clear',
-    closed: issues.length - active.length,
+    risk: !independent.length ? 'empty' : blockers.length ? 'blocked' : active.length ? 'review' : 'clear',
+    closed: independent.length - active.length,
     verifying: active.filter((issue) => issue.state === 2).length,
     unassigned: active.filter((issue) => !issue.owner).length,
     p0,
