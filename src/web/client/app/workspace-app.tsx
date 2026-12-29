@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Bell,
   ArrowLeft,
@@ -20,6 +20,7 @@ import {
   Share2,
   type LucideIcon,
   UsersRound,
+  UserRoundCog,
   WifiOff,
   LogOut,
   KeyRound,
@@ -47,6 +48,12 @@ import { ProjectPages } from './project-pages'
 import { WorkspaceDialog } from './workspace-dialog'
 import { UpdateNotice } from '../features/updates/system-update'
 import { libraryScopes } from '../features/issues/library-scope'
+
+const UserManagement = lazy(() => import('../features/accounts/user-management').catch(() => ({
+  default: () => <div className="empty" role="alert">
+    用户管理加载失败<button className="link" onClick={() => location.reload()}>刷新页面</button>
+  </div>,
+})))
 
 function ProjectList({ choose, recent }: { choose: (id: number) => void; recent: number[] }) {
   const { projects, project } = useApp()
@@ -312,6 +319,9 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               }}
             />
           </div>
+          <nav className="work-area" aria-label="个人工作区">
+            {isAdmin(user) && item(userManagement, UserRoundCog)}
+          </nav>
           <Popup
             name="切换项目"
             className="project"
@@ -448,6 +458,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               onClick={back}><ArrowLeft size={17} /><span>返回{visit.source}</span></button>}
             {detailProject && detailProject !== project ?
               <div className="crumbs"><FolderKanban size={17} /><span className="truncate">{detailProject.name}</span></div> :
+              page === userManagement ? <div className="crumbs"><Layers size={17} />工作区<ChevronRight size={14} />
+                <strong>{userManagement}</strong></div> :
             <div className={parent ? 'crumbs has-parent' : 'crumbs'}>
               {parent && (
                 <>
@@ -500,7 +512,12 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
           <UpdateNotice />
           <BrowseMemory.Provider value={screen.memory}>
           <main ref={main}>
-            {page !== pages[1] && pages.includes(page) ? (
+              {page === userManagement && isAdmin(user) ? (
+                <Suspense fallback={<div role="status" className="empty">正在加载用户管理…</div>}>
+                  <UserManagement key={screen.id} rows={rows} refresh={refresh} />
+                </Suspense>
+              ) :
+              page !== pages[1] && pages.includes(page) ? (
               <ProjectPages key={screen.id} page={page} show={showDialog} rows={rows} switchProject={changeProject} />
             ) : (
               <Issues

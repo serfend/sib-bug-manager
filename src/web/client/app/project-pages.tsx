@@ -100,7 +100,7 @@ export function ProjectPages({ page, show, rows, switchProject }: SubprojectProp
       )}
       {page === '版本管理' && <ReleaseReview />}
       {page === '统计分析' && <Analytics />}
-      {page === '团队成员' && <MemberAccess />}
+      {page === '团队成员' && <MemberAccess rows={rows} />}
     </section>
   )
 }

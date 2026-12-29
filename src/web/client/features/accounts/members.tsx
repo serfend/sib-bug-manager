@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Check, Copy, FolderKanban, KeyRound, Layers, RotateCw, ShieldCheck, UserRoundCog, X } from 'lucide-react'
+import { ArrowUpRight, Check, Copy, FolderKanban, KeyRound, Layers, RotateCw, ShieldCheck, UserRoundCog, X } from 'lucide-react'
 import { accessLevel, canCollaborate, hasAccess, isAdmin, roles } from '../../../../shared/permissions.mjs'
-import { useApp, type Member } from '../../core/workspace'
+import { useApp, type Issue, type Member } from '../../core/workspace'
+import { userManagement } from '../../core/navigation'
+import { issueKey } from '../../../../shared/workspace.mjs'
 import { projectTree } from '../../../../shared/project-tree.mjs'
 import { IconButton, Modal } from '../../ui/controls'
 import { Avatar } from '../../ui/people'
@@ -198,8 +200,47 @@ export function InviteDialog({ close, share = false, chooseProject = false }: {
   )
 }
 
-export function MemberAccess() {
-  const { user, projects, directory, toast, project } = useApp()
+export function MemberAccess({ rows }: { rows: Issue[] }) {
+  const { user, members, go } = useApp()
+  const { begin, editor } = useMemberAccess(rows)
+  const admin = isAdmin(user)
+  return (
+    <>
+      <AccessGuide />
+      {admin && <div className="user-meta">
+        <strong>本项目 · {members.length}</strong><div className="grow" />
+        <button className="link" onClick={() => go(userManagement)}>工作区账号与权限<ArrowUpRight size={15} /></button>
+      </div>}
+      {members.map((m) => (
+        <div key={m.id} className="access-row">
+          <Avatar member={m} size={35} />
+          <strong className="truncate">{m.name}</strong>
+          <span className="access-role">{m.role} <Level role={m.role} /></span>
+          <small>
+            {isAdmin(m) ? '全部项目' : m.workspace ? '整个工作区' : (m.projects?.length ?? 1) + ' 个项目'}
+          </small>
+          {admin && !isAdmin(m) ? (
+            <IconButton name={'管理 ' + m.name + ' 的权限'} icon={UserRoundCog} onClick={() => begin(m)} />
+          ) : <ShieldCheck size={16} />}
+        </div>
+      ))}
+      {editor}
+    </>
+  )
+}
+
+export function AssignmentLinks({ issues }: { issues: Issue[] }) {
+  const { projects, open } = useApp()
+  return <div className="assignment-links">
+    {issues.map((i) => <button key={i.id} onClick={() => open(i.id)}>
+      <small>{projects.find((p) => p.id === i.project)?.name} · {issueKey(i.id)}</small>
+      <span>{i.title}</span>
+    </button>)}
+  </div>
+}
+
+export function useMemberAccess(rows: Issue[], saved?: () => void) {
+  const { user, projects, directory, toast } = useApp()
   type Draft = Member & {
     base: { role: string; projects: number[]; workspace?: boolean }
     source: Member[]
@@ -207,12 +248,9 @@ export function MemberAccess() {
   }
   const [target, edit] = useState<Draft>()
   const [busy, run] = useSubmission()
-  const [all, setAll] = useState(false)
   const [error, report] = useState('')
   const [conflict, setConflict] = useState('')
   usePageGuard(busy ? { busy } : undefined)
-  const admin = isAdmin(user)
-  const members = directory.filter((m) => (admin && all) || hasAccess(m, project.id))
 
   function unchanged(member: Member) {
     if (!target || target.base.role !== member.role || !!target.base.workspace !== !!member.workspace) return false
@@ -226,7 +264,9 @@ export function MemberAccess() {
   const staleMessage = '成员权限已变更，请重新载入最新权限'
   const warning = changed ? staleMessage : conflict
   const locked = busy || !!warning
-  const canSave = !!target && !locked && !unchanged(target)
+  const blocked = target && !target.workspace
+    ? rows.filter((i) => i.owner === target.id && i.state !== 3 && !hasAccess(target, i.project)) : []
+  const canSave = !!target && !locked && !blocked.length && !unchanged(target)
 
   function begin(member: Member, options = projects) {
     const base = { role: member.role, projects: [...new Set(member.projects)], workspace: member.workspace }
@@ -262,6 +302,7 @@ export function MemberAccess() {
         await request('admin/member', { actor: user.id, id, role, workspace, projects: workspace ? [] : projects, base })
         edit(undefined)
         toast('成员权限已更新')
+        saved?.()
       } catch (e) {
         // Open assignments also return 409, but do not invalidate this draft.
         if (e instanceof Error && 'code' in e && e.code === 'MEMBER_ACCESS_CHANGED') setConflict(staleMessage)
@@ -269,43 +310,7 @@ export function MemberAccess() {
       }
     })
   }
-  return (
-    <>
-      <AccessGuide />
-      <div className="tabs">
-        <button className={!all ? 'active' : ''} onClick={() => setAll(false)}>
-          项目成员
-        </button>
-        {admin && (
-          <button className={all ? 'active' : ''} onClick={() => setAll(true)}>
-            全部账号
-          </button>
-        )}
-      </div>
-      {members.map((m) => (
-        <div key={m.id} className="access-row">
-          <Avatar member={m} size={35} />
-          <strong className="truncate">{m.name}</strong>
-          <span className="access-role">{m.role} <Level role={m.role} /></span>
-          <small>
-            {isAdmin(m)
-              ? '全部项目'
-              : m.workspace ? '整个工作区' : m.projects?.length
-                ? m.projects.length + ' 个项目'
-                : '未分配项目'}
-          </small>
-          {admin && !isAdmin(m) ? (
-            <IconButton
-              name={'管理 ' + m.name + ' 的权限'}
-              icon={UserRoundCog}
-              onClick={() => begin(m)}
-            />
-          ) : (
-            <ShieldCheck size={16} />
-          )}
-        </div>
-      ))}
-      {admin && target && (
+  const editor = isAdmin(user) && target && (
         <Modal
           title={'成员权限 · ' + target.name}
           close={close}
@@ -372,13 +377,16 @@ export function MemberAccess() {
           {!target.workspace && !target.projects?.length && (
             <p className="warning">未分配项目，保存后将退出该成员的现有会话。</p>
           )}
+          {!!blocked.length && <div className="warning" role="alert">
+            请先转交移除项目中的 {blocked.length} 条未关闭缺陷
+            <AssignmentLinks issues={blocked} />
+          </div>}
           {error && (
             <p className="warning" role="alert">
               {error}
             </p>
           )}
         </Modal>
-      )}
-    </>
-  )
+      )
+  return { begin, editor }
 }
