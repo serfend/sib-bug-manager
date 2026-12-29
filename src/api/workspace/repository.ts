@@ -7,6 +7,9 @@ export type IssueMutation = Extract<Mutation, { kind: 'create' | 'edit' | 'dupli
 export type IssueEvent = Pick<Issue, 'id' | 'project' | 'rev' | 'workflow'> & {
   created?: true
   assignment?: 'assign' | 'unassign'
+  assignedTo?: number
+  mentioned?: number[]
+  statusRecipients?: number[]
   fromState?: number
   toState?: number
 }

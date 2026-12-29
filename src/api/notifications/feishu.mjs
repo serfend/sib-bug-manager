@@ -119,6 +119,8 @@ export function createFeishuNotifier(config, {
     if (signal.aborted) return
     let dropped = false
     for (const event of events) {
+      // Personal mentions are not group events and do not advance an issue's revision.
+      if (event.mentioned) continue
       const bot = projects.get(event.project)
       if (!bot) continue
       const key = event.id + ':' + event.rev

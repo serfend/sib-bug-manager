@@ -1,0 +1,146 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { setImmediate as tick } from 'node:timers/promises'
+import { createFeishuNotifier } from '../../api/notifications/feishu.mjs'
+import { createMailNotifier } from '../../api/notifications/mail-notifier.mjs'
+import { fixtureStore } from '../fixtures/store.mjs'
+
+const settings = { enabled: true, keyReady: true, hasPassword: true, origin: 'https://tracker.test', revision: 8 }
+const recipient = (id) => ({ email: id + '@example.org', assigned: true, mentioned: true, status: true })
+
+function setup(t) {
+  const store = fixtureStore()
+  const staged = [], sent = [], warnings = []
+  const storage = { recipient: async (id) => recipient(id) }
+  const mail = {
+    settings: async () => settings,
+    send: async (message, revision) => sent.push({ ...message, revision }),
+  }
+  const notifier = createMailNotifier({ storage, mail, warn: (...args) => warnings.push(args) })
+  t.after(() => { notifier.close(); store.close() })
+  const change = (input) => store.mutate({ actor: 1, project: 1, ...input }, undefined, staged)
+  const create = (owner, project = 1) => change({
+    kind: 'create', project, fields: { title: '私密标题', description: '私密描述', owner },
+  })
+  return { store, mail, storage, notifier, staged, sent, warnings, change, create }
+}
+
+test('mail combines assignment and state per member, excluding the actor, previous owner and unrelated edits', async (t) => {
+  const { storage, notifier, staged, sent, warnings, change, create } = setup(t)
+  const id = create(2)
+  const targets = [{ id, rev: 1 }]
+  for (const actor of [3, 4, 5, 6]) change({ kind: 'watch', actor, targets, watch: true })
+  change({ kind: 'edit', actor: 4, targets, fields: { state: 1, owner: 3 } })
+  change({ kind: 'edit', actor: 4, targets: [{ id, rev: 2 }], fields: { owner: 3, title: '私密更正' } })
+  change({ kind: 'edit', actor: 4, targets: [{ id, rev: 3 }], fields: { owner: 4 } })
+  create(1)
+  storage.recipient = async (member) => ({ ...recipient(member), status: member !== 6 })
+  notifier.enqueue([...staged, ...staged])
+  assert.deepEqual(sent, [])
+  await tick()
+  assert.deepEqual(sent.map(({ to, subject }) => [to, subject]), [
+    ['2@example.org', 'SibTrack · SIB-1 已指派给你'],
+    ['3@example.org', 'SibTrack · SIB-1 已指派给你，状态：待处理 → 处理中'],
+    ['1@example.org', 'SibTrack · SIB-1 状态：待处理 → 处理中'],
+    ['5@example.org', 'SibTrack · SIB-1 状态：待处理 → 处理中'],
+  ])
+  assert.ok(sent.every(({ text, revision }) => text.endsWith('https://tracker.test/team#1') && revision === 8))
+  assert.doesNotMatch(JSON.stringify([staged, sent]), /私密|成员/)
+  assert.deepEqual(warnings, [])
+})
+
+test('mentions respect the real target project, exact names and separate comments at the same revision', async (t) => {
+  const { store, notifier, staged, sent, change, create } = setup(t)
+  const members = store.getMembers()
+  members[2].projects = [2]
+  store.set('members', members)
+  const id = create(0), second = create(0, 2)
+  staged.length = 0
+  const comment = { kind: 'comment', project: 2, targets: [{ id }, { id: second }] }
+  change({ ...comment, text: 'person@成员4.com @成员5A @成员1 @成员6-abc' })
+  assert.deepEqual(staged, [])
+  change({ ...comment, text: '私密评论：请@成员2、@成员3 和 @成员2 查看' })
+  change({ ...comment, targets: [{ id }], text: '@成员2 另一条私密评论' })
+  assert.deepEqual(staged, [
+    { id, project: 1, rev: 1, mentioned: [2] },
+    { id: second, project: 2, rev: 1, mentioned: [2, 3] },
+    { id, project: 1, rev: 1, mentioned: [2] },
+  ])
+  const groups = []
+  const feishu = createFeishuNotifier(JSON.stringify([{
+    projects: [1, 2], webhook: 'https://open.feishu.cn/open-apis/bot/v2/hook/mock-only',
+  }]), { request: async (_, { body }) => {
+    groups.push(JSON.parse(body).content.text)
+    return Response.json({ code: 0 })
+  } })
+  t.after(feishu.close)
+  feishu.enqueue([...staged, { id, project: 1, rev: 1, created: true }])
+  notifier.enqueue(staged)
+  await tick()
+  assert.deepEqual(groups, ['SIB-1 新建缺陷'])
+  assert.deepEqual(sent.map(({ to }) => to), ['2@example.org', '2@example.org', '3@example.org', '2@example.org'])
+  assert.ok(sent.every(({ text }) => text.includes('评论中提到了你') && !text.includes('私密')))
+})
+
+test('mail applies each preference independently and labels non-legacy workflow states', async (t) => {
+  const { storage, mail, notifier, sent } = setup(t)
+  mail.settings = async () => ({ ...settings, origin: '' })
+  storage.recipient = async (id) => ({ ...recipient(id), assigned: id !== 2, status: id !== 1, mentioned: false })
+  const event = { project: 1, rev: 3, fromState: 2, toState: 3, workflow: 'kanban', statusRecipients: [1, 2] }
+  notifier.enqueue([
+    { ...event, id: 1, assignedTo: 1 },
+    { ...event, id: 2, assignedTo: 2 },
+    { project: 1, id: 2, rev: 3, mentioned: [1, 2] },
+  ])
+  await tick()
+  assert.deepEqual(sent.map(({ text }) => text), [
+    'SIB-1 已指派给你', 'SIB-1 状态：已修复 → 已发布', 'SIB-2 状态：已修复 → 已发布',
+  ])
+})
+
+test('mail skips disabled settings, rechecks access while draining and isolates delivery failures', async (t) => {
+  const { storage, mail, notifier, sent, warnings } = setup(t)
+  const event = { project: 1, id: 2, rev: 1, mentioned: [1, 2, 3] }
+  const checked = []
+  const blocked = Promise.withResolvers()
+  let revoked = false
+  storage.recipient = async (id, project) => {
+    checked.push([id, project])
+    if (id !== 2 || !revoked) return recipient(id)
+  }
+  mail.send = async ({ to }) => {
+    sent.push(to)
+    if (sent.length === 1) return blocked.promise
+  }
+  for (const flags of [{ enabled: false }, { keyReady: false }, { hasPassword: false }]) {
+    mail.settings = async () => ({ ...settings, ...flags })
+    notifier.enqueue([event])
+    await tick()
+  }
+  assert.deepEqual(checked, [])
+  mail.settings = async () => settings
+  notifier.enqueue([event])
+  await tick()
+  assert.deepEqual(checked, [[1, 1]])
+  revoked = true
+  blocked.reject(Error('SMTP secret 1@example.org'))
+  await tick()
+  assert.deepEqual(checked, [[1, 1], [2, 1], [3, 1]])
+  assert.deepEqual(sent, ['1@example.org', '3@example.org'])
+  assert.deepEqual(warnings, [['邮件通知：投递失败']])
+})
+
+test('mail bounds queued recipients and closing drops pending deliveries', async (t) => {
+  const { storage, notifier, sent, warnings } = setup(t)
+  const pending = Promise.withResolvers()
+  storage.recipient = () => pending.promise
+  const event = { project: 1, id: 1, rev: 1, mentioned: Array.from({ length: 501 }, (_, i) => i + 1) }
+  notifier.enqueue([event])
+  await tick()
+  notifier.close()
+  pending.resolve(recipient(1))
+  notifier.enqueue([event])
+  await tick()
+  assert.deepEqual(sent, [])
+  assert.deepEqual(warnings, [['邮件通知：队列已满，已丢弃超量通知']])
+})

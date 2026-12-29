@@ -98,7 +98,8 @@ async function mutate(tx, input, session, directory, events) {
   const maintaining = kind === 'testLibrary' && (input.action === 'save' || input.action === 'access')
   const planning = kind === 'testPlan' && ['create', 'settings', 'copy'].includes(input.action)
   const reviewing = kind === 'baseline' && input.action === 'freeze'
-  const users = assigning || assigningCase || verifyOwner || maintaining || planning || reviewing
+  const mentioning = events && kind === 'comment' && typeof input.text === 'string' && input.text.includes('@')
+  const users = assigning || assigningCase || verifyOwner || maintaining || planning || reviewing || mentioning
     ? await members(tx) : [actor]
   const byId = new Map(locked.map((issue) => [issue.id, issue]))
   /** @type {{ id: number } | undefined} */

@@ -4,6 +4,7 @@
 import { statesFor, prioritiesFor, modules, versions, tags, environmentsFor, canMove } from '../../shared/workspace.mjs'
 import { productModelError, productModelText } from '../../shared/product-model.mjs'
 import { canCollaborate } from '../../shared/permissions.mjs'
+import { mentions } from '../../shared/mentions.mjs'
 import { check, hasAccess, valid } from './workspace-rules.mjs'
 import { archivePlan } from './archive-plan.mjs'
 import { applySampleChange, sampleChangeAction } from './sample-change.mjs'
@@ -183,6 +184,7 @@ function createIssue(repository, { project, fields }, { user, members, time, eve
   repository.saveIssue(issue)
   events?.push({
     id: issue.id, project, rev: issue.rev, created: true, assignment: issue.owner ? 'assign' : undefined,
+    ...(issue.owner && issue.owner !== user.id && { assignedTo: issue.owner }),
     ...(issue.workflow && { workflow: issue.workflow }),
   })
   return issue.id
@@ -214,6 +216,10 @@ function editIssue(issue, fields, { user, members, time, events }, repository) {
       id: issue.id, project: issue.project, rev: issue.rev,
       ...(issue.workflow && { workflow: issue.workflow }),
       assignment: issue.owner === owner ? undefined : issue.owner ? 'assign' : 'unassign',
+      ...(entry.assignedTo && entry.assignedTo !== user.id && { assignedTo: entry.assignedTo }),
+      ...(issue.state !== state && {
+        statusRecipients: [issue.owner, issue.reporter, ...issue.followers].filter((id) => id && id !== user.id),
+      }),
       fromState: entry.fromState, toState: entry.toState,
     })
   }
@@ -251,6 +257,8 @@ export function mutateIssues(repository, input, context) {
   }
   // These operations only append events; a repository may skip loading old history.
   const changes = repository.issueChanges ?? repository
+  /** @type {Member[] | undefined} */
+  let mentionedMembers
   for (const target of targets) {
     const issue = changes.getIssue(target.id)
     check(issue && hasAccess(user, issue.project), '缺陷不存在或无权访问', 404)
@@ -262,6 +270,11 @@ export function mutateIssues(repository, input, context) {
       const { text } = input
       check(valid(text, 2000))
       issue.history.push({ user: user.id, time, text: text.trim() })
+      if (context.events && text.includes('@')) {
+        mentionedMembers ??= context.members.filter((m) => m.id !== user.id && mentions(text, m.name))
+        const mentioned = mentionedMembers.filter((m) => hasAccess(m, issue.project)).map((m) => m.id)
+        if (mentioned.length) context.events.push({ id: issue.id, project: issue.project, rev: issue.rev, mentioned })
+      }
     } else {
       const { watch } = input
       check(typeof watch === 'boolean')

@@ -7,6 +7,7 @@ import { openWorkspaceEvents } from '../sync/workspace-events.mjs'
 import { installAccounts } from './accounts.mjs'
 import { sqliteMail } from '../sqlite/mail.mjs'
 import { createMailService } from '../notifications/mail.mjs'
+import { createMailNotifier } from '../notifications/mail-notifier.mjs'
 import { mountAdminMail } from './mail.mjs'
 import { mountMailPreferences } from './mail-preferences.mjs'
 import { mountSharedViews } from './shared-views.mjs'
@@ -24,6 +25,7 @@ export async function mountWorkspace(app, store, transport, issueNotifications, 
   const accounts = installAccounts(router, store, () => broadcast({ directory: true }), updates)
   const storage = store.mail ?? sqliteMail(store, accounts)
   const mail = createMailService({ storage, key, send })
+  const reminders = key && createMailNotifier({ storage, mail })
   mountAdminMail(router, mail, accounts)
   mountMailPreferences(router, { storage, mail, key })
   mountSharedViews(router, store, accounts)
@@ -47,11 +49,14 @@ export async function mountWorkspace(app, store, transport, issueNotifications, 
     if (!req.is('application/json') || !req.body) return res.sendStatus(400)
     const input = { ...req.body, actor: req.sibActor.id }
     // Only the committing request publishes. Failed batches discard all staged events.
-    const staged = issueNotifications ? [] : undefined
+    const staged = issueNotifications || reminders ? [] : undefined
     const result = await store.mutate(input, req.sibSession, staged)
     res.json({ result })
     broadcast(committedChange(input, result))
-    if (staged?.length) issueNotifications.enqueue(staged)
+    if (staged?.length) {
+      issueNotifications?.enqueue(staged)
+      reminders?.enqueue(staged)
+    }
   })
   router.use('/api/issues/:id/attachments', (req, _res, next) => {
     if (store.attachments) return next() // PG rechecks inside the attachment transaction.
@@ -82,6 +87,7 @@ export async function mountWorkspace(app, store, transport, issueNotifications, 
     close() {
       streams.endStreams()
       issueNotifications?.close()
+      reminders?.close()
       const pending = events.close()
       return pending ? pending.finally(() => store.close()) : store.close()
     },
