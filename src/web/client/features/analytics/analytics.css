@@ -161,6 +161,16 @@
   margin-left: auto;
   font-weight: 600;
 }
+.sib-analytics .sa-expanded .sa-plot {
+  min-height: 212px;
+}
+.sib-analytics .sa-expanded .sa-tip {
+  line-height: 16px;
+  margin-inline: 5px;
+}
+.sib-analytics .sa-expanded .sa-tip span {
+  margin-top: 4px;
+}
 .sib-analytics .sa-current h2 {
   font-size: 17px;
 }

@@ -42,6 +42,64 @@
   --accent: #14b385;
   --tint: #e4f8f1;
 }
+.m5,
+.s4 {
+  --accent: #c44c91;
+  --tint: #fcebf5;
+}
+.m6,
+.s5 {
+  --accent: #008798;
+  --tint: #e2f7f8;
+}
+.m7,
+.s6 {
+  --accent: #ce4741;
+  --tint: #ffebe9;
+}
+.m8,
+.s7 {
+  --accent: #65718b;
+  --tint: #edf0f5;
+}
+.metrics.workflow-7 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (min-width: 701px) {
+  .metrics.workflow-8 .m0 { grid-row: span 2; }
+  .metrics:is(.workflow-7, .workflow-8) {
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+  .metrics:is(.workflow-7, .workflow-8) .metric {
+    min-width: 0;
+    min-height: 84px;
+    padding: 10px 12px;
+    gap: 4px;
+  }
+  .metrics:is(.workflow-7, .workflow-8) .spark {
+    width: min(40%, 100% - 85px);
+    height: 30px;
+  }
+}
+@media (max-width: 700px) {
+  .metrics.workflow-8 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .metrics:is(.workflow-7, .workflow-8) {
+    padding: 0;
+    overflow: hidden;
+  }
+  .metrics:is(.workflow-7, .workflow-8) .metric {
+    min-width: 0;
+    padding-block: 7px;
+    gap: 1px;
+  }
+  .metrics.workflow-7 .metric:nth-child(4n+1),
+  .metrics.workflow-8 .metric:nth-child(3n+1) { border-left: 0; }
+  .metrics.workflow-7 .metric:nth-child(n+5),
+  .metrics.workflow-8 .metric:nth-child(n+4) { border-top: 1px solid var(--line); }
+}
 .metric > span {
   display: flex;
   align-items: center;

@@ -1,4 +1,4 @@
-import { states } from '../../../../shared/workspace.mjs'
+import { statesFor, transitionsFor } from '../../../../shared/workspace.mjs'
 
 // Construct calendar boundaries in local time. Consecutive midnights need not be 24 hours apart.
 export function dayStart(time, offset = 0) {
@@ -15,10 +15,13 @@ const oldActions = new Map([
   ['重新打开', [3, 0]],
 ])
 
-function transition({ fromState, toState, action }) {
-  if (Number.isInteger(fromState) && states[fromState] && Number.isInteger(toState) && states[toState])
+function transition({ fromState, toState, action }, states, edges) {
+  if (Number.isInteger(fromState) && states[fromState] && Number.isInteger(toState) && states[toState]) {
+    if (edges && !edges[fromState].includes(toState)) return
     return [fromState, toState]
-  if (!action) return
+  }
+  // Only legacy history predates structured events. Its text implies a four-state graph.
+  if (edges || !action) return
   const seed = oldActions.get(action)
   if (seed) return seed
   // A legacy edit can contain several field changes and an automatic assignment.
@@ -30,18 +33,27 @@ function transition({ fromState, toState, action }) {
   return [from, to]
 }
 
-function changes(issue) {
+function changes(issue, states, edges) {
   const result = []
   for (const event of issue.history ?? []) {
     if (!Number.isFinite(event.time) || event.time < issue.created) continue
-    const pair = transition(event)
+    const pair = transition(event, states, edges)
     if (pair && pair[0] !== pair[1]) result.push({ time: event.time, from: pair[0], to: pair[1] })
   }
   return result.sort((a, b) => a.time - b.time)
 }
 
-/** @param {import('./model').Issue[]} issues */
-export function analyze(issues, length = 14, now = Date.now()) {
+/**
+ * @param {import('../../../../shared/workspace-types').Issue[]} issues
+ * @param {number} [length]
+ * @param {number} [now]
+ * @param {import('../../../../shared/workspace-types').WorkflowKey} [workflow]
+ */
+export function analyze(issues, length = 14, now = Date.now(), workflow = issues[0]?.workflow ?? 'legacy') {
+  const states = statesFor(workflow)
+  const legacy = workflow === 'legacy'
+  const edges = legacy ? undefined : transitionsFor(workflow)
+  const rejectedState = workflow === 'kanban' ? 5 : 6
   const days = Array.from({ length }, (_, i) => ({
     time: dayStart(now, i + 1 - length),
     counts: states.map(() => 0),
@@ -61,7 +73,8 @@ export function analyze(issues, length = 14, now = Date.now()) {
   // Pre-window changes establish the opening balance but are not period activity.
   for (const issue of issues) {
     if (!Number.isFinite(issue.created) || issue.created > now) continue
-    const events = changes(issue)
+    if (!Number.isInteger(issue.state) || !states[issue.state]) continue
+    const events = changes(issue, states, edges)
     let state = events[0]?.from ?? issue.state
     let started = issue.created
     const birth = bucket(started)
@@ -75,8 +88,10 @@ export function analyze(issues, length = 14, now = Date.now()) {
       state = to
       if (from === 3) started = time
       if (time < first.time) continue
-      if (from === 3) day.reopened++
-      if (from === 2 && to === 1) day.rejected++
+      // Leaving completion starts a new cycle, but only entry into "reopened"
+      // counts as a reopen in templates with an explicit reopened state.
+      if (legacy ? from === 3 : to === 4) day.reopened++
+      if (legacy ? from === 2 && to === 1 : to === rejectedState) day.rejected++
       if (to === 3) {
         day.closed++
         elapsed += time - started
@@ -108,11 +123,12 @@ export function analyze(issues, length = 14, now = Date.now()) {
     reopened,
     rejected,
     meanClose: closed ? elapsed / closed : null,
-    passRate: closed + rejected ? closed / (closed + rejected) : null,
+    passRate: legacy && closed + rejected ? closed / (closed + rejected) : null,
+    completionRate: last.total ? last.counts[3] / last.total : null,
   }
 }
 
-/** @param {import('./model').Issue[]} issues */
+/** @param {import('../../../../shared/workspace-types').Issue[]} issues */
 export function releaseRisk(issues) {
   const active = issues.filter((issue) => issue.state !== 3)
   const blockers = active

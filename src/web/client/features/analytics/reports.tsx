@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
+import { useBrowse } from '../../core/journey'
 import { CalendarDays, ChevronDown, ChevronRight, GitBranch } from 'lucide-react'
-import { issueKey, modules, priorities, states, versions } from '../../../../shared/workspace.mjs'
+import { issueKey, modules, prioritiesFor, statesFor, versions } from '../../../../shared/workspace.mjs'
 import { useApp } from '../../core/workspace'
 import { Priority, Status } from '../../ui/issue-fields'
 import { Person } from '../../ui/people'
@@ -25,7 +26,10 @@ function duration(ms: number | null) {
 }
 
 function Trend({ days }: { days: TrendDays }) {
-  const [stock, setStock] = useState(false)
+  const { project: { workflow = 'legacy' } } = useApp()
+  const states = statesFor(workflow)
+  const legacy = workflow === 'legacy'
+  const [stock, setStock] = useBrowse('trend', false)
   const [point, select] = useState<number>()
   const last = days.length - 1
   const index = Math.min(point ?? last, last)
@@ -34,9 +38,10 @@ function Trend({ days }: { days: TrendDays }) {
     ? states.map((label, i) => ({ label, color: 's' + i, values: days.map((d) => d.counts[i]) }))
     : [
         { label: '新增', color: 'm0', values: days.map((d) => d.created) },
-        { label: '关闭', color: 's3', values: days.map((d) => d.closed) },
-        { label: '重开', color: 's0', values: days.map((d) => d.reopened) },
-        { label: '验证退回', color: 's2', values: days.map((d) => d.rejected) },
+        { label: workflow === 'kanban' ? '发布' : '关闭', color: 's3', values: days.map((d) => d.closed) },
+        { label: legacy ? '重开' : '重新打开', color: legacy ? 's0' : 's4', values: days.map((d) => d.reopened) },
+        { label: legacy ? '验证退回' : '拒绝', color: legacy ? 's2' : workflow === 'kanban' ? 's5' : 's6',
+          values: days.map((d) => d.rejected) },
       ]
   const peak = Math.max(1, ...series.flatMap((line) => line.values))
   const step = Math.ceil(peak / 4)
@@ -44,7 +49,7 @@ function Trend({ days }: { days: TrendDays }) {
   const selected = dateLabel(days[index].time)
   const reading = series.map((line) => line.label + ' ' + line.values[index]).join('，')
   return (
-    <section className="sa-trend">
+    <section className={series.length > 4 ? 'sa-trend sa-expanded' : 'sa-trend'}>
       <div className="sa-row">
         <h3>缺陷趋势</h3>
         <div className="switcher" role="group" aria-label="趋势指标">
@@ -146,7 +151,8 @@ function Trend({ days }: { days: TrendDays }) {
 }
 
 function Distribution() {
-  const { issues, members, go } = useApp()
+  const { project, issues, members, go } = useApp()
+  const states = statesFor(project.workflow)
   function bars(
     title: string,
     field: 'state' | 'priority' | 'module' | 'owner',
@@ -171,11 +177,11 @@ function Distribution() {
             <span className="bar">
               <i
                 className={field === 'state' ? 's' + id : field === 'priority' ? 'p' + id : ''}
-                style={{ width: (count * 100) / issues.length + '%' }}
+                style={{ width: (count * 100) / (issues.length || 1) + '%' }}
               />
             </span>
             <strong>{count}</strong>
-            <small>{percent(count / issues.length)}</small>
+            <small>{percent(count / (issues.length || 1))}</small>
             <ChevronRight size={14} />
           </button>
         ))}
@@ -191,13 +197,13 @@ function Distribution() {
           全部 {issues.length} 条<ChevronRight size={14} />
         </button>
       </div>
-      {issues.length ? (
+      {issues.length || (project.workflow && project.workflow !== 'legacy') ? (
         <div className="charts">
           {bars('缺陷状态', 'state', states.map(label))}
           {bars(
             '优先级分布',
             'priority',
-            priorities.map((p, i) => label('P' + i + ' ' + p, i)),
+            prioritiesFor(project.defectProfile).map((p, i) => label('P' + i + ' ' + p, i)),
           )}
           {bars('模块分布', 'module', modules.map(label))}
           {bars('负责人分布', 'owner', [{ id: 0, name: '未分配' }, ...members])}
@@ -210,11 +216,13 @@ function Distribution() {
 }
 
 export function Analytics() {
-  const { issues } = useApp()
-  const [range, choose] = useState(14)
+  const { issues, project: { workflow = 'legacy' } } = useApp()
+  const legacy = workflow === 'legacy'
+  const completion = workflow === 'kanban' ? '发布' : '关闭'
+  const [range, choose] = useBrowse('range', 14)
   const today = dayStart(Date.now())
-  const report = useMemo(() => analyze(issues, range), [issues, range, today])
-  const { days, created, closed, reopened, rejected, meanClose, passRate } = report
+  const report = useMemo(() => analyze(issues, range, Date.now(), workflow), [issues, range, today, workflow])
+  const { days, created, closed, reopened, rejected, meanClose, passRate, completionRate } = report
   return (
     <div className="sib-analytics">
       <div className="sa-row sa-datespan">
@@ -238,11 +246,16 @@ export function Analytics() {
       <dl className="sa-summary">
         {[
           ['新增缺陷', created],
-          ['关闭次数', closed],
-          ['重开次数', reopened],
-          ['验证退回', rejected],
-          ['验证通过率', passRate === null ? '-' : percent(passRate), '验证通过次数占本期所有验证结果的比例'],
-          ['平均关闭耗时', duration(meanClose), '本期每次关闭距创建或最近一次重开的平均时间'],
+          [completion + '次数', closed],
+          [legacy ? '重开次数' : '重新打开次数', reopened],
+          [legacy ? '验证退回' : '拒绝次数', rejected],
+          legacy
+            ? ['验证通过率', passRate === null ? '-' : percent(passRate), '验证通过次数占本期所有验证结果的比例']
+            : ['当前完成率', completionRate === null ? '-' : percent(completionRate),
+              '当前处于“' + statesFor(workflow)[3] + '”的缺陷占比'],
+          ['平均' + completion + '耗时', duration(meanClose), legacy
+            ? '本期每次关闭距创建或最近一次重开的平均时间'
+            : '本期每次完成距创建或最近一次离开完成状态的平均时间'],
         ].map(([name, value, title]) => (
           <div key={name} title={title?.toString()}>
             <dt>{name}</dt>
@@ -271,12 +284,13 @@ type ReleaseDetailsProps = {
 }
 
 function ReleaseDetails({ id, list, report, known }: ReleaseDetailsProps) {
-  const { go, open } = useApp()
+  const { go, open, project: { workflow = 'legacy', defectProfile } } = useApp()
+  const pending = workflow === 'legacy' ? '未关闭' : '未完成'
   const { risk, verifying, p0, p1, blockers } = report
   const active = list.filter((issue) => issue.state !== 3)
-  const groups = { 未关闭: active, 未分配: active.filter((issue) => issue.owner === 0) }
+  const groups = { active, unassigned: active.filter((issue) => issue.owner === 0) }
   type Scope = keyof typeof groups
-  const [scope, select] = useState<Scope>()
+  const [scope, select] = useBrowse<Scope | undefined>('scope:' + id, undefined)
   const panel = 'release-issues-' + id
   const rows = scope
     ? groups[scope].sort((a, b) => a.priority - b.priority || b.updated - a.updated)
@@ -290,7 +304,7 @@ function ReleaseDetails({ id, list, report, known }: ReleaseDetailsProps) {
         aria-controls={expanded ? panel : undefined}
         onClick={() => select(expanded ? undefined : name)}
       >
-        {name} {groups[name].length} 条<ChevronDown size={13} />
+        {name === 'active' ? pending : '未分配'} {groups[name].length} 条<ChevronDown size={13} />
       </button>
     )
   }
@@ -312,22 +326,22 @@ function ReleaseDetails({ id, list, report, known }: ReleaseDetailsProps) {
   return (
     <>
       <div className="sr-stats">
-        {toggle('未关闭')}
+        {toggle('active')}
         <button onClick={() => go('缺陷管理', { version: id, state: 2 })}>
-          待验证 {verifying} 条<ChevronRight size={13} />
+          {statesFor(workflow)[2]} {verifying} 条<ChevronRight size={13} />
         </button>
-        {toggle('未分配')}
+        {toggle('unassigned')}
       </div>
-      {risk === 'review' && <p>仅余 P2 / P3 缺陷，发布前需确认延期处理范围。</p>}
+      {risk === 'review' && <p>仅余 P2 / P3{defectProfile === 'gsx' && ' / P4'} 缺陷，发布前需确认延期处理范围。</p>}
       {scope ? (
-        <div id={panel} role="group" aria-label={scope === '未分配' ? '未关闭且未分配的缺陷' : '未关闭缺陷'}>
-          {items.length ? items : <p role="status">所有未关闭缺陷均已分配。</p>}
+        <div id={panel} role="group" aria-label={pending + (scope === 'unassigned' ? '且未分配的缺陷' : '缺陷')}>
+          {items.length ? items : <p role="status">所有{pending}缺陷均已分配。</p>}
         </div>
       ) : !!blockers.length && (
         <details open>
           <summary>
             <ChevronDown size={16} />
-            阻塞缺陷 {blockers.length} 条<span>未关闭 P0：{p0}</span>
+            阻塞缺陷 {blockers.length} 条<span>{pending} P0：{p0}</span>
             <span>P1：{p1}</span>
           </summary>
           {items}

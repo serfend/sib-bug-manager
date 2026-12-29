@@ -1,7 +1,7 @@
 import { useId, useMemo, useState, type CSSProperties } from 'react'
-import { Bug, Clock3, CircleCheck, CirclePlay, ClipboardCheck } from 'lucide-react'
-import { states } from '../../../../shared/workspace.mjs'
-import type { Issue } from '../../core/workspace'
+import { Bug, Clock3, CircleCheck, CirclePause, CirclePlay, CircleX, ClipboardCheck, Rocket, RotateCcw } from 'lucide-react'
+import { statesFor } from '../../../../shared/workspace.mjs'
+import { useApp, type Issue } from '../../core/workspace'
 import { analyze, dayStart } from './analytics.mjs'
 
 type Day = ReturnType<typeof analyze>['days'][number]
@@ -78,13 +78,18 @@ export function Metrics({
   choose: (v: number) => void
   history: boolean
 }) {
+  const { project: { workflow } } = useApp()
+  const states = statesFor(workflow)
+  const icons = [Bug, Clock3, CirclePlay, ClipboardCheck, CircleCheck, RotateCcw,
+    ...(workflow === 'kanban' ? [] : [Rocket]), CircleX, CirclePause]
   const today = dayStart(Date.now())
-  const trend = useMemo(() => (history ? analyze(issues).days : null), [history, issues, today])
+  const trend = useMemo(() => history ? analyze(issues, 14, Date.now(), workflow).days : null,
+    [history, issues, today, workflow])
   return (
-    <div className="metrics">
-      {[Bug, Clock3, CirclePlay, ClipboardCheck, CircleCheck].map((Icon, k) => {
+    <div className={'metrics workflow-' + states.length}>
+      {['缺陷总数', ...states].map((name, k) => {
+        const Icon = icons[k]
         const count = k === 0 ? issues.length : issues.filter((i) => i.state === k - 1).length
-        const name = k === 0 ? '缺陷总数' : states[k - 1]
         const large = count >= 1000
         return (
           <button
