@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { roles } from '../../shared/workspace.mjs'
+import { isAdmin } from '../../shared/permissions.mjs'
 import { inviteAccess } from '../workspace/invites.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 
@@ -18,6 +19,9 @@ export function sqliteAccounts({ db, getMembers, transaction, get, set, snapshot
   }
   const maxInviteId = () => db.prepare('SELECT coalesce(max(id),0) AS id FROM invites').get().id
   transaction(() => {
+    if (!db.prepare('PRAGMA table_info(accounts)').all().some((c) => c.name === 'disabled')) {
+      db.exec('ALTER TABLE accounts ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0 CHECK(disabled IN (0,1))')
+    }
     // Older databases require a project ID. Only new workspace invitations use NULL.
     const legacy = db.prepare('PRAGMA table_info(invites)').all().some((c) => c.name === 'project' && c.notnull)
     if (legacy) db.exec('ALTER TABLE invites RENAME TO project_invites')
@@ -76,7 +80,7 @@ export function sqliteAccounts({ db, getMembers, transaction, get, set, snapshot
         ])
         if (first && project) set('projects', [{ id: 1, name: project }])
         if (row) db.prepare('DELETE FROM invites WHERE id=?').run(row.id)
-        db.prepare('INSERT INTO accounts VALUES (?,?,?,?)').run(id, login, salt, hash)
+        db.prepare('INSERT INTO accounts(member,login,salt,hash) VALUES (?,?,?,?)').run(id, login, salt, hash)
         replaceSession(id, session)
         return id
       })
@@ -96,8 +100,9 @@ export function sqliteAccounts({ db, getMembers, transaction, get, set, snapshot
     },
     login({ member, salt }, session) {
       transaction(() => {
-        check(db.prepare('SELECT 1 FROM accounts WHERE member=? AND salt=?').get(member, salt),
-          '密码已更新，请重新登录', 401)
+        const account = db.prepare('SELECT disabled FROM accounts WHERE member=? AND salt=?').get(member, salt)
+        check(account, '密码已更新，请重新登录', 401)
+        check(!account.disabled, '账号已停用，请联系管理员', 403)
         replaceSession(member, session)
       })
     },
@@ -110,6 +115,22 @@ export function sqliteAccounts({ db, getMembers, transaction, get, set, snapshot
         db.prepare('UPDATE accounts SET salt=?,hash=? WHERE member=?').run(salt, hash, id)
         db.prepare('DELETE FROM sessions WHERE member=?').run(id)
         replaceSession(id, session)
+      })
+    },
+    users(digest) {
+      check(current(digest)?.role === roles[0], '需要管理员权限', 403)
+      return db.prepare('SELECT member AS id,login,disabled FROM accounts ORDER BY member').all()
+        .map(({ id, login, disabled }) => ({ id, login, disabled: !!disabled }))
+    },
+    setDisabled(digest, id, disabled) {
+      transaction(() => {
+        check(current(digest)?.role === roles[0], '需要管理员权限', 403)
+        const target = getMembers().find((m) => m.id === id)
+        check(target && !isAdmin(target), '不能更改管理员账号状态', 403)
+        const result = db.prepare('UPDATE accounts SET disabled=? WHERE member=? AND disabled=?')
+          .run(Number(disabled), id, Number(!disabled))
+        check(result.changes, '账号状态已变更，请刷新后重试', 409)
+        if (disabled) db.prepare('DELETE FROM sessions WHERE member=?').run(id)
       })
     },
     invites() {

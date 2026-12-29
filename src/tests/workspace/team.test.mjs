@@ -225,6 +225,50 @@ test('PostgreSQL: scoped shares follow the same HTTP and concurrency rules', iso
   }
 })
 
+async function manageUsers(client) {
+  const admin = client(), dev = client(), other = client()
+  const { member: actor } = await admin('auth/register', owner)
+  const { code } = await admin('admin/invites', { project: 1, role: '开发工程师' })
+  const credentials = { login: 'user@example.com', password }
+  const { member: id } = await dev('auth/register', { ...credentials, name: '田青', code })
+  await other('auth/login', credentials)
+  const before = (await dev('sync')).members
+  assert.ok(before.every((m) => !('login' in m || 'disabled' in m)))
+  const status = { actor, id, disabled: true }
+  await dev('admin/users', undefined, 403)
+  await dev('admin/user-status', { ...status, actor: id }, 403)
+  await admin('admin/user-status', { ...status, id: actor }, 403)
+  await admin('admin/user-status', { ...status, disabled: 'false' }, 400)
+  await admin('admin/user-status', { ...status, actor: id }, 409)
+  await admin('admin/user-status', status)
+  await admin('admin/user-status', status, 409)
+  assert.deepEqual(await admin('admin/users'), [
+    { id: actor, login: owner.login, disabled: false }, { id, login: credentials.login, disabled: true },
+  ])
+  await dev('sync', undefined, 401)
+  await other('sync', undefined, 401)
+  await dev('auth/login', { ...credentials, password: 'wrong' }, 401)
+  await dev('auth/login', credentials, 403)
+  await admin('admin/user-status', { ...status, disabled: false })
+  await other('sync', undefined, 401)
+  await dev('auth/login', credentials)
+  assert.deepEqual((await dev('sync')).members, before)
+}
+
+test('SQLite: login suspension protects admins, revokes all sessions and preserves grants', async (t) => {
+  await manageUsers(await fixture(t))
+})
+
+test('PostgreSQL: login suspension protects admins, revokes all sessions and preserves grants', isolated, async (t) => {
+  const { url } = await temporaryCluster(t)
+  const service = await startService({ teamPostgresUrl: url, port: 0 })
+  try {
+    await manageUsers(clients(service))
+  } finally {
+    await service.close()
+  }
+})
+
 test('concurrent permission edits compare the original role and project set inside the write', async (t) => {
   const client = await fixture(t)
   const a = client(),

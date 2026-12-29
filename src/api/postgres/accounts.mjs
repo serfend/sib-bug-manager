@@ -73,8 +73,9 @@ export function postgresAccounts(db) {
 
     login({ member, salt }, session) {
       return write(async (tx) => {
-        check(await tx.one('SELECT 1 FROM accounts WHERE member=$1 AND salt=$2', [member, salt]),
-          '密码已更新，请重新登录', 401)
+        const account = await tx.one('SELECT disabled FROM accounts WHERE member=$1 AND salt=$2', [member, salt])
+        check(account, '密码已更新，请重新登录', 401)
+        check(!account.disabled, '账号已停用，请联系管理员', 403)
         await replaceSession(tx, member, session)
       }, { directory: true, changed: !!session.rotating })
     },
@@ -88,6 +89,22 @@ export function postgresAccounts(db) {
         await tx.query('DELETE FROM sessions WHERE member=$1', [id])
         await replaceSession(tx, id, session)
       }, { directory: true })
+    },
+    users(digest) {
+      return db.read(async (tx) => {
+        check((await requireSession(tx, digest)).role === roles[0], '需要管理员权限', 403)
+        return tx.all('SELECT member AS id,login,disabled FROM accounts ORDER BY member')
+      })
+    },
+    setDisabled(digest, id, disabled) {
+      return admin(digest, async (tx) => {
+        const target = await tx.one('SELECT role FROM members WHERE id=$1', [id])
+        check(target && target.role !== roles[0], '不能更改管理员账号状态', 403)
+        const updated = await tx.one('UPDATE accounts SET disabled=$1 WHERE member=$2 AND disabled<>$1 RETURNING member',
+          [disabled, id])
+        check(updated, '账号状态已变更，请刷新后重试', 409)
+        if (disabled) await tx.query('DELETE FROM sessions WHERE member=$1', [id])
+      }, true)
     },
     invites(digest) {
       return db.read(async (tx) => {

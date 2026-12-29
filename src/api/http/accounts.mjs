@@ -127,6 +127,7 @@ export function installAccounts(router, store, broadcast, updates) {
       const row = await accounts.byLogin(login)
       const hash = await hashPassword(password, row?.salt ?? token())
       check(row && timingSafeEqual(row.hash, hash), '账号或密码不正确', 401)
+      check(!row.disabled, '账号已停用，请联系管理员', 403)
       // A password change during the asynchronous verification must invalidate this attempt too.
       const rotating = !!ticket(req)
       await issueSession(req, res, async (session) => {
@@ -205,6 +206,17 @@ export function installAccounts(router, store, broadcast, updates) {
     next()
   })
   router.post('/api/admin/updates/apply', (req, res) => res.json(updates.change(req.body, req.sibSession)))
+  router.get('/api/admin/users', async (req, res) => {
+    res.set('Cache-Control', 'no-store')
+    res.json(await accounts.users(req.sibSession))
+  })
+  router.post('/api/admin/user-status', async (req, res) => {
+    const { actor, id, disabled } = req.body
+    check(actor === req.sibActor.id && Number.isSafeInteger(id) && typeof disabled === 'boolean', '账号或状态无效')
+    await accounts.setDisabled(req.sibSession, id, disabled)
+    res.json({ ok: true })
+    broadcast()
+  })
   router.get('/api/admin/invites', async (req, res) => {
     res.json(await accounts.invites(req.sibSession))
   })

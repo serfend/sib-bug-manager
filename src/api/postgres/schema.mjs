@@ -118,6 +118,7 @@ const migrations = [
   `ALTER TABLE projects ADD COLUMN "libraryPolicy" text;`,
   stepEvidenceSchema,
   sharedViewsSchema,
+  `ALTER TABLE accounts ADD COLUMN disabled boolean NOT NULL DEFAULT false;`,
 ]
 
 /** @param {import('./transaction.js').Transaction} tx @param {boolean} migrate */
