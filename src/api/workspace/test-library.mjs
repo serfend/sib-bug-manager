@@ -5,7 +5,7 @@ import { caseTypes } from '../../shared/defect-fields.mjs'
 import { libraryAccess } from '../../shared/permissions.mjs'
 import { priorities } from '../../shared/workspace.mjs'
 import { check, valid } from './workspace-rules.mjs'
-import { requireLibrary } from './library-access.mjs'
+import { requireLibrary, setLibraryAccess } from './library-access.mjs'
 
 /** @param {unknown} n */
 const positive = (n) => typeof n === 'number' && Number.isSafeInteger(n) && n > 0
@@ -86,6 +86,11 @@ export function updateLibrary(repository, input, actor, time) {
   const project = projects.find((p) => p.id === input.project)
   check(project, '用例库不存在或无权访问', 403)
   requireLibrary(actor, project, input)
+  if (input.action === 'access') {
+    const revision = setLibraryAccess(project, repository.getMembers(), input)
+    repository.saveProjects(projects)
+    return revision
+  }
   const { library } = repository
   check(library, '用例库存储不可用', 503)
   if (input.action === 'save') {

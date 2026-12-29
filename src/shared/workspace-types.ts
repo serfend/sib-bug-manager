@@ -4,6 +4,8 @@ export interface Member {
   role: string
   projects?: number[]
   workspace?: boolean
+  // Only on the signed-in member. No project metadata for independently shared libraries.
+  libraryShares?: LibraryShare[]
 }
 export type PlanFields = Record<(typeof import('./verification-plan.mjs').planFields)[number]['key'], string>
 export type ArchivedPlan = PlanFields & { version: number; basedOn?: number }
@@ -40,6 +42,7 @@ export type LibraryFields = {
 export type LibraryVersion = LibraryFields & { id: number; version: number; author: number; updated: number }
 export type LibraryAccess = 'none' | 'read' | 'maintain'
 export type LibraryPolicy = { rev: number; grants: Record<number, LibraryAccess> }
+export type LibraryShare = { id: number; access: Exclude<LibraryAccess, 'none'>; libraryRev?: number }
 export type LibrarySearch = { q: string; current?: number; page: number }
 export type LibraryHit = Pick<LibraryVersion, 'id' | 'code' | 'title' | 'version' | 'updated'> & { project: number }
 export type LibraryResults = { items: LibraryHit[]; more: boolean }
@@ -132,6 +135,7 @@ export type Draft = DefectFields & Pick<
 export type Project = {
   id: number; name: string; parentId?: number; workflow?: WorkflowKey; testPlans?: TestPlan[]; libraryRev?: number
   libraryPolicy?: LibraryPolicy
+  libraryAccess?: LibraryAccess
   defectProfile?: 'gsx'
   baselines?: TestBaseline[]
 }
@@ -151,6 +155,7 @@ export type Change =
       result: '通过' | '驳回'; comment: string }
   | { kind: 'baseline'; action: 'complete'; baselineId: number; rev: number }
   | { kind: 'baseline'; action: 'plan'; baselineId: number; rev: number; name: string }
+  | { kind: 'testLibrary'; action: 'access'; member: number; access: LibraryAccess | 'inherit'; rev: number }
   | { kind: 'testLibrary'; action: 'save'; project?: number; id?: number; version?: number; fields: LibraryFields }
   | { kind: 'testLibrary'; action: 'plan'; planId: number; rev: number; items: { id: number; version: number }[] }
   | { kind: 'testPlan'; action: 'create'; name: string; details?: TestPlanDetails }

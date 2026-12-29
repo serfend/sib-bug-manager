@@ -7,6 +7,7 @@ import { projectTree } from '../../shared/project-tree.mjs'
 import { mutateIssues } from './issue-service.mjs'
 import { updateTestPlan } from './test-plans.mjs'
 import { updateLibrary } from './test-library.mjs'
+import { scopedLibrary, shareLibraries } from './library-access.mjs'
 import { updateBaseline } from './test-baselines.mjs'
 import { check, checkChange, hasAccess, valid } from './workspace-rules.mjs'
 
@@ -70,15 +71,18 @@ function updateWorkspace(repository, input) {
  */
 export function readWorkspace(repository, actor, seen) {
   const scoped = actor && !isAdmin(actor)
-  const projects = repository.getProjects().filter((p) => !actor || hasAccess(actor, p.id))
+  const all = repository.getProjects()
+  const projects = all.filter((p) => !actor || hasAccess(actor, p.id))
   const allowed = new Set(projects.map((p) => p.id))
   const members = repository.getMembers()
+  const directory = scoped ? visibleMembers(members, allowed) : members
+  if (actor && scoped) shareLibraries(actor, all, directory)
   return {
     actor: actor?.id,
-    members: scoped ? visibleMembers(members, allowed) : members,
+    members: directory,
     // An independently granted child must not reveal its hidden parent's ID.
     projects: projects.map(({ parentId, ...p }) => {
-      const item = p
+      const item = actor && scoped ? scopedLibrary(actor, p) : p
       return parentId !== undefined && allowed.has(parentId) ? { ...item, parentId } : item
     }),
     seen,

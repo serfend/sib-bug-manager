@@ -7,13 +7,54 @@ import { check } from './workspace-rules.mjs'
 /** @typedef {Extract<Mutation, { kind: 'testLibrary' }>} LibraryMutation */
 /** @typedef {Pick<Project, 'id' | 'libraryPolicy'>} Scope */
 
+/** @param {Member} actor @param {Project[]} projects @param {Member[]} directory */
+export function shareLibraries(actor, projects, directory) {
+  const user = directory.find((m) => m.id === actor.id)
+  if (!user) return
+  for (const project of projects) {
+    if (hasAccess(actor, project.id)) continue
+    const access = libraryAccess(actor, project)
+    if (access !== 'none') {
+      (user.libraryShares ??= []).push({ id: project.id, access, libraryRev: project.libraryRev })
+    }
+  }
+}
+
+/** @param {Member} actor @param {Project} project @returns {Project} */
+export function scopedLibrary(actor, project) {
+  if (!project.libraryPolicy) return project
+  const { libraryPolicy, ...visible } = project
+  if (!Object.hasOwn(libraryPolicy.grants, actor.id)) return visible
+  const access = libraryAccess(actor, project)
+  if (access === 'none') delete visible.libraryRev
+  return { ...visible, libraryAccess: access }
+}
+
 /** @param {Member} actor @param {Scope | undefined} project @param {LibraryMutation} [input] */
 export function requireLibrary(actor, project, input) {
   const access = project ? libraryAccess(actor, project) : 'none'
   check(project && access !== 'none', '用例库不存在或无权访问', 403)
   if (!input) return
-  check(access === 'maintain', '无权维护用例库', 403)
+  if (input.action === 'access') check(isAdmin(actor), '仅管理员可设置库权限', 403)
+  else check(access === 'maintain', '无权维护用例库', 403)
   if (input.action === 'plan') check(hasAccess(actor, project.id), '项目不存在或无权访问', 403)
+}
+
+/** @param {Project} project @param {Member[]} members @param {Extract<LibraryMutation, { action: 'access' }>} input */
+export function setLibraryAccess(project, members, input) {
+  const member = members.find((m) => m.id === input.member)
+  check(member && !isAdmin(member), '成员不存在或为管理员')
+  const { access } = input
+  check(['inherit', 'none', 'read', 'maintain'].includes(access), '库权限无效')
+  check(access !== 'maintain' || canCollaborate(member), '观察员不可维护用例库')
+  const policy = project.libraryPolicy ?? { grants: {}, rev: 0 }
+  check(input.rev === policy.rev, '库权限已更新，请核对后重试', 409)
+  check((policy.grants[member.id] ?? 'inherit') !== access, '库权限未修改')
+  if (access === 'inherit') delete policy.grants[member.id]
+  else policy.grants[member.id] = access
+  policy.rev++
+  project.libraryPolicy = policy
+  return policy.rev
 }
 
 /** @param {Member} actor @param {Scope[]} projects */

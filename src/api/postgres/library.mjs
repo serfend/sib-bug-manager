@@ -19,7 +19,7 @@ async function libraryMember(tx, actor, session) {
 /** @param {Transaction} tx @param {number} [project] */
 async function scopes(tx, project) {
   /** @type {{ id: number; libraryPolicy: string | null }[]} */
-  const rows = await tx.all('SELECT id,NULL AS "libraryPolicy" FROM projects' +
+  const rows = await tx.all('SELECT id,"libraryPolicy" FROM projects' +
     (project === undefined ? '' : ' WHERE id=$1::bigint'), project === undefined ? [] : [project])
   return rows.map(({ id, libraryPolicy }) => ({ id, libraryPolicy: libraryPolicy ? JSON.parse(libraryPolicy) : undefined }))
 }

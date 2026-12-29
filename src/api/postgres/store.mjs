@@ -77,7 +77,7 @@ async function mutate(tx, input, session, directory, events) {
   if (kind === 'testLibrary') {
     const project = items.find((p) => p.id === input.project)
     requireLibrary(actor, project, input)
-    if (project) library = await loadLibrary(tx, project.id, input)
+    if (project && input.action !== 'access') library = await loadLibrary(tx, project.id, input)
   }
   const targets = kind === 'edit' || kind === 'archivePlan' || kind === 'watch' || kind === 'comment'
     ? input.targets : []
@@ -92,7 +92,7 @@ async function mutate(tx, input, session, directory, events) {
   )
   const verifyOwner = kind === 'edit' && input.fields?.state !== undefined && input.fields.state !== 3 &&
     locked.some((issue) => issue.state !== input.fields.state && issue.owner && issue.owner !== actor.id)
-  const maintaining = kind === 'testLibrary' && input.action === 'save'
+  const maintaining = kind === 'testLibrary' && (input.action === 'save' || input.action === 'access')
   const planning = kind === 'testPlan' && ['create', 'settings', 'copy'].includes(input.action)
   const reviewing = kind === 'baseline' && input.action === 'freeze'
   const users = assigning || assigningCase || verifyOwner || maintaining || planning || reviewing
@@ -132,7 +132,9 @@ async function mutate(tx, input, session, directory, events) {
     if (!created) throw Error('PostgreSQL: 未分配项目编号')
     return created.id
   }
-  if (project && kind === 'testLibrary' && input.action === 'save') {
+  if (project && kind === 'testLibrary' && input.action === 'access') {
+    await tx.query('UPDATE projects SET "libraryPolicy"=$2 WHERE id=$1', [project.id, JSON.stringify(project.libraryPolicy)])
+  } else if (project && kind === 'testLibrary' && input.action === 'save') {
     check(library, '用例库存储不可用', 503)
     await library.flush()
     await tx.query('UPDATE projects SET "libraryRev"=$2 WHERE id=$1', [project.id, project.libraryRev])
