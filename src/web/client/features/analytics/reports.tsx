@@ -36,6 +36,7 @@ function Trend({ days }: { days: TrendDays }) {
         { label: '新增', color: 'm0', values: days.map((d) => d.created) },
         { label: '关闭', color: 's3', values: days.map((d) => d.closed) },
         { label: '重开', color: 's0', values: days.map((d) => d.reopened) },
+        { label: '验证退回', color: 's2', values: days.map((d) => d.rejected) },
       ]
   const peak = Math.max(1, ...series.flatMap((line) => line.values))
   const step = Math.ceil(peak / 4)
