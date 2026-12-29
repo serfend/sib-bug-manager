@@ -132,6 +132,7 @@ async function main(task, option, file, ...extra) {
     list(tasks)
     console.log('dev.bat [frontend|backend]   release.bat [all|backend|desktop|frontend]')
     console.log('默认同时发布服务端（含网页）和 Windows 安装包，成功后补丁版本加一。frontend 仅构建网页，不改版本。')
+    console.log('升版发布同时生成签名的 .sibhot 网页热更新包。请保管发布私钥，切勿分发。')
     console.log('服务端生成 ZIP 和同版启动目录。发布不会重启服务；升级前请停服并备份，再运行新目录的 start.bat。')
     console.log('release.bat clients [--skip-ipa] 或 release.bat apk|exe|ipa [dev|prod] [--check] [--no-pause]')
     console.log('客户端成功后次版本加一。Windows 构建 IPA 会推送临时 GitHub 分支。')

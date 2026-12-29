@@ -6,6 +6,7 @@ import { isAbsolute, join, resolve } from 'node:path'
 import { path7za } from '7zip-bin'
 import { buildSync } from 'esbuild'
 import { localOrigin, runningVersion } from '../deploy/server/running.mjs'
+import { buildHotPackage, hotPackageName } from './hot-release.mjs'
 import { stageVersion } from './version.mjs'
 
 function packageServer(stage, name, npm) {
@@ -52,7 +53,7 @@ export async function release(target, npm) {
   try {
     const { version, commit } = stageVersion(stage, npm, 'patch')
     const server = target === 'desktop' ? undefined : `SibTrack-Server-${version}`
-    const outputs = []
+    const outputs = [hotPackageName(version)]
     if (server) outputs.push(server, server + '.zip')
     for (const name of outputs) {
       const path = join('release', name)
@@ -60,10 +61,10 @@ export async function release(target, npm) {
     }
     console.log('正在打包 SibTrack ' + version)
     npm('build:frontend', { VITE_API_HOST: '' })
-    writeFileSync('dist/version.json', JSON.stringify({ version }) + '\n')
+    const hot = buildHotPackage(stage, version)
     pendingWebVersion = true
     const installer = `SibTrack-Setup-${version}-x64.exe`
-    const artifacts = []
+    const artifacts = [hot]
     if (server) {
       npm('build:backend')
       packageServer(stage, server, npm)
@@ -75,7 +76,7 @@ export async function release(target, npm) {
       artifacts.push(installer)
     }
 
-    commit('release', server ? [server + '.zip'] : [], server)
+    commit('release', server ? [hot, server + '.zip'] : [hot], server)
     pendingWebVersion = false
     console.log(`SibTrack ${version} 发布完成：`)
     for (const name of artifacts) console.log(resolve('release', name))

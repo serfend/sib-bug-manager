@@ -1,0 +1,66 @@
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { join, relative, resolve } from 'node:path'
+import { gzipSync } from 'node:zlib'
+import { magic, readWebPackage, webFile } from '../api/hot-package.mjs'
+
+export const hotPackageName = version => 'SibTrack-HotUpdate-' + version + '.sibhot'
+
+function signingKey() {
+  const path = process.env.SIB_HOT_SIGNING_KEY || '.data/release-ed25519.pem'
+  if (!process.env.SIB_HOT_SIGNING_KEY && !existsSync(path)) {
+    mkdirSync('.data', { recursive: true, mode: 0o700 })
+    const { privateKey } = generateKeyPairSync('ed25519')
+    writeFileSync(path, privateKey.export({ type: 'pkcs8', format: 'pem' }), { flag: 'wx', mode: 0o600 })
+    console.log('已创建热更新签名私钥，请离线备份，切勿随包发布：' + resolve(path))
+  }
+  const key = createPrivateKey(readFileSync(path))
+  if (key.asymmetricKeyType !== 'ed25519') throw Error('热更新签名需要 Ed25519 私钥。')
+  return key
+}
+
+function filesIn(dir) {
+  return readdirSync(dir, { withFileTypes: true, recursive: true }).map(entry => {
+    if (entry.isDirectory()) return
+    if (!entry.isFile()) throw Error('发布目录不支持符号链接：' + entry.name)
+    return relative(dir, join(entry.parentPath, entry.name)).replaceAll('\\', '/')
+  }).filter(Boolean).sort()
+}
+
+// Fingerprint non-replaceable code, not the release number or the React bundle.
+function fingerprint(dirs, files, dependencies) {
+  const src = join(import.meta.dirname, '..')
+  const hash = createHash('sha256').update(JSON.stringify(dependencies))
+  for (const dir of dirs) {
+    for (const name of filesIn(join(src, dir))) files.push(dir + '/' + name)
+  }
+  for (const name of files) {
+    const bytes = readFileSync(join(src, name))
+    hash.update(name + '\0').update(/\.(?:mjs|cjs|ts|js)$/.test(name)
+      ? bytes.toString().replaceAll('\r\n', '\n') : bytes).update('\0')
+  }
+  return hash.digest('hex')
+}
+
+export function buildHotPackage(stage, version, { dist = 'dist', key = signingKey() } = {}) {
+  const publicKey = createPublicKey(key).export({ type: 'spki', format: 'pem' })
+  const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
+  const lock = JSON.parse(readFileSync('package-lock.json', 'utf8')).packages
+  const metadata = {
+    format: 1, version,
+    server: fingerprint(['api', 'shared', 'deploy/server'], ['web/host.mjs', 'web/packaged.mjs'],
+      [pkg.engines, lock['node_modules/express']?.version, lock['node_modules/pg']?.version]),
+    desktop: fingerprint(['desktop'], [], [pkg.main, pkg.build, lock['node_modules/electron']?.version]),
+  }
+  const files = filesIn(dist).filter(name => !['config.js', 'version.json'].includes(name)).map(name => {
+    if (!webFile(name)) throw Error('请核对不支持热更新的网页文件：' + name)
+    return [name, readFileSync(join(dist, name), 'base64')]
+  })
+  const payload = gzipSync(JSON.stringify({ ...metadata, files }))
+  const bytes = Buffer.concat([magic, sign(null, payload, key), payload])
+  readWebPackage(bytes, publicKey)
+  const artifact = hotPackageName(version)
+  writeFileSync(join(stage, artifact), bytes, { flag: 'wx' })
+  writeFileSync(join(dist, 'version.json'), JSON.stringify({ ...metadata, publicKey }) + '\n')
+  return artifact
+}
