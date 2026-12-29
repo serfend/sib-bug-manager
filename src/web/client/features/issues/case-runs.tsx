@@ -9,6 +9,7 @@ import { stamp } from '../../core/time'
 import { useApp } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
 import { isProblemResult } from './run-evidence.mjs'
+import './run-evidence.css'
 
 export function caseMember(directory: Member[], id?: number | null) {
   return id == null ? '未指派' : directory.find((m) => m.id === id)?.name ?? '成员 #' + id

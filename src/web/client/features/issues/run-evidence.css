@@ -1,0 +1,48 @@
+.case-run-entry .run-defect,
+.run-evidence .link {
+  min-height: 30px;
+  gap: 5px;
+  margin-left: auto;
+}
+.case-run-entry .run-defect {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+.run-evidence {
+  padding: 0 0 12px;
+  margin: -4px 0 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--body);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.run-evidence-head,
+.run-evidence-detached {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 7px;
+  min-height: 30px;
+}
+.run-evidence-head > svg { color: var(--blue); }
+.run-evidence-head strong { color: var(--ink); }
+.run-evidence-detached { color: #ad323a; }
+.run-evidence ~ .matches a { overflow-wrap: anywhere; }
+.case-link-tools select { text-overflow: ellipsis; }
+@media (max-width: 500px) {
+  .case-run-entry .run-defect {
+    min-height: 36px;
+    margin-left: 0;
+    order: 1;
+  }
+  .run-evidence .link { min-height: 36px; }
+}
+@media (max-width: 440px) {
+  .case-links .case-link-tools {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+}

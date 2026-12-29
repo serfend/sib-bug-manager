@@ -1,16 +1,19 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronRight } from 'lucide-react'
+import { Check, ChevronRight, ClipboardList, Eraser, Link2, RotateCcw } from 'lucide-react'
 import { sameSampleChange } from '../../../../shared/sample-change.mjs'
 import {
-  dateError, defectKeys, defectLabels, gsxFields, testLinksOf,
+  caseResults, dateError, defectKeys, defectLabels, gsxFields, sameTestLink, testLinksOf,
 } from '../../../../shared/defect-fields.mjs'
 import type { TestLink, TestPlan } from '../../../../shared/workspace-types'
-import { DefectDetails, DefectEditor, testCaption } from './defect-fields'
-import { sameTestLinks, testLinkError } from './test-link-fields.mjs'
+import { DefectDetails, DefectEditor, DefectLongField, testCaption } from './defect-fields'
+import { maxTestLinks, sameTestLinks, testLinkError } from './test-link-fields.mjs'
+import { caseMember } from './case-runs'
+import { evidenceAction, runEvidence } from './run-evidence.mjs'
 import { gsxDraftError } from './gsx-draft.mjs'
 import { issueKey, tags } from '../../../../shared/workspace.mjs'
 import { productModelError, productModelText } from '../../../../shared/product-model.mjs'
 import { canCollaborate, hasAccess } from '../../../../shared/permissions.mjs'
+import { stamp } from '../../core/time'
 import { targets, useApp, type Draft, type Issue } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
 import { display, fields, Picker } from '../../ui/issue-fields'
@@ -147,11 +150,12 @@ export function Editor({
   link?: TestLink
   background?: DraftStatus
 }) {
-  const { change, open, issues, project, user, members } = useApp()
+  const { change, open, issues, project, user, members, directory } = useApp()
   const editable = canCollaborate(user) && hasAccess(user, project.id)
   // Resolve once, never from a later retry or a fallback project with overlapping plan and case IDs.
   const [origin] = useState(() => ({
     project: project.id, actor: user.id, link,
+    evidence: !existing && editable ? runEvidence(project, link) : undefined,
   }))
   const projectChanged = origin.project !== project.id || origin.actor !== user.id
   const writable = useRef(false)
@@ -160,7 +164,7 @@ export function Editor({
     return () => { writable.current = false }
   }, [editable, projectChanged])
   const gsx = project.defectProfile === 'gsx'
-  const [draft, set] = useState<Draft>(() => initialDraft(existing, origin.link))
+  const [draft, set] = useState<Draft>(() => ({ ...initialDraft(existing, origin.link), ...origin.evidence?.fields }))
   const [again, setAgain] = useState(false)
   const [sequence, advance] = useState(0)
   const [saving, save] = useSubmission()
@@ -174,16 +178,21 @@ export function Editor({
   const candidates = useMemo(() => suggest ? duplicateCandidates(issues) : [], [issues, suggest])
   const matches = useMemo(() => duplicateMatches(query, candidates), [query, candidates])
   const action = existing ? '保存修改' : '创建缺陷'
+  const evidence = sequence === 0 ? origin.evidence : undefined
+  const prefill = evidence && evidenceAction(draft, evidence.fields)
   const links = testLinksOf(draft)
-  const nextLink = origin.link
+  const detached = evidence && !links.some((l) => sameTestLink(l, evidence.link))
+  const nextLink = origin.evidence ? undefined : origin.link
   const changed = changedKeys(draft, base ?? initialDraft(undefined, sequence ? nextLink : origin.link))
+  const untouched = evidence && !changedKeys(draft, { ...defaults, ...evidence.fields, testLinks: [evidence.link] }).length
   const status = {
     busy: saving,
-    modified: created === undefined && changed.length > 0,
+    modified: created === undefined && changed.length > 0 && !untouched,
     attachments: queue.pending.length > 0,
   }
   const modelError = productModelError(draft.productModel ?? '')
-  const linkError = testLinkError(project.testPlans ?? [], links)
+  const linkError = testLinkError(project.testPlans ?? [], links) ||
+    (detached && prefill?.clear ? '预填证据与测试关联不一致' : '')
   const requiredError = gsx ? gsxDraftError(draft, members, base) : ''
   const submitDisabled = !draft.title.trim() || !!requiredError || !!modelError || sampleContentMissing(draft.sampleChange) ||
     saving || conflict || !!dateError(draft) || (!!linkError && (!base || changed.includes('testLinks'))) ||
@@ -243,6 +252,11 @@ export function Editor({
     })
   }
   if (projectChanged || !editable) {
+    if (evidence) return (
+      <Modal title={projectChanged ? '原项目已不可用' : '权限已变为只读'} close={dismiss}>
+        <p className="warning" role="alert">项目权限已变更，执行证据与草稿已隐藏，无法继续提交。</p>
+      </Modal>
+    )
     return (
       <Modal title={projectChanged ? '原项目已不可用' : '权限已变为只读'} close={dismiss}>
         <p className="warning" role="alert">
@@ -330,6 +344,33 @@ export function Editor({
           }}
         />
       )}
+      {evidence && (
+        <section className="run-evidence" aria-label="执行来源">
+          <div className="run-evidence-head">
+            <ClipboardList size={16} />
+            <strong>第 {evidence.link.run} 条记录 · {caseResults[evidence.result]}</strong>
+            {evidence.version != null && <span>v{evidence.version}</span>}
+            {evidence.legacy && <span>旧版摘要</span>}
+            {prefill && (!detached || prefill.clear) && (
+              <button type="button" className="link" disabled={saving}
+                onClick={() => set({ ...draft, ...prefill.patch })}>
+                {prefill.clear ? <><Eraser size={15} />清除预填</> : <><RotateCcw size={15} />恢复预填</>}
+              </button>
+            )}
+          </div>
+          <div>执行来源：{evidence.planName} / {evidence.code}</div>
+          <small>{caseMember(directory, evidence.executor)} · {stamp(evidence.executed)}</small>
+          {detached && prefill?.clear && (
+            <div className="run-evidence-detached">
+              预填来源未关联
+              <button type="button" className="link" disabled={saving || links.length >= maxTestLinks}
+                onClick={() => set({ ...draft, testLinks: [evidence.link, ...links] })}>
+                <Link2 size={15} />恢复关联
+              </button>
+            </div>
+          )}
+        </section>
+      )}
       <label className="field">
         缺陷标题 <em aria-hidden="true">*</em>
         <input
@@ -367,6 +408,8 @@ export function Editor({
           placeholder={'复现步骤\n实际结果\n预期结果'}
         />
       </label>
+      {evidence && <DefectLongField name="steps" value={draft} disabled={saving}
+        patch={(next) => set({ ...draft, ...next })} />}
       <fieldset
         className="form-grid"
         disabled={saving}
@@ -389,7 +432,7 @@ export function Editor({
           onChange={(productModel) => set({ ...draft, productModel })}
         />
       </fieldset>
-      <DefectEditor value={draft} disabled={saving} linkError={linkError} inlineSteps={false}
+      <DefectEditor value={draft} disabled={saving} linkError={linkError} inlineSteps={!!evidence}
         patch={(next) => set({ ...draft, ...next })} />
       <SampleChangeFields
         value={draft.sampleChange}
