@@ -1,0 +1,78 @@
+#plan-settings fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+#plan-settings .plan-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 18px;
+}
+#plan-settings .plan-settings-grid .field {
+  min-width: 0;
+  margin: 0;
+}
+#plan-settings .plan-settings-grid :is(input, select) {
+  min-width: 0;
+  height: 40px;
+  text-overflow: ellipsis;
+}
+#plan-settings .plan-settings-grid + .field {
+  margin-top: 16px;
+}
+#plan-settings .field small {
+  float: right;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.plan-copy-source,
+.plan-settings-error {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.plan-copy-source {
+  color: var(--body);
+  margin-bottom: 12px;
+}
+.plan-settings-error {
+  margin-top: 10px;
+  color: #b13232;
+}
+.plan-summary {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 16px;
+  margin-bottom: 18px;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.plan-summary dl {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 18px;
+  margin: 0;
+}
+.plan-summary dt { color: var(--muted); }
+.plan-summary dd {
+  color: var(--body);
+  margin: 2px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+.plan-summary-text { grid-column: 1 / -1; }
+.plan-summary-text dd { white-space: pre-wrap; }
+#plan-settings .plan-summary {
+  border: 0;
+  margin-bottom: 0;
+  padding-bottom: 4px;
+}
+#plan-settings .plan-summary dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 850px) {
+  .plan-summary dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  #plan-settings .plan-settings-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}

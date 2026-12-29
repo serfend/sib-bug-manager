@@ -62,6 +62,9 @@
   --accent: #65718b;
   --tint: #edf0f5;
 }
+.plan-bar progress.plan-state-bar {
+  accent-color: var(--accent);
+}
 .metrics.workflow-7 {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
