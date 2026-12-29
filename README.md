@@ -96,6 +96,7 @@ npm run desktop
 | `release/SibTrack-Server-<版本>.zip` | Windows x64：完整解压，双击与 `server.cjs` 同级的 [start.bat](src/deploy/server/start.bat)，自动打开[团队空间](http://127.0.0.1:18423/team)。网页与 API 共用端口。 |
 | `release/SibTrack-Server-<版本>/` | 与 ZIP 内容一致的本机启动目录，直接运行其中的 `start.bat`，无需再解压。不会覆盖同名目录。 |
 | `release/SibTrack-Setup-<版本>-x64.exe` | Windows 安装包。连接共享服务时，按[桌面端说明](docs/architecture/desktop.md)设置 `SIB_SERVER_URL` 后启动。 |
+| `release/SibTrack-HotUpdate-<版本>.sibhot` | 同版签名网页包。由建队账号在「账号菜单 → 系统更新」中检查并确认应用，不要解压。 |
 
 **发布不等于切换服务**。脚本不会停止或替换运行中的进程。若在本机检测到其他版本，会显示当前版本和新版本。升级时先停止旧服务、备份数据和附件，核对新目录的 `server.env` 与实际数据路径（不会自动复制旧配置或数据库），再运行新目录的 `start.bat`。访问 [版本接口](http://127.0.0.1:18423/version.json) 确认切换，非默认端口请替换地址。服务端版本以 `baseVersion` 为准，旧包没有该字段时看 `version`。
 
@@ -106,6 +107,14 @@ npm run desktop
 **按环境发布客户端**：先按[客户端发布说明](app-builder/README.md)设置测试服、正式服的 HTTPS 地址和工具链，再执行 `.\scripts\release.bat clients --skip-ipa`。去掉 `--skip-ipa` 时，Windows 会推送临时 GitHub 分支，用 macOS Actions 构建未签名 IPA。单渠道可用 `.\scripts\release.bat apk dev`、`exe prod` 或 `ipa prod`。这些入口按批次升一次次版本，产物在 `app-builder/dist/`，不包含服务端。
 
 构建机首次打包服务端时会下载并校验 Windows x64 运行时。离线构建可提前将 [Node.js 原始 ZIP](https://nodejs.org/dist/v22.24.0/node-v22.24.0-win-x64.zip) 放入 `node_modules/.cache/sibtrack/`（在 `npm ci` 之后），保留原文件名。校验失败时请重新获取文件。
+
+### 网页热更新
+
+1. **首次部署完整版本**。旧版没有更新入口和验签公钥。共享部署先升级一体化服务端，桌面客户端使用配套安装包；独立本机模式安装新版 EXE。仅 API、独立静态站点、开发服务和不含发布清单的构建不支持在线切换。
+2. **保管发布私钥**。首次升版在构建机生成 `.data/release-ed25519.pem`，立即离线备份，限制读取权限，不要提交或分发。也可提前设置 `SIB_HOT_SIGNING_KEY` 指向已有 Ed25519 PEM 私钥文件。换机、CI 和跨渠道发版需使用同一把密钥。密钥丢失或更换时须通过完整版本重新部署公钥。
+3. **生成更新包**。默认、`all`、`backend`、`desktop` 在 `release/` 生成一个同版 `.sibhot`；`clients`、`apk`、`exe`、`ipa` 在 `app-builder/dist/` 每批生成一个。`frontend`、`--check` 和不升版的构建不会生成。更新包是完整网页，不含服务程序、数据库、附件、私钥和部署专用的 `config.js`。
+4. **检查后应用**。首位注册且仍有管理员角色的账号可打开「账号菜单 → 系统更新」（未建项目时直接点「系统更新」）。选择不超过 16 MB 的包，核对目标版本后确认。反向代理也需允许相应请求大小。检查结果仅限当前登录会话，10 分钟内有效，新检查会替代旧检查。只接受比当前网页更新、签名有效且服务端和桌面组件指纹相同的包。不匹配时请使用配套完整发布包。
+5. **生效和恢复**。更新仅作用于当前托管网页的服务实例。已打开的项目窗口在聚焦或定期检查时提示刷新，不强制重载。多实例请统一部署完整版本。访问 `/version.json` 查看网页 `version` 和安装 `baseVersion`。异常时在「系统更新」选择「恢复内置版本」，或先打开 `/team?recovery=1` 绕过更新页再恢复；只还原网页，不回退业务数据。服务端将生效包保存在本次安装目录下的 `.data/hot-updates/`，本机安装版保存在用户数据目录的 `hot-updates/`，启动时重新验签，损坏时使用内置页。
 
 ### 服务端一键启动
 

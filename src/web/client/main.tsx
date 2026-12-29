@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client'
 import { useWorkspace } from './core/use-workspace'
 import { Login, NoProjects } from './features/accounts/login'
 import { App } from './app/workspace-app'
+import { UpdateBoundary } from './features/updates/system-update'
 
 // Keep the global cascade independent of the component import order.
 import './features/accounts/accounts.css'
@@ -21,6 +22,7 @@ import './app/overlays.css'
 import './features/issues/board.css'
 import './app/project-pages.css'
 import './app/responsive.css'
+import './features/updates/updates.css'
 
 function Root() {
   const { data, online, refresh, session, signedIn, reconnect } = useWorkspace()
@@ -47,4 +49,4 @@ function Root() {
   return <App key={data.actor} data={data} online={online} refresh={refresh} />
 }
 
-createRoot(document.getElementById('root')!).render(<Root />)
+createRoot(document.getElementById('root')!).render(<UpdateBoundary><Root /></UpdateBoundary>)

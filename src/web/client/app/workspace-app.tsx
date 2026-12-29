@@ -24,10 +24,11 @@ import {
   WifiOff,
   LogOut,
   KeyRound,
+  PackageOpen,
 } from 'lucide-react'
 import { tags } from '../../../shared/workspace.mjs'
 import { projectTree } from '../../../shared/project-tree.mjs'
-import { canChange, hasAccess } from '../../../shared/permissions.mjs'
+import { canChange, hasAccess, isAdmin } from '../../../shared/permissions.mjs'
 import { apiFetch, storageKey } from '../core/api'
 import { pages, personal, personalFilters } from '../core/navigation'
 import { Context, type Filter, type Workspace } from '../core/workspace'
@@ -43,6 +44,7 @@ import { tagColors } from '../ui/issue-fields'
 import { Avatar } from '../ui/people'
 import { ProjectPages } from './project-pages'
 import { WorkspaceDialog } from './workspace-dialog'
+import { UpdateNotice } from '../features/updates/system-update'
 
 export function App({ data, online, refresh }: { data: Workspace; online: boolean; refresh: () => Promise<void> }) {
   const actor = data.actor
@@ -348,6 +350,15 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                   <KeyRound size={16} />
                   修改密码
                 </MenuItem>
+                {isAdmin(user) && (
+                  <MenuItem onClick={() => {
+                    close()
+                    showDialog('系统更新')
+                  }}>
+                    <PackageOpen size={16} />
+                    系统更新
+                  </MenuItem>
+                )}
                 <MenuItem onClick={() => void signOut().catch((error) => toast(error.message))}>
                   <LogOut size={16} />
                   退出登录
@@ -415,6 +426,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               <CircleHelp size={19} />
             </button>
           </header>
+          <UpdateNotice />
           <main ref={main}>
             {page !== pages[1] && pages.includes(page) ? (
               <ProjectPages page={page} show={showDialog} rows={rows} switchProject={changeProject} />

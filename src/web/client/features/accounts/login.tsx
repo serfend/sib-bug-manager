@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react'
-import { ArrowRight, Eye, EyeOff, LoaderCircle, LogOut, Plus } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, LoaderCircle, LogOut, PackageOpen, Plus } from 'lucide-react'
 import { canChange } from '../../../../shared/permissions.mjs'
 import { useApp, type Workspace } from '../../core/workspace'
 import { IconButton, Modal } from '../../ui/controls'
 import { usePageGuard, useSubmission } from '../../core/draft-guard'
 import { request, signOut, type SessionStatus } from './session'
 import { AcceptInvite, InviteSummary, useInvitePreview } from './accept-invite'
+import { SystemUpdate } from '../updates/system-update'
 
 function Logo() {
   return (
@@ -21,6 +22,7 @@ export function NoProjects({ data, refresh }: { data: Workspace; refresh: () => 
   const [error, setError] = useState('')
   const [busy, run] = useSubmission()
   const [created, setCreated] = useState(false)
+  const [updating, update] = useState(false)
   const locked = busy || created
   function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -73,11 +75,15 @@ export function NoProjects({ data, refresh }: { data: Workspace; refresh: () => 
             {error && <p role="alert">{error}</p>}
           </>
         )}
+        {admin && <button className="btn" disabled={locked} onClick={() => update(true)}>
+          <PackageOpen size={16} />系统更新
+        </button>}
         <button className="btn" disabled={busy} onClick={() => signOut().catch((e) => setError(e.message))}>
           <LogOut size={16} />
           退出登录
         </button>
       </section>
+      {admin && updating && <SystemUpdate actor={admin.id} close={() => update(false)} />}
     </main>
   )
 }
