@@ -12,10 +12,13 @@ import {
   FolderKanban,
   FolderPlus,
   LayoutDashboard,
+  ListTodo,
   Layers,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  Pin,
+  PinOff,
   Plus,
   Settings,
   Search,
@@ -56,6 +59,8 @@ import { WorkspaceDialog } from './workspace-dialog'
 import { UpdateNotice } from '../features/updates/system-update'
 import { Finder } from '../features/finder/finder'
 import { libraryScopes } from '../features/issues/library-scope'
+import { Today, type TodayMemory } from '../features/today/today'
+import { useHomePreference } from '../features/today/home-preference'
 import { projectLink } from '../features/issues/view-preferences'
 
 const searchPage = '全局搜索'
@@ -110,6 +115,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   const user = data.members.find((m) => m.id === actor)!
   const projectKey = storageKey('sibProject.' + actor)
   const visibleProject = (id: number) => data.projects.find((p) => p.id === id) ?? data.projects[0]
+  const { pinned, savingHome, toggleHome } = useHomePreference(actor,
+    (today) => write({ screen: destination(project.id, today ? myWork : pages[1]) }, true), (text) => toast(text))
   const [dialog, show] = useState('')
   const [link, setLink] = useState<TestLink>()
   const [collapsed, collapse] = useState(false)
@@ -125,7 +132,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   const { visit, enter, write, back, recent, recentProjects, changePlanTab, ownsHash } = useJourney(() => {
     const id = Number(location.hash.slice(1))
     const home = data.issues.find((i) => i.id === id)?.project ?? +sessionStorage[projectKey]
-    return { screen: destination(visibleProject(home).id, pages[1]),
+    return { screen: destination(visibleProject(home).id, pinned && !location.hash ? myWork : pages[1]),
       selected: id || undefined }
   }, main, canLeaveDialog, (v) => visibleIds.has(v.screen.project) && (!v.selected || issueIds.has(v.selected)) &&
     (v.screen.page !== userManagement || isAdmin(user)),
@@ -138,6 +145,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   const modal = dialog || visit.panel
   const project = visibleProject(projectId)
   const parent = data.projects.find((p) => p.id === project.parentId)
+  const [workMemory] = useState(() => new WeakMap<typeof screen, TodayMemory>())
+  if (!workMemory.has(screen)) workMemory.set(screen, {})
   useEffect(() => {
     function find(e: KeyboardEvent) {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k' ||
@@ -347,6 +356,11 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
             />
           </div>
           <nav className="work-area" aria-label="个人工作区">
+            <div className={'work-nav' + (page === myWork ? ' is-current' : '')}>
+              {item(myWork, ListTodo)}
+              {(page === myWork || pinned) && <IconButton icon={pinned ? PinOff : Pin} onClick={toggleHome} disabled={savingHome}
+                name={pinned ? '恢复缺陷管理首页' : '将我的工作台设为首页'} aria-pressed={pinned} />}
+            </div>
             {isAdmin(user) && item(userManagement, UserRoundCog)}
           </nav>
           <Popup
@@ -490,6 +504,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               onClick={back}><ArrowLeft size={17} /><span>返回{visit.source}</span></button>}
             {detailProject && detailProject !== project ?
               <div className="crumbs"><FolderKanban size={17} /><span className="truncate">{detailProject.name}</span></div> :
+              page === myWork ? <div className="crumbs"><ListTodo size={17} /><strong>{myWork}</strong></div> :
               page === userManagement ? <div className="crumbs"><Layers size={17} />工作区<ChevronRight size={14} />
                 <strong>{userManagement}</strong></div> :
             <div className={parent ? 'crumbs has-parent' : 'crumbs'}>
@@ -548,7 +563,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
           <UpdateNotice />
           <BrowseMemory.Provider value={screen.memory}>
           <main ref={main}>
-              {page === userManagement && isAdmin(user) ? (
+            {page === myWork ? <Today key={screen.id} rows={rows} jump={jump} active={!current} memory={workMemory.get(screen)} /> :
+              page === userManagement && isAdmin(user) ? (
                 <Suspense fallback={<div role="status" className="empty">正在加载用户管理…</div>}>
                   <UserManagement key={screen.id} rows={rows} refresh={refresh} />
                 </Suspense>
