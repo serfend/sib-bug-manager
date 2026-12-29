@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import test from 'node:test'
 import { path7za } from '7zip-bin'
 import { localOrigin, runningVersion } from '../../deploy/server/running.mjs'
+import { archiveReleases } from '../../tools/release-archive.mjs'
 
 const shortcuts = join(import.meta.dirname, '../../tools/shortcuts.mjs')
 
@@ -22,6 +25,58 @@ test('the local release check reports the installed server, not a newer web upda
   assert.equal(await runningVersion(origin), '1.2.2')
   health.frontend = false
   assert.equal(await runningVersion(origin), undefined)
+})
+
+test('releases archive only replaced artifacts and expire them strictly after seven days in the archive', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'sib archive '))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const now = Date.parse('2026-01-01T10:00:00Z')
+  const week = 7 * 24 * 60 * 60 * 1000
+  const archive = join(dir, 'archive')
+  const server = 'SibTrack-Server-1.2.9.zip'
+  const setup = 'SibTrack-Setup-1.2.9-x64.exe'
+  const old = [server, setup, setup + '.blockmap', 'SibTrack-HotUpdate-1.2.9.sibhot']
+  const keep = ['SibTrack-Server-1.2.10.zip', 'SibTrack-Setup-1.2.11-x64.exe', 'latest.yml', 'notes.zip']
+  for (const name of [...old, ...keep]) writeFileSync(join(dir, name), name)
+  utimesSync(join(dir, server), 1, 1)
+  mkdirSync(join(dir, 'SibTrack-Server-1.2.9'))
+  archiveReleases(dir, 'all', '1.2.10', now)
+  const first = join(archive, 'v1.2.9_2026-01-01T10-00-00.000Z')
+  assert.deepEqual(readdirSync(first).sort(), old.slice().sort())
+  for (const name of old) {
+    assert.ok(!existsSync(join(dir, name)))
+    assert.equal(readFileSync(join(first, name), 'utf8'), name)
+  }
+  for (const name of [...keep, 'SibTrack-Server-1.2.9']) assert.ok(existsSync(join(dir, name)))
+
+  archiveReleases(dir, 'desktop', '1.2.12', now + week)
+  assert.deepEqual(readdirSync(first).sort(), old.slice().sort())
+  assert.ok(existsSync(join(dir, 'SibTrack-Server-1.2.10.zip')))
+  const second = join(archive, 'v1.2.11_2026-01-08T10-00-00.000Z')
+  assert.deepEqual(readdirSync(second), ['SibTrack-Setup-1.2.11-x64.exe'])
+  archiveReleases(dir, 'desktop', '1.2.13', now + week + 1)
+  assert.deepEqual(readdirSync(archive), ['v1.2.11_2026-01-08T10-00-00.000Z'])
+  writeFileSync(join(second, 'notes.txt'), 'keep')
+  writeFileSync(join(second, server), 'not part of this version')
+  archiveReleases(dir, 'desktop', '1.2.14', now + 2 * week + 1)
+  assert.deepEqual(readdirSync(second).sort(), [server, 'notes.txt'])
+})
+
+test('archive cleanup does not follow linked directories', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'sib archive links '))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const target = join(dir, 'external')
+  const archive = join(dir, 'archive')
+  const file = join(target, 'SibTrack-Server-1.0.0.zip')
+  mkdirSync(target)
+  writeFileSync(file, 'keep')
+  symlinkSync(target, archive, 'junction')
+  assert.throws(() => archiveReleases(dir, 'all', '1.1.0'), /归档路径/)
+  rmSync(archive)
+  mkdirSync(archive)
+  symlinkSync(target, join(archive, 'v1.0.0_2000-01-01T00-00-00.000Z'), 'junction')
+  archiveReleases(dir, 'all', '1.1.0')
+  assert.ok(existsSync(file))
 })
 
 test('a failed desktop build does not consume a release; the server ZIP runs outside the project', async (t) => {
@@ -50,6 +105,14 @@ test('a failed desktop build does not consume a release; the server ZIP runs out
   writeFileSync(join(root, 'release/backend/postgres.cjs'), 'Test CLI')
   writeFileSync(join(root, 'release/backend/private.sqlite'), 'Not for distribution')
   const output = join(root, 'release')
+  const previousServer = 'SibTrack-Server-1.2.9.zip'
+  const previousSetup = 'SibTrack-Setup-1.2.9-x64.exe'
+  writeFileSync(join(output, previousServer), 'old server')
+  writeFileSync(join(output, previousSetup), 'old desktop')
+  const expired = join(output, 'archive/v1.0.0_2000-01-01T00-00-00.000Z')
+  mkdirSync(expired, { recursive: true })
+  writeFileSync(join(expired, 'SibTrack-Server-1.0.0.zip'), 'expired')
+  const before = readdirSync(output)
   const releaseEnv = { ...env, SIB_NO_PAUSE: '1', PORT: '0' }
   const run = (...args) => spawnSync(process.execPath, [shortcuts, 'release', ...args], {
     cwd: root, env: releaseEnv, windowsHide: true, encoding: 'utf8', timeout: 30000,
@@ -59,7 +122,8 @@ test('a failed desktop build does not consume a release; the server ZIP runs out
   assert.equal(failed.status, 7, failed.stdout + failed.stderr)
   assert.equal(read('package.json').version, manifest.version)
   assert.deepEqual(read('package-lock.json'), lock)
-  assert.deepEqual(readdirSync(join(root, 'release')), ['backend'])
+  assert.deepEqual(readdirSync(output), before)
+  assert.deepEqual(readdirSync(expired), ['SibTrack-Server-1.0.0.zip'])
   assert.ok(!existsSync(join(root, 'dist/version.json')))
 
   const occupied = join(output, 'SibTrack-HotUpdate-1.2.10.sibhot')
@@ -74,6 +138,11 @@ test('a failed desktop build does not consume a release; the server ZIP runs out
   const retry = run('backend')
   assert.equal(retry.status, 0, retry.stdout + retry.stderr)
   assert.ok(existsSync(join(output, 'SibTrack-HotUpdate-1.2.10.sibhot')))
+  assert.ok(!existsSync(join(output, previousServer)))
+  assert.ok(existsSync(join(output, previousSetup)))
+  assert.ok(!existsSync(expired))
+  const [batch] = readdirSync(join(output, 'archive'))
+  assert.deepEqual(readdirSync(join(output, 'archive', batch)), [previousServer])
   assert.equal(read('package.json').version, '1.2.10')
   assert.equal(read('package-lock.json').version, '1.2.10')
   assert.equal(read('package-lock.json').packages[''].version, '1.2.10')
@@ -135,6 +204,7 @@ test('a failed desktop build does not consume a release; the server ZIP runs out
     assert.match(all.stderr, /仍在运行 SibTrack 1\.2\.10，尚未切换到 1\.2\.11/)
     assert.ok(existsSync(join(output, 'SibTrack-Server-1.2.11.zip')))
     assert.ok(existsSync(join(output, 'SibTrack-HotUpdate-1.2.11.sibhot')))
+    assert.ok(!existsSync(join(output, 'SibTrack-HotUpdate-1.2.10.sibhot')))
     assert.equal(read('release/SibTrack-Server-1.2.10/dist/version.json').version, '1.2.10')
     assert.equal(read('release/SibTrack-Server-1.2.11/dist/version.json').version, '1.2.11')
     const upgrade = join(output, 'SibTrack-Server-1.2.11')

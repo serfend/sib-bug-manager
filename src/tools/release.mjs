@@ -6,6 +6,7 @@ import { isAbsolute, join, resolve } from 'node:path'
 import { path7za } from '7zip-bin'
 import { buildSync } from 'esbuild'
 import { localOrigin, runningVersion } from '../deploy/server/running.mjs'
+import { archiveReleases } from './release-archive.mjs'
 import { buildHotPackage, hotPackageName } from './hot-release.mjs'
 import { stageVersion } from './version.mjs'
 
@@ -78,6 +79,11 @@ export async function release(target, npm) {
 
     commit('release', server ? [hot, server + '.zip'] : [hot], server)
     pendingWebVersion = false
+    try {
+      archiveReleases('release', target, version)
+    } catch (error) {
+      console.warn('发布已成功，归档维护未完成：' + error.message)
+    }
     console.log(`SibTrack ${version} 发布完成：`)
     for (const name of artifacts) console.log(resolve('release', name))
     if (server) await reportServer(server, version)
