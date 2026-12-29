@@ -41,7 +41,9 @@ type Attachment = {
 }
 type Pending = { file: File; kind: AttachmentKind; error?: string }
 const MB = 1024 * 1024
+const textLimit = 64 * 1024
 const defaults = { count: 10, file: 5 * MB, total: 20 * MB }
+type AttachmentList = { attachments: Attachment[]; limits: typeof defaults }
 const path = (id: number, suffix = '') => 'issues/' + id + '/attachments' + suffix
 const previewUrl = (issue: number, file: Attachment, actor: number) =>
   apiPath(path(issue, '/' + file.id + '?preview=1&actor=' + actor))
@@ -63,9 +65,31 @@ async function request(url: string, actor: number, options: RequestInit = {}) {
   const res = await apiFetch(url, { ...options, headers: { 'X-Sib-Actor': String(actor), ...options.headers } })
   if (!res.ok) {
     const error = await res.json().catch(() => null)
-    throw Error(error?.message || '附件操作失败，请稍后重试')
+    throw Object.assign(Error(error?.message || '附件操作失败，请稍后重试'), { status: res.status })
   }
   return res
+}
+
+function requestFile(issue: number, id: number, actor: number, signal?: AbortSignal) {
+  return request(path(issue, '/' + id), actor, { signal })
+}
+
+async function readTextPreview(res: Response, bytes: number) {
+  if (!res.body || res.headers.get('Content-Type')?.split(';')[0] !== 'text/plain')
+    throw Error('附件不是纯文本，请下载查看')
+  const reader = res.body.getReader()
+  const prefix = new Uint8Array(Math.min(bytes, textLimit))
+  let offset = 0
+  while (offset < prefix.length) {
+    const { done, value } = await reader.read()
+    if (done) throw Error('附件内容不完整')
+    const part = value.subarray(0, prefix.length - offset)
+    prefix.set(part, offset)
+    offset += part.length
+  }
+  await reader.cancel()
+  // Leave any incomplete UTF-8 character at the cutoff in the decoder.
+  return new TextDecoder().decode(prefix, { stream: bytes > textLimit })
 }
 
 // Staged files and failures stay local to the current dialog, never in a workspace change.
@@ -348,6 +372,79 @@ function Preview({
   )
 }
 
+function TextPreview({
+  issue,
+  file,
+  close,
+  download,
+}: {
+  issue: number
+  file: Attachment
+  close: () => void
+  download: () => void
+}) {
+  const { user } = useApp()
+  const [content, setContent] = useState<string>()
+  const [problem, report] = useState('')
+  const [attempt, reload] = useState(0)
+  function retry() {
+    report('')
+    reload((n) => n + 1)
+  }
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    requestFile(issue, file.id, user.id, signal)
+      .then((res) => readTextPreview(res, file.size))
+      .then((text) => {
+        if (!signal.aborted) setContent(text)
+      })
+      .catch((err) => {
+        if (!signal.aborted) report(errorText(err))
+      })
+    return () => controller.abort()
+  }, [issue, file.id, file.size, user.id, attempt])
+
+  return (
+    <EvidenceDialog title="文本预览" close={close} preview>
+      <div className="evidence-view">
+        <div className="evidence-tools">
+          <strong className="grow truncate" title={file.name}>
+            {file.name}
+          </strong>
+          <IconButton name="下载完整文件" icon={Download} onClick={download} />
+          <IconButton name="关闭预览" icon={X} onClick={close} />
+        </div>
+        {problem ? (
+          <div className="evidence-text evidence-error" role="alert">
+            <span>预览加载失败：{problem}</span>
+            <button className="link" onClick={retry}>
+              <RotateCw size={13} />
+              重试
+            </button>
+          </div>
+        ) : content === undefined ? (
+          <div className="evidence-text" role="status">
+            正在加载文本…
+          </div>
+        ) : (
+          <pre className="evidence-text" tabIndex={0}>
+            {content}
+          </pre>
+        )}
+        <div className="evidence-tools">
+          <small className="grow" aria-live="polite">
+            {size(file.size)}
+            {content !== undefined && file.size > textLimit && (
+              <> · 预览已截断，仅显示前 {size(textLimit)}，请下载完整文件查看全部内容</>
+            )}
+          </small>
+        </div>
+      </div>
+    </EvidenceDialog>
+  )
+}
+
 function DeleteAttachment({ file, remove }: { file: Attachment; remove: () => Promise<void> }) {
   const title = '删除' + attachmentLabel(file.kind)
   const [open, show] = useState(false)
@@ -412,6 +509,7 @@ function AttachmentRow({
   const [broken, fail] = useState(false)
   const author = members.find((m) => m.id === file.user)
   const image = isAttachmentImage(file.type)
+  const previewable = image || file.type === 'text/plain'
   return (
     <div
       className="evidence-row"
@@ -419,9 +517,16 @@ function AttachmentRow({
       role="group"
       aria-label={attachmentLabel(file.kind) + '：' + file.name}
     >
-      {image ? (
-        <button className="evidence-icon" aria-label={'预览 ' + file.name} title="预览图片" onClick={preview}>
-          {broken ? (
+      {previewable ? (
+        <button
+          className="evidence-icon"
+          aria-label={'预览 ' + file.name}
+          title={image ? '预览图片' : '预览文本'}
+          onClick={preview}
+        >
+          {!image ? (
+            <FileText size={20} />
+          ) : broken ? (
             <ImageOff size={20} />
           ) : (
             <img
@@ -441,7 +546,7 @@ function AttachmentRow({
       )}
       <div className="grow">
         {file.kind === currentOutput && <CurrentOutputLabel />}
-        <button className="truncate" title={file.name} onClick={image ? preview : download}>
+        <button className="truncate" title={file.name} onClick={previewable ? preview : download}>
           {file.name}
         </button>
         <small className="truncate" title={stamp(file.created)}>
@@ -456,7 +561,7 @@ function AttachmentRow({
 
 export function Attachments({ issue, queue }: { issue: Issue; queue: ReturnType<typeof useAttachmentQueue> }) {
   const { user, toast } = useApp()
-  const [data, setData] = useState<{ attachments: Attachment[]; limits: typeof defaults }>()
+  const [data, setData] = useState<AttachmentList>()
   const [problem, report] = useState('')
   const [generation, reload] = useState(0)
   const [selected, select] = useState<number>()
@@ -465,25 +570,33 @@ export function Attachments({ issue, queue }: { issue: Issue; queue: ReturnType<
   const files = data?.attachments ?? []
   const images = files.filter((f) => isAttachmentImage(f.type))
   const preview = images.find((f) => f.id === selected)
+  const text = files.find((f) => f.id === selected && f.type === 'text/plain')
+  useLayoutEffect(() => select(undefined), [id, user.id, user.role])
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
     request(path(id), user.id, { signal })
       .then((res) => res.json())
-      .then((result) => {
+      .then((result: AttachmentList) => {
         if (signal.aborted) return
         setData(result)
+        select((current) => result.attachments.some((file) => file.id === current) ? current : undefined)
         report('')
       })
       .catch((err) => {
-        if (!signal.aborted) report(errorText(err))
+        if (signal.aborted) return
+        if ([401, 403, 404, 409].includes(err.status)) {
+          setData(undefined)
+          select(undefined)
+        }
+        report(errorText(err))
       })
     return () => controller.abort()
   }, [id, user.id, user.role, issue.history.length, generation])
 
   async function download(file: Attachment) {
     try {
-      const res = await request(path(id, '/' + file.id), user.id)
+      const res = await requestFile(id, file.id, user.id)
       const url = URL.createObjectURL(await res.blob())
       const link = document.createElement('a')
       link.href = url
@@ -532,6 +645,15 @@ export function Attachments({ issue, queue }: { issue: Issue; queue: ReturnType<
         />
       ))}
       {preview && <Preview files={images} current={preview} issue={id} select={select} download={download} />}
+      {text && (
+        <TextPreview
+          key={text.id + ':' + text.created + ':' + text.size}
+          issue={id}
+          file={text}
+          close={() => select(undefined)}
+          download={() => download(text)}
+        />
+      )}
     </AttachmentPicker>
   )
 }
