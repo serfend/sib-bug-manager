@@ -50,6 +50,7 @@ import { relevance } from '../features/notifications/notifications.mjs'
 import { IconButton, Popup, MenuItem } from '../ui/controls'
 import { Avatar } from '../ui/people'
 import { ProjectPages } from './project-pages'
+import type { ReleasePosition } from '../features/release/quality-check'
 import { WorkspaceDialog } from './workspace-dialog'
 import { UpdateNotice } from '../features/updates/system-update'
 import { libraryScopes } from '../features/issues/library-scope'
@@ -235,7 +236,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     if (!id) return back()
     write({ screen, source: visit.source, selected: id, review: sequence }, !!selected)
   }
-  function jump(target: JumpTarget) {
+  function jump(target: JumpTarget, origin?: ReleasePosition) {
     // Resolve IDs against the latest authorized snapshot, never a cached search row.
     const unavailable = () => toast('内容已变更或当前账号没有访问权限')
     if (target.kind === 'library') {
@@ -256,6 +257,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     const plan = next.testPlans?.find((p) => p.id === planId)
     const caseId = target.kind === 'plan' ? target.caseId : undefined
     if (!plan || (caseId != null && !plan.cases.some((c) => c.id === caseId))) return unavailable()
+    if (origin && page === pages[2]) screen.memory.set('releasePosition', origin)
     visitPlan({ project: next.id, plan: plan.id, caseId, baseline: baseline?.id }, baseline ? baselinePage : pages[5])
   }
   const changeFor = (project: typeof data.projects[number]): React.ContextType<typeof Context>['change'] => async (input, success, onConflict) => {
@@ -532,7 +534,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                 </Suspense>
               ) :
               page !== pages[1] && page !== pages[5] && pages.includes(page) ? (
-              <ProjectPages key={screen.id} page={page} show={showDialog} rows={rows} switchProject={changeProject} />
+              <ProjectPages key={screen.id} page={page} show={showDialog} rows={rows} switchProject={changeProject} jump={jump}
+                position={screen.memory.get('releasePosition') as ReleasePosition | undefined} />
             ) : (
               <Issues
                 key={project.id + ':' + screen.id}

@@ -1,0 +1,115 @@
+.rc-criteria,
+.rc-check {
+  font-size: 13px;
+  color: var(--body);
+  margin-bottom: 12px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+.rc-criteria > div,
+.rc-unbound,
+.rc-signals,
+.rc-signals button,
+.rc-pager {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.rc-criteria strong {
+  font-size: 15px;
+  color: var(--ink);
+}
+.rc-criteria .link {
+  margin-left: auto;
+  min-height: 32px;
+  gap: 5px;
+}
+.rc-criteria ul {
+  margin: 8px 0;
+  padding: 10px 12px 10px 30px;
+  background: var(--subtle);
+}
+.rc-unbound {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin-bottom: 4px;
+  color: #925100;
+}
+.rc-signals {
+  column-gap: 14px;
+}
+.rc-signals button {
+  min-height: 32px;
+  max-width: 100%;
+  gap: 3px 6px;
+  border-radius: 5px;
+  justify-content: flex-start;
+  padding: 3px 6px;
+  font-weight: 500;
+}
+.rc-signals [data-tone='danger'] {
+  color: #bc3039;
+}
+.rc-signals [data-tone='warning'] {
+  color: #985400;
+}
+.rc-signals button:hover,
+.rc-signals button[aria-expanded='true'] {
+  color: var(--blue);
+  background: var(--soft);
+}
+.rc-signals button[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.rc-panel {
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.rc-panel:focus-visible {
+  outline: 2px solid #83abff;
+  outline-offset: 2px;
+}
+.rc-panel [role='status'] {
+  padding: 8px;
+}
+.rc-panel .rc-row {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) minmax(110px, 20%) auto;
+  padding: 9px 6px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--line);
+}
+.rc-row:not(:disabled):hover {
+  background: var(--subtle);
+  color: var(--blue);
+}
+.rc-row small {
+  display: block;
+  color: #647188;
+}
+.rc-pager {
+  justify-content: flex-end;
+  padding-top: 6px;
+}
+@media (max-width: 700px) {
+  .rc-signals,
+  .rc-criteria > div {
+    column-gap: 8px;
+    font-size: 12px;
+  }
+  .rc-criteria .link,
+  .rc-signals button {
+    min-height: 40px;
+    font-size: 12px;
+  }
+  .rc-panel .rc-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 8px;
+  }
+  .rc-row > small { grid-column: 1; }
+  .rc-row > svg { grid-area: 1 / 2 / 3; }
+}

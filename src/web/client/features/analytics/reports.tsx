@@ -1,13 +1,19 @@
 import { useMemo, useState } from 'react'
 import { useBrowse } from '../../core/journey'
 import { CalendarDays, ChevronDown, ChevronRight, GitBranch } from 'lucide-react'
-import { issueKey, modules, prioritiesFor, statesFor, versions } from '../../../../shared/workspace.mjs'
+import { issueKey, modules, prioritiesFor, statesFor } from '../../../../shared/workspace.mjs'
 import { useApp } from '../../core/workspace'
 import { Priority, Status } from '../../ui/issue-fields'
 import { Person } from '../../ui/people'
+import { QualityCheck, ReleaseCriteria, type ReleaseNavigation } from '../release/quality-check'
+import { releaseChecks } from '../release/release-check.mjs'
 import { analyze, dayStart, releaseRisk } from './analytics.mjs'
 
 type TrendDays = ReturnType<typeof analyze>['days']
+
+export default function Reports({ release, ...navigation }: ReleaseNavigation & { release: boolean }) {
+  return release ? <ReleaseReview {...navigation} /> : <Analytics />
+}
 const dateLabel = (time: number) => new Date(time).toLocaleDateString('zh-CN')
 const formerOwner = (id: number) => '成员 #' + id
 
@@ -270,9 +276,9 @@ export function Analytics() {
 }
 
 const riskNames: Record<string, string> = {
-  blocked: '阻塞发布',
+  blocked: '阻塞预警',
   review: '需评估',
-  clear: '低风险',
+  clear: '关联项无预警',
   empty: '未评估',
 }
 
@@ -351,15 +357,18 @@ function ReleaseDetails({ id, list, report, known }: ReleaseDetailsProps) {
   )
 }
 
-export function ReleaseReview() {
+export function ReleaseReview({ jump, position }: ReleaseNavigation) {
   const { project, issues, members, go } = useApp()
+  const { releases, unbound } = useMemo(() => releaseChecks(project, issues), [project, issues])
+  const completed = statesFor(project.workflow)[3]
   const known = new Set(members.map((member) => member.id))
   return (
     <div className="sib-release" key={project.id}>
-      {versions.map((version, id) => {
-        const list = issues.filter((issue) => issue.version === id)
-        const report = releaseRisk(list)
-        const { risk, closed } = report
+      <ReleaseCriteria />
+      <QualityCheck group={unbound} jump={jump} position={position} version={null} />
+      {releases.map(({ version, id, group, report, risk }) => {
+        const list = group.issues
+        const { closed } = report
         const rate = closed / (list.length || 1)
         return (
           <section key={version} className="version" aria-label={version}>
@@ -372,8 +381,9 @@ export function ReleaseReview() {
                 全部 {list.length} 条<ChevronRight size={14} />
               </button>
             </h2>
+            <QualityCheck group={group} jump={jump} position={position} version={id} />
             {!list.length ? (
-              <p>暂无缺陷记录，无法评估发布风险。</p>
+              <p>暂无缺陷记录</p>
             ) : (
               <>
                 <div className="sr-progress">
@@ -381,11 +391,11 @@ export function ReleaseReview() {
                     <i style={{ width: rate * 100 + '%' }} />
                   </div>
                   <button onClick={() => go('缺陷管理', { version: id, state: 3 })}>
-                    已关闭 {closed} / {list.length}（{percent(rate)}）
+                    {completed} {closed} / {list.length}（{percent(rate)}）
                   </button>
                 </div>
                 {closed === list.length ? (
-                  <div className="sr-stats">所有缺陷均已关闭</div>
+                  <div className="sr-stats">所有缺陷均{project.workflow === 'kanban' ? '已发布' : '已关闭'}</div>
                 ) : (
                   <ReleaseDetails id={id} list={list} report={report} known={known} />
                 )}

@@ -1,16 +1,23 @@
+import { lazy, Suspense } from 'react'
 import { ChevronRight, FolderKanban, FolderPlus, UserPlus } from 'lucide-react'
 import { issueKey } from '../../../shared/workspace.mjs'
 import { isAdmin } from '../../../shared/permissions.mjs'
+import type { ReleaseNavigation } from '../features/release/quality-check'
 import { useApp, type Issue } from '../core/workspace'
 import { pages, pageTitle } from '../core/navigation'
 import { MemberAccess } from '../features/accounts/members'
 import { Metrics } from '../features/analytics/metrics'
-import { Analytics, ReleaseReview } from '../features/analytics/reports'
 import { Priority, Status } from '../ui/issue-fields'
 import { Person } from '../ui/people'
 import { WorkflowRules } from '../ui/workflow-field'
 
 type SubprojectProps = { rows: Issue[]; switchProject: (id: number) => void }
+
+const Reports = lazy(() => import('../features/analytics/reports').catch(() => ({
+  default: () => <div role="alert" className="empty">
+    分析页面加载失败<button className="link" onClick={() => location.reload()}>刷新页面</button>
+  </div>,
+})))
 
 function Subprojects({ rows, switchProject }: SubprojectProps) {
   const { projects, project } = useApp()
@@ -44,7 +51,7 @@ function Subprojects({ rows, switchProject }: SubprojectProps) {
   )
 }
 
-export function ProjectPages({ page, show, rows, switchProject }: SubprojectProps & {
+export function ProjectPages({ page, show, rows, switchProject, jump, position }: SubprojectProps & ReleaseNavigation & {
   page: string
   show: (name: string) => void
 }) {
@@ -98,8 +105,10 @@ export function ProjectPages({ page, show, rows, switchProject }: SubprojectProp
             ))}
         </>
       )}
-      {page === '版本管理' && <ReleaseReview />}
-      {page === '统计分析' && <Analytics />}
+      {(page === '版本管理' || page === '统计分析') &&
+        <Suspense fallback={<div role="status" className="empty">正在加载分析数据…</div>}>
+          <Reports release={page === '版本管理'} jump={jump} position={position} />
+        </Suspense>}
       {page === '团队成员' && <MemberAccess rows={rows} />}
     </section>
   )
