@@ -9,6 +9,7 @@ import { stamp } from '../../core/time'
 import { useApp } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
 import { isProblemResult } from './run-evidence.mjs'
+import { StepEvidence } from './step-evidence'
 import './run-evidence.css'
 
 export function caseMember(directory: Member[], id?: number | null) {
@@ -68,6 +69,7 @@ export function CaseHistory({ code, history, source, createDefect, execution }: 
     {!history.length ? <small>暂无执行记录</small> :
       <ol>{history.map((run, i) => <li key={i}>
         <RunEntry run={run}>
+          {execution && <StepEvidence target={{ ...execution, run: i + 1 }} run={run} />}
           {create && isProblemResult(run.result) && (
             <button type="button" className="link run-defect" onClick={() => create(i + 1)}>
               <Bug size={15} />为第 {i + 1} 条记录新建缺陷

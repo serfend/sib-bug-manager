@@ -9,6 +9,8 @@ import { DefectDetails, DefectEditor, DefectLongField, testCaption } from './def
 import { maxTestLinks, sameTestLinks, testLinkError } from './test-link-fields.mjs'
 import { caseMember } from './case-runs'
 import { evidenceAction, runEvidence } from './run-evidence.mjs'
+import { EvidenceSelection } from './step-evidence'
+import { evidenceCopy, evidenceError, evidencePath, type EvidenceFile } from './step-evidence-api'
 import { gsxDraftError } from './gsx-draft.mjs'
 import { issueKey, tags } from '../../../../shared/workspace.mjs'
 import { productModelError, productModelText } from '../../../../shared/product-model.mjs'
@@ -18,7 +20,7 @@ import { targets, useApp, type Draft, type Issue } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
 import { display, fields, Picker } from '../../ui/issue-fields'
 import { Person } from '../../ui/people'
-import { AttachmentPicker, useAttachmentQueue } from './attachments'
+import { attachmentLimits, AttachmentPicker, useAttachmentQueue } from './attachments'
 import { duplicateCandidates, duplicateMatches, titleProfile } from './duplicates.mjs'
 import { modelLabel, ProductModelInput } from './product-model'
 import { SampleChangeDetails, SampleChangeFields, sampleChangeSummary, sampleContentMissing } from './sample-change'
@@ -169,6 +171,8 @@ export function Editor({
   const [sequence, advance] = useState(0)
   const [saving, save] = useSubmission()
   const queue = useAttachmentQueue()
+  const [selectedFiles, selectFiles] = useState<EvidenceFile[]>([])
+  const [copyProblem, setCopyProblem] = useState('')
   const [created, setCreated] = useState<number>()
   const [base, rebase] = useState(existing)
   const latest = existing ? issues.find((i) => i.id === existing.id) : undefined
@@ -179,6 +183,10 @@ export function Editor({
   const matches = useMemo(() => duplicateMatches(query, candidates), [query, candidates])
   const action = existing ? '保存修改' : '创建缺陷'
   const evidence = sequence === 0 ? origin.evidence : undefined
+  const filesPath = evidence && !evidence.legacy ? evidencePath(origin.project, evidence.link) : undefined
+  const combined = [...selectedFiles, ...queue.pending.map(({ file }) => file)]
+  const overQuota = combined.length > attachmentLimits.count ||
+    combined.reduce((sum, file) => sum + file.size, 0) > attachmentLimits.total
   const prefill = evidence && evidenceAction(draft, evidence.fields)
   const links = testLinksOf(draft)
   const detached = evidence && !links.some((l) => sameTestLink(l, evidence.link))
@@ -188,14 +196,14 @@ export function Editor({
   const status = {
     busy: saving,
     modified: created === undefined && changed.length > 0 && !untouched,
-    attachments: queue.pending.length > 0,
+    attachments: queue.pending.length > 0 || selectedFiles.length > 0,
   }
   const modelError = productModelError(draft.productModel ?? '')
   const linkError = testLinkError(project.testPlans ?? [], links) ||
-    (detached && prefill?.clear ? '预填证据与测试关联不一致' : '')
+    (detached && (prefill?.clear || selectedFiles.length) ? '预填证据与测试关联不一致' : '')
   const requiredError = gsx ? gsxDraftError(draft, members, base) : ''
   const submitDisabled = !draft.title.trim() || !!requiredError || !!modelError || sampleContentMissing(draft.sampleChange) ||
-    saving || conflict || !!dateError(draft) || (!!linkError && (!base || changed.includes('testLinks'))) ||
+    saving || overQuota || conflict || !!dateError(draft) || (!!linkError && (!base || changed.includes('testLinks'))) ||
     (!!base && !status.modified)
   usePageGuard({
     ...status,
@@ -210,6 +218,19 @@ export function Editor({
   function submit() {
     if (!editable || projectChanged || saving || (created === undefined && submitDisabled)) return
     return save(async () => {
+      const copies: File[] = []
+      if (filesPath && created === undefined && selectedFiles.length) {
+        setCopyProblem('')
+        for (const file of selectedFiles) {
+          try {
+            copies.push(await evidenceCopy(filesPath, origin.actor, file))
+          } catch (error) {
+            setCopyProblem(file.name + '：' + evidenceError(error) + '。请取消勾选或重试。')
+            return
+          }
+          if (!writable.current) return
+        }
+      }
       const fields: Draft = {
         ...draft,
         title: draft.title.trim(),
@@ -232,8 +253,9 @@ export function Editor({
         ))
       if (result === undefined) return
       if (!existing) {
-        const uploaded = !queue.pending.length ||
-          (writable.current && await queue.upload(result))
+        if (copies.length) selectFiles([])
+        const uploaded = (!queue.pending.length && !copies.length) ||
+          (writable.current && await queue.upload(result, undefined, copies))
         if (!uploaded || !writable.current) {
           setCreated(result)
           return
@@ -360,7 +382,7 @@ export function Editor({
           </div>
           <div>执行来源：{evidence.planName} / {evidence.code}</div>
           <small>{caseMember(directory, evidence.executor)} · {stamp(evidence.executed)}</small>
-          {detached && prefill?.clear && (
+          {detached && (prefill?.clear || selectedFiles.length > 0) && (
             <div className="run-evidence-detached">
               预填来源未关联
               <button type="button" className="link" disabled={saving || links.length >= maxTestLinks}
@@ -369,6 +391,10 @@ export function Editor({
               </button>
             </div>
           )}
+          {filesPath && <EvidenceSelection path={filesPath} files={selectedFiles} disabled={saving}
+            change={(next) => { selectFiles(next); setCopyProblem('') }} />}
+          {copyProblem && <div role="alert" className="step-file-error">{copyProblem}</div>}
+          {overQuota && <div role="alert" className="step-file-error">缺陷附件合计最多 10 份、20 MB，请减少选择。</div>}
         </section>
       )}
       <label className="field">
@@ -460,7 +486,7 @@ export function Editor({
           ))}
         </div>
       </div>
-      {!existing && <AttachmentPicker queue={queue} disabled={saving} />}
+      {!existing && <AttachmentPicker queue={queue} disabled={saving} stored={selectedFiles} />}
     </Modal>
   )
 }

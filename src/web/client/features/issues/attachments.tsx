@@ -17,6 +17,7 @@ import {
   attachmentKindHeader,
   attachmentLabel,
   currentOutput,
+  generalAttachment,
   isAttachmentImage,
 } from '../../../../shared/attachments.mjs'
 import { apiFetch, apiPath } from '../../core/api'
@@ -42,8 +43,8 @@ type Attachment = {
 type Pending = { file: File; kind: AttachmentKind; error?: string }
 const MB = 1024 * 1024
 const textLimit = 64 * 1024
-const defaults = { count: 10, file: 5 * MB, total: 20 * MB }
-type AttachmentList = { attachments: Attachment[]; limits: typeof defaults }
+export const attachmentLimits = { count: 10, file: 5 * MB, total: 20 * MB }
+type AttachmentList = { attachments: Attachment[]; limits: typeof attachmentLimits }
 const path = (id: number, suffix = '') => 'issues/' + id + '/attachments' + suffix
 const previewUrl = (issue: number, file: Attachment, actor: number) =>
   apiPath(path(issue, '/' + file.id + '?preview=1&actor=' + actor))
@@ -102,8 +103,8 @@ export function useAttachmentQueue() {
     writable.current = canCollaborate(user)
     return () => { writable.current = false }
   }, [user.role])
-  async function upload(issue: number, added?: Pending[]) {
-    const batch = added ?? pending
+  async function upload(issue: number, added?: Pending[], copies: File[] = []) {
+    const batch = added ?? [...pending, ...copies.map((file): Pending => ({ file, kind: generalAttachment }))]
     const failed: Pending[] = []
     for (const [index, { file, kind }] of batch.entries()) {
       if (!writable.current) {
@@ -138,15 +139,15 @@ export function AttachmentPicker({
   queue,
   disabled = false,
   stored = [],
-  limits = defaults,
+  limits = attachmentLimits,
   issue,
   refresh,
   children,
 }: {
   queue: ReturnType<typeof useAttachmentQueue>
   disabled?: boolean
-  stored?: Attachment[]
-  limits?: typeof defaults
+  stored?: Pick<Attachment, 'size'>[]
+  limits?: typeof attachmentLimits
   issue?: number
   refresh?: () => void
   children?: ReactNode

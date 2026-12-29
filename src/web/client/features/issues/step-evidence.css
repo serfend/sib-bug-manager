@@ -1,0 +1,86 @@
+.case-run-entry .step-file-trigger {
+  gap: 4px;
+  min-height: 32px;
+}
+.step-files,
+.step-preview {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  color: var(--body);
+  font-size: 13px;
+}
+.run-evidence .step-files { margin-top: 8px; }
+.step-files small,
+.step-file small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.step-shot-tools,
+.step-file,
+.step-file label,
+.step-file-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.step-shot-tools {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+}
+.step-shot-tools strong { align-self: center; }
+.step-file {
+  gap: 3px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.step-file label { flex: 1; }
+.step-file label svg,
+.step-file-confirm svg { color: var(--blue); flex: none; }
+.step-files :is(input[type="checkbox"], .icon-btn) { flex: none; }
+.step-files .field { margin: 0; min-width: 0; }
+.step-files .field textarea,
+.step-preview pre {
+  font: 13px/1.65 ui-monospace, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  margin: 0;
+  padding: 10px;
+  background: var(--subtle);
+}
+.step-preview img { display: block; width: 100%; }
+.step-file-error { color: #ad323a; }
+.step-files summary { cursor: pointer; color: var(--blue); padding-block: 5px; }
+.step-files details .field { flex: 1 1 70px; }
+.step-shot { position: relative; }
+.step-shot canvas {
+  display: block;
+  width: 100%;
+  cursor: crosshair;
+  touch-action: none;
+  outline: 1px solid var(--edge);
+}
+.step-shot span {
+  position: absolute;
+  background: #15191e;
+  outline: 1px dashed white;
+  pointer-events: none;
+}
+.step-files :is(button, input, summary, select, textarea):focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+@media (max-width: 480px) {
+  .step-files .step-shot-tools { gap: 5px; }
+  .step-file { flex-wrap: wrap; justify-content: flex-end; }
+  .step-file label:has(input) { flex-basis: calc(100% - 44px); }
+  .step-file label:not(:has(input)) { flex-basis: 100%; }
+  .step-file .icon-btn { min-width: 36px; min-height: 36px; }
+  .step-shot { margin-inline: 8px; }
+}
