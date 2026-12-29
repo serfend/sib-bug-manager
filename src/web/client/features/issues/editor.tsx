@@ -1,17 +1,26 @@
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronRight } from 'lucide-react'
 import { sameSampleChange } from '../../../../shared/sample-change.mjs'
+import {
+  dateError, defectKeys, defectLabels, gsxFields, testLinksOf,
+} from '../../../../shared/defect-fields.mjs'
+import type { TestLink, TestPlan } from '../../../../shared/workspace-types'
+import { DefectDetails, DefectEditor, testCaption } from './defect-fields'
+import { sameTestLinks, testLinkError } from './test-link-fields.mjs'
+import { gsxDraftError } from './gsx-draft.mjs'
 import { issueKey, tags } from '../../../../shared/workspace.mjs'
 import { productModelError, productModelText } from '../../../../shared/product-model.mjs'
-import { canCollaborate } from '../../../../shared/permissions.mjs'
+import { canCollaborate, hasAccess } from '../../../../shared/permissions.mjs'
 import { targets, useApp, type Draft, type Issue } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
 import { display, fields, Picker } from '../../ui/issue-fields'
+import { Person } from '../../ui/people'
 import { AttachmentPicker, useAttachmentQueue } from './attachments'
 import { duplicateCandidates, duplicateMatches, titleProfile } from './duplicates.mjs'
 import { modelLabel, ProductModelInput } from './product-model'
 import { SampleChangeDetails, SampleChangeFields, sampleChangeSummary, sampleContentMissing } from './sample-change'
 import { canDiscard, usePageGuard, useSubmission, type DraftStatus } from '../../core/draft-guard'
+import './gsx-fields.css'
 
 const defaults: Draft = {
   title: '',
@@ -25,10 +34,30 @@ const defaults: Draft = {
   tags: [],
   sampleChange: undefined,
 }
-const draftKeys = Object.keys(defaults) as (keyof Draft)[]
+type DraftKey = Exclude<keyof Draft, 'testLink'>
+const draftKeys: DraftKey[] = [...Object.keys(defaults) as DraftKey[], ...defectKeys,
+  ...Object.keys(gsxFields) as (keyof typeof gsxFields)[], 'testLinks']
+
+function initialDraft(existing?: Issue, link?: TestLink): Draft {
+  if (!existing) return { ...defaults, testLinks: link ? [link] : [] }
+  const { title, description, owner, priority, module, version, productModel, environment, tags } = existing
+  return {
+    title, description, owner, priority, module, version, environment, tags,
+    ...Object.fromEntries(defectKeys.map((k) => [k, existing[k]])),
+    ...(existing.defectProfile === 'gsx' && {
+      tester: existing.tester, department: existing.department, affiliation: existing.affiliation,
+    }),
+    testLinks: testLinksOf(existing),
+    productModel: productModelText(productModel), sampleChange: existing.sampleChange,
+  }
+}
 
 function changedKeys(draft: Draft, base: Draft) {
   return draftKeys.filter((key) => {
+    if (key === 'testLinks') return !sameTestLinks(draft, base)
+    if (key === 'department' || key === 'affiliation')
+      return (draft[key] ?? '').trim() !== (base[key] ?? '').trim()
+    if (Object.hasOwn(defectLabels, key)) return (draft[key] ?? '') !== (base[key] ?? '')
     if (key === 'title') return draft.title.trim() !== base.title.trim()
     if (key === 'productModel') return productModelText(draft[key]) !== productModelText(base[key])
     if (key === 'tags')
@@ -38,14 +67,18 @@ function changedKeys(draft: Draft, base: Draft) {
   })
 }
 
-function summary(key: keyof Draft, draft: Draft) {
+function summary(key: DraftKey, draft: Draft, plans: TestPlan[]) {
+  if (key === 'testLinks') return testLinksOf(draft).map((link) => testCaption(plans, link)).join('\n') || '未关联'
+  if (key === 'tester') return draft.tester ? <Person id={draft.tester} source="directory" /> : '未选择'
+  if (key === 'department' || key === 'affiliation') return draft[key]?.trim() || '无'
+  if (Object.hasOwn(defectLabels, key)) return String(draft[key] || '无')
   if (key === 'sampleChange') return sampleChangeSummary(draft[key])
   if (key === 'productModel') return modelLabel(productModelText(draft[key]))
   const v = draft[key]
   if (typeof v === 'string') return v || '无'
   if (Array.isArray(v)) return v.map((i) => tags[i]).join('、') || '无'
   if (v === undefined || key === 'title' || key === 'description' || key === 'tags') return null
-  return display(key, v)
+  return display(key as keyof typeof fields, v, key === 'priority')
 }
 function Reconcile({
   base,
@@ -58,16 +91,18 @@ function Reconcile({
   draft: Draft
   merge: (next: Draft) => void
 }) {
-  const [choices, pick] = useState<Partial<Record<keyof Draft, 'mine' | 'theirs'>>>({})
+  const [choices, pick] = useState<Partial<Record<DraftKey, 'mine' | 'theirs'>>>({})
+  const { project } = useApp()
   const changed = changedKeys(latest, base)
   const mine = changedKeys(draft, base)
   const different = changedKeys(draft, latest)
   const conflicts = changed.filter((k) => mine.includes(k) && different.includes(k))
-  const names = { ...fields, description: '缺陷描述', title: '标题', productModel: '产品型号', tags: '标签', sampleChange: '样品变更与验证' }
+  const names = { ...fields, ...defectLabels, ...gsxFields, testLinks: '关联测试', description: '缺陷描述',
+    title: '标题', productModel: '产品型号', tags: '标签', sampleChange: '样品变更与验证' }
   function apply() {
     const updates = changed
       .filter((k) => !conflicts.includes(k) || choices[k] === 'theirs')
-      .map((k) => [k, latest[k]])
+      .map((k) => [k, k === 'testLinks' ? testLinksOf(latest) : latest[k]])
     merge({ ...draft, ...Object.fromEntries(updates) })
   }
   return (
@@ -89,7 +124,7 @@ function Reconcile({
                 onChange={() => pick({ ...choices, [k]: option })}
               />
               {option === 'mine' ? '我的草稿：' : '最新版本：'}
-              {summary(k, option === 'mine' ? draft : latest)}
+              {summary(k, option === 'mine' ? draft : latest, project.testPlans ?? [])}
             </label>
           ))}
         </section>
@@ -104,24 +139,30 @@ function Reconcile({
 export function Editor({
   close,
   existing,
+  link,
   background,
 }: {
   close: () => void
   existing?: Issue
+  link?: TestLink
   background?: DraftStatus
 }) {
-  const { change, open, issues, project, user } = useApp()
-  const editable = canCollaborate(user)
-  // A membership update can switch the workspace to a different project mid-draft.
-  const [sourceProject] = useState(project.id)
-  const projectChanged = sourceProject !== project.id
-  const [draft, set] = useState<Draft>(() => {
-    const { title, description, owner, priority, module, version, productModel, environment, tags } = existing ?? defaults
-    return {
-      title, description, owner, priority, module, version, environment, tags,
-      productModel: productModelText(productModel), sampleChange: existing?.sampleChange,
-    }
-  })
+  const { change, open, issues, project, user, members } = useApp()
+  const editable = canCollaborate(user) && hasAccess(user, project.id)
+  // Resolve once, never from a later retry or a fallback project with overlapping plan and case IDs.
+  const [origin] = useState(() => ({
+    project: project.id, actor: user.id, link,
+  }))
+  const projectChanged = origin.project !== project.id || origin.actor !== user.id
+  const writable = useRef(false)
+  useLayoutEffect(() => {
+    writable.current = editable && !projectChanged
+    return () => { writable.current = false }
+  }, [editable, projectChanged])
+  const gsx = project.defectProfile === 'gsx'
+  const [draft, set] = useState<Draft>(() => initialDraft(existing, origin.link))
+  const [again, setAgain] = useState(false)
+  const [sequence, advance] = useState(0)
   const [saving, save] = useSubmission()
   const queue = useAttachmentQueue()
   const [created, setCreated] = useState<number>()
@@ -133,15 +174,20 @@ export function Editor({
   const candidates = useMemo(() => suggest ? duplicateCandidates(issues) : [], [issues, suggest])
   const matches = useMemo(() => duplicateMatches(query, candidates), [query, candidates])
   const action = existing ? '保存修改' : '创建缺陷'
-  const changed = changedKeys(draft, base ?? defaults)
+  const links = testLinksOf(draft)
+  const nextLink = origin.link
+  const changed = changedKeys(draft, base ?? initialDraft(undefined, sequence ? nextLink : origin.link))
   const status = {
     busy: saving,
     modified: created === undefined && changed.length > 0,
     attachments: queue.pending.length > 0,
   }
   const modelError = productModelError(draft.productModel ?? '')
-  const submitDisabled = !draft.title.trim() || !!modelError || sampleContentMissing(draft.sampleChange) ||
-    saving || conflict || (!!base && !status.modified)
+  const linkError = testLinkError(project.testPlans ?? [], links)
+  const requiredError = gsx ? gsxDraftError(draft, members, base) : ''
+  const submitDisabled = !draft.title.trim() || !!requiredError || !!modelError || sampleContentMissing(draft.sampleChange) ||
+    saving || conflict || !!dateError(draft) || (!!linkError && (!base || changed.includes('testLinks'))) ||
+    (!!base && !status.modified)
   usePageGuard({
     ...status,
     comment: background?.comment,
@@ -150,10 +196,10 @@ export function Editor({
   function dismiss() {
     if (!canDiscard(status)) return
     close()
-    if (created !== undefined && !projectChanged) open(created)
+    if (created !== undefined && writable.current) open(created)
   }
   function submit() {
-    if (!editable || projectChanged || submitDisabled) return
+    if (!editable || projectChanged || saving || (created === undefined && submitDisabled)) return
     return save(async () => {
       const fields: Draft = {
         ...draft,
@@ -162,6 +208,7 @@ export function Editor({
       }
       if (!base && !fields.productModel) delete fields.productModel
       if (!base && !changed.includes('sampleChange')) delete fields.sampleChange
+      if (!base && !fields.testLinks?.length) delete fields.testLinks
       const result =
         created ??
         (await change(
@@ -175,8 +222,20 @@ export function Editor({
           existing ? '已保存修改' : '已创建缺陷',
         ))
       if (result === undefined) return
-      if (!existing && queue.pending.length && !(await queue.upload(result))) {
-        setCreated(result)
+      if (!existing) {
+        const uploaded = !queue.pending.length ||
+          (writable.current && await queue.upload(result))
+        if (!uploaded || !writable.current) {
+          setCreated(result)
+          return
+        }
+      }
+      if (!writable.current) return
+      if (!existing && again) {
+        // Reset only after every attachment finished, including retries for a committed issue.
+        setCreated(undefined)
+        set(initialDraft(undefined, nextLink))
+        advance((n) => n + 1)
         return
       }
       close()
@@ -205,6 +264,7 @@ export function Editor({
           <textarea readOnly rows={5} value={draft.description} />
         </label>
         <SampleChangeDetails value={draft.sampleChange} />
+        <DefectDetails value={projectChanged ? { ...draft, testLinks: [] } : draft} />
       </Modal>
     )
   }
@@ -231,10 +291,18 @@ export function Editor({
   }
   return (
     <Modal
+      key={sequence}
       title={existing ? '编辑 ' + issueKey(existing.id) : '新建缺陷'}
       close={dismiss}
       footer={
         <>
+          {gsx && <>
+            <span className="gsx-required" role="status">{requiredError}</span>
+            {!existing && <label className="gsx-again">
+              <input type="checkbox" disabled={saving} checked={again} onChange={(e) => setAgain(e.target.checked)} />
+              继续新建
+            </label>}
+          </>}
           <button className="btn" onClick={dismiss} disabled={saving}>
             取消
           </button>
@@ -263,11 +331,13 @@ export function Editor({
         />
       )}
       <label className="field">
-        缺陷标题 <em>*</em>
+        缺陷标题 <em aria-hidden="true">*</em>
         <input
           autoFocus
+          required
+          aria-label="缺陷标题"
           disabled={saving}
-          maxLength={120}
+          maxLength={gsx ? 255 : 120}
           placeholder="简要描述遇到的问题"
           value={draft.title}
           onChange={(e) => set({ ...draft, title: e.target.value })}
@@ -285,9 +355,11 @@ export function Editor({
         </div>
       )}
       <label className="field">
-        缺陷描述
+        缺陷描述{gsx && <em aria-hidden="true"> *</em>}
         <textarea
           rows={5}
+          required={gsx}
+          aria-label="缺陷描述"
           disabled={saving}
           value={draft.description}
           maxLength={5000}
@@ -302,7 +374,7 @@ export function Editor({
       >
         {(['priority', 'owner', 'module', 'version', 'environment'] as const).map((k) => (
           <div className="field" key={k}>
-            {fields[k]}
+            {fields[k]}{gsx && (k === 'owner' || k === 'priority') && <em aria-hidden="true"> *</em>}
             <Picker
               field={k}
               value={draft[k]}
@@ -317,6 +389,8 @@ export function Editor({
           onChange={(productModel) => set({ ...draft, productModel })}
         />
       </fieldset>
+      <DefectEditor value={draft} disabled={saving} linkError={linkError} inlineSteps={false}
+        patch={(next) => set({ ...draft, ...next })} />
       <SampleChangeFields
         value={draft.sampleChange}
         disabled={saving}

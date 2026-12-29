@@ -1,0 +1,47 @@
+import { expect, test } from '@playwright/test'
+import { login } from './account'
+
+test('GSX required fields, fifth priority and workflow are independent', async ({ page }, info) => {
+  const id = await login(page)
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const field = (name: string) => page.getByLabel(name, { exact: true })
+  await page.goto('/')
+  await button('切换项目').click()
+  await button('新建项目').click()
+  await field('项目名称').fill('组合模板验收')
+  await field('缺陷表单').selectOption('gsx')
+  await field('缺陷工作流').selectOption('hybrid')
+  await button('创建项目').click()
+  await expect(button('切换项目')).toHaveText('组合模板验收')
+  await button('新建缺陷').click()
+  const title = page.getByPlaceholder('简要描述遇到的问题')
+  await expect(title).toHaveAttribute('maxlength', '255')
+  await title.fill('录入'.repeat(80))
+  await expect(button('创建缺陷')).toBeDisabled()
+  await page.getByRole('textbox', { name: '缺陷描述' }).fill('验证同步后的字段值')
+  for (const [name, text] of [['负责人', '吴丽'], ['优先级', '最低'], ['环境', '注册环境']]) {
+    await page.getByRole('dialog').getByRole('button', { name, exact: true }).click()
+    await page.locator('.menu-item').filter({ hasText: text }).click()
+  }
+  await field('测试人员').selectOption(String(id))
+  await field('严重程度').selectOption('建议')
+  await field('复现概率').selectOption('仅出现一次')
+  await field('缺陷类别').selectOption('蓝牙问题')
+  await field('处理部门').fill('测试部门甲')
+  await field('归属项目').fill('样本甲')
+  await expect(button('创建缺陷')).toBeDisabled()
+  await field('复现版本号').fill('1.8.0')
+  await button('创建缺陷').click()
+  await expect(page.locator('.issue-title')).toHaveText('录入'.repeat(80))
+  await page.reload()
+  for (const value of ['建议', '仅出现一次', '蓝牙问题', '测试部门甲', '样本甲', '注册环境', '最低', '新提交']) {
+    await expect(page.getByRole('dialog')).toContainText(value)
+  }
+  await page.setViewportSize({ width: 360, height: 800 })
+  await expect.poll(() => page.locator('.dialog-body').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+  await page.screenshot({ path: info.outputPath('profile-mobile.png') })
+  await button('关闭').click()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await button('统计分析').click()
+  await expect(page.locator('main')).toContainText('P4 最低')
+})

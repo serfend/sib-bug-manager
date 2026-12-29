@@ -13,6 +13,7 @@ import { appendMention } from '../notifications/notifications.mjs'
 import { Attachments, useAttachmentQueue } from './attachments'
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
 import { Editor } from './editor'
+import { DefectDetails } from './defect-fields'
 import { DuplicateLinks } from './duplicate-merge'
 import { SampleChangeDetails } from './sample-change'
 import { PlanArchive, type PlanDraft } from './plan-archive'
@@ -275,6 +276,7 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
       )}
       <h3>缺陷描述</h3>
       <p className="description">{i.description || '暂无描述'}</p>
+      <DefectDetails value={i} />
       <SampleChangeDetails value={i.sampleChange} />
       <PlanArchive issue={i} draft={plan} setDraft={setPlan} background={status} canEdit={editable} />
       <Attachments issue={i} queue={queue} />

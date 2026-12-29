@@ -1,3 +1,17 @@
+.defect-extra {
+  margin: 4px 0 16px;
+  border-block: 1px solid var(--line);
+}
+.defect-extra summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--blue);
+  padding: 12px 0;
+}
+.defect-extra .field, .form-grid .field:has(select) {
+  min-width: 0;
+}
 .defect-extra [role="alert"], .query-builder + [role="alert"] {
   color: #bb3333;
   padding-bottom: 12px;

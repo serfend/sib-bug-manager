@@ -1,0 +1,38 @@
+.priority.p4 {
+  --p: #657385;
+}
+.priority.p4 .signal i {
+  opacity: 0.35;
+}
+.form-grid.sample-fields.gsx-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.gsx-fields select {
+  text-overflow: ellipsis;
+}
+.gsx-required {
+  flex: 1;
+  font-size: 13px;
+  color: #ad323a;
+  overflow-wrap: anywhere;
+}
+.gsx-again {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--body);
+  font-size: 13px;
+  cursor: pointer;
+}
+@media (max-width: 520px) {
+  .dialog footer:has(.gsx-required) {
+    flex-wrap: wrap;
+    gap: 6px 9px;
+  }
+  .gsx-required { flex-basis: 100%; }
+  .gsx-required:empty { display: none; }
+  .gsx-again { margin-right: auto; }
+}
+@media (max-width: 380px) {
+  .form-grid.sample-fields.gsx-fields { grid-template-columns: minmax(0, 1fr); }
+}
