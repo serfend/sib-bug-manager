@@ -459,6 +459,14 @@ button.select {
   padding-bottom: 12px;
   border-bottom: 1px solid var(--line);
 }
+.message-head .search {
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+}
+.message-head input::-webkit-search-cancel-button {
+  display: none;
+}
 .message-head .switcher {
   font-variant-numeric: tabular-nums;
 }

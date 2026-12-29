@@ -632,6 +632,9 @@
   }
 }
 @media (max-width: 480px) {
+  .message-head .search {
+    flex-basis: 100%;
+  }
   .crumbs.has-parent > strong,
   .crumbs.has-parent > svg:last-of-type {
     display: none;
@@ -654,10 +657,11 @@
     padding: 0 10px;
   }
   .message-head .switcher {
-    width: 100%;
+    flex: 1;
   }
   .message-head .switcher button {
     flex: 1;
+    padding: 0 5px;
   }
   .filter .person {
     max-width: 58px;

@@ -1,9 +1,9 @@
-import { useState } from 'react'
-import { AtSign, CheckCheck, Inbox, MailCheck } from 'lucide-react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { AtSign, CheckCheck, Inbox, MailCheck, Search, X } from 'lucide-react'
 import { issueKey } from '../../../../shared/workspace.mjs'
 import { relative, stamp } from '../../core/time'
 import { useApp, type Activity, type Issue } from '../../core/workspace'
-import { Modal } from '../../ui/controls'
+import { IconButton, Modal } from '../../ui/controls'
 import { Avatar } from '../../ui/people'
 import { DesktopSettings } from './desktop'
 
@@ -28,16 +28,49 @@ export function MessageCenter({
 }) {
   const { directory, projects, change, open } = useApp()
   const [filter, setFilter] = useState<(typeof filters)[number]>(filters[0])
+  const [search, setSearch] = useState('')
+  const input = useRef<HTMLInputElement>(null)
   const [marking, setMarking] = useState(false)
-  const senders = new Map(directory.map((member) => [member.id, member]))
-  const projectNames = new Map(projects.map((project) => [project.id, project.name]))
-  const unread = messages.filter(({ event }) => event.time > seen)
-  const visible =
+
+  // Keep initial focus on Close instead of opening the keyboard when browsing messages.
+  useLayoutEffect(() => {
+    const drawer = input.current?.closest('[role="dialog"]')
+    drawer?.querySelector<HTMLButtonElement>(':scope > header > button')?.focus()
+  }, [])
+
+  const rows = useMemo(() => {
+    const senders = new Map(directory.map((member) => [member.id, member]))
+    const projectNames = new Map(projects.map((project) => [project.id, project.name]))
+    return messages.map(({ issue, event, mentioned }) => {
+      const sender = senders.get(event.user)
+      return {
+        issue,
+        event,
+        mentioned,
+        sender,
+        author: sender?.name || '团队成员',
+        action: event.action || '评论了缺陷',
+        project: projectNames.get(issue.project) || '项目 #' + issue.project,
+      }
+    })
+  }, [messages, directory, projects])
+  const unread = rows.filter(({ event }) => event.time > seen)
+  const scope =
     filter.name === '未读'
       ? unread
       : filter.name === '提及我'
-        ? messages.filter(({ mentioned }) => mentioned)
-        : messages
+        ? rows.filter(({ mentioned }) => mentioned)
+        : rows
+  const q = search.trim().toLowerCase()
+  const key = /^(?:sib-|#)(\d+)$/.exec(q)
+  const visible = !q
+    ? scope
+    : scope.filter(({ issue, event, author, action, project }) => {
+        if (key) return issue.id === Number(key[1])
+        return [issueKey(issue.id), issue.title, event.text, action, author, project].some((text) =>
+          text?.toLowerCase().includes(q),
+        )
+      })
 
   async function markAllRead() {
     if (marking || !unread.length) return
@@ -55,6 +88,28 @@ export function MessageCenter({
     <Modal drawer title={title} close={close}>
       <DesktopSettings />
       <div className="message-head">
+        <div className="search">
+          <Search size={17} />
+          <input
+            ref={input}
+            type="search"
+            aria-label="搜索消息"
+            title="搜索缺陷编号、标题、评论、动作、发送者或项目名"
+            placeholder="搜索消息或缺陷编号"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          {search && (
+            <IconButton
+              name="清空搜索"
+              icon={X}
+              onClick={() => {
+                setSearch('')
+                input.current?.focus()
+              }}
+            />
+          )}
+        </div>
         <div className="switcher" role="group" aria-label="消息筛选">
           {filters.map((option) => (
             <button
@@ -79,30 +134,25 @@ export function MessageCenter({
       </div>
       {!visible.length && (
         <div className="empty" role="status">
-          <filter.icon />
-          {filter.empty}
+          {q ? <Search /> : <filter.icon />}
+          {q ? '没有匹配的消息' : filter.empty}
         </div>
       )}
-      {visible.map(({ issue, event }, j) => {
-        const sender = senders.get(event.user)
-        return (
-          <button className="message" key={j} onClick={() => open(issue.id)}>
-            <Avatar member={sender} size={32} />
-            <span>
-              <strong>{sender?.name || '团队成员'}</strong> {event.action || '评论了缺陷'}
-              <small title={stamp(event.time)}>{relative(event.time)}</small>
-              <p>
-                <span className="message-project">
-                  {projectNames.get(issue.project) || '项目 #' + issue.project}
-                </span>
-                {issueKey(issue.id)} · {issue.title}
-              </p>
-              {event.text && <p>{event.text}</p>}
-            </span>
-            {event.time > seen && <i role="img" aria-label="未读" />}
-          </button>
-        )
-      })}
+      {visible.map(({ issue, event, sender, author, action, project }, j) => (
+        <button className="message" key={j} onClick={() => open(issue.id)}>
+          <Avatar member={sender} size={32} />
+          <span>
+            <strong>{author}</strong> {action}
+            <small title={stamp(event.time)}>{relative(event.time)}</small>
+            <p>
+              <span className="message-project">{project}</span>
+              {issueKey(issue.id)} · {issue.title}
+            </p>
+            {event.text && <p>{event.text}</p>}
+          </span>
+          {event.time > seen && <i role="img" aria-label="未读" />}
+        </button>
+      ))}
     </Modal>
   )
 }
