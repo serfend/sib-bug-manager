@@ -1,0 +1,95 @@
+import { createPublicKey, randomUUID } from 'node:crypto'
+import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { extname, join } from 'node:path'
+import { check } from './workspace/workspace-rules.mjs'
+import { incompatibilities, maxUpload, readWebPackage, validVersion } from './hot-package.mjs'
+
+// This lives in the host, not in the replaceable bundle. It survives a broken JS entry point.
+const recovery = `<div style="font:15px/1.7 system-ui;color:#34445e;text-align:center;margin:20vh auto;padding:24px">
+  <strong>SibTrack · 正在打开工作空间</strong><br>
+  如果页面一直没有响应，<a style="color:#2456cd" href="/team?recovery=1">使用内置版本打开</a>。
+</div>`
+
+export function openUpdates(dist, storage) {
+  let base, html
+  try {
+    base = JSON.parse(readFileSync(join(dist, 'version.json'), 'utf8'))
+    if (base.format !== 1 || !validVersion(base.version) || createPublicKey(base.publicKey).asymmetricKeyType !== 'ed25519' ||
+        ![base.desktop, base.server].every(value => /^[0-9a-f]{64}$/.test(value))) return
+    html = readFileSync(join(dist, 'index.html'), 'utf8')
+  } catch {
+    return // Development builds and legacy releases have no pinned publisher.
+  }
+  const file = join(storage, 'active.sibhot')
+  let active, previous, pending, warning
+  const version = () => active?.version ?? base.version
+  const status = () => ({ enabled: true, version: version(), base: base.version, warning })
+  try {
+    const info = statSync(file, { throwIfNoEntry: false })
+    if (info) {
+      if (!info.isFile() || info.size > maxUpload) throw Error()
+      const saved = readWebPackage(readFileSync(file), base.publicKey)
+      if (!incompatibilities(saved, base, base.version).length) active = saved
+      else warning = '上次的热更新与当前安装版本不匹配，已使用内置页面。'
+    }
+  } catch {
+    warning = '上次的热更新无法通过校验，已恢复内置页面。请重新检查更新包。'
+  }
+
+  function inspect(bytes, session) {
+    let next
+    try {
+      next = readWebPackage(bytes, base.publicKey)
+    } catch (error) {
+      check(false, error.message.startsWith('签名') || error.message.startsWith('不是支持的')
+        ? error.message : '更新包损坏或格式不兼容，请重新获取完整的热更新包。', 422)
+    }
+    const reasons = incompatibilities(next, base, version())
+    const token = reasons.length ? undefined : randomUUID()
+    pending = token && { token, session, next, bytes, expires: Date.now() + 600000 }
+    return { ...status(), target: next.version, reasons, token }
+  }
+
+  function change({ token, current, restore }, session) {
+    check(current === version(), '网页版本已变化，请重新检查。', 409)
+    if (restore === true) check(active, '当前已是内置版本。', 409)
+    else check(pending && pending.token === token && pending.session === session && pending.expires > Date.now(),
+      '检查结果已失效，请重新选择更新包。', 409)
+    // A single rename commits the exact verified bytes. Never overwrite installed assets.
+    const temp = file + '.' + randomUUID()
+    try {
+      if (restore === true) rmSync(file, { force: true })
+      else {
+        mkdirSync(storage, { recursive: true, mode: 0o700 })
+        writeFileSync(temp, pending.bytes, { flag: 'wx', mode: 0o600, flush: true })
+        renameSync(temp, file)
+      }
+    } catch {
+      try { rmSync(temp, { force: true }) } catch { /* an orphan is never loaded */ }
+      check(false, '未能写入更新目录。请检查可用空间和写入权限，当前版本未变。', 503)
+    }
+    previous = active
+    active = restore === true ? undefined : pending.next
+    pending = warning = undefined
+    return status()
+  }
+
+  function serve(req, res, next) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next()
+    if (req.path === '/version.json')
+      return res.set('Cache-Control', 'no-store').json({ version: version(), baseVersion: base.version, desktop: base.desktop })
+    if (['/', '/team', '/team/', '/index.html'].includes(req.path)) {
+      const useHot = active && req.query.recovery !== '1'
+      const source = useHot ? active.files.get('/index.html').toString('utf8')
+        .replace('<div id="root"></div>', '<div id="root">' + recovery + '</div>') : html
+      const meta = '<meta name="sib-version" content="' + (useHot ? version() : base.version) +
+        '"><meta name="sib-desktop" content="' + base.desktop + '">'
+      return res.set('Cache-Control', 'no-store').type('html').send(source.replace('</head>', meta + '</head>'))
+    }
+    // Keep the previous hashed chunks available to windows opened before the switch.
+    const body = active?.files.get(req.path) ?? (req.path.startsWith('/assets/') && previous?.files.get(req.path))
+    if (!body) return next()
+    res.set('Cache-Control', 'no-cache').type(extname(req.path)).send(body)
+  }
+  return { status, inspect, change, serve }
+}

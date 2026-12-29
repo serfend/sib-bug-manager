@@ -55,7 +55,7 @@ export async function startService({
     : openStore(teamFile)
   let workspace
   try {
-    workspace = await mountWorkspace(app, store, teamEventTransport, issueNotifications)
+    workspace = await mountWorkspace(app, store, teamEventTransport, issueNotifications, frontend?.updates)
   } catch (error) {
     await store.close()
     throw error

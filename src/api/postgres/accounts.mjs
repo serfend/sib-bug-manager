@@ -30,6 +30,7 @@ export function postgresAccounts(db) {
 
   return {
     cookieId: db.cookieId,
+    founder: () => db.read(async tx => (await tx.one('SELECT member FROM accounts ORDER BY member LIMIT 1'))?.member),
     initialized: () => db.read(initialized),
     current: (digest) => db.read((tx) => current(tx, digest)),
     invite: (digest) => db.read((tx) => invite(tx, digest)),

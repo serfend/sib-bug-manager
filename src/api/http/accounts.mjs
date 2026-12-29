@@ -1,5 +1,7 @@
 import { randomBytes, scrypt, timingSafeEqual, createHash } from 'node:crypto'
 import { promisify } from 'node:util'
+import express from 'express'
+import { maxUpload } from '../hot-package.mjs'
 import { assignableRoles, hasAccess, hasWorkspaceAccess, isAdmin } from '../../shared/permissions.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 import { sqliteAccounts } from '../sqlite/sqlite-accounts.mjs'
@@ -13,7 +15,7 @@ const ttl = 7 * 86400000
 const loginId = (v) => (typeof v === 'string' ? v.trim().toLowerCase() : '')
 const label = (s) => typeof s === 'string' && s.trim().length > 0 && s.trim().length <= 18
 
-export function installAccounts(router, store, broadcast) {
+export function installAccounts(router, store, broadcast, updates) {
   const accounts = store.accounts ?? sqliteAccounts(store)
   const cookie = 'sib_' + accounts.cookieId
   const crossSite = process.env.SIB_CROSS_SITE_COOKIE === '1'
@@ -179,9 +181,30 @@ export function installAccounts(router, store, broadcast) {
   })
   router.use('/api/admin', (req, res, next) => {
     check(isAdmin(req.sibActor), '需要管理员权限', 403)
+    next()
+  })
+  router.use('/api/admin/updates', async (req, _res, next) => {
+    check(req.sibActor.id === await accounts.founder(), '仅建队的超级管理员可更新系统', 403)
+    if (req.method !== 'GET') {
+      check(updates, '此服务不支持网页热更新，请使用完整发布包。', 409)
+      check(req.headers['x-sib-actor'] === String(req.sibActor.id), '请刷新后重试', 409)
+    }
+    next()
+  })
+  router.get('/api/admin/updates', (_req, res) => res.json(updates?.status() ?? { enabled: false }))
+  router.post('/api/admin/updates/inspect', express.raw({
+    type: 'application/octet-stream', limit: maxUpload, inflate: false,
+  }), async (req, res) => {
+    check(Buffer.isBuffer(req.body), '请选择热更新包')
+    const actor = await current(req)
+    check(actor && actor.id === req.sibActor.id && isAdmin(actor), '登录已失效，请重新登录', 401)
+    res.json(updates.inspect(req.body, req.sibSession))
+  })
+  router.use('/api/admin', (req, _res, next) => {
     if (req.method !== 'GET') check(req.is('application/json') && req.body, '请求格式不正确')
     next()
   })
+  router.post('/api/admin/updates/apply', (req, res) => res.json(updates.change(req.body, req.sibSession)))
   router.get('/api/admin/invites', async (req, res) => {
     res.json(await accounts.invites(req.sibSession))
   })

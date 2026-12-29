@@ -7,14 +7,14 @@ import { installAccounts } from './accounts.mjs'
 import { mountAttachments } from './attachments.mjs'
 import { createEventStreams } from './event-streams.mjs'
 
-export async function mountWorkspace(app, store, transport, issueNotifications) {
+export async function mountWorkspace(app, store, transport, issueNotifications, updates) {
   const router = express.Router()
   const sync = createWorkspaceSync(store.sync ? null : sqliteSyncSource(store))
   const broadcast = (change) => {
     if (!store.sync) sync.record(change)
     events.broadcast()
   }
-  const accounts = installAccounts(router, store, () => broadcast({ directory: true }))
+  const accounts = installAccounts(router, store, () => broadcast({ directory: true }), updates)
   const streams = createEventStreams(accounts, store.eventTransport?.audience)
   router.get('/api/sync', async (req, res) => {
     res.json(store.sync

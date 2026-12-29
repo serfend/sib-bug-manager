@@ -47,6 +47,7 @@ export function sqliteAccounts({ db, getMembers, transaction, get, set, snapshot
   }
   return {
     cookieId: get('cookieId'),
+    founder: () => db.prepare('SELECT member FROM accounts ORDER BY member LIMIT 1').get()?.member,
     initialized, invite, current,
     preview(code) {
       const row = invite(code)
