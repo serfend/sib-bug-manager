@@ -45,3 +45,48 @@ test('GSX required fields, fifth priority and workflow are independent', async (
   await button('统计分析').click()
   await expect(page.locator('main')).toContainText('P4 最低')
 })
+
+test('bulk run, filtered reset and daily chart retain the evidence', async ({ page }, info) => {
+  const id = await login(page)
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const field = (name: string) => page.getByLabel(name, { exact: true })
+  await page.goto('/')
+  await button('测试计划').click()
+  await button('新建计划').click()
+  await field('计划名称').fill('批次隔离验收')
+  await button('保存').click()
+  for (const code of ['A', 'B']) {
+    await button('添加用例').click()
+    await field('用例编号').fill(code)
+    await field('用例标题').fill('批量验收 ' + code)
+    await field('用例模块').fill(code)
+    await button('保存').click()
+    await expect(field(code + ' 执行结果')).toBeVisible()
+  }
+  for (const result of [4, 1, 0]) {
+    if (!result) await field('筛选模块').selectOption({ label: 'A' })
+    await field('全选当前筛选用例').check()
+    await button('批量操作').click()
+    if (result === 4) {
+      await field('批量指派人').selectOption(String(id))
+      await field('批量优先级').selectOption('1')
+    }
+    await field('批量执行结果').selectOption(String(result))
+    if (result) await field('批量执行备注').fill('证据 ' + result)
+    await button('确认批量操作').click()
+    await expect(field('A 执行结果')).toHaveValue(String(result))
+  }
+  await field('筛选模块').selectOption('')
+  await expect(field('B 执行结果')).toHaveValue('1')
+  await button('执行历史 A').click()
+  for (const text of ['证据 4', '证据 1', '重置为未测']) await expect(page.locator('.case-history')).toContainText(text)
+  await button('计划报告').click()
+  await expect(page.locator('.execution-days > div').nth(1).locator('span')).toHaveText([/.+/, '2', '4'])
+  await expect(page.locator('.plan-comparison [aria-current=true]')).toContainText('50%')
+  await field('每日执行范围').selectOption('30')
+  await expect(page.locator('.execution-days > div')).toHaveCount(31)
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.locator('.execution-days').scrollIntoViewIfNeeded()
+  await page.screenshot({ path: info.outputPath('trend-mobile.png') })
+  await expect.poll(() => page.locator('main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+})

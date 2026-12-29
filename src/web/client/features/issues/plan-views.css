@@ -22,6 +22,9 @@
   align-items: center;
   gap: 10px;
 }
+.plan-head, .plan-nav, .plan-tools, .plan-case, .plan-progress {
+  flex-wrap: wrap;
+}
 .plan-head select, .plan-tools :is(select, input), .plan-case select,
 .query-builder :is(select, input), .column-dialog > div > input, .page-jump input {
   color: var(--body);
@@ -38,6 +41,7 @@
   border-color: var(--blue);
   box-shadow: 0 0 0 2px var(--soft);
 }
+.plan-head select { max-width: min(340px, 46%); }
 .plan-nav, .query-modes {
   gap: 20px;
   border-bottom: 1px solid var(--line);
@@ -53,6 +57,53 @@
   color: var(--blue);
   border-bottom-color: var(--blue);
 }
+.plan-progress {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--body);
+}
+.plan-progress b { color: #087a62; font-weight: 500; }
+.plan-progress progress { width: 100px; accent-color: #089974; }
+.plan-nav button:disabled { color: var(--muted); border-color: transparent; }
+#plan-form [readonly] { background: var(--subtle); color: var(--body); }
+.plan-tools { margin-bottom: 16px; }
+.plan-tools input { width: 240px; }
+.plan-case {
+  border-top: 1px solid var(--line);
+  padding: 14px 4px;
+}
+.plan-case > div:first-child {
+  flex: 1 1 250px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.plan-case h3 {
+  margin-top: 5px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.plan-case select.result-1 { color: #087a62; }
+.plan-case select.result-3 { color: #9e620a; }
+.plan-case select.result-4 { color: #b13232; }
+.case-links h3 { margin-block: 16px 8px; font-size: 15px; }
+.case-link-row, .case-link-tools {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.case-link-tools { align-items: end; margin-bottom: 14px; }
+.case-link-tools .field { min-width: 0; flex: 1; margin-bottom: 0; }
+.case-link-tools .btn { flex: none; }
+.case-link-row {
+  font-size: 14px;
+  padding-block: 8px;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--line);
+}
+.case-link-row > div { display: grid; min-width: 0; gap: 4px; }
+.case-link-row .link { display: block; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.case-links small { color: var(--muted); }
 .report-totals {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(94px, 1fr));
@@ -198,13 +249,25 @@
   .last-pin { box-shadow: 4px 0 4px -3px #28456726; }
 }
 @media (max-width: 900px) {
+  .plan-progress { order: -1; width: 100%; }
+  .plan-nav { gap: 10px; }
+  .plan-tools input { width: 100%; }
   .pagination:has(.page-jump) { height: auto; min-height: 56px; flex-wrap: wrap; padding-block: 8px; }
 }
 @media (max-width: 700px) {
+  .plan-nav { gap: 8px; }
+  .plan-nav button { white-space: nowrap; }
   .report-totals { grid-template-columns: repeat(4, 1fr); gap: 8px; }
   .report-totals div:nth-child(5) { grid-column: 1/-1; display: flex; gap: 8px; align-items: center; }
   .report-totals div:nth-child(5) dd { margin: 0; font-size: 13px; }
   .report-members > div { grid-template-columns: minmax(0, 1fr) 2.6em 3.6em 4.8em 4.8em; }
+  .plan-head select { order: 4; min-width: 100%; }
+  .plan-nav button { font-size: 13px; gap: 3px; }
+  .plan-progress { font-size: 12px; }
+  .plan-progress progress { flex: 1; min-width: 40px; }
+  .plan-case > div:first-child { flex-basis: 100%; }
+  .plan-case small { overflow-wrap: anywhere; }
+  .plan-case > small:not(:empty) { width: 100%; }
   .column-dialog { grid-template-columns: 1fr; }
   .column-dialog > div { max-height: 30vh; }
   .query-row { display: grid; grid-template-columns: 1fr 1fr 32px; gap: 5px; }
@@ -220,4 +283,7 @@
   .custom-grid .optional-col::before { content: attr(data-label); color: var(--muted); flex: none; }
   .pagination .size { display: inline-flex; padding: 0 3px; gap: 2px; margin-left: 0; }
   .pagination { flex-wrap: wrap; height: auto; min-height: 54px; }
+}
+@media (max-width: 380px) {
+  .plan-nav button svg { display: none; }
 }

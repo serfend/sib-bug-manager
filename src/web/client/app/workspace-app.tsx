@@ -18,6 +18,7 @@ import {
   Plus,
   Settings,
   Share2,
+  ListChecks,
   type LucideIcon,
   UsersRound,
   UserRoundCog,
@@ -29,6 +30,7 @@ import {
   PackageOpen,
 } from 'lucide-react'
 import { tags } from '../../../shared/workspace.mjs'
+import type { TestLink } from '../../../shared/workspace-types'
 import { projectTree } from '../../../shared/project-tree.mjs'
 import { canChange, hasAccess, isAdmin } from '../../../shared/permissions.mjs'
 import { apiFetch, storageKey } from '../core/api'
@@ -103,6 +105,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   const projectKey = storageKey('sibProject.' + actor)
   const visibleProject = (id: number) => data.projects.find((p) => p.id === id) ?? data.projects[0]
   const [dialog, show] = useState('')
+  const [link, setLink] = useState<TestLink>()
   const [collapsed, collapse] = useState(false)
   const [mobile, expand] = useState(false)
   const [alert, setAlert] = useState('')
@@ -125,7 +128,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       toast('内容已变更或当前账号没有访问权限')
     })
   const { screen, selected, review } = visit
-  const { project: projectId, page, initial } = screen
+  const { project: projectId, page, initial, arrival } = screen
   const modal = dialog || visit.panel
   const project = visibleProject(projectId)
   const parent = data.projects.find((p) => p.id === project.parentId)
@@ -280,6 +283,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   }
   function showDialog(name: string) {
     expand(false)
+    if (name === '新建缺陷') setLink(undefined)
     if (name === '消息中心') write({ screen, source: visit.source, panel: name, panelMemory: new Map() })
     else show(name)
   }
@@ -374,6 +378,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
           <nav className="project-nav" aria-label="项目导航">
             {item(pages[0], LayoutDashboard)}
             {item(pages[1], Bug)}
+            <div className="nav-title">测试</div>
+            {item(pages[5], ListChecks)}
             <div className="nav-title">质量</div>
             {item(pages[2], Layers)}
             {item(pages[3], ChartNoAxesCombined)}
@@ -520,14 +526,18 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                   <UserManagement key={screen.id} rows={rows} refresh={refresh} />
                 </Suspense>
               ) :
-              page !== pages[1] && pages.includes(page) ? (
+              page !== pages[1] && page !== pages[5] && pages.includes(page) ? (
               <ProjectPages key={screen.id} page={page} show={showDialog} rows={rows} switchProject={changeProject} />
             ) : (
               <Issues
                 key={project.id + ':' + screen.id}
                 page={page}
                 initial={initial}
-                create={() => show('新建缺陷')}
+                arrival={arrival?.project === project.id ? arrival : undefined}
+                create={(value) => {
+                  setLink(value)
+                  show('新建缺陷')
+                }}
               />
             )}
           </main>
@@ -538,7 +548,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
         </Context.Provider>}
         <BrowseMemory.Provider value={visit.panelMemory ?? null}>
         {modal === '新建缺陷' ? (
-          <Editor close={() => show('')} />
+          <Editor link={link} close={() => show('')} />
         ) : (
           modal && (
             <WorkspaceDialog

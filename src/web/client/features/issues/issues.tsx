@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useLayoutEffect, useRef } from 'react'
+import { lazy, Suspense, useState, useEffect, useMemo, useLayoutEffect, useRef } from 'react'
 import { useBrowse } from '../../core/journey'
 import {
   ArrowDown,
@@ -30,10 +30,10 @@ import {
   tags,
 } from '../../../../shared/workspace.mjs'
 import { sampleChangeValues } from '../../../../shared/sample-change.mjs'
-import { defectKeys, defectLabels } from '../../../../shared/defect-fields.mjs'
+import { defectKeys, defectLabels, testLinksOf } from '../../../../shared/defect-fields.mjs'
 import type { TestLink } from '../../../../shared/workspace-types'
 import { canChange, canCollaborate } from '../../../../shared/permissions.mjs'
-import { pages, personal, personalFilters, type PlanArrival } from '../../core/navigation'
+import { pages, personal, personalFilters, planPages, type PlanArrival } from '../../core/navigation'
 import { productModelText } from '../../../../shared/product-model.mjs'
 import { relative, stamp } from '../../core/time'
 import { targets, useApp, type Filter, type FilterField, type Issue, type Field } from '../../core/workspace'
@@ -50,6 +50,17 @@ import { baseKeys, columnLabels, defaultAsc, gsxKeys, issueColumns, optionalColu
 import { matchesQuery, parseQuery } from './query.mjs'
 import { QueryDialog } from './query-dialog'
 import './workflow-issues.css'
+
+function PlanLoadError() {
+  return <div className="empty" role="alert">
+    测试计划加载失败
+    <button className="link" onClick={() => location.reload()}>刷新页面</button>
+  </div>
+}
+
+const TestPlans = lazy(async () => import('./test-plans')
+  .then(({ TestPlans }) => ({ default: TestPlans }))
+  .catch(() => ({ default: PlanLoadError })))
 
 function sampleChangeCells(issue: Issue) {
   const { changed, content, verification } = sampleChangeValues(issue.sampleChange)
@@ -105,9 +116,20 @@ function useExport(data: ReturnType<typeof issueColumns>) {
 export function Issues({ page, initial, create, arrival }: {
   page: string; initial: Filter; create: (link?: TestLink) => void; arrival?: PlanArrival
 }) {
-  const { issues } = useApp()
+  const { project, issues } = useApp()
   const model = useIssueView(page, initial, arrival?.plan)
-  return <IssueList model={model} issues={issues} create={() => create()} />
+  const plan = project.testPlans?.find((p) => p.id === model.view.planId)
+  const scoped = useMemo(() => plan ? issues.filter((i) => testLinksOf(i).some((l) => l.planId === plan.id)) : [],
+    [issues, plan])
+  if (!planPages.includes(page)) return <IssueList model={model} issues={issues} create={() => create()} />
+  return (
+    <Suspense fallback={<div className="empty" role="status">正在加载测试计划…</div>}>
+      <TestPlans page={page} plan={plan} issues={scoped} create={create} select={model.selectPlan}
+        arrival={arrival} saved={!!model.activeId}>
+        {plan && <IssueList key={plan.id} model={model} issues={scoped} create={() => create({ planId: plan.id })} />}
+      </TestPlans>
+    </Suspense>
+  )
 }
 
 const extra = [
