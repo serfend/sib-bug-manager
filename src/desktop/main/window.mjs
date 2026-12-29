@@ -1,6 +1,6 @@
 import { BrowserWindow, shell } from 'electron'
 
-export function createMainWindow({ origin, icon, preload }) {
+export function createMainWindow({ origin, icon, preload, desktop }) {
   const win = new BrowserWindow({
     title: 'SibTrack',
     width: 1440,
@@ -12,6 +12,7 @@ export function createMainWindow({ origin, icon, preload }) {
     backgroundColor: '#ffffff',
     webPreferences: {
       preload,
+      additionalArguments: /^[a-f0-9]{64}$/.test(desktop) ? ['--sib-desktop=' + desktop] : [],
       nodeIntegration: false,
       sandbox: true,
       contextIsolation: true,
@@ -24,7 +25,7 @@ export function createMainWindow({ origin, icon, preload }) {
   const allowed = (url) =>
     url.origin === origin &&
     ['/', '/team', '/team/'].includes(url.pathname) &&
-    !url.search &&
+    (!url.search || (url.pathname === '/team' && url.search === '?recovery=1')) &&
     !url.username &&
     !url.password
   contents.on('will-navigate', (e, url) => {

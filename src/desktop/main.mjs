@@ -22,7 +22,11 @@ async function start() {
 
   const origin = service.url
   Menu.setApplicationMenu(null)
-  mainWindow = createMainWindow({ origin, icon, preload })
+  let desktop
+  try {
+    desktop = JSON.parse(readFileSync(join(root, 'dist/version.json'), 'utf8')).desktop
+  } catch { /* Older installations do not advertise desktop capabilities. */ }
+  mainWindow = createMainWindow({ origin, icon, preload, desktop })
   const { win, activate } = mainWindow
   win.webContents.on('will-prevent-unload', (event) => {
     mainWindow.reveal()

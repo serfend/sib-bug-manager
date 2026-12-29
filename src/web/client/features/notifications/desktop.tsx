@@ -6,9 +6,14 @@ import { advance } from './notifications.mjs'
 
 type Target = { actor?: number; issue: number }
 interface Desktop {
+  host?: string
   notify: (message: Target & { title: string; body: string }) => Promise<boolean>
   onActivate: (handler: (target: Target) => void) => () => void
 }
+
+const expected = document.querySelector<HTMLMetaElement>('meta[name="sib-desktop"]')?.content
+export const incompatibleDesktop = !!window.sibDesktop && !!expected && window.sibDesktop.host !== expected
+const desktop = incompatibleDesktop ? undefined : window.sibDesktop
 declare global {
   interface Window {
     sibDesktop?: Desktop
@@ -27,14 +32,14 @@ export function useDesktop(data: Workspace | undefined, actor: number, activate:
   const prev = useRef<ReturnType<typeof advance>['cursor'] | null>(null)
   const handler = useRef(activate)
   handler.current = activate
-  useEffect(() => window.sibDesktop?.onActivate((target) => handler.current(target)), [])
+  useEffect(() => desktop?.onActivate((target) => handler.current(target)), [])
   useEffect(() => {
-    if (!data || !window.sibDesktop) return
+    if (!data || !desktop) return
     const member = data.members.find((m) => m.id === actor)
     if (!member) return
     const { cursor, message } = advance(prev.current, data, member, preferences(member.id))
     prev.current = cursor
-    if (message) void window.sibDesktop.notify(message).catch(console.error)
+    if (message) void desktop.notify(message).catch(console.error)
   }, [actor, data])
 }
 
@@ -42,12 +47,12 @@ export function DesktopSettings() {
   const { user, toast } = useApp()
   const [settings, set] = useState(() => preferences(user.id))
   const [testing, test] = useState(false)
-  if (!window.sibDesktop) return null
+  if (!desktop) return null
   const muted = settings.mode === 'off'
   async function sendTest() {
     test(true)
     try {
-      const sent = await window.sibDesktop!.notify({
+      const sent = await desktop!.notify({
         actor: user.id,
         issue: 0,
         title: 'SibTrack · 测试通知',
