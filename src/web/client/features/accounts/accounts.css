@@ -175,6 +175,15 @@
   font-size: 12px;
   color: var(--muted);
 }
+.invite-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.dialog-body .invite-heading h3 {
+  margin: 0;
+}
 .invite-row,
 .access-row,
 .grant-project {

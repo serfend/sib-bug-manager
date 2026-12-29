@@ -42,9 +42,10 @@ export function InviteDialog({ close, share = false }: { close: () => void; shar
   const [workspace, setWorkspace] = useState(false)
   const [role, setRole] = useState(share ? '观察员' : roles[1])
   const [pending, setPending] = useState<(Invite & { code?: string })[]>()
+  const [loading, setLoading] = useState(admin)
   const [loadError, report] = useState('')
   const [busy, run] = useSubmission()
-  const loading = admin && !pending && !loadError
+  const locked = loading || busy
   const target = workspace ? null : project.id
   const invitations = pending?.filter((i) => i.project === target) ?? []
   const created = invitations.find((i) => i.code)
@@ -52,22 +53,36 @@ export function InviteDialog({ close, share = false }: { close: () => void; shar
   const direct = workspace ? team : team + '#project=' + project.id
   usePageGuard(busy ? { busy } : undefined)
   useEffect(() => {
-    // The snapshot covers all projects. Finish loading it before accepting any writes.
     if (!loading) return
-    let stopped = false
-    request('admin/invites')
-      .then((list) => {
-        if (!stopped) setPending(list)
+    const controller = new AbortController()
+    const { signal } = controller
+    request('admin/invites', undefined, signal)
+      .then((list: Invite[]) => {
+        if (signal.aborted) return
+        // The snapshot covers both scopes. Only exact matches keep a code generated in this dialog.
+        const links = pending?.filter((i) => i.code)
+        setPending(list.map(({ id, project, role, expires }) => {
+          const match = links?.find((i) =>
+            i.id === id && i.project === project && i.role === role && i.expires === expires,
+          )
+          return { id, project, role, expires, code: match?.code }
+        }))
+        setLoading(false)
       })
       .catch((e) => {
-        if (!stopped) report(e.message)
+        if (signal.aborted) return
+        report(e.message)
+        setLoading(false)
       })
-    return () => {
-      stopped = true
-    }
-  }, [loading])
+    return () => controller.abort()
+  }, [loading, pending])
+  function refresh() {
+    if (!admin || locked) return
+    report('')
+    setLoading(true)
+  }
   function submit(id?: number) {
-    if (!pending) return
+    if (!pending || locked) return
     return run(async () => {
       try {
         const actor = user.id
@@ -99,7 +114,7 @@ export function InviteDialog({ close, share = false }: { close: () => void; shar
             {created || !admin ? '完成' : '取消'}
           </button>
           {admin && !created && (
-            <button className="btn primary" disabled={!pending || busy} onClick={() => submit()}>
+            <button className="btn primary" disabled={!pending || locked} onClick={() => submit()}>
               <KeyRound size={15} />
               生成邀请
             </button>
@@ -129,10 +144,10 @@ export function InviteDialog({ close, share = false }: { close: () => void; shar
           {created ? (
             <>
               <div className="field">成员角色　{created.role} <Level role={created.role} /></div>
-              <ShareLink key={created.id} label="邀请链接" link={team + '#invite=' + created.code} busy={busy} />
+              <ShareLink key={created.id} label="邀请链接" link={team + '#invite=' + created.code} busy={locked} />
             </>
           ) : (
-            <RolePicker label="成员角色" role={role} disabled={!pending || busy} onChange={setRole} />
+            <RolePicker label="成员角色" role={role} disabled={!pending || locked} onChange={setRole} />
           )}
           <p className="invite-caption">邀请仅可使用一次，24 小时内有效。</p>
         </>
@@ -140,22 +155,27 @@ export function InviteDialog({ close, share = false }: { close: () => void; shar
       {['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname) && (
         <p className="invite-caption">当前链接仅在本机可用。</p>
       )}
-      {loading && <p role="status">正在加载邀请列表…</p>}
+      {admin && (
+        <div className="invite-heading">
+          <h3 className="grow">待接受{pending && ' · ' + invitations.length}</h3>
+          {loading && <small role="status">{pending ? '正在刷新…' : '正在加载邀请列表…'}</small>}
+          <IconButton icon={RotateCw} name="刷新邀请列表" disabled={locked} onClick={refresh} />
+        </div>
+      )}
       {loadError && (
         <div className="warning" role="alert">
-          邀请列表加载失败：{loadError}
-          <button className="link" onClick={() => report('')}>
+          邀请列表{pending ? '刷新' : '加载'}失败：{loadError}
+          <button className="link" disabled={locked} onClick={refresh}>
             <RotateCw size={13} />
             重新加载
           </button>
         </div>
       )}
-      {invitations.length > 0 && <h3>待接受 · {invitations.length}</h3>}
       {invitations.map((i) => (
         <div className="invite-row" key={i.id}>
           <span title={accessLevel(i.role)}>{i.role}</span>
           <small>{new Date(i.expires).toLocaleString('zh-CN', { hour12: false })} 到期</small>
-          <IconButton icon={X} name="撤销邀请" disabled={busy} onClick={() => submit(i.id)} />
+          <IconButton icon={X} name="撤销邀请" disabled={locked} onClick={() => submit(i.id)} />
         </div>
       ))}
     </Modal>
