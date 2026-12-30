@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
-import { chatLimits } from '../../../../shared/chat-content.mjs'
+import { chatLimits, chatPageKeys, isChatCardRef } from '../../../../shared/chat-content.mjs'
 import { storageKey } from '../../core/api'
 import type { Outgoing, ThreadProps } from './chat-model'
 
@@ -16,6 +16,8 @@ function restore(key: string): Draft {
       clientId: /^[a-f0-9]{32}$/.test(data.clientId) ? data.clientId : freshId(),
       replyTo: Number.isSafeInteger(data.replyTo) ? data.replyTo : undefined,
       issue: Number.isSafeInteger(data.issue) ? data.issue : undefined,
+      page: chatPageKeys.includes(data.page) ? data.page : undefined,
+      card: isChatCardRef(data.card) ? data.card : undefined,
     }
   } catch { /* Session storage can be disabled. */ }
   return blank()
@@ -37,11 +39,11 @@ function createDraft(key: string) {
       if (!draft.busy) set({ ...draft, ...patch, error: undefined, clientId: freshId() })
     },
     submit: async (send: ThreadProps['send']) => {
-      if (draft.busy || (!draft.text.trim() && !draft.images?.length && !draft.file && !draft.issue)) return
-      const { text, images, clientId, replyTo, issue, file } = draft
+      if (draft.busy || (!draft.text.trim() && !draft.attachments?.length && !draft.page && !draft.issue && !draft.card)) return
+      const { text, attachments, clientId, replyTo, issue, page, card } = draft
       set({ ...draft, busy: true, error: undefined })
       try {
-        await send({ text, images, clientId, replyTo, issue, file })
+        await send({ text, attachments, clientId, replyTo, issue, page, card, markdown: true })
         set(blank())
       } catch (error) {
         set({ ...draft, busy: false, error: error instanceof Error ? error.message : '发送失败，请重试' })
@@ -50,15 +52,15 @@ function createDraft(key: string) {
   }
   function set(next: Draft) {
     draft = next
-    const { text, clientId, replyTo, issue, file } = draft
+    const { text, clientId, replyTo, issue, page, card } = draft
     // A File never enters web storage. A restored text-only draft must not
     // resend with the same client ID as the original attachment.
-    const uploads = file || draft.images?.length
+    const uploads = draft.attachments?.length
     if (uploads || draft.busy) pending.set(key, store)
     else pending.delete(key)
     try {
-      if (text || issue || replyTo)
-        sessionStorage.setItem(key, JSON.stringify({ text, issue, replyTo, clientId: uploads ? undefined : clientId }))
+      if (text || issue || replyTo || page || card)
+        sessionStorage.setItem(key, JSON.stringify({ text, issue, replyTo, page, card, clientId: uploads ? undefined : clientId }))
       else sessionStorage.removeItem(key)
     } catch { /* Editing still works when storage is unavailable. */ }
     listeners.forEach((listener) => listener())
