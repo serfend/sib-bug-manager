@@ -39,6 +39,104 @@ function clients(service) {
 const password = 'test-only-password-42'
 const owner = { login: 'owner', name: '周燕', password, project: '支付平台' }
 
+async function verifyLogs(options) {
+  const service = await startService({ ...options, port: 0, mailKeyHex: 'invalid' })
+  const client = clients(service)
+  const admin = client(), dev = client()
+  const audit = 'admin/logs?stream=business'
+  const runtime = 'admin/logs?stream=operations'
+  try {
+    await client()(audit, undefined, 401)
+    const { member: actor } = await admin('auth/register', owner)
+    const { code } = await admin('admin/invites', { project: 1, role: '开发工程师' })
+    const { member } = await dev('auth/register', { login: 'dev', name: '方杰', password, code })
+    await dev(runtime, undefined, 403)
+    await dev(audit, undefined, 403)
+    await admin('admin/logs?stream=invalid', undefined, 400)
+    await admin(audit + '&actor=123&actor=100001', undefined, 400)
+    const { result: id } = await dev('changes', { kind: 'create', project: 1, fields: { title: 'private-text' } })
+    await dev('changes', { kind: 'comment', targets: [{ id }], text: 'private-message' })
+    await dev('changes', { kind: 'project', name: 'denied' }, 403)
+    await dev('changes', { actor, kind: 'project', name: 'forged' }, 409)
+    await dev('auth/logout', {})
+    const records = await admin(audit)
+    assert.equal(records.total, 8)
+    assert.equal(records.rows[0].message, '退出登录')
+    assert.equal(records.rows[0].actor, member)
+    assert.equal(records.rows.at(-1).actor, actor)
+    assert.equal(records.rows.at(-1).name, owner.name)
+    assert.equal((await admin(audit + '&q=' + encodeURIComponent('方杰'))).total, 6)
+    assert.equal((await admin(audit + '&q=%25')).total, 0)
+    const issues = await admin(audit + '&actor=' + member + '&q=sib-' + id)
+    assert.deepEqual(issues.rows.map(r => r.message), ['发表评论', '新建缺陷'])
+    const failed = await admin(audit + '&level=failed')
+    assert.deepEqual(failed.rows.map(r => [r.actor, r.status]), [[member, 409], [member, 403]])
+    const trace = await admin(runtime + '&q=' + failed.rows[1].request)
+    assert.equal(trace.rows[0].status, 403)
+    const ops = await admin(runtime)
+    assert.ok(ops.rows.some(r => r.source === 'console.warn' && r.message.includes('SIB_MAIL_KEY')))
+    for (const secret of [password, code, 'private-text', 'private-message', 'forged', 'denied']) {
+      assert.ok(!JSON.stringify([records, ops]).includes(secret))
+    }
+    for (let i = 0; i < 19; i++) await admin('changes', { kind: 'seen' })
+    const first = await admin(audit)
+    await admin('changes', { kind: 'seen' })
+    const second = await admin(audit + '&page=2&anchor=' + first.anchor)
+    assert.equal(first.total, second.total)
+    assert.deepEqual(second.rows.map(r => r.id), records.rows.slice(-2).map(r => r.id))
+  } finally {
+    await service.close()
+  }
+  const restarted = await startService({ ...options, port: 0 })
+  try {
+    const login = clients(restarted)()
+    await login('auth/login', { login: owner.login, password })
+    assert.equal((await login(audit)).total, 29)
+    assert.ok((await login(runtime)).rows.some(row => row.message.includes('正在关闭')))
+  } finally {
+    await restarted.close()
+  }
+}
+
+test('SQLite: admin-only system logs survive restart, filter, link failures and stabilize pagination', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'sib-logs-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  await verifyLogs({ filename: join(dir, 'team.sqlite') })
+})
+
+test('PostgreSQL: system logs use the same access, persistence and paging rules', isolated, async t => {
+  const { url } = await temporaryCluster(t)
+  await verifyLogs({ teamPostgresUrl: url })
+})
+
+test('console capture redacts credentials, preserves request IDs and isolates concurrent services', async t => {
+  const issueNotifications = {
+    enqueue() {
+      console.log('notify password=hidden-password')
+      console.debug('queue', { apiKey: 'hidden-api-key' })
+      console.error('delivery https://example.test/hidden-path', 'Bearer hidden-token')
+    },
+    close() {},
+  }
+  const a = await startService({ filename: ':memory:', port: 0, issueNotifications })
+  t.after(() => a.close())
+  const b = await startService({ filename: ':memory:', port: 0, feishuBots: 'invalid' })
+  t.after(() => b.close())
+  const first = clients(a)(), second = clients(b)()
+  await first('auth/register', owner)
+  await second('auth/register', owner)
+  await first('changes', { kind: 'create', project: 1, fields: { title: 'notify' } })
+  const { rows: [change] } = await first('admin/logs?stream=business')
+  const path = 'admin/logs?stream=operations'
+  const logs = await first(path + '&q=' + change.request)
+  assert.deepEqual(logs.rows.map(row => row.source), ['console.error', 'console.debug', 'console.log'])
+  assert.doesNotMatch(JSON.stringify(logs), /hidden-/)
+  assert.equal((await first(path + '&source=console.warn')).total, 0)
+  const separate = await second(path)
+  assert.match(JSON.stringify(separate), /SIB_FEISHU_BOTS/)
+  assert.doesNotMatch(JSON.stringify(separate), /notify|queue|delivery/)
+})
+
 test('an administrator can initialize the team before creating the first project', async (t) => {
   const client = await fixture(t)
   const admin = client()

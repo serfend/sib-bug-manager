@@ -121,6 +121,7 @@ export function mountTeamTools(router, store, accounts) {
   }), async (req, res) => {
     const input = { ...req.toolContext, id: req.params.id, ...await upload(req, staged) }
     const tool = await run(input, req)
+    req.sibResult = tool.id
     res.status(input.id ? 200 : 201).json(tool)
   })
   router.delete(item, async (req, res) => {

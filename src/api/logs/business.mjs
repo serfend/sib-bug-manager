@@ -1,0 +1,99 @@
+import { issueKey } from '../../shared/workspace.mjs'
+import { isMenuKey } from '../../shared/menu-favorites.mjs'
+
+const actions = {
+  'auth/register': ['账号', '注册并登录'],
+  'auth/login': ['账号', '登录'],
+  'auth/logout': ['账号', '退出登录'],
+  'auth/password': ['账号', '修改密码'],
+  'auth/accept': ['成员', '接受邀请'],
+  'admin/member': ['成员', '修改成员权限'],
+  'admin/invites': ['成员', '创建邀请'],
+  'admin/revoke': ['成员', '撤销邀请'],
+  'admin/mail': ['系统邮箱', '保存邮箱配置'],
+  'admin/mail/test': ['系统邮箱', '发送测试邮件'],
+  'admin/updates/inspect': ['系统更新', '检查更新包'],
+  'mail/code': ['个人设置', '发送邮箱验证码'],
+  mail: ['个人设置', '保存邮件提醒'],
+}
+
+const changes = {
+  project: ['项目', '创建项目'], rename: ['项目', '修改项目设置'],
+  tag: ['项目', { save: '保存标签', archive: '归档标签', restore: '恢复标签' }],
+  fault: ['项目', { preset: '保存故障预设', removePreset: '删除故障预设', apply: '应用故障预设',
+    save: '保存故障分类', remove: '移除故障分类', restore: '恢复故障分类' }],
+  version: ['项目', { save: '保存版本', default: '设置默认版本', archive: '归档版本', restore: '恢复版本' }],
+  addProductModel: ['项目', '新增产品型号'],
+  manageProductModel: ['项目', { edit: '编辑产品型号', rename: '重命名产品型号', remove: '删除产品型号' }],
+  create: ['缺陷', '新建缺陷'], comment: ['缺陷', '发表评论'], archivePlan: ['缺陷', '归档验证方案'],
+  duplicate: ['缺陷', { merge: '合并重复缺陷', undo: '撤销缺陷合并' }],
+  testPlan: ['测试计划', { create: '创建计划', settings: '修改计划设置', copy: '复制计划', rename: '重命名计划',
+    saveCase: '保存测试用例', execute: '执行测试用例', bulk: '批量更新用例' }],
+  testLibrary: ['用例库', { access: '修改用例库权限', save: '保存库用例', plan: '加入测试计划' }],
+  baseline: ['测试基线', { freeze: '冻结基线', decide: '评审用例', complete: '完成评审', plan: '生成测试计划' }],
+  seen: ['消息', '标记已读'],
+}
+const viewActions = { home: '设置首页', create: '新建视图', rename: '重命名视图',
+  replace: '更新视图', remove: '删除视图', default: '设置默认视图' }
+const lookup = (map, key) => typeof key === 'string' && Object.hasOwn(map, key) ? map[key] : undefined
+const ref = (label, value) => Number.isSafeInteger(value) && value > 0 ? label + ' #' + value : ''
+const join = (...parts) => parts.filter(Boolean).join(' · ')
+
+function change({ kind, action, project, targets, fields, planId, caseId, baselineId, watch, id, member, presetId, projectIds }, result) {
+  const scope = ref('项目', kind === 'project' ? result : project)
+  if (['comment', 'edit', 'watch', 'duplicate', 'archivePlan', 'create'].includes(kind)) {
+    const ids = Array.isArray(targets) ? targets.slice(0, 8).map(t => t?.id) : [result]
+    const keys = ids.filter(n => Number.isSafeInteger(n) && n > 0).map(issueKey).join('、')
+    const suffix = Array.isArray(targets) && targets.length > 8 ? ' 等 ' + targets.length + ' 项' : ''
+    const label = kind === 'watch' ? (watch ? '关注缺陷' : '取消关注') :
+      kind !== 'edit' ? changes[kind][1] :
+      fields?.state !== undefined ? '变更缺陷状态' :
+      fields?.owner !== undefined || fields?.owners !== undefined ? '调整缺陷指派' : '编辑缺陷'
+    return ['缺陷', typeof label === 'string' ? label : lookup(label, action) ?? '处理重复缺陷',
+      join(scope, keys + suffix)]
+  }
+  const [source, label] = lookup(changes, kind) ?? ['工作区', '提交更改']
+  let target = scope
+  if (kind === 'testPlan') target = join(scope, ref('计划', planId ?? result), ref('用例', caseId))
+  if (kind === 'testLibrary') target = join(scope, ref('库用例', id ?? (action === 'save' ? result : null)),
+    ref('成员', member), ref('计划', planId))
+  if (kind === 'baseline') target = join(scope, ref('基线', baselineId ?? result), ref('计划', planId))
+  if (kind === 'tag') target = join(scope, ref('标签', id ?? result))
+  if (kind === 'version') target = join(scope, ref('版本', id ?? result))
+  if (kind === 'fault') target = join(ref('预设', presetId ?? result), action === 'apply' && Array.isArray(projectIds)
+    ? projectIds.slice(0, 8).map((value) => ref('项目', value)).join('、') : ref('分类', id))
+  return [source, typeof label === 'string' ? label : lookup(label, action) ?? '提交更改', target]
+}
+
+// Only allow known actions and typed identifiers. Never serialize a body, URL, header or error here.
+export function businessEvent(path, { method, body, sibResult }) {
+  const data = body ?? {}
+  if (method === 'POST') {
+    if (path === 'changes') return change(data, sibResult)
+    if (path === 'admin/user-status') return ['成员', data.disabled ? '停用账号' : '启用账号', ref('成员', data.id)]
+    if (path === 'admin/updates/apply') return ['系统更新', data.restore ? '恢复内置版本' : '应用系统更新']
+    if (path === 'shared-views' && data.action === 'favorite')
+      return ['视图', data.selected ? '收藏菜单' : '取消收藏菜单', isMenuKey(data.key) ? data.key : '个人偏好']
+    if (path === 'shared-views') return ['视图', lookup(viewActions, data.action) ?? '修改视图',
+      join(ref('项目', data.project), data.scope === 'team' ? '团队视图' : '个人偏好')]
+    const item = lookup(actions, path)
+    if (item) {
+      const target = path === 'admin/member' ? ref('成员', data.id) : path === 'admin/revoke' ? ref('邀请', data.id) :
+        path === 'admin/invites' ? join(ref('邀请', sibResult), ref('项目', data.project) || '工作区') : ''
+      return [...item, target]
+    }
+  }
+  if (!['GET', 'POST', 'DELETE'].includes(method)) return
+  const tool = /^tools(?:\/([a-f0-9-]{36}))?$/.exec(path)
+  if (tool && (tool[1] || method === 'POST')) {
+    return ['团队工具', method === 'GET' ? '下载工具' : method === 'DELETE' ? '删除工具' :
+      tool[1] ? '更新工具' : '发布工具', tool[1] ?? sibResult]
+  }
+  const file = /^issues\/(\d{1,16})\/attachments(?:\/(\d{1,16}))?$/.exec(path)
+  if (file && (file[2] || method === 'POST')) return ['附件',
+    { GET: '下载附件', POST: '上传附件', DELETE: '删除附件' }[method],
+    join(issueKey(Number(file[1])), ref('附件', Number(file[2] ?? sibResult)))]
+  const evidence = /^step-evidence\/(\d+)\/(\d+)\/(\d+)\/(\d+)\/\d+\/[a-f0-9]{32}$/.exec(path)
+  if (evidence) return ['测试计划', { GET: '下载执行证据', POST: '上传执行证据', DELETE: '删除执行证据' }[method],
+    join(ref('项目', Number(evidence[1])), ref('计划', Number(evidence[2])), ref('用例', Number(evidence[3])))]
+}

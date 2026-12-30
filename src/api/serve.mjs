@@ -1,5 +1,4 @@
 import { startService } from './service.mjs'
-import { createFeishuNotifier } from './notifications/feishu.mjs'
 
 export async function serve(frontend) {
   const name = frontend ? 'SibTrack' : 'SibTrack API'
@@ -9,7 +8,7 @@ export async function serve(frontend) {
       port: Number(process.env.PORT || 18423),
       filename: process.env.SIB_DB || '.data/sib.sqlite',
       teamPostgresUrl: process.env.SIB_TEAM_POSTGRES_URL,
-      issueNotifications: createFeishuNotifier(process.env.SIB_FEISHU_BOTS),
+      feishuBots: process.env.SIB_FEISHU_BOTS,
       allowedOrigins: process.env.SIB_CORS_ORIGINS,
       frontend,
     })

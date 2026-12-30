@@ -53,6 +53,12 @@ export function installAccounts(router, store, broadcast, updates) {
       digest: digest(secret),
       expires: Date.now() + ttl,
     })
+    // An optional audit name lookup must not invalidate a committed session rotation.
+    if (!req.sibActor) {
+      req.sibActor = { id: member }
+      try { req.sibActor = await accounts.current(digest(secret)) ?? req.sibActor }
+      catch { console.warn('无法读取登录用户的日志显示名') }
+    }
     res.cookie(cookie, secret, { ...cookieOptions, maxAge: ttl })
     res.json({ member })
   }
@@ -155,6 +161,7 @@ export function installAccounts(router, store, broadcast, updates) {
     })
   })
   router.post('/api/auth/logout', async (req, res) => {
+    req.sibActor = await current(req)
     await accounts.logout(digest(ticket(req) || ''))
     res.clearCookie(cookie, cookieOptions)
     res.json({ ok: true })
@@ -255,6 +262,7 @@ export function installAccounts(router, store, broadcast, updates) {
     const id = await accounts.createInvite(req.sibSession, {
       code: digest(code), project: scope === 'workspace' ? null : project, role, expires, invitee, login: login || null,
     })
+    req.sibResult = id
     res.json({ id, code, expires, preset: preset({ invitee, login }) })
   })
   router.post('/api/admin/revoke', async (req, res) => {

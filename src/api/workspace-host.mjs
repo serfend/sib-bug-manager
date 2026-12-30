@@ -15,7 +15,7 @@ import { mountRoutes } from './http/workspace-routes.mjs'
 import { loadRoutes } from './hot-routes.mjs'
 import { createEventStreams } from './http/event-streams.mjs'
 
-export async function mountWorkspace(app, store, transport, issueNotifications, updates, { key, send }) {
+export async function mountWorkspace(app, store, transport, issueNotifications, updates, { key, send, logs }) {
   const router = express.Router()
   const sync = createWorkspaceSync(store.sync ? null : sqliteSyncSource(store))
   const broadcast = (change) => {
@@ -23,6 +23,9 @@ export async function mountWorkspace(app, store, transport, issueNotifications, 
     events.broadcast()
   }
   const accounts = installAccounts(router, store, () => broadcast({ directory: true }), updates)
+  router.get('/api/admin/logs', async (req, res) => {
+    res.json(await logs.list(req.query))
+  })
   const storage = store.mail ?? sqliteMail(store, accounts)
   const mail = createMailService({ storage, key, send })
   const reminders = key && createMailNotifier({ storage, mail })
@@ -76,7 +79,12 @@ export async function mountWorkspace(app, store, transport, issueNotifications, 
       issueNotifications?.close()
       reminders?.close()
       const pending = events.close()
-      return pending ? pending.finally(() => store.close()) : store.close()
+      function finish() {
+        logs.info('服务', 'SibTrack 服务正在关闭')
+        const writing = logs.close()
+        return writing ? writing.finally(() => store.close()) : store.close()
+      }
+      return pending ? pending.finally(finish) : finish()
     },
   }
 }

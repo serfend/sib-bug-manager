@@ -6,6 +6,9 @@ import { httpOrigin } from '../shared/http.mjs'
 import { openStore } from './store.mjs'
 import { mountWorkspace } from './workspace-host.mjs'
 import { mailKey } from './notifications/mail-key.mjs'
+import { createFeishuNotifier } from './notifications/feishu.mjs'
+import { sqliteLogs } from './logs/storage.mjs'
+import { createSystemLogs } from './logs/system-logs.mjs'
 
 export async function startService({
   filename,
@@ -16,6 +19,7 @@ export async function startService({
   teamPostgresUrl,
   teamEventTransport,
   issueNotifications,
+  feishuBots,
   mailKeyHex = process.env.SIB_MAIL_KEY,
   sendMail,
 }) {
@@ -43,6 +47,7 @@ export async function startService({
     }
     next()
   })
+  app.use('/team/api', (req, res, next) => logs.middleware(req, res, next))
   // A full 50-step case can exceed 128 KB with multi-byte descriptions and expectations.
   app.post('/team/api/changes', express.json({ limit: '640kb' }))
   app.use(express.json({ limit: '128kb' }))
@@ -58,12 +63,18 @@ export async function startService({
   const store = usePostgres
     ? await (await import('./postgres/store.mjs')).openTeamPostgres(teamPostgresUrl)
     : openStore(teamFile)
-  let workspace
+  let workspace, logs
   try {
-    workspace = await mountWorkspace(app, store, teamEventTransport, issueNotifications, frontend?.updates, {
-      key: mailKey(usePostgres ? undefined : teamFile, mailKeyHex), send: sendMail,
+    logs = createSystemLogs(store.logs ?? sqliteLogs(store.db))
+    logs.info('数据库', (usePostgres ? 'PostgreSQL' : 'SQLite') + ' 团队库已连接')
+    workspace = await logs.run(() => {
+      const notifier = issueNotifications ?? createFeishuNotifier(feishuBots)
+      return mountWorkspace(app, store, teamEventTransport, notifier, frontend?.updates, {
+        logs, key: mailKey(usePostgres ? undefined : teamFile, mailKeyHex), send: sendMail,
+      })
     })
   } catch (error) {
+    await logs?.close()
     await store.close()
     throw error
   }
@@ -84,6 +95,7 @@ export async function startService({
   return new Promise((resolve, reject) => {
     const server = app.listen(port, host, (error) => {
       if (error) return reject(error)
+      logs.info('服务', 'SibTrack ' + (frontend ? 'Web 服务' : 'API 服务') + '已启动，端口 ' + server.address().port)
       let closing
       resolve({
         url: 'http://' + (host.includes(':') ? '[' + host + ']' : host) + ':' + server.address().port,

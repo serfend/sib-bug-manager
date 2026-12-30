@@ -4,6 +4,7 @@ import { mailPreferencesTable } from '../notifications/mail-storage.mjs'
 import { stepEvidenceSchema } from './step-evidence.mjs'
 import { sharedViewsSchema } from './shared-views.mjs'
 import { toolsTable } from '../workspace/team-tools.mjs'
+import { postgresLogsSchema } from '../logs/storage.mjs'
 import { collectLegacyModel } from '../workspace/product-models.mjs'
 
 // Append only. Entry i is recorded as version i + 1 in the same transaction.
@@ -128,6 +129,7 @@ const migrations = [
   migrateProductModels,
   toolsTable,
   `ALTER TABLE members ADD COLUMN "readOnly" jsonb;`,
+  postgresLogsSchema,
 ]
 
 /** @param {import('./transaction.js').Transaction} tx */

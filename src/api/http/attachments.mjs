@@ -42,6 +42,7 @@ export function mountAttachments(app, store) {
     const name = filename(req.get('X-Sib-Filename'))
     const details = await inspect(name, req.body, req.get(attachmentKindHeader))
     const file = await attachments.upload(context(req), { name, ...details, data: req.body }, checkQuota)
+    req.sibResult = file.id
     broadcast({ issues: [Number(req.params.id)] })
     res.status(201).json({ ...file, canDelete: true })
   })

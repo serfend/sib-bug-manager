@@ -33,6 +33,7 @@ export function mountRoutes(router, { store, accounts, storage, mail, key, sync,
     // Only the committing request publishes. Failed batches discard all staged events.
     const staged = issueNotifications || reminders ? [] : undefined
     const result = await store.mutate(input, req.sibSession, staged)
+    req.sibResult = result
     res.json({ result })
     broadcast(committedChange(input, result))
     if (staged?.length) {
