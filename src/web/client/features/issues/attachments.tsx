@@ -222,13 +222,16 @@ export function AttachmentPicker({
       {pending.map(({ file, kind, error }, index) => (
         <div
           className="evidence-row"
+          data-kind={kind}
+          data-image={isAttachmentImage(file.type) || undefined}
           key={index}
           role="group"
           aria-label={attachmentLabel(kind) + '：' + file.name}
         >
-          <span className="evidence-icon">
-            {/\.(png|jpe?g)$/i.test(file.name) ? <FileImage size={20} /> : <FileText size={20} />}
-          </span>
+          {isAttachmentImage(file.type) ? <PendingImage file={file} kind={kind} /> :
+            <span className="evidence-icon">
+              {/\.(png|jpe?g)$/i.test(file.name) ? <FileImage size={20} /> : <FileText size={20} />}
+            </span>}
           <div className="grow">
             {kind === currentOutput && <CurrentOutputLabel />}
             <span className="truncate" title={file.name}>
@@ -292,6 +295,28 @@ function EvidenceDialog({
   )
 }
 
+export function PendingImage({ file, kind }: Pending) {
+  const [url, setUrl] = useState('')
+  const [open, show] = useState(false)
+  const [broken, fail] = useState(false)
+  useLayoutEffect(() => {
+    const src = URL.createObjectURL(file)
+    setUrl(src)
+    fail(false)
+    show(false)
+    return () => URL.revokeObjectURL(src)
+  }, [file])
+  return <>
+    <button type="button" className="evidence-icon" aria-label={'预览待上传图片 ' + file.name}
+      title="预览待上传图片" onClick={() => show(true)}>
+      {broken ? <ImageOff size={20} /> :
+        url && <img src={url} alt="" draggable={false} onError={() => fail(true)} />}
+    </button>
+    {open && <ImagePreview src={url} current={{ kind, name: file.name, size: file.size }}
+      close={() => show(false)} />}
+  </>
+}
+
 function Preview({
   files,
   current,
@@ -306,12 +331,25 @@ function Preview({
   download: (file: Attachment) => void
 }) {
   const { user } = useApp()
+  const index = files.indexOf(current)
+  return <ImagePreview src={previewUrl(issue, current, user.id)} current={current}
+    close={() => select()} download={() => download(current)}
+    gallery={files.length > 1 ? { index, count: files.length,
+      step: (by) => select(files[(index + by + files.length) % files.length].id) } : undefined} />
+}
+
+export function ImagePreview({ src, current, close, download, gallery }: {
+  src: string
+  current: Pick<Attachment, 'kind' | 'name' | 'size'> & Partial<Pick<Attachment, 'width' | 'height'>>
+  close: () => void
+  download?: () => void
+  gallery?: { index: number; count: number; step: (by: number) => void }
+}) {
   const [zoom, setZoom] = useState(false)
   const [broken, fail] = useState(false)
-  const index = files.indexOf(current)
-  const close = () => select()
   function step(by: number) {
-    select(files[(index + by + files.length) % files.length].id)
+    if (!gallery) return
+    gallery.step(by)
     setZoom(false)
     fail(false)
   }
@@ -337,16 +375,16 @@ function Preview({
             disabled={broken}
             onClick={() => setZoom(!zoom)}
           />
-          <IconButton name="下载图片" icon={Download} onClick={() => download(current)} />
+          {download && <IconButton name="下载图片" icon={Download} onClick={download} />}
           <IconButton name="关闭预览" icon={X} onClick={close} />
         </div>
-        <div className={'evidence-picture' + (zoom ? ' zoom' : '')} key={current.id}>
+        <div className={'evidence-picture' + (zoom ? ' zoom' : '')} key={src}>
           {broken ? (
-            <span role="alert">图片加载失败，请重新打开或下载查看</span>
+            <span role="alert">{download ? '图片加载失败，请重新打开或下载查看' : '图片无法预览，请检查文件'}</span>
           ) : (
             <img
               crossOrigin="use-credentials"
-              src={previewUrl(issue, current, user.id)}
+              src={src}
               alt={current.name}
               onError={() => fail(true)}
               onClick={() => setZoom(!zoom)}
@@ -356,13 +394,13 @@ function Preview({
         </div>
         <div className="evidence-tools">
           <small className="grow">
-            {current.width} × {current.height} · {size(current.size)}
+            {current.width && current.height ? current.width + ' × ' + current.height : '待上传'} · {size(current.size)}
           </small>
-          {files.length > 1 && (
+          {gallery && (
             <>
               <IconButton name="上一张" icon={ChevronLeft} onClick={() => step(-1)} />
               <small>
-                {index + 1} / {files.length}
+                {gallery.index + 1} / {gallery.count}
               </small>
               <IconButton name="下一张" icon={ChevronRight} onClick={() => step(1)} />
             </>
@@ -515,6 +553,7 @@ function AttachmentRow({
     <div
       className="evidence-row"
       data-kind={file.kind}
+      data-image={image || undefined}
       role="group"
       aria-label={attachmentLabel(file.kind) + '：' + file.name}
     >
