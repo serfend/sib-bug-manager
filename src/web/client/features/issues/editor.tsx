@@ -1,5 +1,5 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ChevronRight, ClipboardList, Eraser, Link2, RotateCcw, Zap } from 'lucide-react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { ClipboardList, Eraser, Link2, RotateCcw, Zap } from 'lucide-react'
 import { sameSampleChange } from '../../../../shared/sample-change.mjs'
 import {
   isTraceKey, productionSummary, sameProduction, traceError, traceKeys, traceLabels,
@@ -37,7 +37,7 @@ import { display, fields, Picker } from '../../ui/issue-fields'
 import { IssueOwners, Person } from '../../ui/people'
 import { OwnerPicker } from '../../ui/owner-picker'
 import { attachmentLimits, AttachmentPicker, useAttachmentQueue } from './attachments'
-import { duplicateCandidates, duplicateMatches, titleProfile } from './duplicates.mjs'
+import { Similarity } from '../knowledge/similarity'
 import { modelLabel, ProductModelInput } from './product-model'
 import { ProductModelManagement } from './product-model-management'
 import { SampleChangeDetails, SampleChangeFields, sampleChangeSummary, sampleContentMissing } from './sample-change'
@@ -240,10 +240,6 @@ export function Editor({
       ...assignmentFields(ids, project, department) })
   }
   const conflict = base && latest && latest.rev !== base.rev
-  const query = useMemo(() => titleProfile(draft.title), [draft.title])
-  const suggest = !existing && !projectChanged && editable && created === undefined && !!query
-  const candidates = useMemo(() => suggest ? duplicateCandidates(issues) : [], [issues, suggest])
-  const matches = useMemo(() => duplicateMatches(query, candidates), [query, candidates])
   const action = existing ? '保存修改' : '创建缺陷'
   const evidence = origin.evidence
   const content = { draft, pending: queue.pending, selected: selectedFiles, link: origin.link, evidence }
@@ -550,17 +546,9 @@ export function Editor({
               onChange={(e) => patchDraft({ title: e.target.value })}
             />
           </label>
-          {matches.length > 0 && (
-            <div className="matches">
-              <small>可能重复的缺陷</small>
-              {matches.map((i) => (
-                <a key={i.id} href={'#' + i.id} target="_blank" rel="noreferrer">
-                  {issueKey(i.id)}　{i.title}
-                  <ChevronRight size={14} />
-                </a>
-              ))}
-            </div>
-          )}
+          {!existing && !projectChanged && editable && created === undefined &&
+            <Similarity kind="issue" title={draft.title} detail={draft.description} disabled={contentDisabled}
+              exclude={source && sourceKey(source)} append={description => patchDraft({ description })} />}
           <label className="field">
             缺陷描述{gsx && <em aria-hidden="true"> *</em>}
             <textarea

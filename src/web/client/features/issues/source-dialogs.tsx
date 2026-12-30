@@ -10,6 +10,7 @@ import { Modal } from '../../ui/controls'
 import { Status } from '../../ui/issue-fields'
 import { memberTitle } from '../../ui/people'
 import { SearchInput } from '../../ui/search-form'
+import { Similarity } from '../knowledge/similarity'
 
 function today() {
   const date = new Date()
@@ -63,6 +64,8 @@ export function SourceForm({ type, existing, close, saved }: {
           placeholder={type === 'design' ? '简述变更内容' : '简述客户反馈的问题'}
           onChange={e => set({ ...fields, title: e.target.value })} />
       </label>
+      {!existing && <Similarity kind={type} title={fields.title} detail={fields.detail}
+        disabled={busy} append={detail => set({ ...fields, detail })} />}
       <div className="source-fields">
         <label className="field">{labels.reference}
           <input maxLength={sourceLimits.reference} placeholder="选填" value={fields.reference}
