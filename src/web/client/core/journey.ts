@@ -1,5 +1,5 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { menuManagement, menusHash, pageTitle, profileHash, profilePage,
+import { chatHash, chatPage, menuManagement, menusHash, pageTitle, profileHash, profilePage,
   type PlanArrival, type ProfileSection } from './navigation'
 import type { Filter, Review } from './workspace'
 
@@ -68,6 +68,7 @@ export function useJourney(start: () => Visit, main: RefObject<HTMLElement | nul
     const data = { journey: session.current, index }
     const url = next.selected ? '#' + next.selected :
       next.screen.page === menuManagement ? menusHash :
+      next.screen.page === chatPage ? chatHash :
       next.screen.page === profilePage ? profileHash(next.screen.profile) : location.pathname + location.search
     if (replace || existingHash) history.replaceState(data, '', url)
     else history.pushState(data, '', url)

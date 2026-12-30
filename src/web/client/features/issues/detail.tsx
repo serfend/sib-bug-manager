@@ -1,12 +1,12 @@
-import { useLayoutEffect, useState, useRef } from 'react'
+import { lazy, Suspense, useLayoutEffect, useState, useRef } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowRight, AtSign, ChevronLeft, ChevronRight, Link, Pencil, RotateCcw, Send, Star } from 'lucide-react'
 import {
   acceptanceState, actions, canMove, issueKey, moveBlocker, moveMessages, statesFor, transitionsFor,
 } from '../../../../shared/workspace.mjs'
+import { ArrowRight, AtSign, ChevronLeft, ChevronRight, Link, MessagesSquare, Pencil, RotateCcw, Send, Star } from 'lucide-react'
 import { productModelText } from '../../../../shared/product-model.mjs'
-import { canEditIssueForm, canIssue, canWriteIssues, issueFieldAction } from '../../../../shared/permissions.mjs'
 import { ownerFields } from '../../../../shared/issue-owners.mjs'
+import { canChat, canEditIssueForm, canIssue, canWriteIssues, issueFieldAction } from '../../../../shared/permissions.mjs'
 import { OwnerPicker } from '../../ui/owner-picker'
 import { relative, stamp } from '../../core/time'
 import { targets, useApp, type Issue, type Review } from '../../core/workspace'
@@ -24,6 +24,8 @@ import { DuplicateLinks } from './duplicate-merge'
 import { SampleChangeDetails } from './sample-change'
 import { PlanArchive, type PlanDraft } from './plan-archive'
 import { modelLabel } from './product-model'
+
+const ForwardIssue = lazy(() => import('../chat/forward-issue'))
 
 function Neighbors({ id, review, busy, leave }: {
   id: number; review: Review; busy: boolean; leave: () => boolean
@@ -66,6 +68,7 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
   const [plan, setPlan] = useState<PlanDraft>()
   const [tab, switchTo] = useState('全部动态')
   const [text, set] = useState('')
+  const [sharing, share] = useState(false)
   const [sending, send] = useSubmission()
   const [moving, move] = useSubmission()
   const [merging, merge] = useSubmission()
@@ -212,7 +215,14 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
         </label>
       )}
     >
-      <div className="detail-project truncate" title={project.name}>{project.name}</div>
+      <div className="detail-project-row">
+        <div className="detail-project truncate" title={project.name}>{project.name}</div>
+        {canChat(user, project.id) &&
+          <button className="link" disabled={status.busy} onClick={() => share(true)}>
+            <MessagesSquare size={15} />发送到会话
+          </button>}
+      </div>
+      {sharing && <Suspense fallback={null}><ForwardIssue issue={i} close={() => share(false)} /></Suspense>}
       <h2 className="issue-title">{i.title}</h2>
       <div className="byline">
         <MemberAvatar member={reporter} size={20} />

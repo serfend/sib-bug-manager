@@ -1,0 +1,50 @@
+import { apiFetch } from '../../core/api'
+import type { ChatMessage, ChatPage, ChatRoom, Outgoing } from './chat-model'
+
+export function chatApi(project: number, actor: number) {
+  const root = 'chat/' + project
+  const room = (id: string) => '/' + encodeURIComponent(id)
+  async function request(path: string, body?: object, signal?: AbortSignal) {
+    const headers = new Headers({ 'X-Sib-Actor': String(actor) })
+    const timeout = AbortSignal.timeout(body instanceof FormData ? 90000 : 15000)
+    if (body && !(body instanceof FormData)) headers.set('Content-Type', 'application/json')
+    const response = await apiFetch(root + path, {
+      headers, method: body ? 'POST' : 'GET',
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      body: body instanceof FormData ? body : JSON.stringify(body),
+    }).catch(() => { throw Error('网络连接中断，请重试') })
+    if (!response.ok) {
+      const error = await response.json().catch(() => null)
+      throw Object.assign(Error(error?.message || '暂时无法访问会话，请重试'), { status: response.status })
+    }
+    return response
+  }
+  async function json<T>(path: string, body?: object, signal?: AbortSignal): Promise<T> {
+    return (await request(path, body, signal)).json()
+  }
+  return {
+    project, actor,
+    list: (signal: AbortSignal) => json<{ rooms: ChatRoom[] }>('', undefined, signal),
+    create: (members: number[], name?: string) => json<ChatRoom>('', { members, name }),
+    add: (id: string, members: number[]) => json<ChatRoom>(room(id) + '/members', { members }),
+    history(id: string, params: { before?: number; around?: number; q?: string }, signal: AbortSignal) {
+      const query = new URLSearchParams()
+      for (const [key, value] of Object.entries(params)) {
+        if (value !== undefined) query.set(key, String(value))
+      }
+      return json<ChatPage>(room(id) + '/messages?' + query, undefined, signal)
+    },
+    send(id: string, message: Outgoing) {
+      const data = new FormData()
+      for (const [key, value] of Object.entries(message)) {
+        if (value !== undefined) data.set(key, value instanceof File ? value : String(value))
+      }
+      return json<ChatMessage>(room(id) + '/messages', data)
+    },
+    read: (key: string, id: number) => json(room(key) + '/read', { id }),
+    recall: (key: string, id: number) => json<ChatMessage>(room(key) + '/recall', { id }),
+    file: async (key: string, id: number) => (await request(room(key) + '/files/' + id)).blob(),
+  }
+}
+
+export type ChatApi = ReturnType<typeof chatApi>

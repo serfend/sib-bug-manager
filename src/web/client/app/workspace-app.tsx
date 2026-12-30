@@ -15,6 +15,7 @@ import {
   ListTodo,
   Layers,
   Menu,
+  MessagesSquare,
   PanelLeftClose,
   PanelLeftOpen,
   Pin,
@@ -40,7 +41,7 @@ import { projectTree } from '../../../shared/project-tree.mjs'
 import { canChange, canManageProductModels, canWriteTests, defaultRoles, hasAccess, isAdmin } from '../../../shared/permissions.mjs'
 import { apiFetch, storageKey } from '../core/api'
 import {
-  myWork, profilePage, profileRoute, profileSections, type ProfileSection,
+  chatHash, chatPage, myWork, profilePage, profileRoute, profileSections, type ProfileSection,
   systemManagement, systemLogs, menuManagement, teamToolsPage, toolManagement, userManagement, businessManagement, businessSettings,
   isAccountPage, isSystemPage, operationsManagement, permissionManagement,
   menusHash,
@@ -71,6 +72,13 @@ import { libraryScopes } from '../features/issues/library-scope'
 import { Today, type TodayMemory } from '../features/today/today'
 import { useHomePreference } from '../features/today/home-preference'
 import { projectLink } from '../features/issues/view-preferences'
+import { useChat } from '../features/chat/use-chat'
+
+const Chat = lazy(() => import('../features/chat/chat').catch(() => ({
+  default: () => <div className="empty" role="alert">
+    即时沟通加载失败<button className="link" onClick={() => location.reload()}>刷新页面</button>
+  </div>,
+})))
 
 const searchPage = '全局搜索'
 const noticeIcons = { info: Info, success: CircleCheck, error: CircleAlert }
@@ -174,6 +182,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     const route = profileRoute(location.hash)
     const first =
       location.hash === menusHash ? menuManagement :
+      location.hash === chatHash ? chatPage :
       pinned && !location.hash ? myWork : pages[1]
     return { screen: { ...destination(visibleProject(home).id, first), ...route },
       selected: id || undefined }
@@ -192,6 +201,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     if (dialog && menus.get(dialog)?.disabled) show('')
   }, [dialog, menus])
   const project = visibleProject(projectId)
+  const chat = useChat(project.id, actor, data.members, page === chatPage)
   const parent = data.projects.find((p) => p.id === project.parentId)
   const [workMemory] = useState(() => new WeakMap<typeof screen, TodayMemory>())
   if (!workMemory.has(screen)) workMemory.set(screen, {})
@@ -240,6 +250,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       if (location.hash.startsWith('#invite=')) return location.reload()
       if (location.hash.startsWith('#project=')) return followProject()
       if (location.hash === menusHash) return write({ screen: destination(project.id, menuManagement) }, false, true)
+      if (location.hash === chatHash) return write({ screen: destination(project.id, chatPage) }, false, true)
       const route = profileRoute(location.hash)
       if (route) return write({ screen: { ...destination(project.id, profilePage), ...route } }, false, true)
       const id = Number(location.hash.slice(1))
@@ -403,7 +414,13 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     if (name === searchPage || name === '消息中心') write({ screen, source: visit.source, panel: name, panelMemory: new Map() })
     else show(name)
   }
-  const context = { user, project, issues, members, directory: data.members, projects: data.projects,
+  function message(member: number) {
+    if (disabled(chatPage)) return toast('即时沟通已禁用')
+    const next = destination(project.id, chatPage)
+    next.memory.set('chatMember', member)
+    enter(next, true)
+  }
+  const context = { user, project, issues, members, directory: data.members, projects: data.projects, message,
     roleCatalog: data.roleCatalog ?? defaultRoles,
     faultCatalog: data.faultCatalog ?? initialFaultCatalog,
     canLeaveDialog, refresh, change: changeFor(project), toast, open, go, visitPlan, changePlanTab }
@@ -440,7 +457,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               }}
             />
           </div>
-          <SidebarNavigation section={section} navigate={navigate} showDialog={showDialog}
+          <SidebarNavigation section={section} navigate={navigate} showDialog={showDialog} unread={chat.unread}
             catalog={menus}
             favorites={favorites} toggleFavorite={toggleFavorite}
             pin={(page === myWork || pinned) && <IconButton icon={pinned ? PinOff : Pin} onClick={toggleHome} disabled={savingHome}
@@ -556,6 +573,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
             <button ref={menu} className="mobile icon-btn" aria-label="展开导航" aria-controls="workspace-nav"
               aria-expanded={mobile} onClick={() => expand(true)}>
               <Menu size={20} />
+              {chat.unread > 0 && page !== chatPage && !disabled(chatPage) && !menus.get(chatPage)?.hidden &&
+                <i className="chat-indicator" aria-label={chat.unread + ' 条未读消息'} />}
             </button>
             {collapsed && (
               <button ref={reopen} className="desktop icon-btn" aria-label="展开侧栏" aria-controls="workspace-nav"
@@ -617,6 +636,9 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
             </div>
             <span className="divide" />
             <IconButton icon={Share2} name="分享" title={'分享项目：' + project.name} onClick={() => showDialog('分享')} /></>}
+            {collapsed && page !== chatPage && !menus.get(chatPage)?.hidden &&
+              <IconButton className="icon-btn bell desktop" name="打开即时沟通" disabled={disabled(chatPage)}
+              icon={MessagesSquare} onClick={() => navigate(chatPage)}>{chat.unread > 0 && <i />}</IconButton>}
             <IconButton className="icon-btn bell" name="消息中心" icon={Bell} onClick={() => showDialog('消息中心')}>
               {unread && <i />}
             </IconButton>
@@ -624,8 +646,11 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
           </header>
           <UpdateNotice />
           <BrowseMemory.Provider value={screen.memory}>
-          <main key={screen.id} ref={main}>
-            {page === myWork ? <Today key={screen.id} rows={rows} jump={jump} active={!current} memory={workMemory.get(screen)} /> :
+          <main key={screen.id} ref={main} className={page === chatPage ? 'chat-stage' : undefined}>
+            {page === chatPage ? <Suspense fallback={<div className="empty" role="status">正在加载会话…</div>}>
+              <Chat key={project.id} chat={chat} memory={screen.memory} visible={!current && !modal && !mobile} />
+            </Suspense> :
+              page === myWork ? <Today key={screen.id} rows={rows} jump={jump} active={!current} memory={workMemory.get(screen)} /> :
               page === profilePage ? <PersonalProfile rows={rows} jump={jump} show={showDialog} online={online}
                 section={screen.profile} openSection={openProfile}
                 pinned={pinned} savingHome={savingHome} toggleHome={toggleHome} /> :

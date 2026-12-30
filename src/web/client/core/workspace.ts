@@ -24,6 +24,7 @@ export const Context = createContext<{
   toast: (text: string) => void
   open: (id: number, review?: Review) => void
   go: (page: string, filter?: Filter) => void
+  message: (member: number) => void
   visitPlan: (target: PlanArrival, page?: string) => void
   changePlanTab: (tab: number) => void
 }>(null!)

@@ -25,6 +25,32 @@
 .work-nav > .nav-parent > .lucide-star { color: #be7906; fill: #ffd574; }
 .nav-parent small { font-weight: 600; }
 .nav-parent small + .nav-arrow { margin-left: 0; }
+.chat-badge {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 10px;
+  margin-left: auto;
+  background: #e34c56;
+  color: white;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+.topbar .mobile { position: relative; }
+.chat-indicator {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 2px solid white;
+  background: #e34c56;
+  top: 3px;
+  right: 3px;
+}
+.detail-project-row { display: flex; align-items: center; gap: 10px; margin-bottom: 5px; }
+.detail-project-row .detail-project { margin-bottom: 0; }
+.detail-project-row .link { margin-left: auto; font-size: 13px; }
 .shortcut > button:first-child { min-width: 0; padding-right: 0; }
 .shortcut .icon-btn { flex: none; }
 .shortcut .icon-btn:not(:focus-visible, :hover) { color: var(--muted); }

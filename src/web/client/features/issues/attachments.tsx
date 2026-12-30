@@ -357,7 +357,7 @@ function Preview({
 
 export function ImagePreview({ src, current, close, download, gallery }: {
   src: string
-  current: Pick<Attachment, 'kind' | 'name' | 'size'> & Partial<Pick<Attachment, 'width' | 'height'>>
+  current: Pick<Attachment, 'name'> & Partial<Pick<Attachment, 'kind' | 'size' | 'width' | 'height'>>
   close: () => void
   download?: () => void
   gallery?: { index: number; count: number; step: (by: number) => void }
@@ -411,7 +411,9 @@ export function ImagePreview({ src, current, close, download, gallery }: {
         </div>
         <div className="evidence-tools">
           <small className="grow">
-            {current.width && current.height ? current.width + ' × ' + current.height : '待上传'} · {size(current.size)}
+            {current.size !== undefined && <>
+              {current.width && current.height ? current.width + ' × ' + current.height : '待上传'} · {size(current.size)}
+            </>}
           </small>
           {gallery && (
             <>

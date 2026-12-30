@@ -78,7 +78,14 @@ export function useWorkspace() {
     })
     client.current = sync
     const stop = watchWorkspace(
-      () => new EventSource(apiPath('events'), { withCredentials: true }),
+      () => {
+        const stream = new EventSource(apiPath('events'), { withCredentials: true })
+        stream.addEventListener('chat', (event) => {
+          window.dispatchEvent(new CustomEvent('sib-chat', { detail: JSON.parse(event.data) }))
+        })
+        stream.addEventListener('open', () => window.dispatchEvent(new Event('sib-chat')))
+        return stream
+      },
       sync.refresh,
     )
     window.addEventListener('focus', sync.refresh)

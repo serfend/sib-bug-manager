@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowUpRight, Check, CircleCheck, Clock3, ContactRound, Copy, FolderKanban, KeyRound, Layers, Link2,
-  RotateCw, ShieldCheck, SlidersHorizontal, UserPlus, UserRound, UserRoundCog, X,
+  MessageCircle, RotateCw, ShieldCheck, SlidersHorizontal, UserPlus, UserRound, UserRoundCog, X,
 } from 'lucide-react'
 import { loginHint, loginId, nameHint, validLogin, validName } from '../../../../shared/account-identity.mjs'
 import {
-  canCollaborate, canWrite, canWriteArea, effectivePermissions, hasAccess, isAdmin, libraryAccess,
+  canChat, canCollaborate, canWrite, canWriteArea, effectivePermissions, hasAccess, isAdmin, libraryAccess,
   roles, sameIssueRules, sameLimits, samePermissions,
 } from '../../../../shared/permissions.mjs'
 import { IssuePermissions } from './issue-permissions'
@@ -333,7 +333,8 @@ export function InviteDialog({ close, share = false, chooseProject = false, forO
 }
 
 export function MemberAccess({ rows }: { rows: Issue[] }) {
-  const { user, members, go, project } = useApp()
+  const { user, members, go, project, message } = useApp()
+  const canSend = canChat(user, project.id)
   const { begin, editor } = useMemberAccess(rows)
   const admin = isAdmin(user)
   return (
@@ -354,6 +355,8 @@ export function MemberAccess({ rows }: { rows: Issue[] }) {
           <small>
             {isAdmin(m) ? '全部项目' : m.workspace ? '整个工作区' : (m.projects?.length ?? 1) + ' 个项目'}
           </small>
+          {canSend && m.id !== user.id &&
+            <IconButton name={'与' + m.name + '私聊'} icon={MessageCircle} onClick={() => message(m.id)} />}
           {admin && !isAdmin(m) ? (
             <IconButton name={'管理 ' + m.name + ' 的权限'} icon={UserRoundCog} onClick={() => begin(m)} />
           ) : <ShieldCheck size={16} />}
