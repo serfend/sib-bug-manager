@@ -126,7 +126,7 @@ export const chatAttachmentTable = `
  *   {action: 'assist', room: string, id: number, command: import('../../shared/chat-types.js').AssistCommand, sdp?: string} |
  *   {action: 'assist', room: string, id: number, command: 'ice', candidates: import('../../shared/chat-types.js').AssistCandidate[]} |
  *   {action: 'send', room: string, text: string, clientId: string, share?: boolean, issue?: number, replyTo?: number,
- *      file?: Upload, page?: string, markdown?: boolean, attachments?: (Upload & {offset: number, width: number, height: number})[]}
+ *      file?: Upload, page?: string, card?: ChatCardRef, markdown?: boolean, attachments?: (Upload & {offset: number, width: number, height: number})[]}
  * )} ChatInput */
 /** @typedef {{project: number, actor: number, active: Set<number>, projectOwner?: number, operator?: Member}} Context */
 /** @typedef {string|number|Buffer|null} Param */
@@ -235,6 +235,33 @@ function message(row) {
 
 const visible = `r.project=$1 AND (r.kind='project' OR EXISTS (
   SELECT 1 FROM chat_members me WHERE me.project=r.project AND me.room=r.id AND me.member=$2))`
+
+// Take the public name from the authorized target, never a private remark or a client-supplied label.
+/** @param {Context} ctx @param {ChatCardRef} card @param {Member[]} directory @returns {Operation<string>} */
+function* sharedName({ project, actor, active }, card, directory) {
+  if (card.kind === 'group') {
+    const denied = '群聊不存在或你已不在群内'
+    if (card.id === 'project') {
+      const [removed] = yield* query(`SELECT 1 FROM chat_member_settings
+        WHERE project=$1 AND room='project' AND member=$2 AND removed=1`, project, actor)
+      check(!removed, denied, 404)
+      return '项目群'
+    }
+    /** @type {{name:string}[]} */
+    const [room] = yield* query(`SELECT r.name FROM chat_rooms r WHERE ${visible} AND r.id=$3 AND r.kind='group'`,
+      project, actor, card.id)
+    check(room, denied, 404)
+    return room.name
+  }
+  const member = directory.find(m => m.id === card.id)
+  check(member && active.has(card.id), '联系人已不在当前项目', 404)
+  if (card.kind === 'friend') {
+    const [friend] = yield* query('SELECT 1 FROM chat_friends WHERE first_id=$1 AND second_id=$2 AND accepted=1',
+      Math.min(actor, card.id), Math.max(actor, card.id))
+    check(friend, '好友关系已变更，请重新选择', 409)
+  }
+  return member.name
+}
 
 // A message can mention both the reader and everyone, and later become a task.
 // Count it once, including when only the task change is newer than the read cursor.
@@ -843,7 +870,7 @@ export function* chatTransaction(input, activeIds, projectOwner, directory, engi
     return { value: {}, ...(changed.length && { notify }) }
   }
   check(action === 'send', '仅可向群聊添加成员')
-  const { clientId, text, issue, replyTo, file, page, markdown, attachments = [] } = input
+  const { clientId, text, issue, replyTo, file, page, card, markdown, attachments = [] } = input
   const sent = `SELECT ${fields},${notDeleted('m', '$3')} AS accessible FROM chat_messages m
     ${replies} AND p.id>$5 AND ${notDeleted('p', '$3')}
     WHERE m.project=$1 AND m.room=$2 AND m.sender=$3 AND m.client_id=$4`
@@ -875,10 +902,13 @@ export function* chatTransaction(input, activeIds, projectOwner, directory, engi
       AND room=$2 AND id=$3 AND recalled=0 AND ${notDeleted('m', '$4')}`, project, room, replyTo, actor)
     check(target, '引用的消息不存在或已撤回', 404)
   }
-  yield* query(`INSERT INTO chat_messages(project,room,sender,client_id,created,text,issue,reply,filename,size,type,data,page_key,markdown)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+  const name = card ? yield* sharedName(ctx, card, directory) : null
+  yield* query(`INSERT INTO chat_messages(project,room,sender,client_id,created,text,issue,reply,filename,size,type,data,
+    page_key,markdown,card_kind,card_id,card_name)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
     project, room, actor, clientId, Date.now(), text, issue ?? null, replyTo ?? null,
-    file?.name ?? null, file?.data.length ?? null, file?.type ?? null, file?.data ?? null, page ?? null, markdown ? 1 : 0)
+    file?.name ?? null, file?.data.length ?? null, file?.type ?? null, file?.data ?? null, page ?? null, markdown ? 1 : 0,
+    card?.kind ?? null, card ? String(card.id) : null, name)
   /** @type {MessageRow[]} */
   const rows = yield* query(sent, project, room, actor, clientId, cleared)
   if (!recipient) {

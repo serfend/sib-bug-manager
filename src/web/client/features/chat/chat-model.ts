@@ -26,10 +26,12 @@ export function announcementSummary(notice: Announcement) {
 
 export type Outgoing = {
   text: string
-  images?: { offset: number; file: File }[]
+  attachments?: { offset: number; file: File }[]
+  page?: string
+  card?: ChatCardRef
+  markdown?: boolean
   clientId: string
   replyTo?: number
-  file?: File
   issue?: number
 }
 

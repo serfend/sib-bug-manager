@@ -68,14 +68,15 @@ export function chatApi(project: number, actor: number) {
       }
       return json<ChatPage>(room(id) + '/messages?' + query, undefined, signal)
     },
-    send(id: string, { images, ...message }: Outgoing) {
+    send(id: string, { attachments, card, ...message }: Outgoing) {
       const data = new FormData()
+      if (card) data.set('card', JSON.stringify(card))
       for (const [key, value] of Object.entries(message)) {
-        if (value !== undefined) data.set(key, value instanceof File ? value : String(value))
+        if (value !== undefined) data.set(key, String(value))
       }
-      for (const image of images ?? []) {
-        data.append('image', image.file)
-        data.append('offset', String(image.offset))
+      for (const item of attachments ?? []) {
+        data.append('attachment', item.file)
+        data.append('offset', String(item.offset))
       }
       return json<ChatMessage>(room(id) + '/messages', data)
     },

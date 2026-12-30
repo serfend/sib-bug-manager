@@ -30,9 +30,10 @@ export function postgresChat(db) {
       [roles[0], input.project])
       const managing = ['manage', 'members', 'profile'].includes(input.action)
       const projectOwner = managing || ['list', 'inbox', 'announcement', 'groupPolicies'].includes(input.action) ? await founder(tx) : undefined
+      const sharingPerson = input.action === 'send' && input.card && input.card.kind !== 'group'
       const assisting = input.action === 'assist' || input.action === 'assistStatus' ||
         (input.action === 'send' && input.share !== undefined)
-      const directory = managing || assisting ? await members(tx) : [actor]
+      const directory = managing || sharingPerson || assisting ? await members(tx) : [actor]
       const operation = chatTransaction(input, active.map((m) => m.id), projectOwner, directory, 'postgres')
       let step = operation.next()
       while (!step.done) {

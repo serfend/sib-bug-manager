@@ -1,7 +1,7 @@
 import express from 'express'
 import { idleAfter, presenceModes } from '../../shared/chat-presence.mjs'
 import { announcementLimits, cardLimit, defaultNotifications, groupLimit, policyBatchLimit, remarkLimit } from '../../shared/chat-members.mjs'
-import { chatLimits, chatPageKeys, inlineImage, messageSelectionLimit } from '../../shared/chat-content.mjs'
+import { chatLimits, chatPageKeys, inlineImage, isChatCardRef, messageSelectionLimit } from '../../shared/chat-content.mjs'
 import { inspect } from '../attachments/attachment-validation.mjs'
 import { checkChatAccess } from '../workspace/chat.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
@@ -60,7 +60,7 @@ async function outgoing(req) {
   } catch {
     check(false, '消息格式不正确')
   }
-  for (const key of ['clientId', 'text', 'issue', 'replyTo', 'file', 'page', 'markdown']) {
+  for (const key of ['clientId', 'text', 'issue', 'replyTo', 'file', 'page', 'card', 'markdown']) {
     check(form.getAll(key).length <= 1, '请勿重复提交同一字段')
   }
   const clientId = form.get('clientId')
@@ -73,6 +73,13 @@ async function outgoing(req) {
   const replyTo = form.has('replyTo') ? parseId(form.get('replyTo')) : undefined
   const page = form.get('page') ?? undefined
   check(page === undefined || chatPageKeys.includes(page), '不支持分享此界面')
+  let card
+  if (form.has('card')) {
+    const rawCard = form.get('card')
+    check(typeof rawCard === 'string' && rawCard.length <= 128, '名片格式不正确')
+    try { card = JSON.parse(rawCard) } catch { check(false, '名片格式不正确') }
+    check(isChatCardRef(card), '名片格式不正确')
+  }
   const markdown = form.get('markdown') === 'true'
   const legacy = form.has('image')
   check(!legacy || !form.has('attachment'), '附件格式不正确')
@@ -94,8 +101,8 @@ async function outgoing(req) {
     attachments.push({ ...upload, offset })
   }
   const file = form.has('file') ? await attachment(form.get('file')) : undefined
-  check(text.trim() || issue || file || attachments.length || page, '不能发送空消息')
-  return { clientId, text, issue, replyTo, file, attachments, page, markdown }
+  check(text.trim() || issue || file || attachments.length || page || card, '不能发送空消息')
+  return { clientId, text, issue, replyTo, file, attachments, page, card, markdown }
 }
 
 function cardName(name) {
