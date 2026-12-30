@@ -3,6 +3,7 @@ import { useWorkspace } from './core/use-workspace'
 import { Login, NoProjects } from './features/accounts/login'
 import { App } from './app/workspace-app'
 import { UpdateBoundary } from './features/updates/system-update'
+import { MotionProvider } from './ui/motion'
 
 // Keep the global cascade independent of the component import order.
 import './features/accounts/accounts.css'
@@ -55,4 +56,6 @@ function Root() {
   return <App key={data.actor} data={data} online={online} refresh={refresh} />
 }
 
-createRoot(document.getElementById('root')!).render(<UpdateBoundary><Root /></UpdateBoundary>)
+createRoot(document.getElementById('root')!).render(
+  <MotionProvider><UpdateBoundary><Root /></UpdateBoundary></MotionProvider>,
+)

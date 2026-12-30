@@ -11,6 +11,7 @@ import { relative, stamp } from '../../core/time'
 import { useApp, type Activity, type Issue, type Member, type Project } from '../../core/workspace'
 import { IconButton, SelectionGroup } from '../../ui/controls'
 import { Status } from '../../ui/issue-fields'
+import { MotionSettings } from '../../ui/motion'
 import { Avatar } from '../../ui/people'
 import { localDay } from '../today/tasks.mjs'
 import './personal-profile.css'
@@ -213,6 +214,7 @@ export function PersonalProfile({ rows, jump, show, online, pinned, savingHome, 
             })}
           </SelectionGroup>
         </section>
+        <MotionSettings />
       </div>
     </div>
   </section>

@@ -52,6 +52,7 @@ import { useDesktop } from '../features/notifications/desktop'
 import type { Message } from '../features/notifications/message-center'
 import { relevance } from '../features/notifications/notifications.mjs'
 import { IconButton, Popup, MenuItem, useLayer } from '../ui/controls'
+import { MotionSettings } from '../ui/motion'
 import { Avatar, MemberAvatar } from '../ui/people'
 import { ProjectPages } from './project-pages'
 import type { ReleasePosition } from '../features/release/quality-check'
@@ -520,6 +521,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                     <Wrench size={16} />
                     {isAdmin(user) ? '工具管理' : '工具下载'}
                   </MenuItem>
+                  <MotionSettings />
                   <MenuItem onClick={() => void signOut().catch((error) => toast(error.message))}>
                     <LogOut size={16} />
                     退出登录

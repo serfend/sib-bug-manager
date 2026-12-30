@@ -48,8 +48,17 @@ nav.project-nav { padding: 10px 0; gap: 3px; }
 .nav-children button > svg { width: 16px; height: 16px; }
 .nav-children button.active::before { left: -12px; height: 18px; border-radius: 3px; }
 .nav-children button .nav-lock { width: 13px; height: 13px; margin-left: auto; color: #8290a5; }
-@media (prefers-reduced-motion: reduce) {
-  .nav-parent .nav-arrow { transition: none; }
+@supports (interpolate-size: allow-keywords) {
+  .nav-children {
+    interpolate-size: allow-keywords;
+    overflow-y: clip;
+    transition: height var(--enter) var(--ease-move), opacity var(--quick) ease,
+      display var(--enter) allow-discrete;
+  }
+  .nav-children[hidden] { height: 0; opacity: 0; }
+  @starting-style {
+    .nav-children:not([hidden]) { height: 0; opacity: 0; }
+  }
 }
 .project-nav .nav-title { margin: 8px 6px 0; padding: 12px 7px 2px; color: #66758b; }
 .project-search { width: 100%; margin-bottom: 4px; border: 1px solid var(--line); border-radius: 5px; padding: 8px; }

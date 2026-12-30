@@ -113,3 +113,39 @@ test('reduced motion also covers selection markers, tooltips, charts and floatin
   await page.keyboard.press('Escape')
   await expect(button(page, '新建缺陷')).toBeFocused()
 })
+
+test('motion can be enabled locally even when the operating system disables animations', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const menu = page.getByRole('dialog', { name: '账号菜单' })
+  const mode = (name: string) => menu.getByRole('button', { name, exact: true })
+  await button(page, '账号菜单').click()
+  await expect(mode('跟随系统')).toHaveAttribute('aria-pressed', 'true')
+  await expect(menu).toContainText('已关闭')
+  await expect(menu).toHaveCSS('animation-name', 'none')
+  await mode('开启').click()
+  await expect(menu).toContainText('已开启')
+  await expect(menu).toHaveCSS('animation-name', 'menu-open')
+  await page.reload()
+  await expect(page.locator('main')).toHaveCSS('animation-name', 'page-in')
+  expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true)
+
+  // Observe actual playback, not just a declaration on an already mounted element.
+  const played = page.evaluate(() => new Promise<void>((resolve) => {
+    document.addEventListener('animationstart', (event) => {
+      if (event.animationName === 'drawer-open') resolve()
+    })
+  }))
+  await button(page, '消息中心').click()
+  await played
+  await page.keyboard.press('Escape')
+  await button(page, '账号菜单').click()
+  await expect(mode('开启')).toHaveAttribute('aria-pressed', 'true')
+  await mode('跟随系统').click()
+  await expect(menu).toHaveCSS('animation-name', 'none')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await expect(menu).toContainText('已开启')
+  await mode('关闭').click()
+  await expect(menu).toHaveCSS('animation-name', 'none')
+  await page.reload()
+  await expect(page.locator('main')).toHaveCSS('animation-name', 'none')
+})

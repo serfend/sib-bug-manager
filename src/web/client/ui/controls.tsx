@@ -107,7 +107,7 @@ export function useLayer(
           root.querySelector<HTMLElement>(':scope > header > button') ??
           initial
       } else if (initial.matches('.menu-item')) {
-        initial = stops.find((el) => el.matches('.selected')) ?? initial
+        initial = stops.find((el) => el.matches('.selected:not(.selection-group > button)')) ?? initial
       }
       initial.focus()
     })

@@ -258,6 +258,3 @@
   .re-ring { width: 150px; }
   .re-legend { width: 100%; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .re-track i, .re-ring circle { transition: none; }
-}

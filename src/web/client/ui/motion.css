@@ -1,3 +1,26 @@
+.motion-settings h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+.motion-settings h3 svg { color: var(--blue); }
+.motion-settings h3 small { margin-left: auto; font-weight: 400; }
+.motion-settings .switcher button { flex: 1; padding: 0 5px; }
+.motion-settings .switcher button:first-child { flex-grow: 1.6; }
+.popup .motion-settings {
+  margin: 4px 0;
+  padding: 10px 6px;
+  border-block: 1px solid var(--line);
+}
+.popup .motion-settings h3 {
+  margin-inline: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--body);
+}
+.popup .motion-settings .switcher button { font-size: 12px; }
+
 /* Keep fixed overlays independent of the page's containing block. */
 .stage > main {
   animation: page-in var(--enter) var(--ease-out);
@@ -79,7 +102,7 @@ nav button.active::before {
   box-shadow: 0 3px 8px #2257ef30;
 }
 button[aria-busy=true] { cursor: wait; }
-@media (prefers-reduced-motion: no-preference) {
+:root[data-motion=on] {
   .btn[aria-busy=true]:not(:has(.sign-spinner)) {
     position: relative;
     overflow: hidden;
@@ -169,8 +192,8 @@ button[aria-expanded=true] > .lucide-chevron-down {
 dialog[open] { animation: dialog-open var(--enter) var(--ease-out); }
 dialog[open]::backdrop { animation: shade-in var(--enter) ease; }
 
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after, dialog::backdrop {
+:root[data-motion=off] {
+  &, *, *::before, *::after, dialog::backdrop {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
