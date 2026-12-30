@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { storageKey } from '../../core/api'
 import type { Member } from '../../core/workspace'
 import { chatApi, type ChatApi } from './chat-api'
+import { usePresence } from './use-presence'
 import type { ChatRoom } from './chat-model'
 
 type Preferences = { pinned: string[]; muted: string[] }
@@ -13,17 +14,19 @@ function preferences(key: string): Preferences {
   return { pinned: [], muted: [] }
 }
 
-type Inbox = { api: ChatApi; rooms?: ChatRoom[]; error?: string }
+type Inbox = { api: ChatApi; error?: string } & Partial<Awaited<ReturnType<ChatApi['list']>>>
 export function useChat(project: number, actor: number, directory: Member[], active: boolean) {
   const api = useMemo(() => chatApi(project, actor), [project, actor])
   const key = storageKey('sibChat.' + actor + '.' + project)
   const [settings, setSettings] = useState(() => ({ key, value: preferences(key) }))
   const options = settings.key === key ? settings.value : preferences(key)
   const [data, setData] = useState<Inbox>({ api })
+  const revision = useRef(0)
   const { rooms, error } = data.api === api ? data : { rooms: undefined, error: undefined }
   const refresh = useCallback(() => {
     window.dispatchEvent(new CustomEvent('sib-chat', { detail: { project } }))
   }, [project])
+  const setPresence = usePresence(api, refresh)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -36,14 +39,14 @@ export function useChat(project: number, actor: number, directory: Member[], act
         return
       }
       loading = true
+      const started = revision.current
       try {
-        const { rooms } = await api.list(signal)
-        if (!signal.aborted) setData({ api, rooms })
+        const result = await api.list(signal)
+        if (!signal.aborted && revision.current === started) setData({ api, ...result })
       } catch (reason) {
         if (signal.aborted) return
         const denied = [401, 403, 404, 409].includes((reason as { status?: number }).status ?? 0)
-        setData((old) => ({ api, error: (reason as Error).message,
-          rooms: !denied && old.api === api ? old.rooms : undefined }))
+        setData((old) => ({ ...(!denied && old.api === api ? old : { api }), error: (reason as Error).message }))
       } finally {
         loading = false
         if (!signal.aborted && pending) {
@@ -86,8 +89,9 @@ export function useChat(project: number, actor: number, directory: Member[], act
   }
   const unread = rooms?.reduce((n, room) => n + (options.muted.includes(room.id) ? 0 : room.unread), 0) ?? 0
   function upsert(room: ChatRoom) {
+    revision.current++
     setData((current) => current.api !== api || !current.rooms ? current :
-      { api, rooms: [room, ...current.rooms.filter((r) => r.id !== room.id)] })
+      { ...current, rooms: [room, ...current.rooms.filter((r) => r.id !== room.id)] })
   }
   return {
     api, rooms, error, unread, refresh, upsert, ...options,

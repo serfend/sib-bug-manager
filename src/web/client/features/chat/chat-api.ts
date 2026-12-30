@@ -1,5 +1,6 @@
 import { apiFetch } from '../../core/api'
 import type { Assistance, AssistCandidate, AssistCommand } from '../../../../shared/chat-types'
+import type { ChatPresence, PresenceMode } from '../../../../shared/chat-types'
 import type { MessageChange, MessageFilter, MessageMark } from '../../../../shared/chat-types'
 import type { ChatMessage, ChatPage, ChatRoom, Outgoing } from './chat-model'
 
@@ -27,7 +28,10 @@ export function chatApi(project: number, actor: number) {
   }
   return {
     project, actor,
-    list: (signal: AbortSignal) => json<{ rooms: ChatRoom[] }>('', undefined, signal),
+    list: (signal: AbortSignal) =>
+      json<{ rooms: ChatRoom[]; presence: ChatPresence }>('', undefined, signal),
+    presence: (client: string, update: { idle: number; mode?: PresenceMode } | { leave: true }, signal?: AbortSignal) =>
+      json<{ changed: boolean }>('/presence', { client, ...update }, signal),
     create: (members: number[], name?: string) => json<ChatRoom>('', { members, name }),
     inviteAssist: (key: string, share: boolean, clientId: string) =>
       json<ChatMessage>(room(key) + '/assist', { share, clientId }),

@@ -10,6 +10,7 @@ import { momentAudienceTable, momentGroupTables, momentHistoryTable } from '../w
 import { friendshipTable } from '../workspace/chat-friends.mjs'
 import { assistanceTable } from '../workspace/chat-assist.mjs'
 import { contactProfileTable } from '../workspace/contact-profiles.mjs'
+import { presenceTables } from '../workspace/chat-presence.mjs'
 import { chatContactsTable } from '../workspace/chat-contacts.mjs'
 import { postgresLogsSchema } from '../logs/storage.mjs'
 import { resourceHistorySchema } from '../monitor/history.mjs'
@@ -178,6 +179,7 @@ const migrations = [
   contactProfileTable,
   chatCardColumns,
   assistanceTable,
+  presenceTables,
 ]
 
 /** @param {import('./transaction.js').Transaction} tx */

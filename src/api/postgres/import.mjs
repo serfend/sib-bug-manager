@@ -41,6 +41,7 @@ function chatSources(sqlite) {
     source('chat_rooms', hasOwner ? 'project id kind name owner' : 'project id kind name',
       'project,id', 'project,id COLLATE "C"'),
     source('chat_contacts', 'project member rev data', 'project,member', 'project,member'),
+    source('chat_availability', 'member mode', 'member', 'member'),
     source('chat_friends', 'first_id second_id requester token accepted', 'first_id,second_id', 'first_id,second_id'),
     source('chat_contact_profiles', 'owner member rev remark phone muted blocked hide_theirs hide_mine chat_only',
       'owner,member', 'owner,member'),

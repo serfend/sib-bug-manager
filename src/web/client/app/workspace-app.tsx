@@ -79,6 +79,7 @@ import { Today, type TodayMemory } from '../features/today/today'
 import { useHomePreference } from '../features/today/home-preference'
 import { projectLink } from '../features/issues/view-preferences'
 import { useChat } from '../features/chat/use-chat'
+import { PresenceAvatar, PresenceContext, PresencePicker } from '../features/chat/presence'
 import { useMomentInbox } from '../features/moments/use-inbox'
 
 const DefectSources = lazy(() => import('../features/issues/defect-sources').catch(() => ({
@@ -508,6 +509,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   }
   return (
     <Context.Provider value={context}>
+    <PresenceContext.Provider value={{ presence: online ? chat.presence : undefined, setPresence: chat.setPresence }}>
       <div className={'app' + (collapsed ? ' compact' : '') + (mobile ? ' show-nav' : '')}>
         <div className="scrim" onClick={() => expand(false)} />
         <aside ref={sidebar} id="workspace-nav" aria-label="工作区导航">
@@ -589,10 +591,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
           <div className="account">
             <button className="account-home" aria-label={profilePage} title={profilePage}
               aria-current={page === profilePage ? 'page' : undefined} onClick={() => go(profilePage)}>
-              <span className="profile">
-                <Avatar member={user} size={36} title={profilePage} />
-                <i data-online={online} />
-              </span>
+              <PresenceAvatar member={user} size={36} title={profilePage} />
               <span className="truncate">
                 <strong>{user.name}</strong>
                 <small className="truncate" title={memberCaption(user)}>{memberCaption(user)}</small>
@@ -612,6 +611,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                     <UserRound size={16} />
                     {profilePage}
                   </MenuItem>
+                  {chat.presence && !disabled(chatPage) && <PresencePicker accountMenu={close} />}
                   <MenuItem
                     onClick={() => {
                       close()
@@ -822,6 +822,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
           </div>
         )}
       </div>
+    </PresenceContext.Provider>
     </Context.Provider>
   )
 }

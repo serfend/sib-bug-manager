@@ -1,3 +1,9 @@
+export type PresenceMode = typeof import('./chat-presence.mjs').presenceModes[number]
+export type ChatPresence = {
+  mode: PresenceMode
+  members: Partial<Record<number, Exclude<PresenceMode, 'invisible'>>>
+}
+
 export type ContactGroup = { id: string; name: string; members: number[] }
 export type ContactBook = { rev: number; groups: ContactGroup[] }
 export type ContactProfile = {

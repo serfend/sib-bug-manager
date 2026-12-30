@@ -1,0 +1,85 @@
+.presence-avatar {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  vertical-align: middle;
+}
+.presence-badge {
+  position: absolute;
+  bottom: -1px;
+  right: -1px;
+  display: flex;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px white;
+  background: white;
+}
+.presence-indicator {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: white;
+  border-radius: 50%;
+}
+.presence-indicator[data-presence=online] { background: #12976d; }
+.presence-indicator[data-presence=busy] { background: #dc4054; }
+.presence-indicator[data-presence=away] { color: white; background: #de8909; }
+.presence-indicator[data-presence=away] svg { width: 12px; height: 12px; }
+.presence-indicator[data-presence=invisible] { color: #586781; }
+.presence-indicator[data-presence=offline] { background: #f3f5f9; border: 2px solid #99a5b7; }
+.presence-text { font-weight: 500; color: var(--muted); }
+.presence-text[data-presence=online] { color: #087759; }
+.presence-text[data-presence=away] { color: #9e5c05; }
+.presence-text[data-presence=busy] { color: #c42b42; }
+.chat-inbox .chat-inbox-title:has(.presence-trigger) {
+  height: 72px;
+  gap: 6px;
+}
+.chat-inbox-title .presence-heading {
+  flex: 1;
+  white-space: nowrap;
+}
+.presence-trigger {
+  gap: 5px;
+  min-height: 24px;
+  margin: 1px 0 -4px -4px;
+  padding: 0 6px;
+  font-size: 12px;
+  color: var(--muted);
+  border-radius: 5px;
+}
+.presence-trigger:is(:hover,[aria-expanded=true]) { background: var(--subtle); color: var(--ink); }
+.presence-trigger[aria-expanded=true] > svg { transform: rotate(180deg); }
+.presence-owner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 12px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+}
+.presence-owner strong, .presence-owner small { display: block; }
+.presence-owner small { margin-top: 2px; }
+.presence-menu .menu-item {
+  gap: 10px;
+  height: 39px;
+}
+.presence-menu .menu-item small { font-size: 11px; margin-left: -4px; }
+.presence-menu .presence-indicator, .presence-account .presence-indicator { margin-inline: 2px; }
+.presence-account .presence-text { font-size: 12px; }
+.presence-caption {
+  text-align: left;
+  line-height: 19px;
+}
+.presence-caption > span { display: flex; align-items: baseline; gap: 7px; }
+.presence-caption > span small { flex: none; white-space: nowrap; }
+.chat-person .presence-caption small {
+  display: block;
+  max-width: 100%;
+}
+.presence-caption .chat-person-name { font-size: 14px; color: var(--ink); }
+@media (max-width: 760px) {
+  .presence-trigger { min-height: 28px; }
+  .presence-menu .menu-item { height: 44px; }
+}
