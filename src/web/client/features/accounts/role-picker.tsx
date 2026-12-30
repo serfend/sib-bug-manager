@@ -32,19 +32,21 @@ export function AccessGuide() {
   )
 }
 
-export function RolePicker({ label, role, disabled, onChange }: {
+export function RolePicker({ label, role, disabled, onChange, collaboratorsOnly = false }: {
   label: string
   role: string
   disabled: boolean
   onChange: (role: string) => void
+  collaboratorsOnly?: boolean
 }) {
   const hint = useId()
+  const choices = collaboratorsOnly ? assignableRoles.filter((r) => accessLevel(r) !== '只读') : assignableRoles
   return (
     <div className="field">
       <label>
         {label}
         <select disabled={disabled} value={role} aria-describedby={hint} onChange={(e) => onChange(e.target.value)}>
-          {assignableRoles.map((r) => (
+          {choices.map((r) => (
             <option key={r} value={r}>{r} · {accessLevel(r)}</option>
           ))}
         </select>

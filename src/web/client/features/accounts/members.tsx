@@ -83,8 +83,8 @@ function ShareLink({ label, link, busy }: { label: string; link: string; busy: b
   )
 }
 
-export function InviteDialog({ close, share = false, chooseProject = false }: {
-  close: () => void; share?: boolean; chooseProject?: boolean
+export function InviteDialog({ close, share = false, chooseProject = false, forOwner = false }: {
+  close: () => void; share?: boolean; chooseProject?: boolean; forOwner?: boolean
 }) {
   const { project, projects, user, toast } = useApp()
   const [projectId, setProject] = useState(project.id)
@@ -95,9 +95,9 @@ export function InviteDialog({ close, share = false, chooseProject = false }: {
   const [role, setRole] = useState(share ? '观察员' : roles[1])
   const [identity, setIdentity] = useState({ name: '', login: '' })
   const [formError, setFormError] = useState<InviteError>()
-  // User management has a separate, searchable pending tab.
-  const [pending, setPending] = useState<(Invite & { code?: string })[] | undefined>(chooseProject ? [] : undefined)
-  const [loading, setLoading] = useState(grant && !chooseProject)
+  const showList = !chooseProject && !forOwner
+  const [pending, setPending] = useState<(Invite & { code?: string })[] | undefined>(showList ? undefined : [])
+  const [loading, setLoading] = useState(grant && showList)
   const [loadError, report] = useState('')
   const [busy, run] = useSubmission()
   const locked = loading || busy
@@ -106,7 +106,8 @@ export function InviteDialog({ close, share = false, chooseProject = false }: {
   const created = invitations.find((i) => i.code)
   const team = location.origin + '/team'
   const direct = workspace ? team : team + '#project=' + project.id
-  usePageGuard(busy ? { busy } : undefined)
+  // A nested invitation must leave the issue editor's navigation guard in place.
+  usePageGuard(!forOwner && busy ? { busy } : undefined)
   useEffect(() => {
     if (!loading) return
     const controller = new AbortController()
@@ -173,8 +174,9 @@ export function InviteDialog({ close, share = false, chooseProject = false }: {
     if (!busy) close()
   }
   const local = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)
-  if (chooseProject && created) {
-    return <Modal title="邀请用户" close={dismiss} footer={<>
+  const title = forOwner ? '新增负责人' : chooseProject ? '邀请用户' : !share ? '邀请成员' : grant ? '邀请并授权' : '分享'
+  if (!showList && created) {
+    return <Modal title={title} close={dismiss} footer={<>
       <button className="btn" onClick={() => setPending([])}><UserPlus size={16} />继续邀请</button>
       <button className="btn primary" onClick={dismiss}>完成</button>
     </>}>
@@ -187,13 +189,14 @@ export function InviteDialog({ close, share = false, chooseProject = false }: {
           <dt>到期时间</dt><dd>{new Date(created.expires).toLocaleString('zh-CN', { hour12: false })}</dd>
         </dl>
         <ShareLink label="邀请链接" link={team + '#invite=' + created.code} busy={locked} />
+        {forOwner && <p>邀请链接需手动转发，未发送邮件。对方接受邀请后，可在负责人列表中选择。</p>}
         <p className="invite-caption">链接只能使用一次，关闭后无法再次复制。{local && '当前链接仅在本机可用。'}</p>
       </div>
     </Modal>
   }
   return (
     <Modal
-      title={chooseProject ? '邀请用户' : !share ? '邀请成员' : grant ? '邀请并授权' : '分享'}
+      title={title}
       close={dismiss}
       small={!grant}
       footer={
@@ -221,14 +224,14 @@ export function InviteDialog({ close, share = false, chooseProject = false }: {
         </form>
         <h3 className="invite-access"><ShieldCheck size={17} />授权设置</h3>
       </>}
-      <div className="share-scope" role="group" aria-label="分享范围">
+      {!forOwner && <div className="share-scope" role="group" aria-label="分享范围">
         <button aria-pressed={!workspace} disabled={busy} onClick={() => setWorkspace(false)}>
           <FolderKanban size={16} />{chooseProject ? '指定项目' : '分享项目'}
         </button>
         <button aria-pressed={workspace} disabled={busy} onClick={() => setWorkspace(true)}>
           <Layers size={16} />{chooseProject ? '整个工作区' : '分享工作区'}
         </button>
-      </div>
+      </div>}
       {!chooseProject && <strong className="invite-project">{workspace ? '整个工作区' : project.name}</strong>}
       {share && !grant && (
         <>
@@ -253,7 +256,8 @@ export function InviteDialog({ close, share = false, chooseProject = false }: {
                     <option value={p.id} key={p.id}>{'　'.repeat(Math.min(depth, 6))}{p.name}</option>)}
                 </select>
               </label>}
-              <RolePicker label="成员角色" role={role} disabled={!pending || locked} onChange={setRole} />
+              <RolePicker label="成员角色" role={role} disabled={!pending || locked} onChange={setRole}
+                collaboratorsOnly={forOwner} />
             </div>
           )}
           <p className="invite-caption invite-lifetime"><Clock3 size={14} />24 小时内有效，仅限一次。{local && '当前链接仅在本机可用。'}</p>
@@ -262,7 +266,7 @@ export function InviteDialog({ close, share = false, chooseProject = false }: {
       {!grant && local && (
         <p className="invite-caption">当前链接仅在本机可用。</p>
       )}
-      {grant && !chooseProject && (
+      {grant && showList && (
         <div className="invite-heading">
           <h3 className="grow">待接受{pending && ' · ' + invitations.length}</h3>
           {loading && <small role="status">{pending ? '正在刷新…' : '正在加载邀请列表…'}</small>}

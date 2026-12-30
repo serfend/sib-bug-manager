@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { setTimeout as wait } from 'node:timers/promises'
+import { setImmediate as tick, setTimeout as wait } from 'node:timers/promises'
 import { startService } from '../../api/service.mjs'
 import { isolated, temporaryCluster } from '../fixtures/postgres-cluster.mjs'
 
@@ -131,6 +131,64 @@ async function exercise(t, postgres = false) {
 
 test('SQLite: verified, private reminders follow only committed changes and active accounts', exercise)
 test('PostgreSQL: shared SMTP settings and verification, only the writer sends', isolated, (t) => exercise(t, true))
+
+test('owner invitations are not mail subscriptions; only verified, opted-in assignments notify', async (t) => {
+  const inbox = []
+  const server = await startService({
+    port: 0, filename: ':memory:', mailKeyHex: '14'.repeat(32),
+    sendMail: async (_, message) => { inbox.push(message) },
+  })
+  t.after(() => server.close())
+  const admin = client(server)
+  const guest = client(server)
+  await guest.call('mail/availability', undefined, 401)
+  const self = await admin.register('admin')
+  assert.deepEqual(await admin.call('mail/availability'), { available: false })
+  const invite = { project: 1, role: '开发工程师', name: '小宇', login: 'login@example.test' }
+  const { code } = await admin.call('admin/invites', invite)
+  assert.equal((await admin.call('workspace')).members.length, 1)
+  const { member: owner } = await guest.call('auth/register', { code, password: 'test-login-password' })
+  await guest.call('admin/invites', invite, 403)
+  assert.deepEqual((await admin.call('workspace')).members.find((m) => m.id === owner).projects, [1])
+  const create = async () => (await admin.call('changes', {
+    kind: 'create', project: 1, fields: { title: '受限缺陷', owner },
+  })).result
+  await create()
+  await admin.call('admin/mail', { ...config, password, enabled: true })
+  assert.deepEqual(await guest.call('mail/availability'), { available: true })
+  await create()
+  await guest.call('mail/code', { email })
+  assert.equal(inbox.length, 1)
+  const token = inbox.pop().text.match(/\d{6}/)[0]
+  await guest.call('mail', { ...preferences, assigned: false, code: token })
+  await create()
+  await tick()
+  assert.deepEqual(inbox, [])
+  await guest.call('mail', preferences)
+  assert.deepEqual(await admin.call('mail/availability'), { available: true })
+  const id = await create()
+  const reminder = {
+    to: email, subject: 'SibTrack · SIB-' + id + ' 已指派给你',
+    text: 'SIB-' + id + ' 已指派给你\n\n查看缺陷：' + config.origin + '/team#' + id,
+  }
+  await tick()
+  assert.deepEqual(inbox, [reminder])
+  const edit = (rev, owner) => admin.call('changes', {
+    kind: 'edit', targets: [{ id, rev }], fields: { owner },
+  })
+  await edit(1, owner)
+  await edit(1, self)
+  await tick()
+  assert.deepEqual(inbox, [reminder])
+  await edit(2, owner)
+  await tick()
+  assert.deepEqual(inbox, [reminder, reminder])
+  await admin.call('admin/mail', { ...config, revision: 1, enabled: false })
+  assert.deepEqual(await guest.call('mail/availability'), { available: false })
+  await create()
+  await tick()
+  assert.equal(inbox.length, 2)
+})
 
 test('verification codes expire, have a persistent attempt limit and cannot be replayed after unlinking', async (t) => {
   let code

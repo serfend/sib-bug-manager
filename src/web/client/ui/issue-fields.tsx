@@ -9,6 +9,7 @@ import { canCollaborate } from '../../../shared/permissions.mjs'
 import { useApp, type Field, type FilterField, type Issue } from '../core/workspace'
 import { sampleFilterOptions } from '../features/issues/views.mjs'
 import { MenuItem, Popup } from './controls'
+import { OwnerPicker } from './owner-picker'
 import { Person } from './people'
 import './workflow-status.css'
 
@@ -153,23 +154,23 @@ export function Picker({
     return [...tagGroups(tags).flatMap(({ root, children }) => [root, ...children]),
       ...tags.filter((t) => historical(t) && (used.has(t.id) || t.id === value))].map((t) => t.id)
   }
+  const button = {
+    name: label || fields[field],
+    align,
+    className: className ?? (filter ? 'btn filter' + (value === undefined ? '' : ' chosen') : 'select'),
+    trigger: trigger ?? <>
+      {value === undefined ? fields[field] :
+        !filter && field === 'owner' && !value && project.defectProfile === 'gsx'
+          ? '请选择' : display(field, value, !filter)}
+      <ChevronDown size={14} />
+    </>,
+  }
+  // Keep invitations out of filters, quick edits and bulk actions.
+  if (field === 'owner' && !filter && trigger === undefined && value !== undefined && !choices) {
+    return <OwnerPicker key={project.id} button={button} options={options} value={value} onChange={onChange} />
+  }
   return (
-    <Popup
-      name={label || fields[field]}
-      align={align}
-      wide={field === 'reporter' || field === 'owner' ? 240 : undefined}
-      className={className ?? (filter ? 'btn filter' + (value === undefined ? '' : ' chosen') : 'select')}
-      trigger={
-        trigger ?? (
-          <>
-            {value === undefined ? fields[field] :
-              !filter && field === 'owner' && !value && project.defectProfile === 'gsx'
-                ? '请选择' : display(field, value, !filter)}
-            <ChevronDown size={14} />
-          </>
-        )
-      }
-    >
+    <Popup {...button} wide={field === 'reporter' || field === 'owner' ? 240 : undefined}>
       {(close) => (
         <>
           {filter && (
