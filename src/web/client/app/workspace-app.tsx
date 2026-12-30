@@ -45,7 +45,7 @@ import {
   chatHash, chatPage, momentsHash, momentsPage, myWork, profilePage, profileRoute, profileSections, type ProfileSection,
   systemManagement, systemLogs, menuManagement, teamToolsPage, toolManagement, userManagement, businessManagement, businessSettings,
   isAccountPage, isSystemPage, operationsManagement, permissionManagement,
-  menusHash,
+  departmentManagement, departmentsHash, menusHash,
   pages, pageTitle, personal, libraryPage, baselinePage, type JumpTarget, type PlanArrival,
 } from '../core/navigation'
 import { BrowseMemory, destination, useJourney } from '../core/journey'
@@ -89,6 +89,11 @@ const Chat = lazy(() => import('../features/chat/chat').catch(() => ({
 
 const searchPage = '全局搜索'
 const noticeIcons = { info: Info, success: CircleCheck, error: CircleAlert }
+const DepartmentManagement = lazy(() => import('../features/accounts/department-management').catch(() => ({
+  default: () => <div className="empty" role="alert">
+    部门管理加载失败<button className="link" onClick={() => location.reload()}>刷新页面</button>
+  </div>,
+})))
 const AccountManagement = lazy(() => import('../features/accounts/account-management').catch(() => ({
   default: () => <div className="empty" role="alert">
     页面加载失败<button className="link" onClick={() => location.reload()}>刷新页面</button>
@@ -189,6 +194,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     const route = profileRoute(location.hash)
     const first =
       location.hash === menusHash ? menuManagement :
+      location.hash === departmentsHash ? departmentManagement :
       location.hash === chatHash ? chatPage : location.hash === momentsHash ? momentsPage :
       pinned && !location.hash ? myWork : pages[1]
     return { screen: { ...destination(visibleProject(home).id, first), ...route },
@@ -258,6 +264,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       if (location.hash.startsWith('#invite=')) return location.reload()
       if (location.hash.startsWith('#project=')) return followProject()
       if (location.hash === menusHash) return write({ screen: destination(project.id, menuManagement) }, false, true)
+      if (location.hash === departmentsHash) return write({ screen: destination(project.id, departmentManagement) }, false, true)
       if (location.hash === momentsHash) return write({ screen: destination(project.id, momentsPage) }, false, true)
       if (location.hash === chatHash) return write({ screen: destination(project.id, chatPage) }, false, true)
       const route = profileRoute(location.hash)
@@ -679,6 +686,9 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               page === operationsManagement && isAdmin(user) ? <Operations actor={actor} /> :
               page === teamToolsPage ? <TeamTools key={user.id} /> :
               page === toolManagement && isAdmin(user) ? <TeamTools key={user.id} management /> :
+              page === departmentManagement && isAdmin(user) ? <Suspense fallback={<div role="status" className="empty">正在加载部门管理…</div>}>
+                <DepartmentManagement />
+              </Suspense> :
               isAccountPage(page) && isAdmin(user) ? (
                 <Suspense fallback={<div role="status" className="empty">正在加载{page}…</div>}>
                   <AccountManagement key={screen.id} users={page === userManagement} rows={rows} refresh={refresh}

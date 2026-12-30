@@ -76,6 +76,9 @@ export function businessEvent(path, { method, body, sibResult }) {
   if (method === 'POST') {
     if (path === 'changes') return change(data, sibResult)
     if (path === 'auth/profile') return ['成员', '修改用户资料', ref('成员', data.id)]
+    if (path === 'admin/departments') return ['成员', lookup({
+      create: '新增部门', update: '编辑部门', delete: '删除部门', assign: '调整成员部门',
+    }, data.action) ?? '修改部门', ref('部门', data.id)]
     if (path === 'auth/avatar') return ['成员', data.png === null ? '恢复默认头像' : '修改头像', ref('成员', data.id)]
     if (path === 'admin/roles') return ['成员', data.action === 'create' ? '新增角色' :
       data.action === 'delete' ? '删除角色' : '编辑角色', '']

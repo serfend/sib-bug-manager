@@ -1,5 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { chatHash, chatPage, menuManagement, menusHash, momentsHash, momentsPage, pageTitle, profileHash, profilePage,
+  departmentManagement, departmentsHash,
   type PlanArrival, type ProfileSection } from './navigation'
 import type { Filter, Review } from './workspace'
 
@@ -68,6 +69,7 @@ export function useJourney(start: () => Visit, main: RefObject<HTMLElement | nul
     const data = { journey: session.current, index }
     const url = next.selected ? '#' + next.selected :
       next.screen.page === menuManagement ? menusHash :
+      next.screen.page === departmentManagement ? departmentsHash :
       next.screen.page === momentsPage ? momentsHash :
       next.screen.page === chatPage ? chatHash :
       next.screen.page === profilePage ? profileHash(next.screen.profile) : location.pathname + location.search

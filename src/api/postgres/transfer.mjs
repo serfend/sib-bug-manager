@@ -12,6 +12,7 @@ import { nameError, validSharedView } from '../../shared/view-schema.mjs'
 import { issueCodec } from '../workspace/issue-codec.mjs'
 import { validStoredProfile } from '../workspace/defect-profile.mjs'
 import { readRoleCatalog, validRoleCatalog } from '../workspace/roles.mjs'
+import { validDepartmentCatalog } from '../workspace/departments.mjs'
 
 // Identifiers are fixed by the importer, never supplied as CLI arguments.
 function table(name, fields, rows, order, start) {
@@ -225,6 +226,10 @@ export function directorySources(sqlite) {
     throw Error('PostgreSQL: 角色配置或成员角色无效')
   }
   const menuCatalog = sqlite.prepare("SELECT data FROM workspace WHERE key='menuCatalog'").get()
+  const departments = sqlite.prepare("SELECT data FROM workspace WHERE key='departmentCatalog'").get()
+  if (departments && !validDepartmentCatalog(JSON.parse(departments.data), members)) {
+    throw Error('PostgreSQL: 部门配置无效')
+  }
   if (faults && faultCatalogError(JSON.parse(faults.data), new Set(byId.keys()))) {
     throw Error('PostgreSQL: 故障分类配置无效')
   }
@@ -302,6 +307,7 @@ export function directorySources(sqlite) {
     table('fault_catalog', 'singleton data', () => faults ? [{ singleton: true, data: faults.data }] : []),
     table('role_catalog', 'singleton data', () => roleCatalog ? [{ singleton: true, data: roleCatalog.data }] : []),
     table('menu_catalog', 'singleton data', () => menuCatalog ? [{ singleton: true, data: menuCatalog.data }] : []),
+    table('department_catalog', 'singleton data', () => departments ? [{ singleton: true, data: departments.data }] : []),
     table('members', 'id name role workspace readOnly issueRules avatar', () =>
       members.map((m) => ({ ...m, workspace: m.workspace === true, avatar: m.avatar ?? null,
         readOnly: m.readOnly ?? null, issueRules: m.issueRules ?? null })), 'id', 100001),

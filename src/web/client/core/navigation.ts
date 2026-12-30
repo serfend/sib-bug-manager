@@ -28,8 +28,10 @@ export const operationsManagement = '运维管理'
 export const isSystemPage = (name: string) =>
   name === menuManagement || name === systemLogs || name === toolManagement || name === operationsManagement
 export const userManagement = '用户管理'
+export const departmentManagement = '部门管理'
+export const departmentsHash = '#departments'
 export const permissionManagement = '权限管理'
-export const isAccountPage = (name: string) => name === userManagement || name === permissionManagement
+export const isAccountPage = (name: string) => name === userManagement || name === departmentManagement || name === permissionManagement
 export const businessManagement = '业务管理'
 export const businessSettings = '业务配置'
 export type JumpTarget =

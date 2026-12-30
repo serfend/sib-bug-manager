@@ -43,7 +43,7 @@ test('collaboration data survives team import, re-login and undo after retest', 
   delete process.env.SIB_SETUP_KEY
   delete process.env.SIB_ATTACHMENT_ROOT
   const source = await startService({ filename: base, port: 0 })
-  let actor, expected, views, profile
+  let actor, expected, views, profile, departments
   try {
     const call = request(source)
     const change = (input) => call('changes', { project: 1, ...input })
@@ -55,6 +55,9 @@ test('collaboration data survives team import, re-login and undo after retest', 
     const { member } = await request(source)('auth/register', { ...viewer, code })
     profile = await call('auth/profile', { actor, id: member, rev: 0,
       fields: { department: '研发', position: '测试', email: 'work@example.org', phone: '', bio: '' } })
+    const root = await call('admin/departments', { actor, action: 'create', rev: 0, name: '技术中心' })
+    departments = (await call('admin/departments', { actor, action: 'create', rev: root.rev,
+      name: '研发', parentId: root.id, managerId: member })).items
     await call('auth/avatar', { actor, id: member, base: null, png: avatarPng })
     await change({ kind: 'testLibrary', action: 'access', member, access: 'none', rev: 0 })
     await change({ kind: 'testLibrary', action: 'save', fields: {
@@ -96,6 +99,8 @@ test('collaboration data survives team import, re-login and undo after retest', 
     }
     await rejectChange("UPDATE workspace SET data='[]' WHERE key='roleCatalog'", /角色配置/)
     damaged.prepare("UPDATE workspace SET data=? WHERE key='roleCatalog'").run(JSON.stringify(expected.roleCatalog))
+    await rejectChange(`UPDATE workspace SET data=json_set(data,'$.items[0].parentId',2) WHERE key='departmentCatalog'`, /部门配置/)
+    damaged.prepare("UPDATE workspace SET data=? WHERE key='departmentCatalog'").run(JSON.stringify({ rev: 2, items: departments }))
     await rejectChange("UPDATE issues SET extra=json_remove(extra,'$.duplicateSources') WHERE id=2", /归并/)
     damaged.prepare("UPDATE issues SET extra=json_set(extra,'$.duplicateSources',json('[1]')) WHERE id=2").run()
     await rejectChange('UPDATE step_evidence SET run=2', /执行历史/)
@@ -122,6 +127,7 @@ test('collaboration data survives team import, re-login and undo after retest', 
     await call('admin/user-status', { actor, id: account.id, disabled: false })
     const { member } = await other('auth/login', viewer)
     assert.deepEqual((await other('auth/profile?id=' + member)).profile, profile)
+    assert.deepEqual((await call('admin/departments')).items, departments)
     const version = expected.members.find((m) => m.id === member).avatar
     assert.equal(await other('avatars/' + member + '/' + version), Buffer.from(avatarPng, 'base64').toString())
     const mine = { 'x-sib-actor': String(actor) }

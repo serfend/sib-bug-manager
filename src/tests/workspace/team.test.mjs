@@ -479,6 +479,73 @@ test('PostgreSQL: directly adding project members is atomic and preserves existi
   await addProjectMembers(clients(service))
 })
 
+async function departments(client) {
+  const admin = client(), dev = client()
+  const { member: actor } = await admin('auth/register', owner)
+  const { code } = await admin('admin/invites', { project: 1, role: '开发工程师' })
+  const { member: id } = await dev('auth/register', { login: 'dev', name: '林晓', password, code })
+  const path = 'admin/departments'
+  const change = (input, status = 200) => admin(path, { actor, ...input }, status)
+  const create = { action: 'create', rev: 0, name: '研发中心', managerId: actor }
+  await client()(path, undefined, 401)
+  await dev(path, undefined, 403)
+  await dev(path, { ...create, actor: id }, 403)
+  await change({ ...create, actor: id }, 409)
+  await change({ ...create, name: '   ' }, 400)
+  await change({ ...create, name: 'a'.repeat(41) }, 400)
+  await change({ ...create, managerId: 99 }, 400)
+  const fields = { department: '研发中心', position: '开发', email: 'work@example.org', phone: '', bio: '个人简介' }
+  await dev('auth/profile', { actor: id, id, rev: 0, fields })
+  const root = await change(create)
+  assert.equal(root.accounts[1].department, fields.department)
+  assert.ok(!JSON.stringify(root).includes(fields.email))
+  await change({ ...create, name: '新部门' }, 409)
+  await change({ ...create, rev: root.rev }, 409)
+  const child = await change({ action: 'create', name: '移动端组', parentId: root.id, rev: root.rev })
+  const update = { action: 'update', rev: child.rev, id: root.id, name: '产品研发部' }
+  await change({ ...update, parentId: root.id }, 400)
+  await change({ ...update, parentId: child.id }, 400)
+  await change({ ...update, parentId: 999 }, 400)
+  const renamed = await change(update)
+  const mine = 'auth/profile?id=' + id
+  const { profile } = await dev(mine)
+  assert.deepEqual(profile, { ...fields, rev: 2, updated: profile.updated, department: update.name })
+  await dev('auth/profile', { actor: id, id, rev: 1, fields }, 409)
+  const assign = { action: 'assign', rev: renamed.rev, id: child.id }
+  await change({ ...assign, members: [{ id: actor, rev: 0 }, { id, rev: 1 }] }, 409)
+  assert.equal((await admin('auth/profile?id=' + actor)).profile, null)
+  const moved = await change({ ...assign, members: [{ id: actor, rev: 0 }, { id, rev: 2 }] })
+  assert.deepEqual(moved.accounts.map(a => a.department), ['移动端组', '移动端组'])
+  assert.equal((await dev(mine)).profile.email, fields.email)
+  assert.deepEqual((await admin(path)).items, moved.items)
+  for (const result of [await dev('sync'), await admin('workspace'), await admin('admin/logs?stream=business')]) {
+    assert.ok(!JSON.stringify(result).includes('移动端组'))
+  }
+  await change({ action: 'delete', rev: moved.rev, id: root.id }, 409)
+  await change({ action: 'delete', rev: moved.rev, id: child.id }, 409)
+  const cleared = await change({ action: 'assign', rev: moved.rev, id: 0,
+    members: moved.accounts.map(({ id, rev }) => ({ id, rev })) })
+  assert.equal((await dev(mine)).profile.department, '')
+  const remaining = await change({ action: 'delete', rev: cleared.rev, id: child.id })
+  assert.equal(remaining.items.length, 1)
+  await change({ action: 'delete', rev: remaining.rev, id: root.id })
+  assert.deepEqual((await admin(path)).items, [])
+}
+
+test('SQLite: department hierarchy and atomic private profile updates', async t => {
+  await departments(await fixture(t))
+})
+
+test('PostgreSQL: department hierarchy and atomic private profile updates', isolated, async t => {
+  const { url } = await temporaryCluster(t)
+  const service = await startService({ teamPostgresUrl: url, port: 0 })
+  try {
+    await departments(clients(service))
+  } finally {
+    await service.close()
+  }
+})
+
 async function userProfiles(client) {
   const admin = client(), dev = client()
   const { member: actor } = await admin('auth/register', owner)

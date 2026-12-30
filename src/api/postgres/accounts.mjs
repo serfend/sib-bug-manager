@@ -1,5 +1,6 @@
 import { assignable, roles } from '../../shared/permissions.mjs'
 import { changeRole } from '../workspace/roles.mjs'
+import { changeDepartment, departmentDirectory } from '../workspace/departments.mjs'
 import { checkIdentityAvailable, inviteAccess, projectInvitees } from '../workspace/invites.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 import { loginPage, loginValues, revokeQuery, sessionValues } from '../workspace/login-activity.mjs'
@@ -7,6 +8,11 @@ import { current, founder, members, projects, requireSession, roleCatalog, teamW
 
 const initialized = async (tx) => !!await tx.one('SELECT 1 FROM accounts LIMIT 1')
 const users = (tx) => tx.all('SELECT member AS id,login,disabled FROM accounts ORDER BY member')
+async function departmentData(tx) {
+  const saved = await tx.one('SELECT data FROM department_catalog')
+  const rows = await tx.all('SELECT member AS id,login,disabled,profile FROM accounts ORDER BY member')
+  return { catalog: saved ? JSON.parse(saved.data) : { rev: 0, items: [] }, rows }
+}
 const invite = (tx, digest) =>
   tx.one('SELECT * FROM invites WHERE digest=$1 AND expires>$2', [digest, Date.now()])
 
@@ -210,6 +216,27 @@ export function postgresAccounts(db) {
     },
     revoke(digest, id) {
       return admin(digest, (tx) => tx.query('DELETE FROM invites WHERE id=$1', [id]))
+    },
+    departments(digest) {
+      return db.read(async tx => {
+        check((await requireSession(tx, digest)).role === roles[0], '需要管理员权限', 403)
+        const { catalog, rows } = await departmentData(tx)
+        return departmentDirectory(catalog, rows)
+      })
+    },
+    changeDepartment(digest, input) {
+      return admin(digest, async tx => {
+        const { catalog, rows } = await departmentData(tx)
+        const next = changeDepartment(catalog, rows, input)
+        await tx.query(`INSERT INTO department_catalog(data) VALUES ($1)
+          ON CONFLICT (singleton) DO UPDATE SET data=excluded.data`, [JSON.stringify(next.catalog)])
+        if (next.changed.length) {
+          await tx.query(`UPDATE accounts a SET profile=changes.profile
+            FROM jsonb_to_recordset($1::jsonb) AS changes(id int, profile jsonb) WHERE a.member=changes.id`,
+            [JSON.stringify(next.changed.map(({ id, profile }) => ({ id, profile })))])
+        }
+        return next.result
+      })
     },
     changeRole(digest, input) {
       return admin(digest, async (tx) => {

@@ -342,6 +342,15 @@ export function installAccounts(router, store, broadcast, updates) {
     res.set('Cache-Control', 'no-store')
     res.json(await accounts.users(req.sibSession))
   })
+  router.get('/api/admin/departments', async (req, res) => {
+    res.set('Cache-Control', 'no-store')
+    res.json(await accounts.departments(req.sibSession))
+  })
+  router.post('/api/admin/departments', async (req, res) => {
+    res.set('Cache-Control', 'no-store')
+    check(req.body.actor === req.sibActor.id, '登录身份已变化，请刷新页面', 409)
+    res.json(await accounts.changeDepartment(req.sibSession, req.body))
+  })
   router.post('/api/admin/project-members', async (req, res) => {
     const { actor, project, ids } = req.body
     const validId = (id) => Number.isSafeInteger(id) && id > 0 && id <= 2_147_483_647

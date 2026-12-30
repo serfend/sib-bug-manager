@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { roles } from '../../shared/workspace.mjs'
 import { assignable, isAdmin } from '../../shared/permissions.mjs'
 import { changeRole } from '../workspace/roles.mjs'
+import { changeDepartment, departmentDirectory } from '../workspace/departments.mjs'
 import { ownerIds } from '../../shared/issue-owners.mjs'
 import { checkIdentityAvailable, inviteAccess, projectInvitees } from '../workspace/invites.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
@@ -72,6 +73,13 @@ export function sqliteAccounts({ db, getMembers, getFounder, getRoleCatalog, tra
     check(current(digest)?.role === roles[0], '需要管理员权限', 403)
     return db.prepare('SELECT member AS id,login,disabled FROM accounts ORDER BY member').all()
       .map(({ id, login, disabled }) => ({ id, login, disabled: !!disabled }))
+  }
+  function departmentData(digest) {
+    check(current(digest)?.role === roles[0], '需要管理员权限', 403)
+    const saved = db.prepare("SELECT data FROM workspace WHERE key='departmentCatalog'").get()
+    const rows = db.prepare('SELECT member AS id,login,disabled,profile FROM accounts ORDER BY member').all()
+    for (const row of rows) if (row.profile) row.profile = JSON.parse(row.profile)
+    return { catalog: saved ? JSON.parse(saved.data) : { rev: 0, items: [] }, rows }
   }
   function record(id, info, result) {
     const { values, cutoff } = loginValues(id, info, result)
@@ -200,6 +208,22 @@ export function sqliteAccounts({ db, getMembers, getFounder, getRoleCatalog, tra
       })
     },
     users,
+    departments(digest) {
+      return transaction(() => {
+        const { catalog, rows } = departmentData(digest)
+        return departmentDirectory(catalog, rows)
+      })
+    },
+    changeDepartment(digest, input) {
+      return transaction(() => {
+        const { catalog, rows } = departmentData(digest)
+        const next = changeDepartment(catalog, rows, input)
+        set('departmentCatalog', next.catalog)
+        const update = db.prepare('UPDATE accounts SET profile=? WHERE member=?')
+        for (const row of next.changed) update.run(JSON.stringify(row.profile), row.id)
+        return next.result
+      })
+    },
     addProjectMembers(digest, project, ids) {
       transaction(() => {
         const accounts = users(digest)
