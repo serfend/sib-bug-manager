@@ -1,5 +1,5 @@
 import { lazy, Suspense, useLayoutEffect, useState, useRef } from 'react'
-import { flushSync } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { AtSign, BellRing, ChevronLeft, ChevronRight, Link, MessagesSquare, Pencil, Send, Star } from 'lucide-react'
 import { canMove, issueKey } from '../../../../shared/workspace.mjs'
 import { sourceKey, sourceTypes } from '../../../../shared/defect-sources.mjs'
@@ -9,6 +9,7 @@ import { assignmentFields } from '../../../../shared/transfer-presets.mjs'
 import { OwnerPicker } from '../../ui/owner-picker'
 import { relative, stamp } from '../../core/time'
 import { targets, useApp, type Issue, type Review } from '../../core/workspace'
+import { ChunkSkeleton } from '../../ui/chunk-skeleton'
 import { IconButton, Modal, Popup, SelectionGroup } from '../../ui/controls'
 import { display, fields, Picker, Priority } from '../../ui/issue-fields'
 import { MemberMenu } from '../../ui/member-picker'
@@ -25,7 +26,11 @@ import { PlanArchive, type PlanDraft } from './plan-archive'
 import { TicketProgress } from './ticket-progress'
 import { modelLabel } from './product-model'
 
-const ForwardIssue = lazy(() => import('../chat/forward-issue'))
+const ForwardIssue = lazy(() => import('../chat/forward-issue').catch(() => ({
+  default: ({ close }: { close: () => void }) => <Modal title="发送到会话" small close={close}>
+    <div role="alert">转发功能加载失败，请保存草稿后刷新页面。</div>
+  </Modal>,
+})))
 
 function Neighbors({ id, review, busy, leave }: {
   id: number; review: Review; busy: boolean; leave: () => boolean
@@ -214,7 +219,13 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
             <MessagesSquare size={15} />发送到会话
           </button>}
       </div>
-      {sharing && <Suspense fallback={null}><ForwardIssue issue={i} close={() => share(false)} /></Suspense>}
+      {sharing && createPortal(<Suspense fallback={
+        <Modal title="发送到会话" small close={() => share(false)}>
+          <ChunkSkeleton label="会话列表" layout="people" />
+        </Modal>
+      }>
+        <ForwardIssue issue={i} close={() => share(false)} />
+      </Suspense>, document.body)}
       <h2 className="issue-title">{i.title}</h2>
       <div className="byline">
         <MemberAvatar member={reporter} size={20} />

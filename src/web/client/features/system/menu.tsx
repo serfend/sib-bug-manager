@@ -9,6 +9,7 @@ import {
 import type { MenuEntry } from '../../../../shared/workspace-types'
 import { toolLinkError } from '../../../../shared/team-tools.mjs'
 import type { Workspace } from '../../core/workspace'
+import { ChunkSkeleton } from '../../ui/chunk-skeleton'
 
 const icons: Record<string, LucideIcon> = {
   我的工作台: ListTodo, 项目架构: ProjectMap, 朋友圈: Aperture, 团队工具: Wrench, 业务管理: BriefcaseBusiness, 项目关系: FolderTree,
@@ -32,7 +33,7 @@ const MenuPage = lazy(() => import('./menu-management').catch(() => ({
 })))
 
 export function MenuManagement(props: { data: Workspace; refresh: () => Promise<void>; embedded?: boolean }) {
-  return <Suspense fallback={<div role="status" className="empty">正在加载菜单管理…</div>}>
+  return <Suspense fallback={<ChunkSkeleton label="菜单管理" embedded={props.embedded} />}>
     <MenuPage {...props} />
   </Suspense>
 }
@@ -44,7 +45,7 @@ const Monitor = lazy(() => import('./operations').catch(() => ({
 })))
 
 export function Operations({ actor, embedded }: { actor: number; embedded?: boolean }) {
-  return <Suspense fallback={<div role="status" className="empty">正在加载运维管理…</div>}>
+  return <Suspense fallback={<ChunkSkeleton label="运维管理" layout="report" embedded={embedded} />}>
     <Monitor actor={actor} embedded={embedded} />
   </Suspense>
 }
@@ -56,7 +57,7 @@ const LogPage = lazy(() => import('./system-logs').catch(() => ({
 })))
 
 export function SystemLogs({ data, embedded }: { data: Workspace; embedded?: boolean }) {
-  return <Suspense fallback={<div role="status" className="empty">正在加载系统日志…</div>}>
+  return <Suspense fallback={<ChunkSkeleton label="系统日志" embedded={embedded} />}>
     <LogPage data={data} embedded={embedded} />
   </Suspense>
 }

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useId, useRef, useState } from 'react'
 import { Activity, Wrench, Zap } from 'lucide-react'
 import { currentOutput, generalAttachment } from '../../../../shared/attachments.mjs'
+import { ChunkSkeleton } from '../../ui/chunk-skeleton'
 import type { AttachmentKind } from './attachment-inputs'
 import './measurement-toolbar.css'
 
@@ -45,7 +46,7 @@ export function MeasurementToolbar({ disabled, add }: {
         ))}
       </div>
       {panel && <div id={id} className="measurement-panel">
-        <Suspense fallback={<small role="status">正在加载…</small>}>
+        <Suspense fallback={<ChunkSkeleton label={panel.key === 'tools' ? '数据工具' : '测量图表'} layout="tool" />}>
           {(panel.key === 'tools' || panel.file) &&
             <div hidden={panel.key !== 'tools'}>
               <DataTools disabled={disabled} close={close} plot={(key, file) => show({ key, file })} />

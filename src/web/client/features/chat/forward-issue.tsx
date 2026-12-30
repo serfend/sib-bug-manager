@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { Bug, Check, Search, Send } from 'lucide-react'
 import { issueKey } from '../../../../shared/workspace.mjs'
 import { useApp, type Issue } from '../../core/workspace'
@@ -56,7 +55,7 @@ export default function ForwardIssue({ issue, close }: { issue: Issue; close: ()
       wait(false)
     }
   }
-  return createPortal(<Modal title="发送到会话" small close={() => { if (!busy) close() }} footer={<>
+  return <Modal title="发送到会话" small close={() => { if (!busy) close() }} footer={<>
     <button className="btn" disabled={busy} onClick={close}>取消</button>
     <button className="btn primary" disabled={busy || !target} onClick={send}>
       <Send size={15} />{busy ? '正在发送…' : '发送'}
@@ -84,5 +83,5 @@ export default function ForwardIssue({ issue, close }: { issue: Issue; close: ()
       </label>
       {error && <div className="chat-invite-error" role="alert">{error}</div>}
     </div>
-  </Modal>, document.body)
+  </Modal>
 }

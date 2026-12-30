@@ -8,6 +8,7 @@ import { pages, pageTitle } from '../core/navigation'
 import { MemberAccess } from '../features/accounts/members'
 import { Metrics } from '../features/analytics/metrics'
 import { Subprojects, type SubprojectProps } from '../features/projects/subprojects'
+import { ChunkSkeleton } from '../ui/chunk-skeleton'
 import { Priority, Status } from '../ui/issue-fields'
 import { IssueOwners } from '../ui/people'
 import { ProjectHeading } from '../ui/project-heading'
@@ -92,7 +93,7 @@ export function ProjectPages({ page, show, rows, openIssues, jump, position }: S
         </>
       )}
       {(page === '版本管理' || page === '统计分析') &&
-        <Suspense fallback={<div role="status" className="empty">正在加载分析数据…</div>}>
+        <Suspense fallback={<ChunkSkeleton label={pageTitle(page)} layout={page === '版本管理' ? 'table' : 'report'} embedded />}>
           <Reports release={page === '版本管理'} jump={jump} position={position} />
         </Suspense>}
       {page === '团队成员' && <MemberAccess rows={rows} />}

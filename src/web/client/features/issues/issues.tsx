@@ -45,6 +45,7 @@ import { downloadCsv } from '../../core/csv'
 import { productModelText } from '../../../../shared/product-model.mjs'
 import { relative, stamp } from '../../core/time'
 import { targets, useApp, type Filter, type FilterField, type Issue, type Field } from '../../core/workspace'
+import { ChunkSkeleton } from '../../ui/chunk-skeleton'
 import { IconButton, MenuItem, Popup, SelectionGroup } from '../../ui/controls'
 import { display, fields, Picker } from '../../ui/issue-fields'
 import { OwnerPicker } from '../../ui/owner-picker'
@@ -150,13 +151,13 @@ export function Issues({ page, initial, create, arrival }: {
   const scoped = useMemo(() => plan ? issues.filter((i) => testLinksOf(i).some((l) => l.planId === plan.id)) : [],
     [issues, plan])
   if (page === responsePage) return (
-    <Suspense fallback={<div className="empty" role="status">正在加载响应效率…</div>}>
+    <Suspense fallback={<ChunkSkeleton label={page} layout="report" />}>
       <ResponseReport create={() => create()}><IssueScopes page={page} /></ResponseReport>
     </Suspense>
   )
   if (!planPages.includes(page)) return <IssueList model={model} issues={issues} create={() => create()} />
   return (
-    <Suspense fallback={<div className="empty" role="status">正在加载测试计划…</div>}>
+    <Suspense fallback={<ChunkSkeleton label={page} />}>
       <TestPlans page={page} plan={plan} issues={scoped} create={create} select={model.selectPlan}
         arrival={arrival} saved={!!model.activeId}>
         {plan && <IssueList key={plan.id} model={model} issues={scoped} create={() => create({ planId: plan.id })} />}

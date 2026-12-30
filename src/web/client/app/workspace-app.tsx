@@ -63,6 +63,7 @@ import { MenuManagement, Operations, SystemLogs } from '../features/system/menu'
 import { useDesktop } from '../features/notifications/desktop'
 import type { Message } from '../features/notifications/message-center'
 import { relevance } from '../features/notifications/notifications.mjs'
+import { ChunkSkeleton } from '../ui/chunk-skeleton'
 import { IconButton, Popup, MenuItem, useLayer } from '../ui/controls'
 import { MotionSettings } from '../ui/motion'
 import { Avatar, MemberAvatar } from '../ui/people'
@@ -707,17 +708,17 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
           <UpdateNotice />
           <BrowseMemory.Provider value={screen.memory}>
           <main key={screen.id} ref={main} className={page === chatPage ? 'chat-stage' : undefined}>
-            {page === chatPage ? <Suspense fallback={<div className="empty" role="status">正在加载会话…</div>}>
+            {page === chatPage ? <Suspense fallback={<ChunkSkeleton label={menuLabel(page)} layout="chat" />}>
               <Chat key={project.id} chat={chat} memory={screen.memory} visible={!current && !modal && !mobile} />
             </Suspense> :
               page === myWork ? <Today key={screen.id} rows={rows} jump={jump} active={!current} memory={workMemory.get(screen)} /> :
-              page === momentsPage ? <Suspense fallback={<div className="empty" role="status">正在加载朋友圈…</div>}>
+              page === momentsPage ? <Suspense fallback={<ChunkSkeleton label={menuLabel(page)} layout="feed" />}>
                 <Moments key={actor} inbox={momentInbox} />
               </Suspense> :
               page === profilePage ? <PersonalProfile rows={rows} jump={jump} show={showDialog} online={online}
                 section={screen.profile} openSection={openProfile}
                 pinned={pinned} savingHome={savingHome} toggleHome={toggleHome} /> :
-              page === projectArchitecture ? <Suspense fallback={<div role="status" className="empty">正在加载项目架构…</div>}>
+              page === projectArchitecture ? <Suspense fallback={<ChunkSkeleton label={menuLabel(page)} layout="projects" />}>
                 <ProjectManagement rows={rows} browse={{ recent: recentProjects(), jump, menus }}
                   visit={(id, module) => {
                     const name = module ?? [...pages, chatPage].find(key => !disabled(key) && !menus.get(key)?.hidden)
@@ -726,7 +727,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                     enter(destination(id, name), true)
                   }} />
               </Suspense> :
-              page === projectManagement && isFounder(user) ? <Suspense fallback={<div role="status" className="empty">正在加载项目管理…</div>}>
+              page === projectManagement && isFounder(user) ? <Suspense fallback={<ChunkSkeleton label={menuLabel(page)} layout="projects" />}>
                 <ProjectManagement rows={rows} changeFor={changeFor} visit={(id) => jump({ kind: 'project', project: id })} />
               </Suspense> :
               page === businessSettings ? <BusinessManagement>
@@ -735,10 +736,10 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                   if (id !== project.id) changeProject(id, businessSettings)
                 }} />}
               </BusinessManagement> :
-              sourceType ? <Suspense fallback={<div className="empty" role="status">正在加载缺陷来源…</div>}>
+              sourceType ? <Suspense fallback={<ChunkSkeleton label={menuLabel(page)} layout="directory" />}>
                 <DefectSources key={screen.id} type={sourceType} title={menuLabel(page)} />
               </Suspense> :
-              page === transferPage ? <Suspense fallback={<div className="empty" role="status">正在加载转接预设…</div>}>
+              page === transferPage ? <Suspense fallback={<ChunkSkeleton label={menuLabel(page)} />}>
                 <TransferPresets key={actor + ':' + project.id} />
               </Suspense> :
               page === menuManagement && isAdmin(user) ? <MenuManagement data={data} refresh={refresh} /> :
@@ -746,11 +747,11 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               page === operationsManagement && isAdmin(user) ? <Operations actor={actor} /> :
               page === teamToolsPage ? <TeamTools key={user.id} /> :
               page === toolManagement && isAdmin(user) ? <TeamTools key={user.id} management /> :
-              page === departmentManagement && isAdmin(user) ? <Suspense fallback={<div role="status" className="empty">正在加载部门管理…</div>}>
+              page === departmentManagement && isAdmin(user) ? <Suspense fallback={<ChunkSkeleton label={menuLabel(page)} layout="directory" />}>
                 <DepartmentManagement />
               </Suspense> :
               isAccountPage(page) && isAdmin(user) ? (
-                <Suspense fallback={<div role="status" className="empty">正在加载{page}…</div>}>
+                <Suspense fallback={<ChunkSkeleton label={menuLabel(page)} />}>
                   <AccountManagement key={screen.id} users={page === userManagement} rows={rows} refresh={refresh}
                     visitPermissions={(id) => {
                       const next = destination(project.id, permissionManagement)
