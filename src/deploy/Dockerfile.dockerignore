@@ -4,6 +4,12 @@
 !src/deploy/scripts/setup.mjs
 !src/deploy/nginx/nginx.conf
 !release/backend/server.cjs
+!release/SibTrack-Server-*/server.cjs
+!release/SibTrack-Server-*/dist/index.html
+!release/SibTrack-Server-*/dist/version.json
+!release/SibTrack-Server-*/dist/config.js
+!release/SibTrack-Server-*/dist/sib.svg
+!release/SibTrack-Server-*/dist/assets/**
 !dist/index.html
 !dist/config.js
 !dist/sib.svg

@@ -4,8 +4,9 @@ async function check(origin, options) {
   const url = new URL(origin)
   assert.ok(['http:', 'https:'].includes(url.protocol) && url.href === url.origin + '/',
     'Expected an HTTP(S) origin without credentials, path or query')
-  assert.ok(options.every((arg) => ['--web', '--initialized'].includes(arg)),
-    'Usage: node check.mjs [origin] [--web] [--initialized]')
+  assert.ok(options.every((arg) => ['--web', '--signed', '--initialized'].includes(arg)),
+    'Usage: node check.mjs [origin] [--web] [--signed] [--initialized]')
+  const signed = options.includes('--signed')
 
   const signal = AbortSignal.timeout(5000)
   async function get(path, expected = 200) {
@@ -21,7 +22,7 @@ async function check(origin, options) {
   const health = await (await get('/api/health')).json()
   assert.equal(health.service, 'SibTrack')
   assert.equal(health.protocol, 1)
-  assert.equal(health.frontend, false, 'Expected the standalone backend')
+  assert.equal(health.frontend, signed, signed ? 'Expected the integrated server' : 'Expected the standalone backend')
   assert.equal(health.teamOnly, true, 'Expected an authenticated team service')
 
   // Unlike /api/health, auth/status reads the team database.
@@ -33,11 +34,18 @@ async function check(origin, options) {
   for (const path of ['/api/workspace', '/team/api/workspace']) {
     await (await get(path, 401)).body?.cancel()
   }
-  if (options.includes('--web')) {
+  if (signed || options.includes('--web')) {
     const page = await get('/team')
     assert.match(page.headers.get('content-type') || '', /^text\/html\b/)
     const html = await page.text()
     assert.match(html, /id="root"/, 'Missing team UI')
+    if (signed) {
+      const { version, baseVersion } = await (await get('/version.json')).json()
+      assert.match(baseVersion, /^\d+\.\d+\.\d+$/, 'Missing signed release version')
+      assert.match(version, /^\d+\.\d+\.\d+$/, 'Missing active version')
+      assert.ok(html.includes('<meta name="sib-version" content="' + version + '">'), 'Not serving the active signed UI')
+      await (await get('/team/api/admin/updates', 401)).body?.cancel()
+    }
     const entry = html.match(/src="(\/assets\/[^"]+\.js)"/)?.[1]
     assert.ok(entry, 'Missing built frontend entry')
     for (const path of ['/config.js', entry]) {

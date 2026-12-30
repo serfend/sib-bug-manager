@@ -1,14 +1,25 @@
 ARG NODE_IMAGE=node:22-bookworm-slim
 ARG NGINX_IMAGE=nginx:stable-alpine
 
-FROM ${NODE_IMAGE} AS api
+FROM ${NODE_IMAGE} AS server-base
 WORKDIR /srv/sibtrack
 # Docker copies this node-owned subdirectory into a new named volume.
 RUN install -d -o node -g node -m 0700 /var/lib/sibtrack/db
-COPY --chown=node:node release/backend/server.cjs src/deploy/scripts/check.mjs src/deploy/scripts/database.mjs src/deploy/scripts/setup.mjs ./
-USER node
+COPY --chown=node:node src/deploy/scripts/check.mjs src/deploy/scripts/database.mjs src/deploy/scripts/setup.mjs ./
 STOPSIGNAL SIGTERM
 CMD ["node", "--import", "./setup.mjs", "server.cjs"]
+
+FROM server-base AS api
+COPY --chown=node:node release/backend/server.cjs ./
+USER node
+
+FROM server-base AS signed
+ARG SIB_SERVER_VERSION
+COPY --chown=node:node release/SibTrack-Server-${SIB_SERVER_VERSION}/server.cjs ./
+COPY --chown=node:node release/SibTrack-Server-${SIB_SERVER_VERSION}/dist/ ./dist/
+# The packaged host writes .data/hot-updates beside dist. Only the volume is writable.
+RUN ln -s /var/lib/sibtrack/db .data
+USER node
 
 FROM ${NGINX_IMAGE} AS web
 COPY --chown=nginx:nginx src/deploy/nginx/nginx.conf /etc/nginx/nginx.conf

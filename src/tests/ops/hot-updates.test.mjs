@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { promisify } from 'node:util'
 import { gzipSync } from 'node:zlib'
 import { magic, readWebPackage } from '../../api/hot-package.mjs'
 import { openUpdates } from '../../api/hot-updates.mjs'
@@ -79,8 +81,11 @@ test('only the founder can switch verified pages; config, loaded chunks and reco
   }
   const password = 'Test-only-passphrase'
   const page = async url => (await fetch(service.url + url)).text()
+  const checkSigned = () => promisify(execFile)(process.execPath,
+    [join(import.meta.dirname, '../../deploy/scripts/check.mjs'), service.url, '--signed', '--initialized'])
   try {
     const owner = await request('auth/register', { name: 'Owner', login: 'owner', password, project: 'Demo' })
+    await checkSigned()
     const { code } = await request('admin/invites', { role: '观察员', project: 1 }, owner)
     const member = await request('auth/register', { name: 'User', login: 'user', password, code })
     const endpoint = 'admin/updates'
@@ -94,6 +99,7 @@ test('only the founder can switch verified pages; config, loaded chunks and reco
     const form = { current: base.version, token: review.token }
     const applied = await request(endpoint + '/apply', form, owner)
     assert.equal(applied.version, '1.0.10')
+    await checkSigned()
     await request(endpoint + '/apply', form, owner, 409)
     assert.equal(JSON.parse(await page('/version.json')).version, '1.0.10')
     assert.match(await page('/team'), /new\.js/)

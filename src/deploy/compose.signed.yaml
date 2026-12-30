@@ -1,0 +1,27 @@
+# Standalone alternative to compose.yaml: the signed host must serve the UI and API together.
+name: sibtrack
+
+services:
+  api:
+    extends:
+      file: compose.yaml
+      service: api
+    build:
+      target: signed
+      args:
+        SIB_SERVER_VERSION: ${SIB_SERVER_VERSION:?Set SIB_SERVER_VERSION to the full release version}
+    image: sibtrack-server:${SIB_RELEASE:-local}
+    ports:
+      - target: 18423
+        host_ip: 127.0.0.1
+        published: "${SIB_HTTP_PORT:-18080}"
+        protocol: tcp
+    healthcheck:
+      test: ["CMD", "node", "check.mjs", "http://127.0.0.1:18423", "--signed"]
+
+volumes:
+  data:
+
+secrets:
+  setup_key:
+    file: ${SIB_SETUP_FILE:-./secrets/setup-key}

@@ -15,6 +15,23 @@ Get-Credential -UserName $target -Message 'SibTrack SSH' | Export-Clixml .data/d
 
 `.data/deploy/` 不提交、不上传到服务器。SSH 账号与下文的应用初始化密钥相互独立。
 
+## 签名热更新部署
+
+要使用「系统更新」，请单独使用 `compose.signed.yaml`，不要叠加静态 Web 容器。它沿用原来的 `sibtrack_data` 数据卷和回环端口，由完整服务端同时提供网页和 API。下文默认的独立 API + Nginx 模式不提供签名热更新。
+
+用正式发布流程生成完整版本，部署工作区只需 `release/SibTrack-Server-<版本>/server.cjs`、同目录的 `dist/`（含 `version.json`）和 `src/deploy/` 中的部署文件。不要上传发布私钥、开发数据库或 Windows 运行时。在 `src/deploy/.env` 保留原密钥路径和项目名，设置 `COMPOSE_FILE=compose.signed.yaml`、`SIB_SERVER_VERSION=1.2.5`（替换为完整版本号）、唯一的 `SIB_RELEASE`，HTTPS 入口使用 `SIB_SECURE_COOKIE=1`。外层代理需将网页与 API 全部转发至同一个回环端口，并允许更新检查接口上传 16 MiB。
+
+先执行下文的密钥初始化或升级备份步骤。切换模式前用旧配置停止旧服务，保留卷和旧镜像，切勿同时运行两个写实例。新配置下在 `src/deploy/` 执行：
+
+```sh
+docker compose config --quiet
+docker compose build api
+docker compose up -d --no-build --pull never --wait --wait-timeout 90
+node scripts/check.mjs http://127.0.0.1:18080 --signed
+```
+
+已建队时检查加 `--initialized`。已应用的网页包保存在卷内 `db/hot-updates/`，容器重建时重新验签。SQLite 快照不含热更新包和邮箱密钥，请另行保管。后续只接受版本更高、发布密钥相同且服务端和桌面指纹匹配的网页包。
+
 ## 首次部署
 
 在干净的构建工作区执行，保留锁文件。使用默认 `src/web/public/config.js`，不要配置 `VITE_API_HOST` 或改写 `apiHost`。不需要构建桌面安装包。
