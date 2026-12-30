@@ -50,8 +50,22 @@ export function createTurn({ filename, host, logs }) {
   })
   let state = { revision: 0, active: local(), pending: null }
   if (!external && path && existsSync(path)) {
-    state = JSON.parse(readFileSync(path, 'utf8'))
-    if (state.active.automatic) state.active = local(undefined, state.active.port)
+    try {
+      state = JSON.parse(readFileSync(path, 'utf8'))
+      check(Number.isSafeInteger(state.revision) && state.revision >= 0 && state.active, '无效的中继配置')
+      for (const node of [state.active, state.pending].filter(Boolean)) {
+        validate(node.address, node.port)
+        check(['local', 'ssh', 'agent'].includes(node.kind) && /^[0-9a-f]{64}$/.test(node.secret) &&
+          ['127.0.0.1', '0.0.0.0'].includes(node.bind), '无效的中继配置')
+      }
+      if (state.active.automatic) state.active = local(undefined, state.active.port)
+    } catch {
+      // Don't overwrite a damaged configuration or prevent the rest of the API from starting.
+      const message = '中继配置文件不可用，请检查文件内容和读取权限后重启服务'
+      logs?.info('服务', message)
+      const unavailable = () => check(false, message, 503)
+      return { status: unavailable, change: unavailable, servers: () => [], close: async () => {} }
+    }
   }
   let server, starting, failed, switching, busy = false, closed = false
   const draining = new Map()
