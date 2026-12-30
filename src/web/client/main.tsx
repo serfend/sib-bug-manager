@@ -27,6 +27,7 @@ import './features/updates/updates.css'
 import './features/notifications/mail-settings.css'
 import './app/work-navigation.css'
 import './features/accounts/user-management.css'
+import './features/accounts/permission-management.css'
 import './ui/motion.css'
 
 function Root() {

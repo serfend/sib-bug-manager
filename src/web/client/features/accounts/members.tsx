@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, Check, Copy, FolderKanban, KeyRound, Layers, RotateCw, ShieldCheck, UserRoundCog, X } from 'lucide-react'
-import { accessLevel, canCollaborate, hasAccess, isAdmin, roles } from '../../../../shared/permissions.mjs'
+import { accessLevel, canCollaborate, hasAccess, isAdmin, libraryAccess, roles } from '../../../../shared/permissions.mjs'
 import { useApp, type Issue, type Member } from '../../core/workspace'
 import { userManagement } from '../../core/navigation'
 import { issueKey } from '../../../../shared/workspace.mjs'
 import { projectTree } from '../../../../shared/project-tree.mjs'
 import { IconButton, Modal } from '../../ui/controls'
 import { Avatar } from '../../ui/people'
-import { usePageGuard, useSubmission } from '../../core/draft-guard'
+import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
 import { request } from './session'
 import { AccessGuide, Level, RolePicker } from './role-picker'
 
@@ -250,7 +250,7 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
   const [busy, run] = useSubmission()
   const [error, report] = useState('')
   const [conflict, setConflict] = useState('')
-  usePageGuard(busy ? { busy } : undefined)
+  const [query, search] = useState('')
 
   function unchanged(member: Member) {
     if (!target || target.base.role !== member.role || !!target.base.workspace !== !!member.workspace) return false
@@ -266,16 +266,24 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
   const locked = busy || !!warning
   const blocked = target && !target.workspace
     ? rows.filter((i) => i.owner === target.id && i.state !== 3 && !hasAccess(target, i.project)) : []
-  const canSave = !!target && !locked && !blocked.length && !unchanged(target)
+  const modified = !!target && !unchanged(target)
+  const canSave = modified && !locked && !blocked.length
+  usePageGuard(target ? { busy, modified } : undefined)
+  const options = target?.source === directory ? target.options : projects
+  const retained = target && !target.workspace ? options.filter((p) =>
+    (target.base.workspace || target.base.projects.includes(p.id)) &&
+    !hasAccess(target, p.id) && libraryAccess(target, p) !== 'none') : []
+  const term = query.trim().toLowerCase()
 
   function begin(member: Member, options = projects) {
     const base = { role: member.role, projects: [...new Set(member.projects)], workspace: member.workspace }
     edit({ ...member, ...base, base, source: directory, options })
+    search('')
     setConflict('')
     report('')
   }
   function close() {
-    if (!busy) edit(undefined)
+    if (canDiscard({ busy, modified })) edit(undefined)
   }
   function reload() {
     if (!target || busy) return
@@ -347,7 +355,7 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
               保存后，该成员在所有授权项目中立即变为只读。已有缺陷不会自动转交，请另行安排负责人。
             </p>
           )}
-          <h3>可访问的项目</h3>
+          <h3>可访问的项目 <small>{target.workspace ? options.length : target.projects?.length ?? 0} / {options.length}</small></h3>
           <label className="grant-project grant-all">
             <input
               type="checkbox"
@@ -357,8 +365,12 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
             />
             整个工作区（含今后新建的项目）
           </label>
-          {projectTree(target.source === directory ? target.options : projects).map(({ project: p, depth }) => (
-            <label key={p.id} className="grant-project" style={{ marginLeft: Math.min(depth, 6) * 16 }}>
+          {options.length > 6 && <label className="permission-search">
+            <input type="search" aria-label="查找项目" placeholder="查找项目" value={query}
+              onChange={(e) => search(e.target.value)} />
+          </label>}
+          {projectTree(options).filter(({ project: p }) => p.name.toLowerCase().includes(term)).map(({ project: p, depth }) => (
+            <label key={p.id} className="grant-project" style={{ marginLeft: term ? 0 : Math.min(depth, 6) * 16 }}>
               <input
                 type="checkbox"
                 disabled={locked || target.workspace}
@@ -374,6 +386,10 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
               {p.name}
             </label>
           ))}
+          {term && !options.some((p) => p.name.toLowerCase().includes(term)) && <p>没有匹配的项目</p>}
+          {!!retained.length && <p className="warning" role="status">
+            移除项目后，仍可访问以下独立授权的用例库：{retained.map((p) => p.name).join('、')}。
+          </p>}
           {!target.workspace && !target.projects?.length && (
             <p className="warning">未分配项目，保存后将退出该成员的现有会话。</p>
           )}

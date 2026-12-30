@@ -13,6 +13,7 @@
   font-variant-numeric: tabular-nums;
 }
 .user-tabs .active small { background: var(--soft); color: var(--blue); }
+.user-tabs + [role=tabpanel] > .user-error:first-child { margin-top: 14px; }
 .user-filters {
   display: flex;
   gap: 10px;
@@ -220,8 +221,11 @@
   .user-filters .link { flex-basis: 100%; min-height: 26px; }
   .user-scope button { min-height: 26px; }
 }
-@container directory (max-width: 335px) {
+@container directory (max-width: 405px) {
   .user-tabs svg { display: none; }
-  .user-tabs, .user-tabs button { gap: 6px; }
+  .user-tabs { justify-content: space-between; gap: 6px; }
+}
+@container directory (max-width: 335px) {
+  .user-tabs small { display: none; }
   .user-filters select { font-size: 12px; }
 }

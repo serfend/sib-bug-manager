@@ -311,7 +311,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...input, actor: user.id,
-          project: input.kind === 'testLibrary' && input.action === 'save' ? input.project ?? project.id : project.id }),
+          project: input.kind === 'testLibrary' && (input.action === 'save' || input.action === 'access')
+            ? input.project ?? project.id : project.id }),
       })
       const response = await result.json()
       if (!result.ok) {

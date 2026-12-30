@@ -157,7 +157,7 @@ export type Change =
       result: '通过' | '驳回'; comment: string }
   | { kind: 'baseline'; action: 'complete'; baselineId: number; rev: number }
   | { kind: 'baseline'; action: 'plan'; baselineId: number; rev: number; name: string }
-  | { kind: 'testLibrary'; action: 'access'; member: number; access: LibraryAccess | 'inherit'; rev: number }
+  | { kind: 'testLibrary'; action: 'access'; project?: number; member: number; access: LibraryAccess | 'inherit'; rev: number }
   | { kind: 'testLibrary'; action: 'save'; project?: number; id?: number; version?: number; fields: LibraryFields }
   | { kind: 'testLibrary'; action: 'plan'; planId: number; rev: number; items: { id: number; version: number }[] }
   | { kind: 'testPlan'; action: 'create'; name: string; details?: TestPlanDetails }

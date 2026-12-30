@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import {
   Ban, ChevronLeft, ChevronRight, CircleCheck, FolderKanban, Layers, Mail, MailX,
   RotateCw, Search, ShieldCheck, UserPlus, UserRoundCog, UsersRound,
@@ -9,16 +9,22 @@ import { useBrowse } from '../../core/journey'
 import { usePageGuard, useSubmission } from '../../core/draft-guard'
 import { userManagement } from '../../core/navigation'
 import { useApp, type Issue, type Member } from '../../core/workspace'
-import { IconButton, Modal } from '../../ui/controls'
-import { Avatar } from '../../ui/people'
+import { IconButton, Modal, SelectionGroup } from '../../ui/controls'
 import { AssignmentLinks, InviteDialog, useMemberAccess, type Invite } from './members'
+import { PermissionManagement, type PermissionSelection } from './permission-management'
 import { Level } from './role-picker'
 import { request } from './session'
+import { LoginStatus, matchesUser, UserIdentity, type Account } from './user-identity'
 
-type Account = { id: number; login: string; disabled: boolean }
 type Confirmation = { member: Member; account: Account } | { invite: Invite; scope: string }
 const defaults = { query: '', role: '', scope: '', status: '', page: 1 }
 const pageSize = 20
+const tabs = [
+  { id: 'users', label: '全部用户', icon: UsersRound },
+  { id: 'permissions', label: '权限管理', icon: ShieldCheck },
+  { id: 'invites', label: '待接受邀请', icon: Mail },
+] as const
+type Tab = typeof tabs[number]['id']
 
 // Logins and account status are private to this screen, never part of workspace sync.
 function useAdminList<T>(path: string, revision: number) {
@@ -40,25 +46,15 @@ function useAdminList<T>(path: string, revision: number) {
   return { items, loading, error }
 }
 
-function UserIdentity({ member, account }: { member: Member; account?: Account }) {
-  const { user } = useApp()
-  return <div className="access-row user-identity" data-tone={member.id % 5}>
-    <Avatar member={member} size={36} />
-    <div className="grow">
-      <div><strong className="truncate" title={member.name}>{member.name}</strong>
-        {member.id === user.id && <small>我</small>}</div>
-      <small className="truncate" title={account?.login}>{account?.login ?? '#' + member.id}</small>
-    </div>
-  </div>
-}
-
-function UserDetails({ member, account, issues, close, edit }: {
-  member: Member; account?: Account; issues: Issue[]; close: () => void; edit: () => void
+function UserDetails({ member, account, issues, close, edit, permissions }: {
+  member: Member; account?: Account; issues: Issue[]; close: () => void; edit: () => void; permissions: () => void
 }) {
   const { projects } = useApp()
   const visible = projects.filter((p) => hasAccess(member, p.id))
-  return <Modal title="用户详情" small close={close} footer={!isAdmin(member) &&
-    <button className="btn primary" onClick={edit}><UserRoundCog size={16} />编辑权限</button>}>
+  return <Modal title="用户详情" small close={close} footer={<>
+    <button className="btn" onClick={permissions}><ShieldCheck size={16} />查看权限</button>
+    {!isAdmin(member) && <button className="btn primary" onClick={edit}><UserRoundCog size={16} />编辑权限</button>}
+  </>}>
     <UserIdentity member={member} account={account} />
     <div className="user-meta">{member.role}<Level role={member.role} />
       <span className="grow" />{account && <LoginStatus disabled={account.disabled} />}</div>
@@ -68,10 +64,6 @@ function UserDetails({ member, account, issues, close, edit }: {
     <h3>负责的未关闭缺陷 · {issues.length}</h3>
     {issues.length ? <AssignmentLinks issues={issues} /> : <small>暂无未关闭缺陷</small>}
   </Modal>
-}
-
-function LoginStatus({ disabled }: { disabled: boolean }) {
-  return <span className={'login-status' + (disabled ? ' disabled' : '')}>{disabled ? '已停用' : '正常'}</span>
 }
 
 function ConfirmAction({ action, count, close, reload }: {
@@ -119,8 +111,12 @@ function ConfirmAction({ action, count, close, reload }: {
 
 export default function UserManagement({ rows, refresh }: { rows: Issue[]; refresh: () => Promise<void> }) {
   const { directory, projects } = useApp()
-  const [invites, setInvites] = useBrowse('invites', false)
-  const [filters, setFilters] = useBrowse('userFilters', defaults)
+  const [tab, setTab] = useBrowse<Tab>('userTab', 'users')
+  const [selection, selectMember] = useBrowse<PermissionSelection>('permissionMember', { query: '', role: '' })
+  const userFilters = useBrowse('userFilters', defaults)
+  const inviteFilters = useBrowse('inviteFilters', defaults)
+  const invites = tab === 'invites'
+  const [filters, setFilters] = invites ? inviteFilters : userFilters
   const [revision, update] = useState(0)
   const [inviting, invite] = useState(false)
   const [confirmation, confirm] = useState<Confirmation>()
@@ -150,9 +146,9 @@ export default function UserManagement({ rows, refresh }: { rows: Issue[]; refre
   const term = query.trim().toLowerCase()
   const projectName = (id: number | null) => id === null ? '整个工作区' : names.get(id) ?? '项目 #' + id
   const active = pending.items?.filter((i) => i.expires > Date.now())
-  const matches = directory.filter((m) => {
+  const matches = tab !== 'users' ? [] : directory.filter((m) => {
     const account = accounts.get(m.id)
-    if (term && ![m.name, account?.login, '#' + m.id].some((s) => s?.toLowerCase().includes(term))) return false
+    if (!matchesUser(m, account, term)) return false
     if (role && m.role !== role) return false
     if (status && account?.disabled !== (status === 'disabled')) return false
     if (scope === 'workspace') return hasWorkspaceAccess(m)
@@ -173,11 +169,20 @@ export default function UserManagement({ rows, refresh }: { rows: Issue[]; refre
   function filter(values: Partial<typeof defaults>) {
     setFilters({ ...filters, page: 1, ...values })
   }
-  function switchList(next: boolean) {
-    if (next === invites) return
-    setInvites(next)
-    setFilters(defaults)
-    reload()
+  function switchTab(next: Tab) {
+    if (next === tab) return
+    setTab(next)
+    if (next === 'invites') reload()
+  }
+  function navigateTabs(e: KeyboardEvent<HTMLButtonElement>, index: number) {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.nativeEvent.isComposing) return
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 :
+      e.key === 'ArrowRight' ? (index + 1) % tabs.length :
+      e.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : undefined
+    if (next === undefined) return
+    e.preventDefault()
+    switchTab(tabs[next].id)
+    document.getElementById('tab-' + tabs[next].id)?.focus()
   }
   return <section className="user-management">
     <div className="heading">
@@ -186,12 +191,19 @@ export default function UserManagement({ rows, refresh }: { rows: Issue[]; refre
         onClick={() => { reload(); void refresh() }} />
       <button className="btn primary" onClick={() => invite(true)}><UserPlus size={16} />邀请用户</button>
     </div>
-    <div className="tabs user-tabs">
-      <button className={!invites ? 'active' : ''} aria-pressed={!invites} onClick={() => switchList(false)}>
-        <UsersRound size={16} />全部用户<small>{directory.length}</small></button>
-      <button className={invites ? 'active' : ''} aria-pressed={invites} onClick={() => switchList(true)}>
-        <Mail size={16} />待接受邀请<small>{active?.length ?? '·'}</small></button>
-    </div>
+    <SelectionGroup className="tabs user-tabs" role="tablist" aria-label={userManagement}>
+      {tabs.map(({ id, label, icon: Icon }, index) => <button key={id} id={'tab-' + id} role="tab"
+        aria-selected={tab === id} aria-controls={'panel-' + id} tabIndex={tab === id ? 0 : -1}
+        className={tab === id ? 'active' : ''} onClick={() => switchTab(id)} onKeyDown={(e) => navigateTabs(e, index)}>
+        <Icon size={16} />{label}
+        {id !== 'permissions' && <small>{id === 'users' ? directory.length : active?.length ?? '·'}</small>}
+      </button>)}
+    </SelectionGroup>
+    <div role="tabpanel" id={'panel-' + tab} aria-labelledby={'tab-' + tab}>
+    {tab === 'permissions' ? <>
+      {users.error && <div className="user-error" role="alert">登录信息{users.error}</div>}
+      <PermissionManagement accounts={accounts} selection={selection} select={selectMember} edit={begin} />
+    </> : <>
     <div className="user-filters">
       <label><Search size={16} /><input type="search" aria-label={invites ? '搜索邀请' : '搜索用户'}
         placeholder={invites ? '搜索项目或邀请编号' : '搜索姓名、登录账号或编号'}
@@ -281,9 +293,17 @@ export default function UserManagement({ rows, refresh }: { rows: Issue[]; refre
         <IconButton icon={ChevronRight} name="下一页" disabled={page === pages} onClick={() => filter({ page: page + 1 })} />
       </>}
     </div>}
+    </>}
+    </div>
     {inviting && <InviteDialog chooseProject close={() => { invite(false); reload() }} />}
     {selected && <UserDetails member={selected} account={accounts.get(selected.id)}
       issues={assignments.get(selected.id) ?? []} close={() => inspect(undefined)}
+      permissions={() => {
+        inspect(undefined)
+        selectMember({ id: selected.id, role: '', query: '' })
+        switchTab('permissions')
+        document.getElementById('tab-permissions')?.focus()
+      }}
       edit={() => { inspect(undefined); begin(selected) }} />}
     {confirmation && <ConfirmAction action={confirmation} close={() => confirm(undefined)} reload={reload}
       count={'member' in confirmation ? assignments.get(confirmation.member.id)?.length ?? 0 : 0} />}
