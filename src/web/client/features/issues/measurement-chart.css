@@ -1,0 +1,119 @@
+.measurement-chart {
+  --chart-accent: #ae620e;
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 8px 12px 12px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--body);
+  background: white;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+}
+.measurement-chart[data-kind='current'] {
+  --chart-accent: #087165;
+}
+.measurement-heading,
+.measurement-stats,
+.measurement-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.measurement-heading {
+  color: var(--chart-accent);
+  margin: -3px -6px -5px 0;
+}
+.measurement-source {
+  background: var(--subtle);
+  color: var(--blue);
+  padding: 8px 10px;
+  border: 1px dashed #c8d4e8;
+  border-radius: 6px;
+  gap: 3px 8px;
+  min-height: 40px;
+  white-space: normal;
+}
+.measurement-source:has(small) {
+  padding: 12px 8px;
+  flex-direction: column;
+}
+.measurement-source:has(small) span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+.measurement-source .truncate {
+  text-align: left;
+  color: var(--body);
+}
+.measurement-source small {
+  color: #53637b;
+}
+.measurement-source:hover:enabled,
+.measurement-source[data-dragging='true'] {
+  border-color: var(--blue);
+  background: var(--soft);
+}
+.measurement-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 86px;
+  gap: 8px;
+}
+.measurement-fields label {
+  min-width: 0;
+  font-size: 12px;
+}
+.measurement-fields select {
+  display: block;
+  width: 100%;
+  height: 34px;
+  padding: 0 6px;
+  margin-top: 4px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: white;
+  color: var(--ink);
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+.measurement-fields select:focus {
+  border-color: #7ca8ff;
+  box-shadow: 0 0 0 2px var(--soft);
+}
+.measurement-chart canvas {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+.measurement-stats {
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: #53637b;
+  overflow-wrap: anywhere;
+}
+.measurement-skipped {
+  color: #9c5800;
+}
+.measurement-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+@container (max-width: 380px) {
+  .measurement-fields {
+    grid-template-columns: minmax(0, 1fr) 82px;
+  }
+  .measurement-fields label:first-child {
+    grid-column: 1 / -1;
+  }
+  .measurement-actions .btn {
+    flex: 1;
+    padding: 0 7px;
+  }
+}

@@ -31,7 +31,7 @@ export function AttachmentInputs({
       add(Array.from(files), kindFor(e.target))
     }
     function dragOver(e: DragEvent) {
-      if (!e.dataTransfer?.types.includes('Files')) return
+      if (e.defaultPrevented || !e.dataTransfer?.types.includes('Files')) return
       e.preventDefault()
       const over = canDrop(e.target) && !busy
       e.dataTransfer.dropEffect = over ? 'copy' : 'none'
@@ -42,7 +42,7 @@ export function AttachmentInputs({
     }
     function drop(e: DragEvent) {
       drag(undefined)
-      if (!e.dataTransfer?.types.includes('Files')) return
+      if (e.defaultPrevented || !e.dataTransfer?.types.includes('Files')) return
       e.preventDefault()
       if (canDrop(e.target)) add(Array.from(e.dataTransfer.files), kindFor(e.target))
     }

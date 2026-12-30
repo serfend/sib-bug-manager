@@ -469,7 +469,7 @@ export function Editor({
             patch={(next) => set({ ...draft, ...next })} />}
           <TagField tags={tags} value={draft.tags} original={base?.tags} unavailable={unavailable} disabled={saving}
             onChange={(tags) => set({ ...draft, tags })} />
-          {!existing && <AttachmentPicker queue={queue} disabled={saving} stored={selectedFiles} />}
+          {!existing && <AttachmentPicker measurements queue={queue} disabled={saving} stored={selectedFiles} />}
         </div>
         <div className="issue-attributes">
           <fieldset

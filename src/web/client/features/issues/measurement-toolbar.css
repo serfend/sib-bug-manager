@@ -1,0 +1,46 @@
+.measurement-toolbar {
+  min-width: 0;
+  margin-bottom: 10px;
+}
+.measurement-switch {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 3px;
+  background: var(--subtle);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.measurement-switch button {
+  color: var(--body);
+  font-size: 13px;
+  font-weight: 500;
+  min-height: 34px;
+  border-radius: 5px;
+  gap: 6px;
+}
+.measurement-switch button svg {
+  color: var(--blue);
+}
+.measurement-switch [data-tool="current"] svg {
+  color: #087165;
+}
+.measurement-switch [data-tool="voltage"] svg {
+  color: #ae620e;
+}
+.measurement-switch button:enabled:hover,
+.measurement-switch button[aria-expanded="true"] {
+  background: white;
+  color: var(--ink);
+  box-shadow: 0 1px 4px #1a395d20;
+}
+.measurement-panel {
+  min-width: 0;
+  margin-top: 10px;
+}
+@media (max-width: 440px) {
+  .measurement-switch button {
+    font-size: 12px;
+    gap: 4px;
+    min-height: 38px;
+  }
+}

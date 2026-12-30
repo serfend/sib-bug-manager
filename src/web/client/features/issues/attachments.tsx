@@ -27,6 +27,7 @@ import { relative, stamp } from '../../core/time'
 import { useApp, type Issue } from '../../core/workspace'
 import { IconButton } from '../../ui/controls'
 import { AttachmentInputs, type AttachmentKind } from './attachment-inputs'
+import { MeasurementToolbar } from './measurement-toolbar'
 
 export type Attachment = {
   id: number
@@ -142,6 +143,7 @@ export function useAttachmentQueue() {
 
 export function AttachmentPicker({
   queue,
+  measurements = false,
   disabled = false,
   stored = [],
   limits = attachmentLimits,
@@ -150,6 +152,7 @@ export function AttachmentPicker({
   children,
 }: {
   queue: ReturnType<typeof useAttachmentQueue>
+  measurements?: boolean
   disabled?: boolean
   stored?: Pick<Attachment, 'size'>[]
   limits?: typeof attachmentLimits
@@ -166,10 +169,10 @@ export function AttachmentPicker({
   const total = [...stored, ...pending.map((p) => p.file)].reduce((n, file) => n + file.size, 0)
 
   function add(files: File[], kind: AttachmentKind) {
-    if (!files.length) return
+    if (!files.length) return false
     if (busy) {
       toast('附件暂不可用，请稍后重试')
-      return
+      return false
     }
     const accepted: Pending[] = []
     const errors: string[] = []
@@ -192,13 +195,14 @@ export function AttachmentPicker({
     report(errors.length ? errors[0] + (errors.length > 1 ? `（共 ${errors.length} 个未添加）` : '') : '')
     if (!accepted.length) {
       toast('未添加附件，请检查文件格式和大小')
-      return
+      return false
     }
     if (issue) void upload(issue, accepted).then(refresh)
     else {
       setPending([...pending, ...accepted])
       toast(`已选择 ${accepted.length} ${kind === currentOutput ? '张电流输出图' : '个附件'}`)
     }
+    return true
   }
 
   return (
@@ -217,6 +221,7 @@ export function AttachmentPicker({
           </button>
         )}
       </div>
+      {editable && measurements && <MeasurementToolbar disabled={busy} add={add} />}
       {editable && <AttachmentInputs busy={busy} add={add} />}
       {problem && (
         <div role="alert" className="evidence-error">
@@ -672,6 +677,7 @@ export function Attachments({ list, queue }: {
   return (
     <AttachmentPicker
       queue={queue}
+      measurements
       issue={id}
       disabled={!data}
       stored={files}
