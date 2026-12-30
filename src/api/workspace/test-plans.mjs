@@ -14,7 +14,7 @@ const executeKeys = [...planTarget, 'caseId', 'result', 'note', 'stepResults']
 const bulkKeys = [...planTarget, 'caseIds', 'patch']
 const bulkFields = ['assignee', 'priority', 'result', 'note']
 const caseFields = ['code', 'title', 'module', 'assignee', 'priority']
-const planFields = ['category', 'targetVersion', 'owner', 'state', 'startDate', 'dueDate', 'actualEnd', 'summary']
+const planFields = ['category', 'targetVersion', 'owner', 'state', 'startDate', 'dueDate', 'actualEnd', 'summary', 'body']
 
 /**
  * @param {WorkspaceWriter} repository
@@ -27,7 +27,7 @@ const planFields = ['category', 'targetVersion', 'owner', 'state', 'startDate', 
 function planDetails(repository, project, details, copy, previousVersion) {
   check(details && typeof details === 'object' && !Array.isArray(details) &&
     Object.keys(details).every((key) => planFields.includes(key)), '计划属性无效')
-  const { category, owner, state, startDate, dueDate, actualEnd, summary } = details
+  const { category, owner, state, startDate, dueDate, actualEnd, summary, body = '' } = details
   const { targetVersion = previousVersion } = details
   if (targetVersion != null) {
     const version = versionsFor(project.versionCatalog).items[targetVersion]
@@ -41,10 +41,12 @@ function planDetails(repository, project, details, copy, previousVersion) {
   check(!startDate || !dueDate || startDate <= dueDate, '计划结束日期不能早于开始日期')
   check(copy || !startDate || !actualEnd || startDate <= actualEnd, '实际结束日期不能早于开始日期')
   check(typeof summary === 'string' && summary.length <= 2000, '测试总结不能超过 2000 字')
+  check(typeof body === 'string' && body.length <= 12000, '计划正文不能超过 12000 字')
   const member = repository.getMembers().find((m) => m.id === owner)
   check(member && canWriteTests(member, project.id), '负责人需要该项目的协作权限')
   return {
     category, owner, startDate, dueDate, state: copy ? '未开始' : state,
+    ...(body.trim() && { body: body.trim() }),
     ...(targetVersion != null && { targetVersion }),
     actualEnd: copy ? '' : actualEnd, summary: copy ? '' : summary.trim(),
   }
@@ -211,6 +213,9 @@ export function updateTestPlan(repository, input, actor, time) {
     const details = input.action === 'rename' || (input.action === 'create' && input.details === undefined)
       ? undefined : planDetails(repository, project, input.details, copy,
         input.action === 'settings' ? plan?.details?.targetVersion : undefined)
+    // Clients predating plan documents omit the body on metadata updates.
+    if (details && input.action !== 'rename' && input.details?.body === undefined && plan?.details?.body)
+      details.body = plan.details.body
     if (!plan || copy) {
       const id = plans.reduce((max, p) => Math.max(max, p.id), 0) + 1
       plans.push({ id, name: name.trim(), rev: 1, cases: plan?.cases.map(copyCase) ?? [], ...(details && { details }) })

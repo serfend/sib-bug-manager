@@ -45,6 +45,7 @@ export type JumpTarget =
 
 export type PlanArrival = {
   project: number; plan?: number; caseId?: number; baseline?: number
+  reviewIds?: number[]
   library?: { project: number; id: number }
   tab?: number; result?: number; run?: number; filter?: Filter
 }
@@ -53,7 +54,8 @@ export type PlanArrival = {
 export const pages = ['项目概览', '缺陷管理', '版本管理', '统计分析', '团队成员', '测试计划']
 export const libraryPage = '用例库'
 export const baselinePage = '基线评审'
-export const planPages = [pages[5], libraryPage, baselinePage]
+export const reviewPage = '测试评审'
+export const planPages = [pages[5], reviewPage, libraryPage, baselinePage]
 export const personal = ['我负责的', '我创建的', '我关注的']
 export const responsePage = '响应效率'
 export const transferPage = '转接预设'

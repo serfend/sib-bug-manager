@@ -65,8 +65,9 @@ test('bulk run, filtered reset and daily chart retain the evidence', async ({ pa
     await field('用例标题').fill('批量验收 ' + code)
     await field('用例模块').fill(code)
     await button('保存').click()
-    await expect(field(code + ' 执行结果')).toBeVisible()
+    await expect(button('编辑用例 ' + code)).toBeVisible()
   }
+  await button('发起评审').click()
   for (const result of [4, 1, 0]) {
     if (!result) await field('筛选模块').selectOption({ label: 'A' })
     await field('全选当前筛选用例').check()

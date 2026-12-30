@@ -105,6 +105,7 @@ export type CaseFields = {
   priority?: number | null
 }
 export type CaseRun = {
+  imported?: true
   version?: number
   stepResults?: StepResult[]
   result: number
@@ -122,6 +123,7 @@ export type TestCase = CaseFields & {
   history?: CaseRun[]
 }
 export type TestPlanDetails = {
+  body?: string
   category: '普通测试' | '迭代测试' | '发布测试'
   // Same index as Issue.version. Omit to preserve on edit; null explicitly unbinds.
   targetVersion?: number | null

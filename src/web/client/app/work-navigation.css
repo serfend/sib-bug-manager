@@ -129,9 +129,7 @@ nav.project-nav { padding: 10px 0; gap: 3px; }
 .plan-head .plan-target { display: flex; align-items: center; gap: 10px; color: var(--muted); min-width: 0; }
 .plan-head .plan-target select { max-width: 260px; min-width: 110px; }
 .plan-progress .plan-failed { color: #b13232; }
-.plan-index .flat-row { width: 100%; }
-.plan-index .flat-row span { font-size: 13px; color: var(--muted); }
-.case-tools .run-filters, .quick-run-filters, .icon-btn.narrow-action { display: none; }
+.case-tools .run-filters, .icon-btn.narrow-action { display: none; }
 .run-receipt { padding: 10px 14px 13px; margin-bottom: 15px; background: #fff6f4; border-left: 3px solid #ce4943; }
 .run-receipt > div { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
 .run-receipt strong { overflow-wrap: anywhere; }
@@ -156,26 +154,17 @@ nav.project-nav { padding: 10px 0; gap: 3px; }
   .issue-scopes small { display: none; }
   .issue-scopes button { font-size: 12px; min-height: 38px; gap: 1px; }
   .issue-tags { margin-left: 0; }
-  .plan-index .flat-row { flex-wrap: wrap; gap: 6px 12px; height: auto; padding-block: 12px; }
-  .plan-index .flat-row strong { flex: 1 0 80%; }
-  .plan-index .flat-row span { font-size: 12px; }
   .plan-head .plan-target { max-width: 100%; }
   .plan-head .plan-target select { max-width: 180px; }
   .runs .case-tools .run-filters { display: inline-flex; }
-  .runs.show-tools .quick-run-filters { display: flex; flex-basis: 100%; gap: 8px; }
-  .quick-run-filters button { min-height: 34px; color: var(--body); background: var(--subtle); border-radius: 5px; }
-  .quick-run-filters button[aria-pressed=true] { color: var(--blue); background: var(--soft); }
-  .runs .plan-tools.case-tools input { min-width: 70px; flex: 1 1 90px; }
   .runs:not(.show-tools) .case-tools :is(select, .member-picker, small, .grow),
   .runs:not(.show-tools) .run-display,
   .runs:not(.show-tools) .case-bulk-tools:not(.picked) { display: none; }
   .runs .plan-tools.case-tools { gap: 6px; margin-bottom: 8px; }
   .runs .case-tools button { padding-inline: 7px; font-size: 13px; }
-  .runs.show-tools .plan-tools.case-tools input { flex-basis: 65%; }
   .plan-head.heading { gap: 5px; margin-bottom: 8px; }
   .plan-head.heading h1 { font-size: 19px; }
   .plan-head.heading .btn { padding-inline: 7px; font-size: 13px; }
-  .plan-nav:has(+ .runs) { gap: 0 18px; margin-bottom: 10px; }
   .plan-nav .plan-progress { gap: 6px; }
   .icon-btn.wide-action { display: none; }
   .icon-btn.narrow-action { display: inline-flex; }

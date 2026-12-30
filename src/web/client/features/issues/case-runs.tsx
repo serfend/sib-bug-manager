@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react'
-import { Bug, CheckCheck } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ArrowRight, Bug, CheckCheck, ChevronDown, CircleCheck, CircleDashed, CirclePause, CircleX, FastForward, ListPlus } from 'lucide-react'
 import { caseHistory, caseResults } from '../../../../shared/defect-fields.mjs'
 import { canWriteTests, canCreateIssue } from '../../../../shared/permissions.mjs'
 import { priorities } from '../../../../shared/workspace.mjs'
@@ -11,6 +11,13 @@ import { Modal } from '../../ui/controls'
 import { isProblemResult } from './run-evidence.mjs'
 import { StepEvidence } from './step-evidence'
 import './run-evidence.css'
+
+const icons = [CircleDashed, CircleCheck, FastForward, CirclePause, CircleX]
+
+export function ResultIcon({ result }: { result: number }) {
+  const Icon = icons[result]
+  return <Icon size={16} aria-hidden />
+}
 
 export function caseMember(directory: Member[], id?: number | null) {
   return id == null ? '未指派' : directory.find((m) => m.id === id)?.name ?? '成员 #' + id
@@ -54,12 +61,18 @@ function RunEntry({ run, children }: { run: CaseRun; children?: ReactNode }) {
   </div>
 }
 
-export function CaseHistory({ code, history, source, createDefect, execution }: {
+export function CaseHistory({ code, history, source, createDefect, execution, round }: {
   code: string; history: CaseRun[]; source?: LibraryVersion; createDefect?: (run: number) => void
-  execution?: { planId: number; caseId: number }
+  execution?: { planId: number; caseId: number }; round?: number
 }) {
   const { user, project } = useApp()
   const create = canCreateIssue(user, project, true) ? createDefect : undefined
+  const current = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    if (!round) return
+    const frame = requestAnimationFrame(() => current.current?.scrollIntoView({ block: 'nearest' }))
+    return () => cancelAnimationFrame(frame)
+  }, [round])
   return <section className="case-history" aria-label={code + ' 执行历史'}>
     {source && <details className="case-source-history">
       <summary>计划版本 v{source.version} · {source.steps.length} 步</summary>
@@ -67,7 +80,8 @@ export function CaseHistory({ code, history, source, createDefect, execution }: 
       {source.steps.map((step, i) => <StepInfo key={i} step={step} number={i + 1} />)}
     </details>}
     {!history.length ? <small>暂无执行记录</small> :
-      <ol>{history.map((run, i) => <li key={i}>
+      <ol>{history.map((run, i) => <li key={i} ref={round === i + 1 ? current : undefined}
+        aria-current={round === i + 1 ? 'true' : undefined}>
         <RunEntry run={run}>
           {execution && <StepEvidence target={{ ...execution, run: i + 1 }} run={run} />}
           {create && isProblemResult(run.result) && (
@@ -118,13 +132,14 @@ function overallResult(steps: StepResult[]) {
   return String(highest)
 }
 
-export function RecordRun({ item, plan, close, saved }: {
-  item: TestCase; plan: TestPlan; close: () => void; saved: (item: TestCase, result: number) => void
+export function RecordRun({ item, plan, close, saved, next, initialRev }: {
+  item: TestCase; plan: TestPlan; next?: TestCase; initialRev: number
+  close: (next?: TestCase) => void; saved: (item: TestCase, result: number) => void
 }) {
   const { user, change, directory, project } = useApp()
   const [saving, save] = useSubmission()
   const [planId] = useState(plan.id)
-  const [rev, setRev] = useState(plan.rev)
+  const [rev, setRev] = useState(initialRev)
   const { source } = item
   const emptySteps = () => source?.steps.map(() => ({ actual: '', result: 0 })) ?? []
   const [steps, setSteps] = useState<StepResult[]>(emptySteps)
@@ -133,6 +148,7 @@ export function RecordRun({ item, plan, close, saved }: {
   const [overall, setOverall] = useState(initial)
   const result = byStep ? overallResult(steps) : overall
   const [note, setNote] = useState('')
+  const noteInput = useRef<HTMLTextAreaElement>(null)
   const modified = byStep ? steps.some((step) => !!step.result || !!step.actual) : overall !== initial
   const status = { busy: saving, modified: modified || !!note }
   usePageGuard(status)
@@ -144,7 +160,8 @@ export function RecordRun({ item, plan, close, saved }: {
   const trimmed = note.trim()
   const tooLong = trimmed.length > 500
   const disabled = readonly || saving || stale || result === '' || tooLong
-  const last = latest && caseHistory(latest).at(-1)
+  const history = caseHistory(latest ?? item)
+  const last = history.at(-1)
 
   function switchMode(next: boolean) {
     if (byStep === next || !canDiscard({ busy: saving, modified })) return
@@ -153,28 +170,46 @@ export function RecordRun({ item, plan, close, saved }: {
     setByStep(next)
   }
 
-  function submit() {
+  function submit(advance = false) {
     if (disabled) return
     return save(async () => {
       const id = await change({ kind: 'testPlan', action: 'execute', planId, rev, caseId: item.id,
         result: +result, note: trimmed || undefined, ...(byStep && { stepResults: steps }) }, '执行已记录')
       if (id !== undefined && latest) {
         saved(latest, +result)
-        close()
+        close(advance ? next : undefined)
       }
     })
   }
 
-  return <Modal small={!source} title="记录执行" close={dismiss} footer={<>
+  function addTemplate() {
+    const prefix = '测试环境：'
+    setNote(prefix + '\n实际结果：\n' + (result === '3' ? '阻塞原因：' : '补充说明：'))
+    requestAnimationFrame(() => {
+      noteInput.current?.focus()
+      noteInput.current?.setSelectionRange(prefix.length, prefix.length)
+    })
+  }
+
+  return <Modal title="记录执行" close={dismiss} footer={<>
     <button className="btn" disabled={saving} onClick={dismiss}>取消</button>
+    {next && <button className="btn run-next" type="button" disabled={disabled}
+      title={'下一条未测：' + next.code + ' · ' + next.title} onClick={() => submit(true)}>
+      保存并下一条<ArrowRight size={15} />
+    </button>}
     <button className="btn primary" type="submit" form="record-run" disabled={disabled}>保存执行</button>
   </>}>
     <form id="record-run" onSubmit={(e) => { e.preventDefault(); submit() }}>
       <div className="case-run-target">
+        <div><span>第 {history.length + 1} 轮</span>{(latest ?? item).module || '无模块'}</div>
         <strong>{(source ?? latest ?? item).code} · {(source ?? latest ?? item).title}</strong>
         {source && <small>计划版本 v{source.version} · {source.steps.length} 步</small>}
         {latest && <small>指派人：{caseMember(directory, latest.assignee)} · {casePriority(latest.priority)}
           {' '}· 当前结果：{caseResults[latest.result]}</small>}
+        {last?.note && !stale && <details>
+          <summary>上轮备注 · {caseMember(directory, last.executor)} · {stamp(last.executed)}</summary>
+          <div className="case-run-note">{last.note}</div>
+        </details>}
       </div>
       {changedSource ? <div className="warning" role="alert">计划中的用例版本已变更，请关闭后重新记录执行。</div>
         : readonly ? <div className="warning" role="alert">{latest ? '当前角色只读' : '当前计划中已无此用例'}</div>
@@ -194,18 +229,36 @@ export function RecordRun({ item, plan, close, saved }: {
       </>}
       {byStep ? <div className="case-step-summary" role="status">
         执行结果：<b>{result ? caseResults[+result] : '步骤未完成'}</b>
-      </div> : <label className="field">执行结果
-        <select aria-label="执行结果" value={overall} disabled={saving || readonly}
-          onChange={(e) => setOverall(e.target.value)}>
-          <option value="" disabled>选择执行结果</option>
-          {caseResults.map((r, i) => <option key={r} value={i}>{i ? r : '重置为未测'}</option>)}
-        </select>
-      </label>}
-      <label className="field">执行备注
-        <small aria-hidden="true">{trimmed.length} / 500</small>
-        <textarea aria-label="执行备注" rows={4} disabled={saving || readonly} value={note}
+      </div> : <div className="field">
+        执行结果{overall === '0' && <span className="run-reset" role="status">重置为未测</span>}
+        <div className="run-outcomes" role="group" aria-label="快捷结论">
+          {[1, 4, 3, 2].map((i) => <button type="button" key={i} disabled={saving || readonly}
+            data-outcome={i} aria-pressed={overall === String(i)} onClick={() => setOverall(String(i))}>
+            <ResultIcon result={i} />{caseResults[i]}
+          </button>)}
+          <div className="all-outcomes" title="全部结果（含重置为未测）">
+            <ChevronDown size={16} />
+            <select aria-label="执行结果" value={overall} disabled={saving || readonly}
+              onChange={(e) => setOverall(e.target.value)}>
+              <option value="" disabled>选择执行结果</option>
+              {caseResults.map((r, i) => <option key={r} value={i}>{i ? r : '重置为未测'}</option>)}
+            </select>
+          </div>
+        </div>
+      </div>}
+      <div className="field run-note-field">
+        <div>
+          <label htmlFor="execution-note">执行备注</label>
+          <button type="button" className="link" disabled={saving || readonly || !!note} onClick={addTemplate}>
+            <ListPlus size={15} />插入模板
+          </button>
+          <small aria-hidden="true">{trimmed.length} / 500</small>
+        </div>
+        <textarea id="execution-note" ref={noteInput} rows={4} disabled={saving || readonly} value={note}
+          placeholder={result === '3' ? '记录阻塞原因和待解决事项' : result === '4' ?
+            '记录异常现象、测试环境和复现条件' : '记录本轮实际结果或补充说明'}
           aria-invalid={tooLong} onChange={(e) => setNote(e.target.value)} />
-      </label>
+      </div>
       {tooLong && <div role="alert">执行备注不能超过 500 字</div>}
     </form>
   </Modal>

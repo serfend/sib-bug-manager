@@ -11,7 +11,7 @@ import type { ExecutionDisplay } from './execution-toolbar'
 type Execute = (item: TestCase, result: number) => void
 
 export function CaseResultSelect({ item, disabled, execute }: { item: TestCase; disabled: boolean; execute: Execute }) {
-  return <select disabled={disabled} aria-label={item.code + ' 执行结果'}
+  return <select disabled={disabled} aria-label={item.code + ' 执行结果'} data-outcome={item.result}
     className={'result-' + item.result} value={item.result} onChange={(e) => execute(item, +e.target.value)}>
     {caseResults.map((r, i) => <option key={r} value={i}>{r}</option>)}
   </select>

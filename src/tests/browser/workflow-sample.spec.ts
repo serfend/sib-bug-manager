@@ -32,6 +32,7 @@ test('synthetic GS3 counts reconcile across the execution list, defects and repo
   await expect(button('切换项目')).toHaveText('合成计数验收')
   await button('测试验证').click()
   await button('测试计划').click()
+  await button('发起评审').click()
   await button('执行用例').click()
   await expect(page.locator('.plan-case')).toHaveCount(121)
   await expect(page.locator('.plan-progress')).toContainText('通过率 32.23%')

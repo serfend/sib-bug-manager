@@ -44,6 +44,21 @@ test('settings handle long names, update legacy plans explicitly and reject stal
   assert.deepEqual(plans()[1].details, updated)
 })
 
+test('plan documents preserve line breaks, survive older clients, and can be copied or cleared explicitly', (t) => {
+  const { plans, write } = setup(t)
+  const body = '范围：登录和密保\n环境：移动端'
+  const planId = write({ action: 'create', name: '正文', details: { ...details, body: ' ' + body + ' ' } })
+  assert.equal(plans()[0].details.body, body)
+  const update = { action: 'settings', planId, name: '正文', details: { ...details, summary: '已核对' } }
+  write({ ...update, rev: 1 })
+  assert.equal(plans()[0].details.body, body)
+  write({ ...update, action: 'copy', name: '新一轮', rev: 2 })
+  assert.deepEqual(plans()[1].details, { ...details, body })
+  write({ ...update, rev: 2, details: { ...update.details, body: '' } })
+  assert.deepEqual(plans()[0].details, update.details)
+  assert.equal(plans()[1].details.body, body)
+})
+
 test('invalid details and owners, duplicate names and revoked roles cannot mutate plans', (t) => {
   const { store, plans, write } = setup(t)
   const planId = write({ action: 'create', name: '原计划', details })
@@ -52,6 +67,7 @@ test('invalid details and owners, duplicate names and revoked roles cannot mutat
   for (const patch of [
     { owner: 0 }, { owner: '2' }, { owner: 3 }, { owner: 4 }, { owner: 99 },
     { state: '已通过' }, { category: '无效' }, { summary: 123 }, { summary: '测'.repeat(2001) },
+    { body: 123 }, { body: '测'.repeat(12001) },
     { startDate: '2027-02-29' }, { dueDate: '2027-1-01' }, { actualEnd: null }, { dueDate: undefined },
     { startDate: '2027-04-01', dueDate: '2027-03-31' }, { startDate: '2027-04-01', actualEnd: '2027-03-31' },
     { cases: [] },

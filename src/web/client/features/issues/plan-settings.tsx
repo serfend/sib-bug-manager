@@ -23,6 +23,7 @@ function defaults(plan: TestPlan | undefined, mode: Mode, owner: number): Values
   const copy = mode === 'copy'
   return {
     name: copy ? name.slice(0, 253) + ' 副本' : name,
+    body: original?.body ?? '',
     category: original?.category ?? '普通测试',
     targetVersion: copy ? null : original?.targetVersion ?? null,
     owner: original?.owner ?? owner,
@@ -49,8 +50,8 @@ function changesOnly(values: Partial<Values>, base: Values) {
   return edits
 }
 
-export function PlanSettings({ plan, mode, close, select }: {
-  plan?: TestPlan; mode: Mode; close: () => void; select: (id: number) => void
+export function PlanSettings({ plan, mode, close, select, review = false }: {
+  plan?: TestPlan; mode: Mode; close: () => void; select: (id: number) => void; review?: boolean
 }) {
   const { project, user, members, directory, change } = useApp()
   const [saving, save] = useSubmission()
@@ -61,7 +62,7 @@ export function PlanSettings({ plan, mode, close, select }: {
   const catalog = versionsFor(project.versionCatalog)
   const versions = catalog.items
   const { name, ...details } = { ...initial, ...edits }
-  const { category, targetVersion, owner, state, startDate, dueDate, actualEnd, summary } = details
+  const { category, targetVersion, owner, state, startDate, dueDate, actualEnd, summary, body = '' } = details
   const copy = mode === 'copy'
   const switched = project.id !== projectId || (mode !== 'create' && (!plan || plan.id !== base?.id))
   const stale = mode !== 'create' && plan?.rev !== base?.rev
@@ -111,7 +112,7 @@ export function PlanSettings({ plan, mode, close, select }: {
       {readonly ? <div className="warning" role="alert">{switched ? '当前项目或计划已切换' : '当前角色只读'}</div>
         : stale && plan && !saving && <div className="warning" role="alert">
           计划已更新，当前有 {plan.cases.length} 个用例
-          <PlanSummary plan={plan} />
+          {review ? <PlanSummary plan={plan} /> : <div className="case-run-note">{plan.name} · {plan.details?.body}</div>}
           <button type="button" className="btn" onClick={() => acceptRevision(plan)}>确认最新版本</button>
         </div>}
       <fieldset disabled={saving || readonly}>
@@ -137,13 +138,13 @@ export function PlanSettings({ plan, mode, close, select }: {
             <input type="date" value={dueDate} min={startDate || undefined}
               onChange={(e) => edit({ dueDate: e.target.value })} />
           </label>
-          <label className="field">计划状态
-            <select aria-label="计划状态" value={state} disabled={copy}
+          {review && <label className="field">计划状态
+            <select aria-label="计划状态" value={state}
               onChange={(e) => edit({ state: e.target.value as Values['state'] })}>
               {states.map((value) => <option key={value}>{value}</option>)}
             </select>
-          </label>
-          {!copy && <label className="field">实际结束日期
+          </label>}
+          {review && <label className="field">实际结束日期
             <input type="date" value={actualEnd} min={startDate || undefined}
               onChange={(e) => edit({ actualEnd: e.target.value })} />
           </label>}
@@ -163,7 +164,12 @@ export function PlanSettings({ plan, mode, close, select }: {
             </select>
           </label>
         </div>
-        {!copy && <label className="field">测试总结
+        {!review && <label className="field">计划正文
+          <small aria-hidden="true">{body.length} / 12000</small>
+          <textarea aria-label="计划正文" rows={7} maxLength={12000} value={body}
+            placeholder="测试目标、范围、环境与验收标准" onChange={(e) => edit({ body: e.target.value })} />
+        </label>}
+        {review && <label className="field">测试总结
           <small aria-hidden="true">{summary.length} / 2000</small>
           <textarea aria-label="测试总结" rows={4} maxLength={2000} value={summary}
             onChange={(e) => edit({ summary: e.target.value })} />

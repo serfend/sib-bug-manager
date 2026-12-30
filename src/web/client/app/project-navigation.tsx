@@ -3,7 +3,7 @@ import { Ban, Bookmark, ChevronRight, LockKeyhole, Star, type LucideIcon } from 
 import { adminMenus, menuGroups, menuTitle } from '../../../shared/menu-catalog.mjs'
 import type { MenuEntry } from '../../../shared/workspace-types'
 import { canChange, canWriteBaselines, canWriteIssues, canWriteTests, isAdmin, isFounder, issueScope } from '../../../shared/permissions.mjs'
-import { baselinePage, chatPage, libraryPage, momentsPage, myWork, pages, projectManagement, sourcePages, transferPage } from '../core/navigation'
+import { baselinePage, chatPage, libraryPage, momentsPage, myWork, pages, projectManagement, reviewPage, sourcePages, transferPage } from '../core/navigation'
 import { useApp } from '../core/workspace'
 import { libraryScopes } from '../features/issues/library-scope'
 import { useViewShortcuts } from '../features/issues/view-controls'
@@ -44,7 +44,7 @@ export function SidebarNavigation({ section, navigate, showDialog, favorites, to
     [sourcePages.design]: sourcesLocked, [sourcePages.complaint]: sourcesLocked,
     [pages[1]]: !canWriteIssues(user, project.id), [pages[4]]: !admin,
     [transferPage]: issueScope(user, 'assign', project.id) === 'none',
-    [pages[5]]: !testWrite, [baselinePage]: !canWriteBaselines(user, project.id),
+    [pages[5]]: !testWrite, [reviewPage]: !testWrite, [baselinePage]: !canWriteBaselines(user, project.id),
     [libraryPage]: ![...libraries.values()].some(s => s.access === 'maintain'),
   }
   function entries(parent: string): Entry[] {

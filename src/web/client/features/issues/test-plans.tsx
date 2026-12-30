@@ -1,36 +1,54 @@
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowRight, BookOpen, Bug, ClipboardCheck, ClipboardPenLine, Copy, Ellipsis, FileChartColumn, Funnel, History, Link2, ListChecks, Pencil, Plus, Snowflake, X } from 'lucide-react'
+import { ArrowRight, BookOpen, Bug, ClipboardCheck, ClipboardPenLine, Ellipsis, FileChartColumn, FileText, Funnel, History, Link2, ListChecks, MessageSquareText, Pencil, Plus, UserRound, X } from 'lucide-react'
 import { BrowseMemory, useBrowse } from '../../core/journey'
-import { baselinePage, libraryPage } from '../../core/navigation'
+import { baselinePage, libraryPage, pages, reviewPage } from '../../core/navigation'
 import { isProblemResult } from './run-evidence.mjs'
 import { caseHistory, caseResults, testLinksOf } from '../../../../shared/defect-fields.mjs'
 import { canCreateIssue, canWriteTests, issueScope } from '../../../../shared/permissions.mjs'
 import { issueKey, priorities } from '../../../../shared/workspace.mjs'
 import { planProgress } from './plan-metrics.mjs'
 import { PlanReport } from './plan-report'
+import { ExecutionProgress, PlanMeta, PlanState, ReviewGroup, ReviewPicker } from './plan-overview'
+import { PlanDocument } from './plan-document'
+import { ExecutionLog } from './execution-log'
 import { TestLibrary } from './test-library'
 import { TestBaselines } from './baselines'
+import { TestDataTools } from './test-data'
 import { FreezeBaseline } from './baseline-dialogs'
-import { freezeError } from './baseline-rules'
 import { PlanSettings } from './plan-settings'
 import { CaseDefects } from './case-defects'
 import { BulkCases } from './bulk-cases'
 import { executionData, executionModules, matchesModule } from './execution-columns.mjs'
 import { CaseResultSelect, ExecutionTable } from './execution-table'
 import { ExecutionToolbar, initialExecutionView, type ExecutionDisplay } from './execution-toolbar'
-import type { TestLink, TestCase, TestPlan } from '../../../../shared/workspace-types'
+import type { CaseFields, TestLink, TestCase, TestPlan } from '../../../../shared/workspace-types'
 import { useApp, type Issue } from '../../core/workspace'
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
 import { stamp } from '../../core/time'
 import { IconButton, MenuItem, Modal, Popup } from '../../ui/controls'
 import { MemberPicker, memberOptions } from '../../ui/member-picker'
+import { Avatar } from '../../ui/people'
+import { SearchForm, SearchInput } from '../../ui/search-form'
 import type { PlanArrival } from '../../core/navigation'
 import { CaseHistory, RecordRun, caseMember, casePriority } from './case-runs'
 import './case-runs.css'
 
 type Form = { type: '添加用例' | '编辑用例'; item?: TestCase }
 type Create = (link: TestLink) => void
-const planTabs = ['执行用例', '关联缺陷', '计划报告']
+const planTabs = ['执行用例', '关联缺陷', '计划报告', '执行记录']
+
+function nextCaseCode(code: string, cases: TestCase[]) {
+  const suffix = code.match(/\d+$/)?.[0]
+  if (!suffix) return ''
+  const prefix = code.slice(0, -suffix.length)
+  const used = new Set(cases.map((item) => item.code.toLowerCase()))
+  let number = BigInt(suffix)
+  let next
+  do {
+    next = prefix + String(++number).padStart(suffix.length, '0')
+  } while (used.has(next.toLowerCase()))
+  return next.length <= 40 ? next : ''
+}
 
 function CaseForm({ form, plan, close }: {
   form: Form; plan: TestPlan; close: () => void
@@ -38,8 +56,11 @@ function CaseForm({ form, plan, close }: {
   const { change, members, directory, project } = useApp()
   const [saving, save] = useSubmission()
   const [base, setBase] = useState(form.item)
-  const initial = base?.title ?? ''
-  const [title, setTitle] = useState(initial)
+  const [preset, setPreset] = useState<CaseFields>()
+  const initial = base ?? preset
+  const codeInput = useRef<HTMLInputElement>(null)
+  const titleInput = useRef<HTMLInputElement>(null)
+  const [title, setTitle] = useState(base?.title ?? '')
   const [code, setCode] = useState(base?.code ?? '')
   const [module, setModule] = useState(base?.module ?? '')
   const [assignee, setAssignee] = useState(base?.assignee ?? null)
@@ -48,17 +69,18 @@ function CaseForm({ form, plan, close }: {
   const [rev, setRev] = useState(plan.rev)
   const collaborators = members.filter((m) => canWriteTests(m, project.id))
   const unavailable = assignee !== null && !collaborators.some((m) => m.id === assignee)
-  const reassigned = assignee !== (base?.assignee ?? null)
-  const reprioritized = priority !== (base?.priority ?? null)
-  const status = { busy: saving, modified: title !== initial || code !== (base?.code ?? '') ||
-    module !== (base?.module ?? '') || reassigned || reprioritized }
+  const reassigned = assignee !== (initial?.assignee ?? null)
+  const reprioritized = priority !== (initial?.priority ?? null)
+  const status = { busy: saving, modified: title !== (initial?.title ?? '') || code !== (initial?.code ?? '') ||
+    module !== (initial?.module ?? '') || reassigned || reprioritized }
   usePageGuard(status)
   const switched = planId !== plan.id
   const latest = !switched && base && plan.cases.find((item) => item.id === base.id)
   const stale = switched || rev !== plan.rev || (base && !latest)
   const dismiss = () => { if (canDiscard(status)) close() }
-  const disabled = stale || saving || !title.trim() || !code.trim() || !status.modified ||
-    (reassigned && unavailable)
+  const duplicate = plan.cases.some((item) => item.id !== base?.id && item.code.toLowerCase() === code.trim().toLowerCase())
+  const disabled = stale || saving || duplicate || !title.trim() || !code.trim() || !status.modified ||
+    ((!base || reassigned) && unavailable)
   function acceptRevision() {
     // Carry forward remote edits to fields the user never changed.
     if (base && latest) {
@@ -71,20 +93,28 @@ function CaseForm({ form, plan, close }: {
     }
     setRev(plan.rev)
   }
-  function submit() {
+  function submit(another = false) {
     if (disabled) return
     return save(async () => {
       const id = await change({ kind: 'testPlan', action: 'saveCase', planId, rev, caseId: base?.id,
         fields: { code, title, module,
-          assignee: reassigned ? assignee : undefined, priority: reprioritized ? priority : undefined } },
+          assignee: !base || reassigned ? assignee : undefined, priority: !base || reprioritized ? priority : undefined } },
       '用例已保存')
       if (id === undefined) return
-      close()
+      if (!another) return close()
+      const next = nextCaseCode(code.trim(), plan.cases)
+      setPreset({ title: '', code: next, module, assignee, priority })
+      setTitle('')
+      setCode(next)
+      setRev(rev + 1)
+      requestAnimationFrame(() => (next ? titleInput : codeInput).current?.focus())
     })
   }
   return (
     <Modal small title={form.type} close={dismiss} footer={<>
       <button className="btn" disabled={saving} onClick={dismiss}>取消</button>
+      {!base && <button className="btn run-next" disabled={disabled} onClick={() => submit(true)}>
+        保存并继续添加<Plus size={15} /></button>}
       <button className="btn primary" type="submit" form="plan-form" disabled={disabled}>保存</button>
     </>}>
       <form id="plan-form" onSubmit={(e) => { e.preventDefault(); submit() }}>
@@ -96,13 +126,16 @@ function CaseForm({ form, plan, close }: {
             <button type="button" className="btn" onClick={acceptRevision}>确认最新版本</button>}
         </div>}
         <label className="field">用例编号<input disabled={saving} readOnly={!!base?.source} maxLength={40}
+          ref={codeInput} required autoFocus={!base} aria-invalid={duplicate} placeholder="例如 TC-001"
           value={code} onChange={(e) => setCode(e.target.value)} /></label>
+        {duplicate && <div role="alert" className="case-code-error">计划中已有相同的用例编号</div>}
         <label className="field">用例标题
-          <input disabled={saving} readOnly={!!base?.source} maxLength={base?.source ? 256 : 120}
+          <input ref={titleInput} required disabled={saving} readOnly={!!base?.source} maxLength={base?.source ? 256 : 120}
             value={title} onChange={(e) => setTitle(e.target.value)} />
         </label>
         <label className="field">用例模块<input disabled={saving} readOnly={!!base?.source} maxLength={base?.source ? 128 : 64}
-          value={module} onChange={(e) => setModule(e.target.value)} /></label>
+          list="plan-modules" value={module} onChange={(e) => setModule(e.target.value)} /></label>
+        <datalist id="plan-modules">{executionModules(plan.cases).map((name) => <option key={name} value={name} />)}</datalist>
         <div className="form-grid case-assignment">
           <label className="field">用例指派人
             <MemberPicker name="用例指派人" disabled={saving} value={assignee ?? 0}
@@ -123,8 +156,9 @@ function CaseForm({ form, plan, close }: {
   )
 }
 
-function Runs({ plan, issues, edit, create, focusCase, clearFocus, arrival, report }: {
+function Runs({ plan, issues, edit, create, focusCase, clearFocus, arrival, report, progress }: {
   plan: TestPlan; issues: Issue[]; edit: (form: Form) => void; create: Create
+  progress: ReturnType<typeof planProgress>
   focusCase?: number; clearFocus: () => void; arrival?: PlanArrival; report: () => void
 }) {
   const { user, change, directory, members, open, visitPlan, project } = useApp()
@@ -154,7 +188,9 @@ function Runs({ plan, issues, edit, create, focusCase, clearFocus, arrival, repo
     // subsequent retest cannot change this index in the submitted snapshot.
     if (isProblemResult(result)) setReceipt({ caseId: item.id, run: caseHistory(item).length + 1, result })
   }
-  const [recording, record] = useState<TestCase>()
+  const [draft, setDraft] = useState<{ item: TestCase; rev: number }>()
+  const recording = draft?.item
+  const record = (item: TestCase) => setDraft({ item, rev: plan.rev })
   const [linkedId, link] = useState<number>()
   const [selection, setSelection] = useState<{ rev: number; ids: Set<number> }>()
   const [batch, setBatch] = useState<{ rev: number; targets: TestCase[] }>()
@@ -186,6 +222,10 @@ function Runs({ plan, issues, edit, create, focusCase, clearFocus, arrival, repo
   const data = executionData(directory, counts)
   const cases = data.sort(matching, view.sort, view.asc)
   const picked = cases.filter((c) => selected.has(c.id))
+  const pending = cases.find((item) => !item.result)
+  const current = recording ? cases.findIndex((item) => item.id === recording.id) : -1
+  const following = recording && (cases.find((item, i) => i > current && !item.result) ??
+    cases.find((item, i) => i < current && !item.result))
   function execute(item: TestCase, result: number) {
     if (!editable || busy) return
     run(async () => {
@@ -198,19 +238,36 @@ function Runs({ plan, issues, edit, create, focusCase, clearFocus, arrival, repo
   const related = receipt && issues.filter((issue) => testLinksOf(issue).some((l) =>
     l.planId === plan.id && l.caseId === receipt.caseId && l.run === receipt.run))
   const activeCount = [module, result, assignee, priority, includeChildren, view.sort].filter(Boolean).length
+  function reset() {
+    setSelection(undefined)
+    search('')
+    filter('')
+    choose('')
+    setAssignee('')
+    setPriority('')
+    setChildren(false)
+    display.update({ sort: '', asc: true })
+    clearFocus()
+  }
+  if (!plan.cases.length) return <section className="runs" aria-label="执行用例">
+    <div className="empty plan-empty">
+      <ListChecks />暂无用例
+      {editable && <div>
+        {(project.libraryAccess ?? 'maintain') === 'maintain' &&
+          <button className="btn" onClick={() => visitPlan({ project: project.id, plan: plan.id }, libraryPage)}>
+            <BookOpen size={16} />从库选用</button>}
+        <button className="btn primary" onClick={() => edit({ type: '添加用例' })}><Plus size={16} />添加用例</button>
+      </div>}
+    </div>
+  </section>
   return (
     <section aria-label="执行用例" className={'runs' + (more ? ' show-tools' : '')}>
+      <ExecutionProgress progress={progress} result={result} disabled={busy}
+        filter={(value) => { setSelection(undefined); filter(value) }}
+        start={editable && pending && !receipt ? () => record(pending) : undefined} />
       {focusCase && <div className="focused-case">
         <span>定位用例 · {focused ? focused.code : '用例不可用'}</span>
-        <button className="link" onClick={() => {
-          setSelection(undefined)
-          search('')
-          filter('')
-          choose('')
-          setAssignee('')
-          setPriority('')
-          clearFocus()
-        }}>查看全部用例</button>
+        <button className="link" onClick={reset}>查看全部用例</button>
       </div>}
       {receipt && last && editable && <div className="run-receipt" ref={notice} role="region" aria-label="本轮执行结果">
         <div><strong>{last.code} · {last.title}</strong>
@@ -231,20 +288,18 @@ function Runs({ plan, issues, edit, create, focusCase, clearFocus, arrival, repo
             {next ? '继续执行' : '查看计划报告'}<ArrowRight size={14} /></button>
         </div>
       </div>}
-      <div className="plan-tools case-tools" onChangeCapture={(e) => {
+      <SearchForm className="plan-tools case-tools compact" label="执行用例筛选" onReset={reset} disabled={busy}
+        extra={<>
+          <span className="grow" />
+          {editable && <button className={'btn add-case' + (pending ? '' : ' primary')} disabled={busy} onClick={() => edit({ type: '添加用例' })}>
+            <Plus size={16} />添加用例
+          </button>}
+        </>} onChangeCapture={(e) => {
         if (e.currentTarget.contains(e.target)) setSelection(undefined)
       }}>
-        <input placeholder="搜索用例编号或标题" value={q} onChange={(e) => search(e.target.value)} />
+        <SearchInput className="plan-search" placeholder="搜索用例编号或标题" value={q} onChange={search} />
         <button className="btn run-filters" aria-expanded={more} onClick={() => toggle(!more)}>
           <Funnel size={15} />筛选{activeCount ? ' ' + activeCount : ''}</button>
-        <div className="quick-run-filters">
-          <button aria-pressed={result === '0'} onClick={() => {
-            setSelection(undefined); filter(result === '0' ? '' : '0')
-          }}>仅未测</button>
-          {assignees.has(user.id) && <button aria-pressed={assignee === String(user.id)} onClick={() => {
-            setSelection(undefined); setAssignee(assignee === String(user.id) ? '' : String(user.id))
-          }}>指派给我</button>}
-        </div>
         <select aria-label="筛选模块" value={module} onChange={(e) => choose(e.target.value)}>
           <option value="">全部模块</option>
           {modules.map((m) => <option key={m}>{m}</option>)}
@@ -264,16 +319,8 @@ function Runs({ plan, issues, edit, create, focusCase, clearFocus, arrival, repo
           <option value="none">未设置</option>
           {priorities.map((p, i) => <option key={p} value={i}>{casePriority(i)}</option>)}
         </select>
-        <small>{cases.length} 个用例</small>
-        <span className="grow" />
-        {editable && <button className="btn primary" disabled={busy} onClick={() => edit({ type: '添加用例' })}>
-          <Plus size={16} />添加用例
-        </button>}
-      </div>
-      <div className="run-display"><ExecutionToolbar {...display} includeChildren={includeChildren} changeChildren={(value) => {
-        setChildren(value)
-        setSelection(undefined)
-      }} /></div>
+      </SearchForm>
+      <div className="run-options">
       {editable && cases.length > 0 && <div className={'case-bulk-tools' + (picked.length ? ' picked' : '')}>
         <label>
           <input type="checkbox" aria-label="全选当前筛选用例" disabled={busy}
@@ -281,22 +328,28 @@ function Runs({ plan, issues, edit, create, focusCase, clearFocus, arrival, repo
             ref={(box) => { if (box) box.indeterminate = picked.length > 0 && picked.length < cases.length }}
             onChange={(e) => setSelection(e.target.checked
               ? { rev: plan.rev, ids: new Set(cases.map((item) => item.id)) } : undefined)} />
-          全选当前筛选
+          全选
         </label>
-        <span aria-live="polite">已选 {picked.length} / {cases.length}</span>
+        <span aria-live="polite">{picked.length ? '已选 ' + picked.length + ' / ' + cases.length : cases.length + ' 个用例'}</span>
         {!!picked.length && <button className="link" disabled={busy}
           onClick={() => setSelection(undefined)}>取消选择</button>}
-        <button className="btn" disabled={busy || !picked.length}
+        {!!picked.length && <button className="btn" disabled={busy}
           onClick={() => setBatch({ rev: plan.rev, targets: picked })}>
           <ListChecks size={16} />批量操作
-        </button>
+        </button>}
       </div>}
-      {!cases.length && <div className="empty"><ListChecks />{plan.cases.length ? '无匹配用例' : '暂无用例'}
-        {!plan.cases.length && editable && (project.libraryAccess ?? 'maintain') === 'maintain' &&
-          <button className="link" onClick={() => visitPlan({ project: project.id, plan: plan.id }, libraryPage)}>从库选用</button>}
-        {!!plan.cases.length && <button className="link" onClick={() => {
-          search(''); filter(''); choose(''); setPriority(''); setAssignee(''); setSelection(undefined); clearFocus()
-        }}>清空用例筛选</button>}
+      <div className="run-display">
+        {assignees.has(user.id) && <button className="mine-cases" aria-pressed={assignee === String(user.id)} onClick={() => {
+          setSelection(undefined); setAssignee(assignee === String(user.id) ? '' : String(user.id))
+        }}><UserRound size={14} />指派给我</button>}
+        <ExecutionToolbar {...display} includeChildren={includeChildren} changeChildren={(value) => {
+          setChildren(value)
+          setSelection(undefined)
+        }} />
+      </div>
+      </div>
+      {!cases.length && <div className="empty"><ListChecks />无匹配用例
+        <button className="link" onClick={reset}>清空用例筛选</button>
       </div>}
       {view.table && cases.length > 0 ? <ExecutionTable {...display} rows={cases} data={data} planId={plan.id}
         editable={editable} issueWriter={issueWriter} busy={busy} selected={selected} toggleCase={toggleCase} execute={execute}
@@ -304,23 +357,32 @@ function Runs({ plan, issues, edit, create, focusCase, clearFocus, arrival, repo
         create={(item, run) => create({ planId: plan.id, caseId: item.id, ...(run && { run }) })} /> : cases.map((item) => {
         const key = plan.id + ':' + item.id
         const history = caseHistory(item)
+        const note = item.result ? history.at(-1)?.note : undefined
+        const owner = caseMember(directory, item.assignee)
         return <article className="plan-case" key={key}>
-          <div className={editable ? 'case-bulk-choice' : undefined}>
+          <div className={'case-identity' + (editable ? ' case-bulk-choice' : '')}>
             {editable && <input type="checkbox" aria-label={'选择用例 ' + item.code}
               disabled={busy} checked={selected.has(item.id)}
               onChange={(e) => toggleCase(item.id, e.target.checked)} />}
+            <h3>{item.priority != null && <span className={'case-rank case-priority-' + item.priority}
+              title={casePriority(item.priority)}>P{item.priority}</span>}{item.title}</h3>
             <small>{item.code}{item.source && ' · v' + item.source.version} · {item.module || '无模块'} ·{' '}
               <button className="link" aria-label={'关联缺陷 ' + item.code} onClick={() => link(item.id)}>
                 {counts.get(item.id) ?? 0} 个缺陷
-              </button> ·{' '}
-              <span className={'case-priority-' + (item.priority ?? 'none')}>{casePriority(item.priority)}</span>
+              </button>
             </small>
-            <h3>{item.title}</h3>
+          </div>
+          <div className="plan-person" title={'指派人：' + owner}>
+            {item.assignee ? <Avatar member={directory.find((m) => m.id === item.assignee)} size={23} /> :
+              <UserRound size={16} />}
+            <span className="truncate">{owner}</span>
           </div>
           <div className="case-people">
-            <span>指派人：{caseMember(directory, item.assignee)}</span>
+            {note && <button className="case-note-preview" title={note} onClick={() => expand(expanded === key ? '' : key)}>
+              <MessageSquareText size={14} /><span className="truncate">{note}</span>
+            </button>}
             {item.executed != null && <small>
-              执行人：{caseMember(directory, item.executor)} · {stamp(item.executed)}
+              {caseMember(directory, item.executor)} · {stamp(item.executed)}
             </small>}
           </div>
           <div className="case-actions">
@@ -346,11 +408,13 @@ function Runs({ plan, issues, edit, create, focusCase, clearFocus, arrival, repo
               </Popup>}
           </div>
           {expanded === key && <CaseHistory code={item.code} source={item.source} history={history}
+            round={arrival?.caseId === item.id ? arrival.run : undefined}
             execution={{ planId: plan.id, caseId: item.id }}
             createDefect={issueWriter && !busy ? (run) => create({ planId: plan.id, caseId: item.id, run }) : undefined} />}
         </article>
       })}
-      {recording && <RecordRun item={recording} plan={plan} saved={saved} close={() => record(undefined)} />}
+      {draft && <RecordRun key={draft.item.id} item={draft.item} initialRev={draft.rev} plan={plan} saved={saved}
+        next={following} close={(next) => setDraft(next && { item: next, rev: plan.rev + 1 })} />}
       {batch && <BulkCases plan={plan} {...batch} close={(saved) => {
         setBatch(undefined)
         if (saved) setSelection(undefined)
@@ -365,7 +429,7 @@ export function TestPlans({ page, plan, issues, select, create, children, saved,
   page: string; plan?: TestPlan; issues: Issue[]; select: (id: number) => void; create: Create; children: ReactNode; saved: boolean
   arrival?: PlanArrival
 }) {
-  const { user, project, visitPlan, changePlanTab, directory } = useApp()
+  const { user, project, visitPlan, changePlanTab } = useApp()
   const memory = useContext(BrowseMemory)
   useLayoutEffect(() => { memory?.set('currentPlan', plan?.id) }, [memory, plan?.id])
   const [tab, show] = useBrowse('tab', arrival?.tab ?? (saved ? 1 : 0))
@@ -375,21 +439,20 @@ export function TestPlans({ page, plan, issues, select, create, children, saved,
   const [freezing, freeze] = useState<TestPlan>()
   const editable = canWriteTests(user, project.id)
   const plans = project.testPlans ?? []
-  const [listing, list] = useBrowse('listing', !plan && plans.length > 1)
+  const review = page === reviewPage
+  const [reviewing] = useBrowse('reviewing', !!arrival?.plan || saved)
   useLayoutEffect(() => {
-    if (plan && !listing && page !== libraryPage && page !== baselinePage) memory?.set('pageLabel', planTabs[tab])
+    if (review) memory?.set('pageLabel', plan && reviewing ? planTabs[tab] : '选择计划')
     else memory?.delete('pageLabel')
-  }, [memory, page, tab, plan, listing])
+  }, [memory, review, tab, plan, reviewing])
   const [target, choose] = useBrowse('target', arrival?.plan ?? (plans.length === 1 ? plans[0].id : undefined))
-  const openPlan = (id: number) => visitPlan({ project: project.id, plan: id })
-  const progress = planProgress(plan?.cases ?? [])
-  const { total, tested, passRate, counts } = progress
+  const openPlan = (id: number) => visitPlan({ project: project.id, plan: id }, pages[5])
   function pick(id: number) {
     if (id !== plan?.id) { select(id); focus(undefined) }
-    list(false)
   }
-  const createPlan = editable && <button className="btn" onClick={() => configure('create')}><Plus size={16} />新建计划</button>
-  const settings = mode && editable && <PlanSettings mode={mode} plan={plan} close={() => configure(undefined)}
+  const createPlan = editable && <button className={'btn' + (!plan ? ' primary' : '')}
+    onClick={() => configure('create')}><Plus size={16} />新建计划</button>
+  const settings = mode && editable && <PlanSettings mode={mode} plan={plan} review={review} close={() => configure(undefined)}
     select={(id) => {
       if (page === libraryPage || page === baselinePage) choose(id)
       else if (mode !== 'settings') { pick(id); show(0) }
@@ -408,79 +471,63 @@ export function TestPlans({ page, plan, issues, select, create, children, saved,
         </label> : createPlan)}
       </div>
     return <>
-      {library ? <TestLibrary plan={selected} initial={arrival?.library} selectPlan={openPlan} heading={heading} /> :
-        <>{heading(true)}<TestBaselines plan={selected} initialBaseline={arrival?.baseline} selectPlan={openPlan} /></>}
+      {library ? <TestLibrary plan={selected} initial={arrival?.library} selectPlan={openPlan} choosePlan={choose} heading={heading} /> :
+        <>{heading(true)}<TestBaselines plan={selected} initialBaseline={arrival?.baseline} selectPlan={openPlan} choosePlan={choose} /></>}
       {settings}
     </>
   }
-  if (!plan || listing) return <>
-    <div className="heading plan-head"><h1>测试计划</h1>
-      {plans.length > 0 && <select aria-label="切换测试计划" value="" onChange={(e) => pick(+e.target.value)}>
-        <option value="" disabled>快速打开计划</option>
-        {plans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-      </select>}
-      <span className="grow" />{createPlan}</div>
-    {plans.length ? <div className="plan-index">
-      {plans.map((p) => {
-        const { tested, total, counts } = planProgress(p.cases)
-        return <button className="flat-row" key={p.id} onClick={() => pick(p.id)}>
-          <ClipboardCheck size={17} />
-          <strong className="truncate grow" title={p.name}>{p.name}</strong>
-          <span>{caseMember(directory, p.details?.owner)} · {p.details?.dueDate ?? '无截止日'}</span>
-          <span>已测 {tested}/{total}</span>
-          <span>失败 {counts[4]} · 受阻 {counts[3]}</span>
-          <ArrowRight size={16} />
-        </button>
-      })}
-    </div> : <div className="empty"><ClipboardCheck />暂无测试计划</div>}
+  if (review && (!reviewing || !plan)) return <ReviewPicker plans={plans} initial={arrival?.reviewIds} />
+  if (!plan) return <>
+    <div className="heading plan-head"><h1>测试计划</h1><span className="grow" />{createPlan}</div>
+    <div className="empty"><ClipboardCheck />暂无测试计划</div>
     {settings}
   </>
-  const actions = [
-    { name: '编辑计划', icon: Pencil, run: () => configure('settings') },
-    { name: '复制计划', icon: Copy, run: () => configure('copy') },
-  ]
-  if (plan.cases.length && (project.libraryAccess ?? 'maintain') === 'maintain')
-    actions.push({ name: '从库选用', icon: BookOpen, run: () => visitPlan({ project: project.id, plan: plan.id }, libraryPage) })
-  if (!freezeError(plan)) actions.push({ name: '冻结基线', icon: Snowflake, run: () => freeze(plan) })
+  const caseForm = form && editable && <CaseForm form={form} plan={plan} close={() => edit(undefined)} />
+  if (!review) return <>
+    <PlanDocument plans={plans} plan={plan} pick={pick} tools={null} create={createPlan} configure={configure}
+      freeze={() => freeze(plan)} edit={(item) => edit({ type: item ? '编辑用例' : '添加用例', item })} />
+    {caseForm}
+    {freezing && editable && <FreezeBaseline original={freezing} plan={plan} close={() => freeze(undefined)}
+      saved={(id) => visitPlan({ project: project.id, plan: plan.id, baseline: id }, baselinePage)} />}
+    {settings}
+  </>
+  const progress = planProgress(plan.cases)
+  const { total, tested, passRate, counts } = progress
+  const ids = new Set(arrival?.reviewIds)
+  const group = ids.size > 1 && ids.has(plan.id) ? plans.filter(p => ids.has(p.id)) : [plan]
   return <>
-    <div className="heading plan-head">
-      <h1>测试计划</h1>
+    <div className="heading plan-head plan-detail-head review-head">
+      <h1>测试评审</h1>
       <select aria-label="切换测试计划" value={plan.id} onChange={(e) => pick(+e.target.value)}>
-        {plans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        {(group.length > 1 ? group : plans).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
       </select>
-      {editable && <>
-        {actions.map(({ name, icon, run }) => <IconButton key={name} className="icon-btn wide-action"
-          name={name} icon={icon} onClick={run} />)}
-        <Popup name="计划操作" tip="计划操作" className="icon-btn narrow-action" trigger={<Ellipsis size={18} />}>
-          {(close) => actions.map(({ name, icon: Icon, run }) => <MenuItem key={name}
-            onClick={() => { close(); run() }}><Icon size={16} />{name}</MenuItem>)}
-        </Popup>
-      </>}
+      <PlanState plan={plan} />
+      {editable && <IconButton name="编辑计划" icon={Pencil} onClick={() => configure('settings')} />}
       <span className="grow" />
-      <IconButton name="全部计划" icon={ListChecks} onClick={() => list(true)} />
-      {createPlan}
+      <IconButton name="查看计划文档" icon={FileText} onClick={() => openPlan(plan.id)} />
+      <button className="btn" onClick={() => visitPlan({ project: project.id, reviewIds: group.map(p => p.id) })}>
+        <ListChecks size={16} />调整计划</button>
     </div>
+    {group.length > 1 ? <ReviewGroup plans={group} current={plan.id} pick={pick} /> : <PlanMeta plan={plan} />}
     <div className="plan-nav">
-      {planTabs.map((name, i) => {
-        const Icon = [ListChecks, Bug, FileChartColumn][i]
+      {[0, 3, 1, 2].map((i) => {
+        const name = planTabs[i]
+        const Icon = [ListChecks, Bug, FileChartColumn, History][i]
         return <button key={name} aria-pressed={tab === i} onClick={() => changePlanTab(i)}>
           <Icon size={16} />{name}
         </button>
       })}
-      <div className="plan-progress">
-        {plan.details?.state && <b>{plan.details.state}</b>}
-        <span>通过率 {passRate}</span><span>已测 {tested} / {total}</span>
+      {tab !== 0 && <div className="plan-progress">
+        <span>通过率 {passRate}</span><span>本计划已测 {tested} / {total}</span>
         {counts[4] > 0 && <span className="plan-failed">失败 {counts[4]}</span>}
-        <progress value={tested} max={total || 1} />
-      </div>
+      </div>}
     </div>
-    {tab === 0 ? <Runs key={plan.id} plan={plan} issues={issues} edit={edit} create={create}
+    {tab === 0 ? <Runs key={plan.id} plan={plan} progress={progress} issues={issues} edit={edit} create={create}
       arrival={arrival?.plan === plan.id ? arrival : undefined} report={() => changePlanTab(2)}
       focusCase={focusCase} clearFocus={() => focus(undefined)} /> :
-      tab === 1 ? children : <PlanReport key={plan.id} plan={plan} issues={issues} progress={progress} />}
-    {form && editable && <CaseForm form={form} plan={plan} close={() => edit(undefined)} />}
-    {freezing && editable && <FreezeBaseline original={freezing} plan={plan} close={() => freeze(undefined)}
-      saved={(id) => visitPlan({ project: project.id, plan: plan.id, baseline: id }, baselinePage)} />}
+      tab === 1 ? children : tab === 3 ? <ExecutionLog key={plan.id} plan={plan} issues={issues} /> :
+      <PlanReport key={plan.id} plan={plan} issues={issues} progress={progress} />}
+    {caseForm}
     {settings}
   </>
 }

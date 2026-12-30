@@ -47,7 +47,7 @@ import {
   systemManagement, systemLogs, menuManagement, teamToolsPage, toolManagement, userManagement, businessManagement, businessSettings,
   isAccountPage, isSystemPage, operationsManagement, permissionManagement, projectManagement, projectsHash,
   architectureHash, projectArchitecture, departmentManagement, departmentsHash, menusHash,
-  pages, pageTitle, personal, libraryPage, baselinePage, transferPage, type JumpTarget, type PlanArrival,
+  pages, pageTitle, personal, libraryPage, baselinePage, reviewPage, transferPage, type JumpTarget, type PlanArrival,
 } from '../core/navigation'
 import { BrowseMemory, destination, useJourney } from '../core/journey'
 import { sourcePages, sourceRoute, sourceTypeFor } from '../core/navigation'
@@ -389,8 +389,12 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     if (page === businessSettings && target === page) next.memory.set('catalog', screen.memory.get('catalog'))
     enter(next)
   }
-  function visitPlan(target: PlanArrival, name = pages[5]) {
+  function visitPlan(target: PlanArrival, name = reviewPage) {
     if (!canVisit(target.project, name)) return toast('当前账号没有访问权限')
+    if (name === reviewPage && page === reviewPage && target.project === project.id &&
+      target.plan && !target.reviewIds && arrival?.reviewIds?.includes(target.plan)) {
+      target = { ...target, reviewIds: arrival.reviewIds }
+    }
     enter(destination(target.project, name, target.filter, target), true)
   }
   function visitSource(projectId: number, id: number) {
@@ -426,7 +430,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     const caseId = target.kind === 'plan' ? target.caseId : undefined
     if (!plan || (caseId != null && !plan.cases.some((c) => c.id === caseId))) return unavailable()
     if (origin && page === pages[2]) screen.memory.set('releasePosition', origin)
-    visitPlan({ project: next.id, plan: plan.id, caseId, baseline: baseline?.id }, baseline ? baselinePage : pages[5])
+    visitPlan({ project: next.id, plan: plan.id, caseId, baseline: baseline?.id },
+      baseline ? baselinePage : caseId || origin ? reviewPage : pages[5])
   }
   const changeFor = (project: typeof data.projects[number]): React.ContextType<typeof Context>['change'] => async (input, success, onConflict) => {
     const library = input.kind === 'testLibrary'
@@ -485,9 +490,9 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     expand(false)
     if (!canVisit(project.id, name)) return toast('当前账号没有访问权限')
     if (page === name) return
-    if (name === pages[5]) return enter(recent(project.id, name) ?? destination(project.id, name))
+    if (name === pages[5] || name === reviewPage) return enter(recent(project.id, name) ?? destination(project.id, name))
     if (name === libraryPage || name === baselinePage) {
-      const plan = recent(project.id, pages[5])?.memory.get('currentPlan') as number | undefined
+      const plan = recent(project.id, page === reviewPage ? reviewPage : pages[5])?.memory.get('currentPlan') as number | undefined
       return enter(destination(project.id, name, {}, { project: project.id, plan }))
     }
     enter(destination(project.id, name))

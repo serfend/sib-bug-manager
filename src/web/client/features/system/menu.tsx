@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react'
 import { FilePenLine, Headset, Network, Route } from 'lucide-react'
 import {
   Activity, Aperture, BookOpen, BriefcaseBusiness, Bug, Building2, ChartNoAxesCombined, ChartPie, ClipboardCheck,
-  Database, ExternalLink, FolderCog, FolderTree, GitPullRequest, Layers, LayoutDashboard, ListTodo, Map as ProjectMap,
+  Database, ExternalLink, FolderCog, FolderTree, GitPullRequest, Layers, LayoutDashboard, ListChecks, ListTodo, Map as ProjectMap,
   Mailbox, MessagesSquare, PackageOpen, PanelsTopLeft, ScrollText, Settings, ShieldCheck, Timer, UserRoundCog,
   UsersRound, Workflow, Wrench, type LucideIcon,
 } from 'lucide-react'
@@ -16,7 +16,7 @@ const icons: Record<string, LucideIcon> = {
   工具管理: Wrench, 系统邮箱: Mailbox, 系统更新: PackageOpen, 运维管理: Activity, 系统日志: ScrollText,
   项目概览: LayoutDashboard, 即时沟通: MessagesSquare, 缺陷跟踪: Workflow, 缺陷管理: Bug, 转接预设: Route,
   缺陷来源: Network, 设计变更管理: FilePenLine, 客诉管理: Headset,
-  测试验证: ClipboardCheck, 测试计划: ScrollText, 用例库: BookOpen, 基线评审: GitPullRequest,
+  测试验证: ClipboardCheck, 测试计划: ScrollText, 测试评审: ListChecks, 用例库: BookOpen, 基线评审: GitPullRequest,
   质量分析: ChartNoAxesCombined, 版本管理: Layers, 统计分析: ChartPie, 响应效率: Timer,
   项目管理: FolderCog, 团队成员: UsersRound, 项目设置: Settings,
 }

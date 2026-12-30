@@ -38,9 +38,9 @@ import { traceCsvValues, traceLabels } from '../../../../shared/product-trace.mj
 import { defectKeys, defectLabels, testLinksOf } from '../../../../shared/defect-fields.mjs'
 import type { TestLink } from '../../../../shared/workspace-types'
 import { canAssignOwners, canCreateIssue, canIssue, canWriteIssues, issueFieldAction } from '../../../../shared/permissions.mjs'
-import { pages, personal, personalFilters, planPages, responsePage, type PlanArrival } from '../../core/navigation'
 import { ownerIds, sameOwners } from '../../../../shared/issue-owners.mjs'
 import { assignmentFields } from '../../../../shared/transfer-presets.mjs'
+import { pages, personal, personalFilters, planPages, responsePage, reviewPage, type PlanArrival } from '../../core/navigation'
 import { downloadCsv } from '../../core/csv'
 import { productModelText } from '../../../../shared/product-model.mjs'
 import { relative, stamp } from '../../core/time'
@@ -143,7 +143,9 @@ export function Issues({ page, initial, create, arrival }: {
   page: string; initial: Filter; create: (link?: TestLink) => void; arrival?: PlanArrival
 }) {
   const { project, issues } = useApp()
-  const model = useIssueView(page, initial, arrival?.plan)
+  // Saved defect views keep their historical page key even though execution now lives in reviews.
+  const model = useIssueView(page === reviewPage ? pages[5] : page, initial,
+    arrival?.plan ?? (page === pages[5] ? project.testPlans?.[0]?.id : undefined))
   const plan = project.testPlans?.find((p) => p.id === model.view.planId)
   const scoped = useMemo(() => plan ? issues.filter((i) => testLinksOf(i).some((l) => l.planId === plan.id)) : [],
     [issues, plan])

@@ -68,7 +68,7 @@ function planView(columns: Columns, planId?: number): View {
 const routes = new WeakMap<Filter, { key: string; view: View; baseline?: Saved }>()
 
 export function useIssueView(page: string, initial: Filter, preferredPlan?: number) {
-  const { user, project, go } = useApp()
+  const { user, project, go, visitPlan } = useApp()
   const columns = columnsFor(project.defectProfile)
   const key = storageKey(viewKey(user.id, project.id))
   const route = routes.get(initial)
@@ -93,14 +93,15 @@ export function useIssueView(page: string, initial: Filter, preferredPlan?: numb
     sessionStorage.setItem(key + '.mode', view.mode)
   }, [key, view.mode])
 
-  const firstPlan = project.testPlans?.[0]?.id
+  const firstPlan = preferredPlan ?? (project.testPlans?.length === 1 ? project.testPlans[0].id : undefined)
   useEffect(() => {
-    if (page === pages[5] && !view.planId && project.testPlans?.length === 1) setView(planView(columns, firstPlan))
+    if (page === pages[5] && !view.planId && firstPlan) setView(planView(columns, firstPlan))
   }, [page, firstPlan, view.planId, columns])
 
   function open(next: View, source?: Saved) {
     const filters = { ...next.filters }
     routes.set(filters, { key, view: next, baseline: source })
+    if (next.planId) return visitPlan({ project: project.id, plan: next.planId, tab: 1, filter: filters })
     go(next.page, filters)
   }
   // Changing a tag can remount the page without adopting a newer saved view.
@@ -214,13 +215,14 @@ export function PinView({ model }: { model: ViewModel }) {
 }
 
 export function useViewShortcuts() {
-  const { go } = useApp()
+  const { go, project, visitPlan } = useApp()
   const { key, entries, toggle } = useShortcuts()
   if (!entries.size) return null
   function open({ record, id }: Shortcut) {
     if (!record) return go(id, pageTag(id) >= 0 ? { tag: pageTag(id) } : {})
     const filter = { ...record.view.filters }
     routes.set(filter, { key, view: record.view, baseline: record })
+    if (record.view.planId) return visitPlan({ project: project.id, plan: record.view.planId, tab: 1, filter })
     go(record.view.page, filter)
   }
   return <>
