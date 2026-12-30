@@ -46,8 +46,10 @@ export function chatParts(text, attachments = []) {
   return parts
 }
 
-/** @param {string} text @param {ChatAttachment[]} [attachments] @param {string} [page] @param {Pick<ChatCard,'kind'|'name'>} [card] */
-export function chatPreview(text, attachments, page, card) {
+/** @param {string} text @param {ChatAttachment[]} [attachments] @param {string} [page] @param {Pick<ChatCard,'kind'|'name'>} [card]
+ * @param {ChatMessage['forward']} [forward] */
+export function chatPreview(text, attachments, page, card, forward) {
+  if (forward) return '[聊天记录] ' + (text || forward.count + ' 条消息')
   const body = chatParts(text, attachments).map((part) => typeof part === 'string'
     ? part : isAttachmentImage(part.type) ? '[图片]' : '[文件] ' + part.name).join('')
   return [card && '[' + cardLabels[card.kind] + '] ' + card.name, page && '[界面] ' + pageTitle(page), body].filter(Boolean).join(' ')

@@ -62,6 +62,7 @@ function chatSources(sqlite) {
     source('chat_message_state', 'project room message member version featured todo' +
       (memberColumns.has('delivery') ? ' todo_version todo_by' : ''), 'message,member', 'message,member'),
     source('chat_assists', 'message sharer state expires', 'message', 'message'),
+    source('chat_forwards', 'message preview content', 'message', 'message'),
   ]
 }
 

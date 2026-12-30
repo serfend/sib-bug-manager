@@ -9,6 +9,7 @@ import { momentTables } from '../workspace/moments.mjs'
 import { momentAudienceTable, momentGroupTables, momentHistoryTable } from '../workspace/moment-audience.mjs'
 import { friendshipTable } from '../workspace/chat-friends.mjs'
 import { assistanceTable } from '../workspace/chat-assist.mjs'
+import { forwardTable } from '../workspace/chat-forward.mjs'
 import { contactProfileTable } from '../workspace/contact-profiles.mjs'
 import { presenceTables } from '../workspace/chat-presence.mjs'
 import { calendarSchema } from '../workspace/calendar.mjs'
@@ -182,6 +183,7 @@ const migrations = [
   assistanceTable,
   presenceTables,
   calendarSchema,
+  forwardTable,
 ]
 
 /** @param {import('./transaction.js').Transaction} tx */

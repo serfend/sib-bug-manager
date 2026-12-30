@@ -32,6 +32,19 @@ export type ChatAttachment = ChatFile & { position: number; offset: number; widt
 
 export type ChatCardRef = { kind: 'friend' | 'contact'; id: number } | { kind: 'group'; id: string }
 export type ChatCard = ChatCardRef & { name: string }
+export type ForwardSource = { source: string; ids: number[] }
+export type ForwardPreview = { count: number; lines: { sender: number; text: string }[] }
+export type ForwardItem = {
+  sender: number
+  created: number
+  text: string
+  forward?: ForwardPreview & { items: ForwardItem[] }
+  markdown?: boolean
+  issue?: number
+  page?: string
+  card?: ChatCard
+  attachments?: ChatAttachment[]
+}
 
 export type MessageFilter = 'featured' | 'todo' | 'done'
 export type MessageMark = { featured: boolean } | { todo: 'todo' | 'done' | null }
@@ -49,6 +62,7 @@ export type AssistCandidate = { candidate: string; sdpMLineIndex: number }
 export type MessageChange = MessageState & { id: number; deleted?: boolean; recalled?: boolean; assist?: Assistance }
 
 export type ChatMessage = MessageState & {
+  forward?: ForwardPreview
   assist?: Assistance
   id: number
   sender: number
