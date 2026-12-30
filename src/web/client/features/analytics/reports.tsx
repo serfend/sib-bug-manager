@@ -4,7 +4,8 @@ import { CalendarDays, ChevronDown, ChevronRight, GitBranch } from 'lucide-react
 import { issueKey, modules, prioritiesFor, statesFor } from '../../../../shared/workspace.mjs'
 import { useApp } from '../../core/workspace'
 import { Priority, Status } from '../../ui/issue-fields'
-import { Person } from '../../ui/people'
+import { IssueOwners } from '../../ui/people'
+import { ownerIds } from '../../../../shared/issue-owners.mjs'
 import { SelectionGroup } from '../../ui/controls'
 import { QualityCheck, ReleaseCriteria, type ReleaseNavigation } from '../release/quality-check'
 import { releaseChecks } from '../release/release-check.mjs'
@@ -192,7 +193,10 @@ function Distribution() {
     labels: { id: number; name: string }[],
   ) {
     const counts = new Map<number, number>()
-    for (const issue of issues) counts.set(issue[field], (counts.get(issue[field]) ?? 0) + 1)
+    for (const issue of issues) {
+      const ids = field === 'owner' && issue.owner ? ownerIds(issue) : [issue[field]]
+      for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1)
+    }
     const rows = labels.map(({ id, name }) => ({ id, name, count: counts.get(id) ?? 0 }))
     if (field === 'owner') {
       const known = new Set(labels.map(({ id }) => id))
@@ -348,10 +352,10 @@ function ReleaseDetails({ id, list, report, known }: ReleaseDetailsProps) {
       <Priority value={issue.priority} />
       <strong className="truncate grow" title={issue.title}>{issue.title}</strong>
       <Status value={issue.state} />
-      {issue.owner && !known.has(issue.owner) ? (
+      {issue.owner && !issue.owners && !known.has(issue.owner) ? (
         <span className="person">{formerOwner(issue.owner)}</span>
       ) : (
-        <Person id={issue.owner} />
+        <IssueOwners issue={issue} />
       )}
       <ChevronRight size={16} />
     </button>

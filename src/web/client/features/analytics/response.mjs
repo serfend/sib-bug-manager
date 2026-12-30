@@ -1,6 +1,7 @@
 /** @typedef {import('../../../../shared/workspace-types').Issue} Issue */
 import { acceptanceState, statesFor, transitionsFor } from '../../../../shared/workspace.mjs'
 import { changes } from './analytics.mjs'
+import { ownerIds } from '../../../../shared/issue-owners.mjs'
 
 export const hour = 3600000
 export const bands = [
@@ -30,7 +31,8 @@ export function responseRows(issues, departments, now) {
     const pending = !first && state === 0
     const last = history.at(-1)
     const completion = state === acceptanceState && last?.to === acceptanceState ? last.time - created : null
-    const department = issue.department?.trim() || (issue.owner ? departments[issue.owner] : '') || ''
+    // Count each issue once, using the first mapped owner in assignment order.
+    const department = issue.department?.trim() || ownerIds(issue).map((id) => departments[id]).find(Boolean) || ''
     rows.push({ issue, department, response, completion, wait: pending ? now - created : null,
       band: response === null ? -1 : bands.findIndex(({ max }) => response <= max) })
   }

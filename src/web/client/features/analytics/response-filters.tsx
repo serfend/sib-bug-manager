@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Building2, CalendarDays, ChevronDown, CircleHelp, Network, RotateCcw, Target } from 'lucide-react'
 import { prioritiesFor } from '../../../../shared/workspace.mjs'
+import { ownerIds } from '../../../../shared/issue-owners.mjs'
 import { useApp } from '../../core/workspace'
 import { IconButton, MenuItem, Modal, Popup } from '../../ui/controls'
 import { Person } from '../../ui/people'
@@ -23,7 +24,7 @@ export function DepartmentEditor({ value, save, close }: {
   const { members, issues, directory } = useApp()
   const [draft, change] = useState(value)
   const [search, type] = useState('')
-  const owners = new Set([...members.map((m) => m.id), ...issues.map((i) => i.owner).filter(Boolean)])
+  const owners = new Set([...members.map((m) => m.id), ...issues.flatMap(ownerIds)])
   const choices = new Set([...issues.map((i) => i.department), ...Object.values(draft)].filter(Boolean))
   const visible = [...owners].filter((id) => {
     const name = directory.find((m) => m.id === id)?.name ?? '前成员 #' + id

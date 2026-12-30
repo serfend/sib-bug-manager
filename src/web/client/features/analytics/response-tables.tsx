@@ -5,7 +5,7 @@ import { stamp } from '../../core/time'
 import { useApp } from '../../core/workspace'
 import { IconButton } from '../../ui/controls'
 import { Priority, Status } from '../../ui/issue-fields'
-import { Person } from '../../ui/people'
+import { IssueOwners } from '../../ui/people'
 import type { ResponseRow } from './response.mjs'
 import { departmentName, duration, outcome, percent, type Department, type Drill } from './response-display'
 
@@ -97,7 +97,7 @@ export function ResponseDetails({ rows, title, finish, target, back, page, turn 
               <small>{issueKey(issue.id)} · {stamp(issue.created)}</small>
             </td>
             <td><span className="truncate" title={name}>{name}</span></td>
-            <td><Person id={issue.owner} source="directory" size={21} /></td>
+            <td><IssueOwners issue={issue} source="directory" size={21} /></td>
             <td><Priority value={issue.priority} /></td><td><Status value={issue.state} /></td>
             <td title={response === null ? undefined : stamp(issue.created + response)}>{duration(response)}</td>
             <td>{duration(wait)}</td>

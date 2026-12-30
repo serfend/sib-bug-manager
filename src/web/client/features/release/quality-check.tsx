@@ -4,6 +4,7 @@ import {
 } from 'lucide-react'
 import { caseResults } from '../../../../shared/defect-fields.mjs'
 import { issueKey, statesFor } from '../../../../shared/workspace.mjs'
+import { ownerIds } from '../../../../shared/issue-owners.mjs'
 import type { JumpTarget } from '../../core/navigation'
 import { useApp } from '../../core/workspace'
 import { IconButton } from '../../ui/controls'
@@ -60,7 +61,7 @@ function describe(row: Entry, project: number) {
   }
   if ('title' in row) {
     return {
-      key: row.id, title: issueKey(row.id) + ' · ' + row.title, contact: row.owner, role: '负责人',
+      key: row.id, title: issueKey(row.id) + ' · ' + row.title, contact: ownerIds(row), role: '负责人',
       detail: 'P' + row.priority + ' · ' + statesFor(row.workflow)[row.state],
       target: { kind: 'issue', id: row.id } as const,
     }
@@ -165,6 +166,8 @@ export function QualityCheck({ group, jump, position, version }: ReleaseNavigati
       {!rows.length && <div role="status">当前已无匹配项</div>}
       {rows.slice((page - 1) * pageSize, page * pageSize).map((row) => {
         const { key, title, detail, contact, role, target } = describe(row, project.id)
+        const contacts = Array.isArray(contact) ? contact : contact ? [contact] : []
+        const people = contacts.map((id) => names.get(id) ?? '成员 #' + id).join('、')
         return <button className="rc-row" key={scope + ':' + key} disabled={!target}
           ref={scope === saved?.scope && key === saved.key ? returnRow : undefined}
           onClick={() => target && jump(target, { project: project.id, version, scope, page, key })}>
@@ -172,7 +175,7 @@ export function QualityCheck({ group, jump, position, version }: ReleaseNavigati
             <strong title={title}>{title}</strong>
             <small title={detail}>{detail}</small>
           </span>
-          <small>{role}：{contact ? names.get(contact) ?? '成员 #' + contact : '未指定'}</small>
+          <small title={people}>{role}：{people || '未指定'}</small>
           {target && <ChevronRight size={15} />}
         </button>
       })}

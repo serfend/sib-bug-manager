@@ -1,4 +1,5 @@
 import { issueKey, statesFor } from '../../../../shared/workspace.mjs'
+import { ownerIds } from '../../../../shared/issue-owners.mjs'
 import { downloadCsv } from '../../core/csv'
 import { stamp } from '../../core/time'
 import type { Member } from '../../core/workspace'
@@ -83,7 +84,7 @@ export function exportDetails(name: string, rows: ResponseRow[], target: number,
       const { issue, department, response, wait, completion } = row
       return [issueKey(issue.id), issue.title, departmentName(department),
         issue.department ? '缺陷' : department ? '负责人映射' : '',
-        people.get(issue.owner) ?? (issue.owner ? '前成员 #' + issue.owner : '未分配'),
+        ownerIds(issue).map((id) => people.get(id) ?? '前成员 #' + id).join('、') || '未分配',
         'P' + issue.priority, statesFor(issue.workflow)[issue.state], stamp(issue.created),
         response === null ? '' : stamp(issue.created + response), minutes(response), minutes(wait), minutes(target),
         outcome(row, target), minutes(completion)]
