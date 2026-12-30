@@ -1,4 +1,5 @@
 import { apiFetch } from '../../core/api'
+import type { ForwardItem, ForwardSource } from '../../../../shared/chat-types'
 import type { Assistance, AssistCandidate, AssistCommand } from '../../../../shared/chat-types'
 import type { ChatPresence, PresenceMode } from '../../../../shared/chat-types'
 import type { AnnouncementChange } from '../../../../shared/chat-types'
@@ -83,6 +84,10 @@ export function chatApi(project: number, actor: number) {
     read: (key: string, id: number, todoVersion?: number) => json(room(key) + '/read', { id, todoVersion }),
     batch: (key: string, operation: 'delete' | 'recall', ids: number[]) =>
       json<MessageChange[]>(room(key) + '/batch', { operation, ids }),
+    forward: (key: string, source: ForwardSource, clientId: string, text: string) =>
+      json<ChatMessage>(room(key) + '/forward', { ...source, clientId, text }),
+    forwarded: (key: string, id: number, signal: AbortSignal) =>
+      json<ForwardItem[]>(room(key) + '/forward/' + id, undefined, signal),
     changes: (key: string, since: number, signal: AbortSignal) =>
       json<MessageChange[]>(room(key) + '/changes?since=' + since, undefined, signal),
     mark: (key: string, id: number, change: MessageMark) => json<MessageChange>(room(key) + '/mark', { id, ...change }),

@@ -3,6 +3,7 @@
 /** @import { ChatAttachment, ChatCardRef, ChatMessage, ChatPage, ChatRoom } from '../../shared/chat-types.js' */
 import { randomUUID } from 'node:crypto'
 import { chatPreview, recallWindow } from '../../shared/chat-content.mjs'
+import { prepareForward } from './chat-forward.mjs'
 import { allMentions, defaultNotifications, groupLimit, groupManager, memberRights } from '../../shared/chat-members.mjs'
 import { mentionRanges } from '../../shared/mentions.mjs'
 import { canChat, hasAccess } from '../../shared/permissions.mjs'
@@ -121,11 +122,13 @@ export const chatAttachmentTable = `
  *   {action: 'recall', room: string, id: number} |
  *   {action: 'delete', room: string, id: number} |
  *   {action: 'batch', room: string, operation: 'delete'|'recall', ids: number[]} |
+ *   {action: 'forwarded', room: string, id: number} |
  *   {action: 'file', room: string, id: number, position?: number} |
  *   {action: 'assistStatus', room: string, id: number} |
  *   {action: 'assist', room: string, id: number, command: import('../../shared/chat-types.js').AssistCommand, sdp?: string} |
  *   {action: 'assist', room: string, id: number, command: 'ice', candidates: import('../../shared/chat-types.js').AssistCandidate[]} |
  *   {action: 'send', room: string, text: string, clientId: string, share?: boolean, issue?: number, replyTo?: number,
+ *      forward?: import('../../shared/chat-types.js').ForwardSource,
  *      file?: Upload, page?: string, card?: ChatCardRef, markdown?: boolean, attachments?: (Upload & {offset: number, width: number, height: number})[]}
  * )} ChatInput */
 /** @typedef {{project: number, actor: number, active: Set<number>, projectOwner?: number, operator?: Member}} Context */
@@ -676,6 +679,36 @@ function* changeMessages(input, cleared, notify) {
   return { value, notify: operation === 'delete' && !stopped ? [actor] : notify }
 }
 
+/** @param {Context} ctx @param {import('../../shared/chat-types.js').ForwardSource} forward */
+function* forwardSource(ctx, { source, ids }) {
+  const [origin] = yield* roomList(ctx, source)
+  check(origin?.members.includes(ctx.actor), '原会话不存在或无权访问', 404)
+  /** @type {(MessageRow & {content?:string})[]} */
+  const rows = yield* query(`SELECT ${fields},w.content FROM chat_messages m ${replies}
+    WHERE m.project=$1 AND m.room=$2 AND m.id>$3 AND m.recalled=0 AND ${notDeleted('m', '$4')}
+      AND m.id IN (${placeholders(ids, 5)}) ORDER BY m.id`,
+  ctx.project, source, origin.clearedThrough ?? 0, ctx.actor, ...ids)
+  check(rows.length === ids.length, '原消息已删除或撤回，请重新选择', 404)
+  yield* loadAttachments(rows)
+  return prepareForward(rows.map(row => ({ message: message(row), content: row.content })))
+}
+
+/** @param {number} id @param {ReturnType<typeof prepareForward>} record */
+function* storeForward(id, { preview, items, copies }) {
+  yield* query('INSERT INTO chat_forwards(message,preview,content) VALUES ($1,$2,$3)',
+    id, JSON.stringify(preview), JSON.stringify(items))
+  for (const { source, original, position } of copies) {
+    // Copy bytes within the transaction. The target never needs source-room access.
+    const insert = 'INSERT INTO chat_attachments(message,position,text_offset,filename,size,type,width,height,data) '
+    if (original) {
+      yield* query(insert + `SELECT $1,$2,text_offset,filename,size,type,width,height,data
+        FROM chat_attachments WHERE message=$3 AND position=$4`, id, position, source, original)
+    } else {
+      yield* query(insert + 'SELECT $1,$2,0,filename,size,type,0,0,data FROM chat_messages WHERE id=$3', id, position, source)
+    }
+  }
+}
+
 /** @param {number} recipient @param {number} actor */
 function* checkDelivery(recipient, actor) {
   const blocked = yield* query(`SELECT 1 FROM chat_contact_profiles
@@ -828,6 +861,13 @@ export function* chatTransaction(input, activeIds, projectOwner, directory, engi
     yield* saveState(input, {})
     return { value, notify }
   }
+  if (action === 'forwarded') {
+    /** @type {{content:string}[]} */
+    const [row] = yield* query(`SELECT w.content FROM chat_messages m JOIN chat_forwards w ON w.message=m.id
+      WHERE m.project=$1 AND m.room=$2 AND m.id=$3 AND m.recalled=0`, project, room, input.id)
+    check(row, '聊天记录不存在或已撤回', 404)
+    return { value: JSON.parse(row.content) }
+  }
   if (action === 'mark') {
     /** @type {Pick<MessageRow,'recalled'|'featured'|'todo'>[]} */
     const [row] = yield* query(`SELECT m.recalled,f.featured,f.todo FROM chat_messages m
@@ -903,6 +943,7 @@ export function* chatTransaction(input, activeIds, projectOwner, directory, engi
     check(target, '引用的消息不存在或已撤回', 404)
   }
   const name = card ? yield* sharedName(ctx, card, directory) : null
+  const record = input.forward && (yield* forwardSource(ctx, input.forward))
   yield* query(`INSERT INTO chat_messages(project,room,sender,client_id,created,text,issue,reply,filename,size,type,data,
     page_key,markdown,card_kind,card_id,card_name)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
@@ -920,6 +961,10 @@ export function* chatTransaction(input, activeIds, projectOwner, directory, engi
           + row_number() OVER (ORDER BY c.member)
       FROM chat_members c WHERE c.project=$1 AND c.room=$2 AND c.member<>$4 AND c.delivery='blocked'`,
     project, room, rows[0].id, actor)
+  }
+  if (record) {
+    yield* storeForward(rows[0].id, record)
+    return { value: { ...message(rows[0]), forward: record.preview }, notify }
   }
   if (input.share !== undefined && recipient) {
     const sharer = input.share ? actor : recipient

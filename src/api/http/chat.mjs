@@ -272,6 +272,14 @@ export function mountChat(router, run, notifyChat, notifyMoments, turn) {
     check(operation === 'delete' || operation === 'recall', '批量操作无效')
     return respond(req, res, 'batch', { ids: selection(ids), operation })
   })
+  router.post(room + '/forward', (req, res) => {
+    const { source, ids, clientId, text = '' } = req.body ?? {}
+    check(typeof source === 'string' && /^[a-z0-9-]{1,64}$/.test(source), '原会话编号不正确')
+    check(typeof clientId === 'string' && /^[a-z0-9._:-]{1,100}$/i.test(clientId), '消息标识不正确')
+    check(typeof text === 'string' && text.isWellFormed() && text.length <= 500 && !/[\p{Cc}]/u.test(text), '转发附言最多 500 个字符')
+    return respond(req, res, 'send', { clientId, text, forward: { source, ids: selection(ids) } })
+  })
+  router.get(room + '/forward/:id', (req, res) => respond(req, res, 'forwarded', { id: parseId(req.params.id) }))
   router.post(room + '/assist', (req, res) => {
     const { share, clientId } = req.body ?? {}
     check(typeof share === 'boolean' && typeof clientId === 'string' && /^[a-f0-9]{32}$/.test(clientId), '远程协助邀请无效')
