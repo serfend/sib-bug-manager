@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
+import { chatLimits } from '../../../../shared/chat-content.mjs'
 import { storageKey } from '../../core/api'
 import type { Outgoing, ThreadProps } from './chat-model'
 
@@ -10,7 +11,7 @@ const blank = () => ({ text: '', clientId: freshId() })
 function restore(key: string): Draft {
   try {
     const data = JSON.parse(sessionStorage.getItem(key) ?? 'null')
-    if (typeof data?.text === 'string' && data.text.length <= 4000) return {
+    if (typeof data?.text === 'string' && data.text.length <= chatLimits.text) return {
       text: data.text,
       clientId: /^[a-f0-9]{32}$/.test(data.clientId) ? data.clientId : freshId(),
       replyTo: Number.isSafeInteger(data.replyTo) ? data.replyTo : undefined,
@@ -36,11 +37,11 @@ function createDraft(key: string) {
       if (!draft.busy) set({ ...draft, ...patch, error: undefined, clientId: freshId() })
     },
     submit: async (send: ThreadProps['send']) => {
-      if (draft.busy || (!draft.text.trim() && !draft.file && !draft.issue)) return
-      const { text, clientId, replyTo, issue, file } = draft
+      if (draft.busy || (!draft.text.trim() && !draft.images?.length && !draft.file && !draft.issue)) return
+      const { text, images, clientId, replyTo, issue, file } = draft
       set({ ...draft, busy: true, error: undefined })
       try {
-        await send({ text: text.trim(), clientId, replyTo, issue, file })
+        await send({ text, images, clientId, replyTo, issue, file })
         set(blank())
       } catch (error) {
         set({ ...draft, busy: false, error: error instanceof Error ? error.message : '发送失败，请重试' })
@@ -52,11 +53,12 @@ function createDraft(key: string) {
     const { text, clientId, replyTo, issue, file } = draft
     // A File never enters web storage. A restored text-only draft must not
     // resend with the same client ID as the original attachment.
-    if (file || draft.busy) pending.set(key, store)
+    const uploads = file || draft.images?.length
+    if (uploads || draft.busy) pending.set(key, store)
     else pending.delete(key)
     try {
       if (text || issue || replyTo)
-        sessionStorage.setItem(key, JSON.stringify({ text, issue, replyTo, clientId: file ? undefined : clientId }))
+        sessionStorage.setItem(key, JSON.stringify({ text, issue, replyTo, clientId: uploads ? undefined : clientId }))
       else sessionStorage.removeItem(key)
     } catch { /* Editing still works when storage is unavailable. */ }
     listeners.forEach((listener) => listener())

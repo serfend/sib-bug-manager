@@ -90,7 +90,7 @@ export function Conversation({ chat, room, visible, writable, focusId, locate }:
     return () => current.abort()
   }, [load, tail?.id, tail?.recalled, retry])
 
-  const file = useCallback((id: number) => api.file(key, id), [api, key])
+  const file = useCallback((id: number, position?: number) => api.file(key, id, position), [api, key])
   const read = useCallback((id: number) => {
     if (!visible || document.hidden || focusId || !id || id <= Math.max(seen.current, room.read[api.actor] || 0)) return
     seen.current = id

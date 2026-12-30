@@ -5,6 +5,7 @@ import {
   Pin, PinOff, Plus, Search, UserPlus, UsersRound, X,
 } from 'lucide-react'
 import { issueKey } from '../../../../shared/workspace.mjs'
+import { chatPreview } from '../../../../shared/chat-content.mjs'
 import { stamp } from '../../core/time'
 import { useApp, type Member } from '../../core/workspace'
 import { IconButton, MenuItem, Modal, Popup, SelectionGroup } from '../../ui/controls'
@@ -57,7 +58,7 @@ function preview(message: ChatMessage, sender: string) {
   const content = [
     file && (file.type.startsWith('image/') ? '[图片]' : '[文件] ' + file.name),
     message.issue && '[缺陷] ' + issueKey(message.issue),
-    message.text,
+    chatPreview(message.text, message.images),
   ].filter(Boolean).join(' ')
   return (sender ? sender + '：' : '') + content
 }

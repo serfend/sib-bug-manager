@@ -166,9 +166,22 @@ button.thread-receipt:hover,
 }
 .thread-bubble p {
   max-width: 100%;
-  white-space: pre-wrap;
+  white-space: break-spaces;
+  tab-size: 4;
   overflow-wrap: anywhere;
   user-select: text;
+}
+.thread-bubble p[data-trailing="true"]::after { content: ''; display: inline-block; }
+.thread-label { word-break: keep-all; }
+.thread-bubble p > :is(.thread-image, .thread-file) {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-block: 4px;
+}
+.thread-bubble p > .thread-image[data-compact="true"] {
+  margin-inline: 3px;
+  max-width: calc(100% - 6px);
+  max-height: 114px;
 }
 .thread-bubble mark {
   color: #2055cd;
@@ -230,6 +243,8 @@ button.thread-receipt:hover,
 .thread-image {
   width: 242px;
   max-width: 100%;
+  min-height: 36px;
+  max-height: 210px;
   aspect-ratio: 3 / 2;
   border: 1px solid var(--edge);
   border-radius: 6px;
@@ -292,20 +307,73 @@ button.thread-receipt:hover,
   box-shadow: 0 0 0 3px #e9f0ff;
 }
 .thread-editor[data-drag="true"] { background: var(--soft); }
-.thread-editor textarea {
+.thread-input {
+  position: relative;
+  min-height: 0;
+}
+.thread-input[data-empty="true"]::before {
+  content: '输入消息…';
+  position: absolute;
+  inset: 1px auto auto 3px;
+  line-height: 22px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.thread-input .ProseMirror {
   font: inherit;
   line-height: 22px;
   width: 100%;
-  height: auto;
-  field-sizing: content;
   min-height: 48px;
-  max-height: min(160px, 19dvh);
+  max-height: min(260px, 30dvh);
   padding: 1px 3px;
-  border: none;
+  outline: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   overflow-wrap: anywhere;
-  resize: none;
+  tab-size: 4;
   scrollbar-width: thin;
-  background: transparent;
+  cursor: text;
+}
+.thread-input .ProseMirror p { margin: 0; }
+.thread-draft-image {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+  justify-content: center;
+  align-items: center;
+  max-width: calc(100% - 6px);
+  min-width: 40px;
+  min-height: 36px;
+  margin: 4px 3px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--subtle);
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.thread-draft-image img {
+  display: block;
+  max-width: 164px;
+  max-height: min(112px, 18dvh);
+  object-fit: contain;
+}
+.thread-draft-image .icon-btn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: white;
+  background: #172130b8;
+  cursor: pointer;
+}
+.thread-draft-image .icon-btn:enabled:hover { background: #172130; color: white; }
+.thread-draft-image .icon-btn svg { width: 14px; height: 14px; }
+.thread-draft-image:is(:hover, .ProseMirror-selectednode) { border-color: var(--blue); }
+.thread-draft-image.ProseMirror-selectednode { outline: 2px solid var(--blue); }
+@media (hover: hover) {
+  .thread-draft-image:not(:hover, :focus-within, .ProseMirror-selectednode) .icon-btn { opacity: 0; }
 }
 .thread-staged {
   background: var(--subtle);
@@ -314,7 +382,6 @@ button.thread-receipt:hover,
   padding: 3px 5px 3px 10px;
   border-radius: 6px;
 }
-.thread-staged img { width: 30px; height: 30px; border-radius: 4px; object-fit: cover; }
 .thread-staged > svg:first-child { color: var(--blue); }
 .thread-staged .icon-btn { width: 27px; height: 27px; }
 .thread-tools { gap: 3px; margin-left: -4px; }
@@ -339,7 +406,7 @@ button.thread-receipt:hover,
   .thread-message { gap: 8px; }
   .thread-row { padding-block: 8px; }
   .thread-editor { padding: 8px; margin-bottom: 10px; }
-  .thread-editor textarea { min-height: 40px; font-size: 16px; }
+  .thread-input .ProseMirror { min-height: 40px; font-size: 16px; }
   .thread-tools { gap: 1px; }
   .thread-tools .btn.primary { padding: 0 10px; }
   .thread-tools small { font-size: 11px; margin-right: 4px; }
@@ -352,5 +419,5 @@ button.thread-receipt:hover,
 }
 @media (max-height: 590px) {
   .thread-editor { padding-block: 6px; margin-bottom: 8px; max-height: 45dvh; overflow-y: auto; }
-  .thread-editor textarea { min-height: 32px; }
+  .thread-input .ProseMirror { min-height: 32px; }
 }

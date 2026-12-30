@@ -1,10 +1,12 @@
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { EditorView } from 'prosemirror-view'
 import {
   ArrowDown, ArrowUpRight, Bug, Check, CheckCheck, ChevronUp, CircleAlert, Copy, Ellipsis, LoaderCircle,
   LockKeyhole, MessageSquareText, Reply, RotateCcw, Undo2,
 } from 'lucide-react'
 import { issueKey } from '../../../../shared/workspace.mjs'
 import { mentions } from '../../../../shared/mentions.mjs'
+import { chatParts } from '../../../../shared/chat-content.mjs'
 import { stamp } from '../../core/time'
 import { useApp, type Issue, type Member } from '../../core/workspace'
 import { MenuItem, Popup } from '../../ui/controls'
@@ -106,12 +108,34 @@ function MessageActions({ message, quote, recall }: {
   </Popup>
 }
 
+function MessageBody({ message, file, highlight }: {
+  message: ChatMessage; file: ThreadProps['file']; highlight: string
+}) {
+  const { id, text, images } = message
+  if (!text && !images?.length) return null
+  if (!text && images?.length === 1) return <ThreadMedia id={id} file={images[0]} fetchFile={file} />
+
+  const trailing = text.endsWith('\n') && images?.at(-1)?.offset !== text.length
+  return <p dir="auto" data-trailing={trailing}>{chatParts(text, images).map((part, index, parts) => {
+    const before = parts[index - 1], after = parts[index + 1]
+    if (typeof part !== 'string') {
+      const ownLine = (!before || typeof before === 'string' && before.endsWith('\n')) &&
+        (!after || typeof after === 'string' && after.startsWith('\n'))
+      return <ThreadMedia key={'image-' + part.position} id={id} file={part} fetchFile={file} compact={!ownLine} />
+    }
+    const label = before && after && !part.includes('\n') && part.trim().length <= 12
+    if (!mentions(part, highlight)) return label ? <span key={index} className="thread-label">{part}</span> : part
+    return <span key={index}>{part.split('@' + highlight).map((piece, i) =>
+      <span key={i}>{i > 0 && <mark>@{highlight}</mark>}{piece}</span>)}</span>
+  })}</p>
+}
+
 function Message({ message, room, people, item, file, recall, quote, locate }: {
   message: ChatMessage; room: ChatRoom; people: Map<number, Member>; item?: Issue
   file: ThreadProps['file']; recall?: ThreadProps['recall']; quote?: () => void; locate: (id: number) => void
 }) {
   const { user } = useApp()
-  const { sender, created, reply, text, issue } = message
+  const { sender, created, reply, issue } = message
   const member = people.get(sender)
   const mine = sender === user.id
   const name = member?.name ?? '前成员 #' + sender
@@ -133,9 +157,7 @@ function Message({ message, room, people, item, file, recall, quote, locate }: {
           </button>}
           {message.file && <ThreadMedia id={message.id} file={message.file} fetchFile={file} />}
           {issue && <IssueLink id={issue} item={item} />}
-          {text && <p dir="auto">{!mine && mentions(text, user.name)
-            ? text.split('@' + user.name).map((part, i) =>
-              <span key={i}>{i > 0 && <mark>@{user.name}</mark>}{part}</span>) : text}</p>}
+          <MessageBody message={message} file={file} highlight={mine ? '' : user.name} />
         </div>
         <MessageActions message={message} quote={quote} recall={mine ? recall : undefined} />
       </div>
@@ -261,7 +283,7 @@ const Timeline = memo(function Timeline({ props, quote }: { props: ThreadProps; 
 export function Thread(props: ThreadProps) {
   const { room, send, writable, focusId, latest, messages } = props
   const { user, project } = useApp()
-  const editor = useRef<HTMLTextAreaElement>(null)
+  const editor = useRef<EditorView>(null)
   const state = useThreadDraft(user.id, project.id, room.id)
   const { update, draft } = state
   const quote = useCallback((replyTo: number) => {

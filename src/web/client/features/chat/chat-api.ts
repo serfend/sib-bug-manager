@@ -34,16 +34,21 @@ export function chatApi(project: number, actor: number) {
       }
       return json<ChatPage>(room(id) + '/messages?' + query, undefined, signal)
     },
-    send(id: string, message: Outgoing) {
+    send(id: string, { images, ...message }: Outgoing) {
       const data = new FormData()
       for (const [key, value] of Object.entries(message)) {
         if (value !== undefined) data.set(key, value instanceof File ? value : String(value))
+      }
+      for (const image of images ?? []) {
+        data.append('image', image.file)
+        data.append('offset', String(image.offset))
       }
       return json<ChatMessage>(room(id) + '/messages', data)
     },
     read: (key: string, id: number) => json(room(key) + '/read', { id }),
     recall: (key: string, id: number) => json<ChatMessage>(room(key) + '/recall', { id }),
-    file: async (key: string, id: number) => (await request(room(key) + '/files/' + id)).blob(),
+    file: async (key: string, id: number, position?: number) =>
+      (await request(room(key) + '/files/' + id + (position ? '/' + position : ''))).blob(),
   }
 }
 

@@ -4,6 +4,7 @@ import {
 } from 'lucide-react'
 import { canChat } from '../../../../shared/permissions.mjs'
 import { issueKey } from '../../../../shared/workspace.mjs'
+import { chatPreview } from '../../../../shared/chat-content.mjs'
 import { stamp } from '../../core/time'
 import { useApp } from '../../core/workspace'
 import { IconButton, useLayer } from '../../ui/controls'
@@ -55,7 +56,9 @@ function Results({ api, room, query, locate }: {
   return <div className="chat-inbox-list chat-results" aria-busy={busy}>
     {items.map((message) => {
       const member = members.find((m) => m.id === message.sender)
-      const text = [message.text, message.file?.name, message.issue && issueKey(message.issue)].filter(Boolean).join(' ')
+      const text = [chatPreview(message.text, message.images), message.file?.name,
+        query && message.images?.find((image) => image.name.toLowerCase().includes(query.toLowerCase()))?.name,
+        message.issue && issueKey(message.issue)].filter(Boolean).join(' ')
       const start = text.toLowerCase().indexOf(query.toLowerCase())
       return <button key={message.id} className="chat-match" onClick={() => locate(message.id)}>
         <span><Avatar member={member} size={22} />

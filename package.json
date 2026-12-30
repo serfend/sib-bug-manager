@@ -74,6 +74,11 @@
     "nodemailer": "^11.4.1",
     "papaparse": "^5.7.2",
     "pg": "^8.23.1",
+    "prosemirror-history": "^1.5.3",
+    "prosemirror-keymap": "^1.2.3",
+    "prosemirror-model": "^1.26.0",
+    "prosemirror-state": "^1.4.4",
+    "prosemirror-view": "^1.46.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1"
   },

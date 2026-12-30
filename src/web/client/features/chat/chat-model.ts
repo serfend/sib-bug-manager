@@ -4,6 +4,7 @@ export type { ChatRoom, ChatMessage, ChatPage } from '../../../../shared/chat-ty
 
 export type Outgoing = {
   text: string
+  images?: { offset: number; file: File }[]
   clientId: string
   replyTo?: number
   file?: File
@@ -20,7 +21,7 @@ export type ThreadProps = {
   retry: () => void
   send: (value: Outgoing) => Promise<void>
   recall: (id: number) => Promise<void>
-  file: (id: number) => Promise<Blob>
+  file: (id: number, position?: number) => Promise<Blob>
   writable: boolean
   read: (id: number) => void
   initialUnread: number

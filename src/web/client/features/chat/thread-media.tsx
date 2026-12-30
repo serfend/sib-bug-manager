@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Download, FileText, ImageOff, LoaderCircle, X } from 'lucide-react'
 import { isAttachmentImage } from '../../../../shared/attachments.mjs'
+import type { ChatAttachment } from '../../../../shared/chat-types'
 import { useApp } from '../../core/workspace'
 import { IconButton } from '../../ui/controls'
 import type { ChatMessage, ThreadProps } from './chat-model'
@@ -11,7 +12,7 @@ export function fileSize(size: number) {
     : size >= 1024 ? +(size / 1024).toFixed(1) + ' KB' : size + ' B'
 }
 
-function Preview({ url, name, close }: { url: string; name: string; close: () => void }) {
+export function Preview({ url, name, close }: { url: string; name: string; close: () => void }) {
   const view = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const dialog = view.current!
@@ -29,8 +30,8 @@ function Preview({ url, name, close }: { url: string; name: string; close: () =>
   </dialog>, document.body)
 }
 
-export function ThreadMedia({ id, file, fetchFile }: {
-  id: number; file: NonNullable<ChatMessage['file']>; fetchFile: ThreadProps['file']
+export function ThreadMedia({ id, file, fetchFile, compact }: {
+  id: number; file: NonNullable<ChatMessage['file']> | ChatAttachment; fetchFile: ThreadProps['file']; compact?: boolean
 }) {
   const { toast } = useApp()
   const thumbnail = useRef<HTMLButtonElement>(null)
@@ -39,6 +40,8 @@ export function ThreadMedia({ id, file, fetchFile }: {
   const [busy, setBusy] = useState(false)
   const [preview, show] = useState(false)
   const image = isAttachmentImage(file.type)
+  const inline = 'position' in file ? file : undefined
+  const position = inline?.position
   const request = useRef(fetchFile)
   useEffect(() => { request.current = fetchFile }, [fetchFile])
 
@@ -49,7 +52,7 @@ export function ThreadMedia({ id, file, fetchFile }: {
     const lazy = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return
       lazy.disconnect()
-      request.current(id).then((blob) => {
+      request.current(id, position).then((blob) => {
         if (!active) return
         src = URL.createObjectURL(blob)
         setUrl(src)
@@ -61,13 +64,13 @@ export function ThreadMedia({ id, file, fetchFile }: {
       lazy.disconnect()
       if (src) URL.revokeObjectURL(src)
     }
-  }, [id, image])
+  }, [id, image, position])
 
   async function download() {
     setBusy(true)
     try {
       const link = document.createElement('a')
-      link.href = url || URL.createObjectURL(await fetchFile(id))
+      link.href = url || URL.createObjectURL(await fetchFile(id, position))
       link.download = file.name
       link.click()
       if (!url) window.setTimeout(() => URL.revokeObjectURL(link.href), 30000)
@@ -78,7 +81,7 @@ export function ThreadMedia({ id, file, fetchFile }: {
     }
   }
   if (!image || broken) return (
-    <button className="thread-file" title={'下载 ' + file.name} disabled={busy} onClick={download}>
+    <button className="thread-file" data-compact={compact} title={'下载 ' + file.name} disabled={busy} onClick={download}>
       {broken ? <ImageOff size={22} /> : <FileText size={22} />}
       <span className="grow">
         <strong className="truncate">{file.name}</strong>
@@ -87,8 +90,12 @@ export function ThreadMedia({ id, file, fetchFile }: {
       {busy ? <LoaderCircle className="thread-spinner" size={16} /> : <Download size={16} />}
     </button>
   )
+  const ratio = inline && inline.width / inline.height
   return <>
-    <button className="thread-image" disabled={!url} ref={thumbnail}
+    <button className="thread-image" disabled={!url} ref={thumbnail} data-compact={compact}
+      style={inline && ratio ? {
+        width: Math.max(40, Math.min(inline.width, compact ? 166 : 280, (compact ? 114 : 210) * ratio)), aspectRatio: ratio,
+      } : undefined}
       title={'预览 ' + file.name} onClick={() => show(true)}>
       {url ? <img src={url} alt={file.name} onError={() => fail(true)} /> :
         <LoaderCircle className="thread-spinner" size={18} />}

@@ -7,16 +7,17 @@
 - 项目群覆盖所有有效项目成员。两名成员在同一项目内共享唯一私聊。自建群需选择至少两位其他成员，最多 200 人；有写权限的群成员可邀请同项目成员，新成员可见历史。
 - 群聊消息和搜索结果按发信人的当前身份显示标签。项目群的群主是建队管理员，自建群的群主是建群人。群内其他项目管理员显示「管理员」。旧版自建群未记录建群人，因此不显示「群主」。标签不改变会话权限，私聊不显示标签。
 - 观察员和同时受限于缺陷与测试两个模块的只读成员只能查看、下载和更新已读位置。私聊和自建群要求参与者身份，项目管理员不自动获得读取权限。撤销项目权限或停用账号后不能继续访问，恢复权限不清除原成员关系。
-- 消息正文最多 4,000 字符，每条最多一个 10 MiB 的文件，可同时附上缺陷和引用。支持 PNG、JPEG 预览，其他允许类型作为下载处理。撤回仅限本人发送后两分钟内；服务端清除正文、关联和附件，已下载的副本与备份不会被远程删除。
+- 消息正文最多 4,000 字符，保留换行、空行和缩进。可在光标处选取或粘贴 PNG、JPEG 图片，也可把图片拖到文字中间。每条消息最多插入 9 张图片、附加 1 个普通文件，合计不超过 10 MiB，可同时关联缺陷和引用。单击缩略图可预览原图。
+- 撤回仅限本人发送后两分钟内；服务端清除正文、关联、图片和附件，已下载的副本与备份不会被远程删除。
 - 置顶、免打扰保存在当前浏览器，按服务器、账号和项目隔离。免打扰不计入导航角标，列表仍显示未读数。文本草稿使用标签页会话存储；未发出的文件只保留在内存中。
 
 ## 部署与恢复
 
-1. 先备份数据库，同时更新后端与前端，再重启服务。新表为 `chat_rooms`、`chat_members`、`chat_messages`，由服务启动时初始化。消息与附件字节都保存在团队数据库内，独立于缺陷附件目录。需按实际使用量安排数据库备份和容量监控。
+1. 先备份数据库，同时更新后端与前端，再重启服务。会话相关表为 `chat_rooms`、`chat_members`、`chat_messages`、`chat_images`，由服务启动时初始化。消息与附件字节都保存在团队数据库内，独立于缺陷附件目录。需按实际使用量安排数据库备份和容量监控。
 2. 沿用 [工作空间事件](../architecture/workspace-events.md) 的 SSE 反向代理设置。透传 Cookie、Origin 与 `X-Sib-Actor`。聊天上传路径 `/team/api/chat/:project/:room/messages` 需允许 11 MiB 的 multipart 请求；应用层文件限制为 10 MiB。内置 Nginx 配置已单独放行此路径。
 3. 同进程按当前项目权限和成员范围发送刷新事件。PostgreSQL 实例间只发送 `chat:` 加随机实例标识，远端客户端收到无业务载荷的刷新提示，重新鉴权获取数据。断线重连、前台恢复和周期刷新补偿漏报。聊天不改变缺陷同步游标。
-4. SQLite 到 PostgreSQL 的离线迁移会复制聊天记录、附件与已读位置。按 [PostgreSQL 运维说明](postgresql.md) 在停写后执行，并核对三张表。
+4. SQLite 到 PostgreSQL 的离线迁移会复制聊天记录、图片、附件与已读位置。按 [PostgreSQL 运维说明](postgresql.md) 在停写后执行，并核对四张表。
 
 ## 验证
 
-运行 `node --test src/tests/postgres/chat.test.mjs src/tests/workspace/workspace-events.test.mjs`。配置 `SIB_TEST_PG_BIN` 后会同时验证 PostgreSQL、双实例第一条消息投递与迁库。浏览器流程为 `npm run build` 后执行 `npm run test:ui -- chat.spec.ts`，测试服务使用独立内存库。
+运行 `node --test src/tests/postgres/chat.test.mjs src/tests/workspace/workspace-events.test.mjs`。配置 `SIB_TEST_PG_BIN` 后会同时验证 PostgreSQL、双实例第一条消息投递与迁库。浏览器流程为 `npm run build` 后执行 `npm run test:ui -- chat.spec.ts chat-images.spec.ts`，测试服务使用独立内存库。
