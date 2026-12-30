@@ -20,20 +20,21 @@ const values = row => columns.map(key => row[key] ?? null)
 const prune = `DELETE FROM system_logs WHERE stream=? AND
   (time<? OR id <= (SELECT id FROM system_logs WHERE stream=? ORDER BY id DESC LIMIT 1 OFFSET 50000))`
 
-function filters({ stream, q = '', level, source, actor, since, anchor, page = '1' }) {
+function filters({ stream, q = '', level, source, actor, since, until, anchor, page = '1' }) {
   const levels = stream === 'business' ? ['success', 'failed'] : ['info', 'warn', 'error', 'debug']
   check(stream === 'business' || stream === 'operations', '日志类型无效')
   check(typeof q === 'string' && q.length <= 100 && !q.includes('\0'), '搜索条件无效')
   check(!level || levels.includes(level), '日志级别无效')
   check(!source || (typeof source === 'string' && source.length <= 32 && !source.includes('\0')), '日志来源无效')
-  for (const value of [actor, since, anchor, page]) {
+  for (const value of [actor, since, until, anchor, page]) {
     if (value !== undefined) check(typeof value === 'string' && /^[1-9]\d*$/.test(value) &&
       Number.isSafeInteger(Number(value)), '日志查询参数无效')
   }
   check(Number(page) <= 10000 && (!actor || Number(actor) <= 2147483647), '日志查询超出范围')
+  check(!since || !until || Number(since) <= Number(until), '开始时间不能晚于结束时间')
   const where = ['stream=?', 'time>=?']
   const params = [stream, Math.max(Date.now() - retention, Number(since ?? 0))]
-  for (const [test, value] of [['level=?', level], ['source=?', source], ['actor=?', actor], ['id<=?', anchor]]) {
+  for (const [test, value] of [['time<=?', until], ['level=?', level], ['source=?', source], ['actor=?', actor], ['id<=?', anchor]]) {
     if (value) { where.push(test); params.push(value) }
   }
   if (q.trim()) {

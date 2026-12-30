@@ -3,40 +3,28 @@ import {
   ArrowRight, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, CircleX, ClipboardList, Copy,
   FileSearch, Info, RefreshCw, RotateCcw, Search, SquareTerminal, TriangleAlert,
 } from 'lucide-react'
-import { apiFetch } from '../../core/api'
 import { systemLogs } from '../../core/navigation'
 import { stamp } from '../../core/time'
 import type { Workspace } from '../../core/workspace'
 import { IconButton, Modal, SelectionGroup } from '../../ui/controls'
 import { MemberPicker } from '../../ui/member-picker'
 import { Avatar } from '../../ui/people'
+import { clock, date, defaults, fetchPage, levels, LogQueryError, type Entry, type Filters, type Level, type Result, type Stream } from './log-query'
+import { LogTimeRange } from './log-time-range'
 import './system-logs.css'
 
 const tabs = [
   { id: 'business', title: '业务日志', icon: ClipboardList },
   { id: 'operations', title: '运维日志', icon: SquareTerminal },
 ] as const
-const levels = {
-  success: ['成功', CircleCheck], failed: ['失败', CircleX], info: ['INFO', Info],
-  warn: ['WARN', TriangleAlert], error: ['ERROR', CircleAlert], debug: ['DEBUG', SquareTerminal],
+const icons = {
+  success: CircleCheck, failed: CircleX, info: Info, warn: TriangleAlert, error: CircleAlert, debug: SquareTerminal,
 } as const
 const sources = {
   business: ['账号', '成员', '项目', '缺陷', '附件', '测试计划', '用例库', '测试基线', '视图', '消息',
     '个人设置', '团队工具', '系统邮箱', '系统更新', '工作区'],
   operations: ['服务', '数据库', 'HTTP', 'console.log', 'console.info', 'console.warn', 'console.error', 'console.debug'],
 }
-type Stream = typeof tabs[number]['id']
-type Level = keyof typeof levels
-type Entry = {
-  id: number; stream: Stream; time: number; level: Level; source: string; message: string
-  actor: number | null; name: string | null; target: string | null; request: string | null
-  status: number | null; route: string | null; duration: number | null
-}
-type Result = { rows: Entry[]; total: number; pageSize: number; page: number; anchor: number }
-const defaults = { q: '', source: '', actor: '', level: '', range: '', page: 1, anchor: 0 }
-type Filters = typeof defaults
-const clock = (time: number) => new Date(time).toTimeString().slice(0, 8)
-const date = (time: number) => new Date(time).toLocaleDateString('sv-SE')
 const failureReasons: Record<number, string> = {
   400: '提交内容未通过校验', 401: '身份验证失败或登录已失效', 403: '无权执行该操作',
   404: '记录不存在或不可访问', 409: '当前状态与请求不一致', 413: '上传内容超出大小限制',
@@ -54,28 +42,14 @@ function useLogs(actor: number, stream: Stream, filters: Filters, auto: boolean)
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
-    const { range, ...values } = filters
-    const query = new URLSearchParams({ stream })
-    for (const [key, value] of Object.entries(values)) if (value) query.set(key, String(value))
-    if (range) query.set('since', String(range === 'today' ? new Date().setHours(0, 0, 0, 0)
-      : Date.now() - Number(range) * 86400000))
     setLoading(true)
     report('')
     async function load() {
       try {
-        const response = await apiFetch('admin/logs?' + query, {
-          headers: { 'X-Sib-Actor': String(actor) },
-          signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
-        })
-        if ([401, 403, 409].includes(response.status)) {
-          if (!signal.aborted) report('登录状态或权限已变化，请刷新页面')
-          return
-        }
-        if (!response.ok) throw Error()
-        const data: Result = await response.json()
+        const data = await fetchPage(actor, stream, filters, signal)
         if (!signal.aborted) { setResponse({ data, stream, filters }); setUpdated(Date.now()) }
-      } catch {
-        if (!signal.aborted) report('日志加载失败，请稍后重试')
+      } catch (error) {
+        if (!signal.aborted) report(error instanceof LogQueryError ? error.message : '日志加载失败，请稍后重试')
       } finally {
         if (!signal.aborted) setLoading(false)
       }
@@ -92,8 +66,8 @@ function useLogs(actor: number, stream: Stream, filters: Filters, auto: boolean)
 }
 
 function Badge({ level }: { level: Level }) {
-  const [label, Icon] = levels[level]
-  return <span className="log-badge" data-level={level}><Icon size={14} />{label}</span>
+  const Icon = icons[level]
+  return <span className="log-badge" data-level={level}><Icon size={14} />{levels[level]}</span>
 }
 
 function LogDetails({ row, target, close, trace }: {
@@ -106,7 +80,7 @@ function LogDetails({ row, target, close, trace }: {
     : row.source === 'HTTP' && row.target
   async function copy() {
     try {
-      await navigator.clipboard.writeText([stamp(row.time), levels[row.level][0], row.name, row.source, row.message,
+      await navigator.clipboard.writeText([stamp(row.time), levels[row.level], row.name, row.source, row.message,
         target, row.route, row.status, request].filter(Boolean).join(' · '))
       setCopied('已复制')
     } catch { setCopied('无法访问剪贴板，请手动选择文本') }
@@ -150,11 +124,11 @@ export default function LogPage({ data, embedded }: { data: Workspace; embedded?
   const options: Level[] = business ? ['success', 'failed'] : ['info', 'warn', 'error', 'debug']
   useEffect(() => { if (body.current) body.current.scrollTop = 0 }, [stream, current])
   function filter(change: Partial<Filters>) {
-    setFilters({ ...filters, [stream]: { ...current, page: 1, anchor: 0, ...change } })
+    setFilters({ ...filters, [stream]: { ...current, page: 1, anchor: 0, at: 0, ...change } })
   }
   function page(n: number) {
     setLive(false)
-    filter({ page: n, anchor: result?.anchor ?? 0 })
+    filter({ page: n, anchor: result?.anchor ?? 0, at: result?.at ?? 0 })
   }
   function trace(id: string) {
     const next = business ? 'operations' : 'business'
@@ -172,6 +146,19 @@ export default function LogPage({ data, embedded }: { data: Workspace; embedded?
     <div className="heading">
       {!embedded && <h1>{systemLogs}</h1>}
       <span className="grow" />
+    </div>
+    <div className="log-navigation">
+      <SelectionGroup className="tabs log-tabs" role="tablist" aria-label={systemLogs}>
+        {tabs.map(({ id, title, icon: Icon }) => <button key={id} id={'log-' + id} role="tab"
+          aria-selected={stream === id} aria-controls="logs-panel" tabIndex={stream === id ? 0 : -1}
+          className={stream === id ? 'active' : ''} onClick={() => {
+            if (filters[id].anchor) setLive(false)
+            setStream(id)
+          }}>
+          <Icon size={17} />{title}
+        </button>)}
+      </SelectionGroup>
+      <span className="grow" />
       {updated > 0 && !error && <small>{clock(updated)} 更新</small>}
       <label className="log-live" title="每 10 秒刷新一次">
         <input type="checkbox" role="switch" checked={live} onChange={e => {
@@ -182,25 +169,12 @@ export default function LogPage({ data, embedded }: { data: Workspace; embedded?
       <IconButton name="刷新日志" icon={RefreshCw} disabled={loading}
         onClick={() => current.anchor ? filter({}) : refresh()} />
     </div>
-    <SelectionGroup className="tabs log-tabs" role="tablist" aria-label={systemLogs}>
-      {tabs.map(({ id, title, icon: Icon }) => <button key={id} id={'log-' + id} role="tab"
-        aria-selected={stream === id} aria-controls="logs-panel" tabIndex={stream === id ? 0 : -1}
-        className={stream === id ? 'active' : ''} onClick={() => {
-          if (filters[id].anchor) setLive(false)
-          setStream(id)
-        }}>
-        <Icon size={17} />{title}
-      </button>)}
-    </SelectionGroup>
     <div role="tabpanel" id="logs-panel" aria-labelledby={'log-' + stream}>
       <div className="log-filters">
         <label><Search size={16} /><input type="search" aria-label="搜索日志" maxLength={100}
           placeholder={business ? '搜索操作、姓名、对象或请求编号' : '搜索日志内容、来源或请求编号'}
           value={q} onChange={e => filter({ q: e.target.value })} /></label>
-        <select aria-label="时间范围" value={range} onChange={e => filter({ range: e.target.value })}>
-          <option value="">全部时间</option><option value="today">今天</option><option value="1">近 24 小时</option>
-          <option value="7">近 7 天</option><option value="30">近 30 天</option>
-        </select>
+        <LogTimeRange key={stream} value={range} change={range => filter({ range })} />
         {business && <MemberPicker name="操作人" compact value={actor ? +actor : -1}
           options={[{ id: -1, name: '全部操作人' }, ...data.members]}
           onChange={(id) => filter({ actor: id === -1 ? '' : String(id) })} />}
@@ -210,7 +184,7 @@ export default function LogPage({ data, embedded }: { data: Workspace; embedded?
         </select>
         <select aria-label={business ? '操作结果' : '日志级别'} value={level} onChange={e => filter({ level: e.target.value })}>
           <option value="">{business ? '全部结果' : '全部级别'}</option>
-          {options.map(item => <option key={item} value={item}>{levels[item][0]}</option>)}
+          {options.map(item => <option key={item} value={item}>{levels[item]}</option>)}
         </select>
         <IconButton icon={RotateCcw} name="清空筛选" disabled={!filtered} onClick={() => filter(defaults)} />
       </div>

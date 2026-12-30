@@ -55,6 +55,8 @@ async function verifyLogs(options) {
     await dev(audit, undefined, 403)
     await admin('admin/logs?stream=invalid', undefined, 400)
     await admin(audit + '&actor=123&actor=100001', undefined, 400)
+    await admin(audit + '&since=2&until=1', undefined, 400)
+    await admin(runtime + '&until=invalid', undefined, 400)
     const { result: id } = await dev('changes', { kind: 'create', project: 1, fields: { title: 'private-text' } })
     await dev('changes', { kind: 'comment', targets: [{ id }], text: 'private-message' })
     await dev('changes', { kind: 'project', name: 'denied' }, 403)
@@ -76,6 +78,12 @@ async function verifyLogs(options) {
     assert.equal(trace.rows[0].status, 403)
     const ops = await admin(runtime)
     assert.ok(ops.rows.some(r => r.source === 'console.warn' && r.message.includes('SIB_MAIL_KEY')))
+    for (const [path, { rows, anchor }] of [[audit, records], [runtime, ops]]) {
+      const time = rows[1].time
+      const range = path + '&anchor=' + anchor + '&since=' + time + '&until=' + time
+      assert.deepEqual((await admin(range)).rows, rows.filter(row => row.time === time))
+      assert.equal((await admin(path + '&until=' + (rows.at(-1).time - 1))).total, 0)
+    }
     for (const secret of [password, code, 'private-text', 'private-message', 'forged', 'denied']) {
       assert.ok(!JSON.stringify([records, ops]).includes(secret))
     }
