@@ -3,7 +3,10 @@ import { Ban, Bookmark, ChevronRight, LockKeyhole, Star, type LucideIcon } from 
 import { adminMenus, menuGroups, menuTitle } from '../../../shared/menu-catalog.mjs'
 import type { MenuEntry } from '../../../shared/workspace-types'
 import { canChange, canWriteBaselines, canWriteIssues, canWriteTests, isAdmin, isFounder, issueScope } from '../../../shared/permissions.mjs'
-import { baselinePage, chatPage, libraryPage, momentsPage, myWork, pages, projectManagement, reviewPage, sourcePages, transferPage } from '../core/navigation'
+import {
+  baselinePage, calendarSettings, chatPage, libraryPage, momentsPage, myWork, pages, projectManagement, reviewPage,
+  sourcePages, systemConfig, systemManagement, transferPage,
+} from '../core/navigation'
 import { useApp } from '../core/workspace'
 import { libraryScopes } from '../features/issues/library-scope'
 import { useViewShortcuts } from '../features/issues/view-controls'
@@ -34,6 +37,9 @@ export function SidebarNavigation({ section, navigate, showDialog, favorites, to
   const prefix = useId()
   const [expanded, setExpanded] = useState<string[]>([])
   useEffect(() => {
+    if (section === calendarSettings) {
+      setExpanded(open => [...new Set([...open, systemManagement, systemConfig])])
+    }
     if (Object.values(sourcePages).includes(section)) {
       setExpanded(open => [...new Set([...open, '缺陷跟踪', '缺陷来源'])])
     }

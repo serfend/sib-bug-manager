@@ -4,6 +4,7 @@ import {
   Aperture,
   ArrowLeft,
   BriefcaseBusiness,
+  CalendarDays,
   ChevronDown,
   ChevronRight,
   ChevronsUpDown,
@@ -44,7 +45,8 @@ import { projectTree } from '../../../shared/project-tree.mjs'
 import { canChange, canCreateIssue, canManageProductModels, canWriteTests, defaultRoles, hasAccess, isAdmin, isFounder } from '../../../shared/permissions.mjs'
 import { apiFetch, storageKey } from '../core/api'
 import {
-  chatHash, chatPage, momentsHash, momentsPage, myWork, profilePage, profileRoute, profileSections, type ProfileSection,
+  calendarHash, calendarPage, chatHash, chatPage, momentsHash, momentsPage, myWork, profilePage, profileRoute, profileSections, type ProfileSection,
+  calendarSettings, calendarSettingsHash, systemConfig,
   systemManagement, systemLogs, menuManagement, teamToolsPage, toolManagement, userManagement, businessManagement, businessSettings,
   isAccountPage, isSystemPage, operationsManagement, permissionManagement, projectManagement, projectsHash,
   architectureHash, projectArchitecture, departmentManagement, departmentsHash, menusHash,
@@ -61,7 +63,7 @@ import { Editor } from '../features/issues/editor'
 import { Issues } from '../features/issues/issues'
 import { TeamTools } from '../features/issues/team-tools'
 import { SidebarNavigation } from './project-navigation'
-import { MenuManagement, Operations, SystemLogs } from '../features/system/menu'
+import { CalendarSettings, MenuManagement, Operations, SystemLogs } from '../features/system/menu'
 import { useDesktop } from '../features/notifications/desktop'
 import type { Message } from '../features/notifications/message-center'
 import { relevance } from '../features/notifications/notifications.mjs'
@@ -90,6 +92,11 @@ const DefectSources = lazy(() => import('../features/issues/defect-sources').cat
 const TransferPresets = lazy(() => import('../features/issues/transfer-presets').catch(() => ({
   default: () => <div className="empty" role="alert">转接预设加载失败
     <button className="link" onClick={() => location.reload()}>刷新页面</button>
+  </div>,
+})))
+const Calendar = lazy(() => import('../features/calendar/calendar').catch(() => ({
+  default: () => <div className="empty" role="alert">
+    日历加载失败<button className="link" onClick={() => location.reload()}>刷新页面</button>
   </div>,
 })))
 const Moments = lazy(() => import('../features/moments/moments').catch(() => ({
@@ -217,6 +224,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       location.hash === architectureHash ? projectArchitecture :
       location.hash === menusHash ? menuManagement :
       location.hash === departmentsHash ? departmentManagement :
+      location.hash === calendarHash ? calendarPage :
+      location.hash === calendarSettingsHash ? calendarSettings :
       location.hash === chatHash ? chatPage : location.hash === momentsHash ? momentsPage :
       pinned && !location.hash ? myWork : sourceRoute(location.hash) ?? pages[1]
     return { screen: { ...destination(visibleProject(home).id, first), ...route },
@@ -290,6 +299,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       if (location.hash === architectureHash) return write({ screen: destination(project.id, projectArchitecture) }, false, true)
       if (location.hash === menusHash) return write({ screen: destination(project.id, menuManagement) }, false, true)
       if (location.hash === departmentsHash) return write({ screen: destination(project.id, departmentManagement) }, false, true)
+      if (location.hash === calendarHash) return write({ screen: destination(project.id, calendarPage) }, false, true)
+      if (location.hash === calendarSettingsHash) return write({ screen: destination(project.id, calendarSettings) }, false, true)
       if (location.hash === momentsHash) return write({ screen: destination(project.id, momentsPage) }, false, true)
       if (location.hash === chatHash) return write({ screen: destination(project.id, chatPage) }, false, true)
       const sourcePage = sourceRoute(location.hash)
@@ -332,9 +343,10 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     }
   }, [accessible, projectId, project.id, selected, current?.project, modal])
   const businessPage = isAccountPage(page) || page === projectManagement || page === businessSettings
+  const configPage = page === calendarSettings
   const systemPage = isSystemPage(page)
   const menuLabel = (key: string) => menus.get(key)?.label ?? pageTitle(key)
-  const workspacePage = page === myWork || page === momentsPage || page === teamToolsPage || page === profilePage ||
+  const workspacePage = page === myWork || page === calendarPage || page === momentsPage || page === teamToolsPage || page === profilePage ||
     isAccountPage(page) || page === projectManagement || page === projectArchitecture || systemPage
   const members = data.members.filter((m) => hasAccess(m, project.id))
   const teammates = members.filter((m) => m.id !== actor)
@@ -668,14 +680,16 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
             {detailProject && detailProject !== project ?
               <div className="crumbs"><FolderKanban size={17} /><span className="truncate">{detailProject.name}</span></div> :
               page === myWork ? <div className="crumbs"><ListTodo size={17} /><strong className="truncate">{menuLabel(page)}</strong></div> :
+              page === calendarPage ? <div className="crumbs"><CalendarDays size={17} /><strong className="truncate">{menuLabel(page)}</strong></div> :
               page === projectArchitecture ? <div className="crumbs"><MapIcon size={17} /><strong className="truncate">{menuLabel(page)}</strong></div> :
               page === momentsPage ? <div className="crumbs"><Aperture size={17} /><strong className="truncate">{menuLabel(page)}</strong></div> :
               page === teamToolsPage ? <div className="crumbs"><Wrench size={17} /><strong className="truncate">{menuLabel(page)}</strong></div> :
               page === profilePage ? <div className="crumbs">{screen.profile ?
                 <><ChevronRight className="profile-separator" size={14} /><strong>{profileSections[screen.profile]}</strong></> :
                 <><UserRound size={17} /><strong>{profilePage}</strong></>}</div> :
-              businessPage || systemPage ? <div className="crumbs">
-                {businessPage ? <><BriefcaseBusiness size={17} /><span className="truncate">{menuLabel(businessManagement)}</span></> : <><Settings size={17} />{systemManagement}</>}
+              businessPage || systemPage ? <div className={configPage ? 'crumbs holiday-crumb' : 'crumbs'}>
+                {businessPage ? <><BriefcaseBusiness size={17} /><span className="truncate">{menuLabel(businessManagement)}</span></> : <><Settings size={17} /><span className="truncate">{systemManagement}</span></>}
+                {configPage && <><ChevronRight size={14} /><span className="truncate">{menuLabel(systemConfig)}</span></>}
                 <ChevronRight size={14} />
                 <strong className="truncate">{menuLabel(page)}</strong></div> :
             <div className={parent ? 'crumbs has-parent' : 'crumbs'}>
@@ -729,6 +743,14 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               <Chat key={project.id} chat={chat} memory={screen.memory} visible={!current && !modal && !mobile} />
             </Suspense> :
               page === myWork ? <Today key={screen.id} rows={rows} jump={jump} active={!current} memory={workMemory.get(screen)} /> :
+              page === calendarPage ? <Suspense fallback={<ChunkSkeleton label={menuLabel(page)} />}>
+                <Calendar key={actor} rows={rows} jump={jump} issuesEnabled={!disabled(pages[1])} plansEnabled={!disabled(pages[5])}
+                  configure={canVisit(project.id, calendarSettings) && !menus.get(calendarSettings)?.hidden ? day => {
+                    const next = destination(project.id, calendarSettings)
+                    next.memory.set('holidayDate', day)
+                    enter(next, true)
+                  } : undefined} />
+              </Suspense> :
               page === momentsPage ? <Suspense fallback={<ChunkSkeleton label={menuLabel(page)} layout="feed" />}>
                 <Moments key={actor} inbox={momentInbox} />
               </Suspense> :
@@ -760,6 +782,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                 <TransferPresets key={actor + ':' + project.id} />
               </Suspense> :
               page === menuManagement && isAdmin(user) ? <MenuManagement data={data} refresh={refresh} /> :
+              page === calendarSettings && isAdmin(user) ? <CalendarSettings actor={actor} /> :
               page === systemLogs && isAdmin(user) ? <SystemLogs data={data} /> :
               page === operationsManagement && isAdmin(user) ? <Operations actor={actor} /> :
               page === teamToolsPage ? <TeamTools key={user.id} /> :

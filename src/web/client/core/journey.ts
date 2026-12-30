@@ -1,6 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { chatHash, chatPage, menuManagement, menusHash, momentsHash, momentsPage, pageTitle, profileHash, profilePage,
-  architectureHash, departmentManagement, departmentsHash, projectArchitecture, projectManagement, projectsHash,
+import { calendarHash, calendarPage, chatHash, chatPage, menuManagement, menusHash, momentsHash, momentsPage, pageTitle, profileHash, profilePage,
+  architectureHash, calendarSettings, calendarSettingsHash, departmentManagement, departmentsHash, projectArchitecture, projectManagement, projectsHash,
   type PlanArrival, type ProfileSection } from './navigation'
 import type { Filter, Review } from './workspace'
 import { sourceTypeFor } from './navigation'
@@ -74,6 +74,8 @@ export function useJourney(start: () => Visit, main: RefObject<HTMLElement | nul
       next.screen.page === projectArchitecture ? architectureHash :
       next.screen.page === menuManagement ? menusHash :
       next.screen.page === departmentManagement ? departmentsHash :
+      next.screen.page === calendarPage ? calendarHash :
+      next.screen.page === calendarSettings ? calendarSettingsHash :
       next.screen.page === momentsPage ? momentsHash :
       next.screen.page === chatPage ? chatHash :
       next.screen.page === profilePage ? profileHash(next.screen.profile) : location.pathname + location.search

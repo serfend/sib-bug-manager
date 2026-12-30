@@ -7,8 +7,8 @@ import type { WorkflowKey } from '../../../../shared/workspace-types'
 import { WorkflowFields, WorkflowNotice } from '../../ui/workflow-field'
 import { useApp, type Workspace } from '../../core/workspace'
 import { IconButton, MenuItem, Modal, Popup } from '../../ui/controls'
-import { menuManagement, operationsManagement, systemLogs, systemManagement, toolManagement } from '../../core/navigation'
-import { MenuManagement, menuIcon, openMenuLink, Operations, SystemLogs } from '../system/menu'
+import { calendarSettings, menuManagement, operationsManagement, systemConfig, systemLogs, systemManagement, toolManagement } from '../../core/navigation'
+import { CalendarSettings, MenuManagement, menuIcon, openMenuLink, Operations, SystemLogs } from '../system/menu'
 import { TeamTools } from '../issues/team-tools'
 import { usePageGuard, useSubmission } from '../../core/draft-guard'
 import { request, signOut, type SessionStatus } from './session'
@@ -110,7 +110,8 @@ export function NoProjects({ data, refresh }: { data: Workspace; refresh: () => 
         )}
         {admin && !system?.hidden && <Popup className="btn" name={systemManagement} disabled={locked || system?.disabled}
           trigger={<><Settings size={16} />{systemManagement}<ChevronDown size={14} /></>}>
-          {dismiss => [...menus.values()].filter(item => item.parent === systemManagement && !item.hidden)
+          {dismiss => [...menus.values()].filter(item => [systemManagement, systemConfig].includes(item.parent) && item.key !== systemConfig &&
+            !item.hidden)
             .map(item => {
               const Icon = menuIcon(item)
               return <MenuItem key={item.key} disabled={item.disabled} onClick={() => {
@@ -137,6 +138,9 @@ export function NoProjects({ data, refresh }: { data: Workspace; refresh: () => 
       <MenuManagement data={data} refresh={refresh} embedded />
     </Modal>}
     {admin && dialog === toolManagement && <TeamTools administrator={admin} close={close} />}
+    {admin && dialog === calendarSettings && <Modal title={calendarSettings} close={close}>
+      <CalendarSettings actor={admin.id} embedded />
+    </Modal>}
     {admin && dialog === '系统邮箱' && <MailDialog title="系统邮箱" actor={admin.id} close={close} />}
     {dialog === '邮件提醒' && <MailDialog title="邮件提醒" actor={data.actor} close={close} />}
     {admin && dialog === '系统更新' && <SystemUpdate actor={admin.id} close={close} />}

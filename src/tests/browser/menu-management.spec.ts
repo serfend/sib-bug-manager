@@ -45,7 +45,7 @@ test('menu editor publishes live navigation, preserves favorites and restores de
     await button(peer, '资料中心').click()
     await expect(peer.locator('.crumbs')).toContainText('资料中心')
     await click('上移 资料中心')
-    await expect(sidebar.locator(':scope > .work-nav > button:first-child')).toHaveText(['我的工作台', '项目架构', '资料中心', '朋友圈'])
+    await expect(sidebar.locator(':scope > .work-nav > button:first-child')).toHaveText(['我的工作台', '日历', '项目架构', '资料中心', '朋友圈'])
     const toggle = page.getByRole('switch', { name: '隐藏 资料中心' })
     const disable = page.getByRole('switch', { name: '禁用 资料中心' })
     await disable.click()

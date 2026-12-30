@@ -9,6 +9,11 @@ export const architectureHash = '#architecture'
 export const menusHash = '#menus'
 
 export const myWork = '我的工作台'
+export const calendarPage = '日历'
+export const calendarHash = '#calendar'
+export const systemConfig = '系统配置'
+export const calendarSettings = '日历配置'
+export const calendarSettingsHash = '#calendar-settings'
 export const teamToolsPage = '团队工具'
 export const momentsPage = '朋友圈'
 export const momentsHash = '#moments'
@@ -28,7 +33,8 @@ export const toolManagement = '工具管理'
 export const systemLogs = '系统日志'
 export const operationsManagement = '运维管理'
 export const isSystemPage = (name: string) =>
-  name === menuManagement || name === systemLogs || name === toolManagement || name === operationsManagement
+  name === menuManagement || name === systemLogs || name === toolManagement || name === operationsManagement ||
+  name === calendarSettings
 export const userManagement = '用户管理'
 export const departmentManagement = '部门管理'
 export const departmentsHash = '#departments'

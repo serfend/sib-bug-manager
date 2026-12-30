@@ -1,0 +1,177 @@
+import { expect, test, type Page } from '@playwright/test'
+import { resolve } from 'node:path'
+import { startService } from '../../api/service.mjs'
+import { webFrontend } from '../../web/host.mjs'
+import { password } from './account'
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const service = () => startService({ port: 0, filename: ':memory:',
+  frontend: webFrontend(undefined, { dist: process.env.SIB_TEST_WEB_DIST || resolve('dist'), storage: null }) })
+
+test('administrators configure shared days off and working weekends for member schedules', async ({ page, browser }) => {
+  const server = await service()
+  const peer = await browser.newPage()
+  const url = server.url + '/team'
+  const api = url + '/api/'
+  const click = (name: string) => button(page, name).click()
+  try {
+    await page.request.post(api + 'auth/register', { data: { login: 'lin', name: '林青', password, project: '客户端' } })
+    const invite = await page.request.post(api + 'admin/invites', { data: { project: 1, role: '开发工程师' } })
+    const { code } = await invite.json()
+    await peer.request.post(api + 'auth/register', { data: { login: 'zhou', name: '周悦', password, code } })
+    expect((await peer.request.get(api + 'admin/calendar')).status()).toBe(403)
+    const created = await peer.request.post(api + 'calendar', { data: {
+      action: 'create', title: '迭代晨会', startDate: '2026-02-13', endDate: '2026-02-13',
+      startTime: '09:30', endTime: '10:00', repeat: 'weekdays', until: '2026-02-16', notes: '', location: '',
+    } })
+    expect(created.ok(), await created.text()).toBeTruthy()
+    await page.goto(url + '#calendar')
+    await click('系统管理')
+    await click('系统配置')
+    await click('日历配置')
+    await expect(page).toHaveURL(url + '#calendar-settings')
+    const auto = page.getByRole('switch', { name: '自动同步' })
+    await auto.click()
+    await expect(auto).not.toBeChecked()
+    await page.reload()
+    await expect(auto).not.toBeChecked()
+    await page.getByLabel('配置年份').selectOption('2026')
+    await click('调整 2026-02-13')
+    await page.getByLabel('调整名称').fill('团队休假')
+    await click('保存调整')
+    await expect(page.locator('.holiday-adjust')).toContainText('团队休假')
+    await peer.clock.setFixedTime(new Date(2026, 1, 13, 9))
+    await peer.goto(url + '#calendar')
+    await expect(button(peer, '2026-02-13')).toHaveAttribute('title', '团队休假 · 休息')
+    await expect(button(peer, '2026-02-14')).toHaveAttribute('title', '春节 · 调休上班')
+    await expect(button(peer, '2026-02-15')).toHaveAttribute('title', '春节 · 放假')
+    await expect(button(peer, '2026-02-16')).toContainText('除夕')
+    await expect(button(peer, '打开日历配置')).toHaveCount(0)
+    const meetings = peer.locator('.fc-event').filter({ hasText: '迭代晨会' })
+    await expect(meetings).toHaveCount(1)
+    await expect(peer.locator('.fc-daygrid-day[data-date="2026-02-14"]')).toContainText('迭代晨会')
+    await page.setViewportSize({ width: 320, height: 720 })
+    await page.locator('.holiday-adjust').click()
+    await click('恢复默认')
+    await click('确认恢复')
+    await expect(page.locator('.holiday-success')).toContainText('已恢复默认安排')
+    expect(await page.locator('.holiday-settings, .holiday-controls, .holiday-table, .holiday-preview')
+      .evaluateAll(nodes => nodes.every(el => el.scrollWidth <= el.clientWidth))).toBeTruthy()
+    await peer.reload()
+    await expect(meetings).toHaveCount(2)
+  } finally {
+    await peer.close()
+    await server.close()
+  }
+})
+
+test('calendar navigation, project links, schedule lifecycle and compact month', async ({ page }, info) => {
+  const server = await service()
+  const url = server.url + '/team'
+  const click = (name: string) => button(page, name).click()
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  async function post(path: string, data: object) {
+    const response = await page.request.post(url + '/api/' + path, { data })
+    expect(response.ok(), await response.text()).toBeTruthy()
+    return response.json()
+  }
+  async function capture(name: string) {
+    await page.mouse.move(0, 0)
+    await page.evaluate(() => document.fonts.ready)
+    await page.screenshot({ path: info.outputPath(name + '.png'), animations: 'disabled' })
+    expect(await page.locator('main, .cal-body, .cal-toolbar, .cal-tools').evaluateAll(nodes =>
+      nodes.every(el => el.scrollWidth <= el.clientWidth))).toBeTruthy()
+  }
+  try {
+    const { member: owner } = await post('auth/register', { login: 'lin', name: '林青', password, project: '移动客户端' })
+    const date = (d: number) => '2026-12-' + String(d).padStart(2, '0')
+    for (const [title, d] of [['登录状态异常', 3], ['搜索框闪退', 11], ['消息重复推送', 16], ['导出格式错位', 22]] as const)
+      await post('changes', { kind: 'create', project: 1, fields: { title, owner, dueDate: date(d) } })
+    for (const [name, d] of [['核心流程冒烟', 7], ['兼容性测试', 17], ['版本回归', 28]] as const)
+      await post('changes', { project: 1, kind: 'testPlan', name, action: 'create', details: {
+        owner, category: '发布测试', state: '未开始', startDate: date(d), dueDate: date(d + 1), actualEnd: '', summary: '',
+      } })
+    for (const [title, d, hour, location] of [
+      ['迭代规划', 1, 14, '会议室 A'], ['设计走查', 9, 10, '会议室 B'], ['质量周会', 14, 10, '线上会议'],
+      ['需求评审', 16, 10, '会议室 A'], ['发布准备', 18, 14, '线上会议'], ['迭代复盘', 25, 15, '会议室 A'],
+    ] as const)
+      await post('calendar', { action: 'create', title, location, startDate: date(d), endDate: date(d),
+        startTime: hour + ':00', endTime: (hour + 1) + ':00', repeat: 'none', until: '', notes: '' })
+    await page.clock.setFixedTime(new Date(2026, 11, 16, 11, 15))
+    await page.goto(url)
+    await click('日历')
+    await expect(page).toHaveURL(url + '#calendar')
+    const side = page.getByRole('region', { name: '当日安排' })
+    await expect(side).toContainText('需求评审')
+    await expect(page.locator('.fc-event').filter({ hasText: '设计走查' })).toBeVisible()
+    await capture('month')
+    await click('下一个月')
+    await expect(page.locator('h1')).toHaveText('2027年1月')
+    await click('今天')
+    await page.getByRole('searchbox', { name: '搜索日程' }).fill('重复')
+    await expect(side).not.toContainText('需求评审')
+    await side.getByText('消息重复推送').click()
+    await expect(page.locator('.issue-title')).toHaveText('消息重复推送')
+    await click('关闭')
+    await page.getByRole('searchbox', { name: '搜索日程' }).clear()
+    await page.getByLabel('缺陷', { exact: true }).uncheck()
+    await expect(side).not.toContainText('消息重复推送')
+    await page.getByLabel('缺陷', { exact: true }).check()
+    await click('周')
+    await expect(page.locator('.fc-timegrid-event').filter({ hasText: '需求评审' })).toBeInViewport()
+    await capture('week')
+    await click('日')
+    await expect(page.locator('.cal-view-day .fc-timegrid-event').filter({ hasText: '需求评审' })).toBeInViewport()
+    await page.locator('.fc-timegrid-slot-lane[data-time="13:00:00"]').click()
+    await expect(page.getByLabel('开始时间')).toHaveValue('13:00')
+    await click('取消')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await click('议程')
+    await expect(page.locator('.cal-list')).toContainText('核心流程冒烟')
+    await capture('agenda')
+    await click('月')
+    await click(date(23))
+    await click('新建日程')
+    await expect(page.getByLabel('开始日期')).toHaveValue(date(23))
+    await page.getByLabel('日程标题').fill('交付确认')
+    await page.getByLabel('全天').uncheck()
+    await page.getByLabel('地点').fill('线上会议')
+    await page.getByRole('combobox', { name: '重复', exact: true }).selectOption('weekly')
+    await capture('editor')
+    await page.getByLabel('结束时间').fill('08:00')
+    await click('保存日程')
+    await expect(page.getByRole('alert')).toContainText('结束时间必须晚于开始时间')
+    await page.getByLabel('结束时间').fill('10:00')
+    await click('保存日程')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await page.reload()
+    await click(date(30))
+    await side.getByText('交付确认').first().click()
+    await page.getByLabel('日程标题').fill('交付评估')
+    await click('保存日程')
+    await side.getByText('交付评估').first().click()
+    await click('删除日程')
+    await click('取消')
+    await expect(page.getByLabel('日程标题')).toHaveValue('交付评估')
+    await click('删除日程')
+    await click('确认删除')
+    await expect(side).not.toContainText('交付评估')
+    await click('今天')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(page.locator('.cal-dots i').first()).toBeInViewport()
+    await capture('mobile')
+    await expect(side).toContainText('需求评审')
+    await click(date(17))
+    await side.getByText('兼容性测试').click()
+    await expect(button(page, '返回日历')).toBeVisible()
+    await click('返回日历')
+    await expect(side.locator('h2')).toContainText('12月17日')
+    await page.setViewportSize({ width: 320, height: 720 })
+    await capture('small')
+    await click('新建日程')
+    await expect(page.getByLabel('结束日期')).toBeInViewport()
+    expect(await page.locator('.dialog-body').evaluate(el => el.scrollWidth <= el.clientWidth)).toBeTruthy()
+    expect(errors).toEqual([])
+  } finally { await server.close() }
+})
