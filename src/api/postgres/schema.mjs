@@ -153,6 +153,7 @@ const migrations = [
     ADD COLUMN url text NOT NULL DEFAULT '', ADD CONSTRAINT team_tools_source ${toolSourceCheck}`,
   'CREATE TABLE role_catalog (singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton), data text NOT NULL);',
   resourceHistorySchema,
+  'CREATE TABLE menu_catalog (singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton), data text NOT NULL);',
 ]
 
 /** @param {import('./transaction.js').Transaction} tx */

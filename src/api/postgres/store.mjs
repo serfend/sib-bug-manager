@@ -1,5 +1,5 @@
 // @ts-check
-/** @import { FaultCatalog, Issue, LibraryQuery, LibrarySearch, Member, Project } from '../../shared/workspace-types.js' */
+/** @import { FaultCatalog, Issue, LibraryQuery, LibrarySearch, Member, MenuCatalog, Project } from '../../shared/workspace-types.js' */
 /** @import { IssueEvent, Mutation, MutationResult } from '../workspace/repository.js' */
 /** @import { Transaction } from './transaction.js' */
 import { applyWorkspaceChange, readWorkspace } from '../workspace/workspace-service.mjs'
@@ -37,6 +37,13 @@ async function loadFaultCatalog(tx) {
   return row && JSON.parse(row.data)
 }
 
+/** @param {Transaction} tx @returns {Promise<MenuCatalog | undefined>} */
+async function loadMenuCatalog(tx) {
+  /** @type {{ data: string } | undefined} */
+  const row = await tx.one('SELECT data FROM menu_catalog')
+  return row && JSON.parse(row.data)
+}
+
 /** @param {Transaction} tx @param {Member} actor @param {Issue[]} issues */
 async function snapshot(tx, actor, issues) {
   const definitions = await roleCatalog(tx)
@@ -45,7 +52,9 @@ async function snapshot(tx, actor, issues) {
   const seen = await getSeen(tx, actor.id)
   const founderId = isAdmin(actor) ? await founder(tx) : undefined
   const catalog = await loadFaultCatalog(tx)
+  const menus = await loadMenuCatalog(tx)
   return readWorkspace({
+    getMenuCatalog: () => menus,
     getFaultCatalog: () => catalog,
     getRoleCatalog: () => definitions,
     getFounder: () => founderId,
@@ -131,9 +140,12 @@ async function mutate(tx, input, session, directory, events) {
   /** @type {Map<number, Issue>} */
   const dirty = new Map()
   const catalog = kind === 'fault' ? await loadFaultCatalog(tx) : undefined
-  /** @type {{ seen?: number; project?: Project; fault?: FaultCatalog }} */
+  const menus = kind === 'menu' ? await loadMenuCatalog(tx) : undefined
+  /** @type {{ seen?: number; project?: Project; fault?: FaultCatalog; menus?: MenuCatalog }} */
   const pending = {}
   const result = applyWorkspaceChange({
+    getMenuCatalog: () => menus,
+    saveMenuCatalog: (value) => { pending.menus = value },
     getFaultCatalog: () => catalog,
     saveFaultCatalog: (fault) => { pending.fault = fault },
     getFounder: () => founderId,
@@ -152,6 +164,10 @@ async function mutate(tx, input, session, directory, events) {
     setSeen: (_, time) => { pending.seen = time },
   }, input, Date.now(), events)
   const { seen, project } = pending
+  if (pending.menus) {
+    await tx.query('INSERT INTO menu_catalog(data) VALUES ($1) ON CONFLICT(singleton) DO UPDATE SET data=excluded.data',
+      [JSON.stringify(pending.menus)])
+  }
   if (pending.fault) {
     await tx.query('INSERT INTO fault_catalog(data) VALUES ($1) ON CONFLICT(singleton) DO UPDATE SET data=excluded.data',
       [JSON.stringify(pending.fault)])
@@ -231,7 +247,8 @@ export async function openTeamPostgres(url) {
       }),
       /** @param {Mutation} input @param {string} session @param {IssueEvent[]} [events] */
       mutate(input, session, events) {
-        const directory = ['project', 'rename', 'addProductModel', 'manageProductModel', 'tag', 'fault', 'version', 'testPlan', 'testLibrary', 'baseline'].includes(input.kind)
+        const directory = ['project', 'rename', 'addProductModel', 'manageProductModel', 'tag', 'fault', 'menu', 'version',
+          'testPlan', 'testLibrary', 'baseline'].includes(input.kind)
         return write((tx) => mutate(tx, input, session, directory, events), {
           directory, change: (result) => committedChange(input, result),
         })

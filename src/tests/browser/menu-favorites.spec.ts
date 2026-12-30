@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { resolve } from 'node:path'
 import { startService } from '../../api/service.mjs'
+import { defaultMenus, menuGroups } from '../../shared/menu-catalog.mjs'
 import { webFrontend } from '../../web/host.mjs'
 import { password } from './account'
 
@@ -26,22 +27,23 @@ test('favorites follow the account, stay ordered and open only authorized live m
     const stored = async () => (await (await page.request.get(url + '/api/shared-views?project=0',
       { headers: { 'X-Sib-Actor': String(member) } })).json()).home.favorites ?? []
     await page.goto(url)
-    await expect(page.locator('.nav-parent[aria-expanded=false]')).toHaveCount(6)
+    const groupCount = defaultMenus.filter(item => Object.hasOwn(menuGroups, item.key)).length
+    await expect(page.locator('.nav-parent[aria-expanded=false]')).toHaveCount(groupCount)
     await expect(button(page, '收藏')).toHaveCount(0)
     await click('系统管理')
     await click('收藏系统日志')
-    await click('收藏项目管理')
+    await click('收藏成员与设置')
     await click('测试验证')
     await button(page, '收藏测试计划').press('Enter')
-    await expect(page.locator('h1')).toHaveText('缺陷管理')
-    await expect(button(page, '项目管理')).toHaveAttribute('aria-expanded', 'false')
+    await expect(page.locator('h1')).toHaveText('缺陷管理 · 客户端')
+    await expect(button(page, '成员与设置')).toHaveAttribute('aria-expanded', 'false')
     await expect.poll(stored).toEqual(['系统日志', '项目管理', '测试计划'])
     await page.reload()
-    await expect(page.locator('.nav-parent[aria-expanded=false]')).toHaveCount(7)
+    await expect(page.locator('.nav-parent[aria-expanded=false]')).toHaveCount(groupCount + 1)
     await click('收藏')
-    await expect(page.getByRole('button', { name: /^打开收藏 / })).toHaveText(['系统日志', '项目管理', '测试计划'])
-    await click('打开收藏 项目管理')
-    await expect(button(page, '项目管理')).toBeFocused()
+    await expect(page.getByRole('button', { name: /^打开收藏 / })).toHaveText(['系统日志', '成员与设置', '测试计划'])
+    await click('打开收藏 成员与设置')
+    await expect(button(page, '成员与设置')).toBeFocused()
     await expect(button(page, '项目设置')).toBeVisible()
     await click('打开收藏 测试计划')
     await expect(button(page, '打开收藏 测试计划')).toHaveAttribute('aria-current', 'page')
@@ -49,7 +51,7 @@ test('favorites follow the account, stay ordered and open only authorized live m
     await second.goto(url)
     await button(second, '收藏').click()
     await button(second, '从收藏移除系统日志').press('Enter')
-    await expect(button(second, '打开收藏 项目管理')).toBeFocused()
+    await expect(button(second, '打开收藏 成员与设置')).toBeFocused()
     await expect.poll(stored).toEqual(['项目管理', '测试计划'])
     // The first session is now one revision behind. Its addition must not undo the removal.
     await click('收藏项目概览')
@@ -78,7 +80,7 @@ test('favorites follow the account, stay ordered and open only authorized live m
     await expect(page.locator('aside')).toBeHidden()
     await expect(page.locator('.crumbs')).toContainText('项目概览')
     await click('展开导航')
-    for (const name of ['测试计划', '项目管理', '项目概览']) await click('从收藏移除' + name)
+    for (const name of ['测试计划', '成员与设置', '项目概览']) await click('从收藏移除' + name)
     await expect(button(page, '收藏')).toHaveCount(0)
     await expect(button(page, '我的工作台')).toBeFocused()
     await expect.poll(stored).toEqual([])

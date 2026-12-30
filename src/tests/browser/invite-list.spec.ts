@@ -23,7 +23,7 @@ test.beforeEach(async ({ page }) => {
     return route.abort()
   })
   await page.goto('/')
-  await button(page, '项目管理').click()
+  await button(page, '成员与设置').click()
   await button(page, '项目成员').click()
 })
 

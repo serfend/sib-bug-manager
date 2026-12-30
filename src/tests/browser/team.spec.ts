@@ -32,7 +32,7 @@ test('empty team, one-time invite, project access and sign out', async ({ page, 
   await button(page, '账号菜单').click()
   await expect(page.getByText(/演示|切换成员/)).toHaveCount(0)
   await page.keyboard.press('Escape')
-  await button(page, '项目管理').click()
+  await button(page, '成员与设置').click()
   await button(page, '项目成员').click()
   await button(page, '邀请成员').click()
   await button(page, '生成邀请').click()

@@ -20,6 +20,9 @@ const actions = {
 }
 
 const changes = {
+  menu: ['菜单管理', { save: '保存菜单', move: '调整菜单顺序', visibility: '修改菜单显示状态',
+    disable: '修改菜单禁用状态', recover: '恢复菜单管理入口',
+    delete: '删除菜单', reset: '恢复默认菜单' }],
   project: ['项目', '创建项目'], rename: ['项目', '修改项目设置'],
   tag: ['项目', { save: '保存标签', archive: '归档标签', restore: '恢复标签' }],
   fault: ['项目', { preset: '保存故障预设', removePreset: '删除故障预设', apply: '应用故障预设',

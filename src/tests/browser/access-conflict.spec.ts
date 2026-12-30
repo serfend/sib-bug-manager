@@ -42,7 +42,7 @@ async function openAccess(page: Page, conflict?: Promise<void>) {
   })
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   await page.goto('/')
-  await button('项目管理').click()
+  await button('成员与设置').click()
   await button('项目成员').click()
   await button('工作区账号与权限').click()
   await button('管理 方杰 的权限').click()

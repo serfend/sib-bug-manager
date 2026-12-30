@@ -147,7 +147,7 @@ test('temporary cross-project search restores its results and the original repor
 
 test('project management remains visible and narrow executions lead with the test case', async ({ page }) => {
   await sample(page, '导航布局')
-  await click(page, '项目管理')
+  await click(page, '成员与设置')
   for (const [width, height] of [[1366, 768], [1440, 900]]) {
     await page.setViewportSize({ width, height })
     await expect(button(page, '项目设置')).toBeInViewport({ ratio: 1 })

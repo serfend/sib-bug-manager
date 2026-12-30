@@ -208,7 +208,27 @@ export type Project = {
   defectProfile?: 'gsx'
   baselines?: TestBaseline[]
 }
+export type MenuEntry = { key: string; parent: string; label?: string; hidden?: boolean; disabled?: boolean; url?: string }
+export type MenuCatalog = { rev: number; items: MenuEntry[] }
+export type TransferMatch = { module?: number; priority?: number; category?: string; keyword?: string }
+export type TransferPreset = {
+  id: number
+  name: string
+  department?: string
+  recipients: number[]
+  enabled: boolean
+  match?: TransferMatch
+}
+export type MenuAction =
+  | { action: 'save'; key?: string; label: string; parent?: string; url?: string }
+  | { action: 'move'; key: string; direction: -1 | 1 }
+  | { action: 'visibility'; key: string; hidden: boolean }
+  | { action: 'disable'; key: string; disabled: boolean }
+  | { action: 'recover' }
+  | { action: 'delete'; key: string }
+  | { action: 'reset' }
 export interface Workspace {
+  menuCatalog?: MenuCatalog
   roleCatalog?: RoleDefinition[]
   actor: number
   faultCatalog?: FaultCatalog
@@ -221,6 +241,7 @@ export interface Workspace {
 export type IssueFields = Partial<Draft & Pick<Issue, 'state'>>
 type Target = Pick<Issue, 'id'> & Partial<Pick<Issue, 'rev'>>
 export type Change =
+  | ({ kind: 'menu'; rev: number } & MenuAction)
   | FaultChange
   | { kind: 'version'; action: 'save'; rev: number; id?: number; name: string }
   | { kind: 'version'; action: 'archive' | 'restore' | 'default'; rev: number; id: number }

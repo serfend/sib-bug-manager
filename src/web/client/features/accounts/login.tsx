@@ -1,12 +1,13 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react'
-import { ArrowRight, ChevronDown, Eye, EyeOff, LoaderCircle, LockKeyhole, LogOut, Plus, Settings } from 'lucide-react'
+import { ArrowRight, ChevronDown, Eye, EyeOff, LoaderCircle, LockKeyhole, LogOut, Plus, RotateCcw, Settings } from 'lucide-react'
 import { canChange } from '../../../../shared/permissions.mjs'
+import { navigationMenus, menuTitle } from '../../../../shared/menu-catalog.mjs'
 import type { WorkflowKey } from '../../../../shared/workspace-types'
 import { ProfileField, WorkflowField, WorkflowRules } from '../../ui/workflow-field'
 import { useApp, type Workspace } from '../../core/workspace'
 import { IconButton, MenuItem, Modal, Popup } from '../../ui/controls'
-import { operationsManagement, systemLogs, systemManagement, toolManagement } from '../../core/navigation'
-import { Operations, SystemLogs, systemItems } from '../system/menu'
+import { menuManagement, operationsManagement, systemLogs, systemManagement, toolManagement } from '../../core/navigation'
+import { MenuManagement, menuIcon, openMenuLink, Operations, SystemLogs } from '../system/menu'
 import { TeamTools } from '../issues/team-tools'
 import { usePageGuard, useSubmission } from '../../core/draft-guard'
 import { request, signOut, type SessionStatus } from './session'
@@ -30,9 +31,26 @@ export function NoProjects({ data, refresh }: { data: Workspace; refresh: () => 
   const [error, setError] = useState('')
   const [busy, run] = useSubmission()
   const [created, setCreated] = useState(false)
-  const [dialog, show] = useState<typeof systemItems[number][0]>()
+  const [dialog, show] = useState<string>()
   const close = () => show(undefined)
   const locked = busy || created
+  const menus = navigationMenus(data.menuCatalog)
+  const system = menus.get(systemManagement)
+  const management = menus.get(menuManagement)
+  const blocked = !!dialog && menus.get(dialog)?.disabled
+  useEffect(() => { if (blocked) show(undefined) }, [blocked])
+  function recover() {
+    return run(async () => {
+      setError('')
+      try {
+        await request('changes', { kind: 'menu', action: 'recover', actor: data.actor, rev: data.menuCatalog?.rev ?? 0 },
+          AbortSignal.timeout(20000))
+      } catch (e) {
+        setError(e instanceof Error && e.name === 'Error' ? e.message : '暂时无法连接服务器，请稍后重试')
+      }
+      await refresh()
+    })
+  }
   function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!admin || !name.trim() || locked) return
@@ -88,17 +106,31 @@ export function NoProjects({ data, refresh }: { data: Workspace; refresh: () => 
             {error && <p role="alert">{error}</p>}
           </>
         )}
-        {admin && <Popup className="btn" name={systemManagement} disabled={locked}
+        {admin && !system?.hidden && <Popup className="btn" name={systemManagement} disabled={locked || system?.disabled}
           trigger={<><Settings size={16} />{systemManagement}<ChevronDown size={14} /></>}>
-          {dismiss => systemItems.map(([title, Icon]) =>
-            <MenuItem key={title} onClick={() => { dismiss(); show(title) }}><Icon size={16} />{title}</MenuItem>)}
+          {dismiss => [...menus.values()].filter(item => item.parent === systemManagement && !item.hidden)
+            .map(item => {
+              const Icon = menuIcon(item)
+              return <MenuItem key={item.key} disabled={item.disabled} onClick={() => {
+                dismiss()
+                if (item.url) openMenuLink(item.url)
+                else show(item.key)
+              }}><Icon size={16} /><span className="truncate" title={item.disabled ? '已禁用' : item.url ?? menuTitle(item)}>
+                {menuTitle(item)}</span></MenuItem>
+            })}
         </Popup>}
+        {admin && (management?.hidden || management?.disabled) && <button className="btn" disabled={locked} onClick={recover}>
+          <RotateCcw size={16} />恢复菜单管理入口
+        </button>}
         <button className="btn" disabled={busy} onClick={() => signOut().catch((e) => setError(e.message))}>
           <LogOut size={16} />
           退出登录
         </button>
       </section>
     </main>
+    {admin && dialog === menuManagement && <Modal title={menuManagement} close={close}>
+      <MenuManagement data={data} refresh={refresh} embedded />
+    </Modal>}
     {admin && dialog === toolManagement && <TeamTools administrator={admin} close={close} />}
     {admin && dialog === '系统邮箱' && <MailDialog title="系统邮箱" actor={admin.id} close={close} />}
     {admin && dialog === '系统更新' && <SystemUpdate actor={admin.id} close={close} />}

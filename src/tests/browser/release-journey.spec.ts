@@ -27,6 +27,7 @@ test('return to release risks restores the exact page and reconciles new results
   const overview = page.getByRole('button', { name: '项目概览', exact: true })
   await overview.click()
   await expect(page.locator('.overview-issue')).toHaveCount(1)
+  await page.getByRole('button', { name: '质量分析', exact: true }).click()
   await page.getByRole('button', { name: /^版本(管理|风险)$/ }).click()
   await page.getByRole('button', { name: '关键未测 21' }).click()
   await page.getByRole('button', { name: '下一页明细' }).click()

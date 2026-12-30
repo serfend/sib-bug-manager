@@ -4,11 +4,11 @@ import { readWorkspace } from '../workspace/workspace-service.mjs'
 import { hasAccess } from '../workspace/workspace-rules.mjs'
 
 /** @param {ReturnType<typeof import('../store.mjs').openStore>} store */
-export function sqliteSyncSource({ db, getMembers, getFounder, getProjects, getFaultCatalog, getRoleCatalog, getSeen, listSeen, getIssue }) {
+export function sqliteSyncSource({ db, getMembers, getFounder, getProjects, getFaultCatalog, getRoleCatalog, getMenuCatalog, getSeen, listSeen, getIssue }) {
   /** @param {Member} [actor] */
   function metadata(actor) {
     const seen = actor ? { [actor.id]: getSeen(actor.id) } : listSeen()
-    return readWorkspace({ getMembers, getFounder, getProjects, getFaultCatalog, getRoleCatalog, listIssues: () => [] }, actor, seen)
+    return readWorkspace({ getMembers, getFounder, getProjects, getFaultCatalog, getRoleCatalog, getMenuCatalog, listIssues: () => [] }, actor, seen)
   }
   const project = db.prepare('PRAGMA table_info(issues)').all().some((c) => c.name === 'project')
     ? 'project' : "json_extract(data, '$.project')"

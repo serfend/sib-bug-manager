@@ -14,6 +14,7 @@ import { updateTag } from './issue-tags.mjs'
 import { updateVersion } from './project-versions.mjs'
 import { scopedFaultCatalog, updateFaultCatalog } from './fault-catalog.mjs'
 import { check, checkChange, hasAccess, valid } from './workspace-rules.mjs'
+import { memberMenus, updateMenuCatalog } from './menu-catalog.mjs'
 
 /** @param {Member[]} members @param {Set<number>} allowed */
 function visibleMembers(members, allowed) {
@@ -91,9 +92,11 @@ export function readWorkspace(repository, actor, seen) {
   if (actor && scoped) shareLibraries(actor, all, directory)
   const faultCatalog = repository.getFaultCatalog?.()
   const roleCatalog = !scoped && repository.getRoleCatalog?.()
+  const menuCatalog = repository.getMenuCatalog?.()
   return {
     actor: actor?.id,
     ...(roleCatalog && { roleCatalog }),
+    ...(menuCatalog && { menuCatalog: scoped ? memberMenus(menuCatalog) : menuCatalog }),
     ...(faultCatalog && { faultCatalog: scoped ? scopedFaultCatalog(faultCatalog, projects) : faultCatalog }),
     members: directory,
     // An independently granted child must not reveal its hidden parent's ID.
@@ -140,6 +143,8 @@ export function applyWorkspaceChange(repository, input, time, events) {
       return updateTag(repository, input)
     case 'fault':
       return updateFaultCatalog(repository, input)
+    case 'menu':
+      return updateMenuCatalog(repository, input)
     case 'version':
       return updateVersion(repository, input)
     case 'testPlan':

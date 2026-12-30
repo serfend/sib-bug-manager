@@ -6,7 +6,7 @@ const checkbox = (page: Page, name: string) => page.getByRole('checkbox', { name
 
 async function open(page: Page, project: number) {
   await page.goto('/team#project=' + project)
-  await button(page, '项目管理').click()
+  await button(page, '成员与设置').click()
   await button(page, '项目成员').click()
   await button(page, '邀请成员').click()
 }

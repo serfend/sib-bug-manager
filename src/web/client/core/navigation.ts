@@ -1,5 +1,10 @@
 import type { Filter, Issue } from './workspace'
 import { ownerIds } from '../../../shared/issue-owners.mjs'
+import { menuManagement } from '../../../shared/menu-catalog.mjs'
+
+export { menuManagement }
+export { pageTitle, projectArchitecture, projectManagement } from '../../../shared/menu-catalog.mjs'
+export const menusHash = '#menus'
 
 export const myWork = '我的工作台'
 export const profilePage = '个人主页'
@@ -16,7 +21,7 @@ export const toolManagement = '工具管理'
 export const systemLogs = '系统日志'
 export const operationsManagement = '运维管理'
 export const isSystemPage = (name: string) =>
-  name === systemLogs || name === toolManagement || name === operationsManagement
+  name === menuManagement || name === systemLogs || name === toolManagement || name === operationsManagement
 export const userManagement = '用户管理'
 export const permissionManagement = '权限管理'
 export const isAccountPage = (name: string) => name === userManagement || name === permissionManagement
@@ -40,7 +45,6 @@ export const pages = ['项目概览', '缺陷管理', '版本管理', '统计分
 export const libraryPage = '用例库'
 export const baselinePage = '基线评审'
 export const planPages = [pages[5], libraryPage, baselinePage]
-export const pageTitle = (page: string) => page === pages[2] ? '版本风险' : page === pages[4] ? '项目成员' : page
 export const personal = ['我负责的', '我创建的', '我关注的']
 export const responsePage = '响应效率'
 export const personalFilters = (id: number) => [

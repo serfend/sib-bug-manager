@@ -1,11 +1,12 @@
 import { memberPermissions, sameIssueRules, sameLimits, samePermissions } from '../../../shared/permissions.mjs'
 
 // Workspace issues are always ordered by descending id, including after replay.
-function merge(data, { issues, projects, members, seen, faultCatalog, roleCatalog }) {
-  if (!issues?.length && !projects && !members && !seen) return data
+function merge(data, { issues, projects, members, seen, faultCatalog, roleCatalog, menuCatalog }) {
+  if (!issues?.length && !projects && !members && !seen && !menuCatalog) return data
   const next = { ...data }
   if (members) next.members = members
   if (roleCatalog) next.roleCatalog = roleCatalog
+  if (menuCatalog) next.menuCatalog = menuCatalog
   if (faultCatalog) next.faultCatalog = faultCatalog
   if (seen) next.seen = { ...data.seen, ...seen }
   if (issues?.length) {

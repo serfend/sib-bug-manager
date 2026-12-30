@@ -4,7 +4,11 @@ import { api, createIssue, login } from './account'
 
 const button = (root: Page | Locator, name: string) => root.getByRole('button', { name, exact: true })
 const region = (page: Page, name: string) => page.getByRole('region', { name, exact: true })
-const versions = (page: Page) => page.getByRole('button', { name: /^版本(风险|管理)$/ }).click()
+async function versions(page: Page) {
+  const target = page.getByRole('button', { name: /^版本(风险|管理)$/ })
+  if (!await target.isVisible()) await button(page, '质量分析').click()
+  await target.click()
+}
 
 async function seed(page: Page) {
   const actor = await login(page)

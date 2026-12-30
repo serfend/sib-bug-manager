@@ -274,6 +274,7 @@ export function canChange(member, kind, project) {
       return memberPermissions(member).testLibrary === 'all'
     case 'tag':
     case 'fault':
+    case 'menu':
     case 'version':
     case 'project':
     case 'rename':

@@ -1,29 +1,26 @@
-import { useId, useState, type ReactNode } from 'react'
-import {
-  Bookmark, BookOpen, BriefcaseBusiness, Bug, ChartNoAxesCombined, ChartPie, ChevronRight,
-  ClipboardCheck, Database, FolderCog, GitPullRequest, Layers, LayoutDashboard, ListChecks,
-  ListTodo, LockKeyhole, Settings, ShieldCheck, Star, Timer, UserRoundCog, UsersRound, Workflow, type LucideIcon,
-} from 'lucide-react'
-import { canWriteIssues, canWriteTests, isAdmin } from '../../../shared/permissions.mjs'
-import {
-  baselinePage, businessManagement, businessSettings, isSystemPage, libraryPage, myWork,
-  pages, pageTitle, permissionManagement, responsePage, systemManagement, userManagement,
-} from '../core/navigation'
+import { useEffect, useId, useState, type ReactNode } from 'react'
+import { Ban, Bookmark, ChevronRight, LockKeyhole, Star, type LucideIcon } from 'lucide-react'
+import { adminMenus, menuGroups, menuTitle } from '../../../shared/menu-catalog.mjs'
+import type { MenuEntry } from '../../../shared/workspace-types'
+import { canWriteBaselines, canWriteIssues, canWriteTests, isAdmin } from '../../../shared/permissions.mjs'
+import { baselinePage, libraryPage, myWork, pages } from '../core/navigation'
 import { useApp } from '../core/workspace'
 import { libraryScopes } from '../features/issues/library-scope'
 import { useViewShortcuts } from '../features/issues/view-controls'
-import { systemItems } from '../features/system/menu'
+import { menuIcon, openMenuLink } from '../features/system/menu'
 import { IconButton } from '../ui/controls'
 
-type Entry = {
-  name: string
-  icon: LucideIcon
+type Entry = MenuEntry & {
   items?: Entry[]
   readOnly?: boolean
-  dialog?: boolean
 }
 
-export function SidebarNavigation({ section, navigate, showDialog, favorites, toggleFavorite, pin, children }: {
+function flatten(entries: Entry[]): Entry[] {
+  return entries.flatMap(entry => [entry, ...flatten(entry.items ?? [])])
+}
+
+export function SidebarNavigation({ section, navigate, showDialog, favorites, toggleFavorite, pin, children, catalog }: {
+  catalog: Map<string, MenuEntry>
   section: string; navigate: (name: string) => void; showDialog: (name: string) => void
   favorites: string[]; toggleFavorite: (name: string) => void; pin: ReactNode; children: ReactNode
 }) {
@@ -34,49 +31,39 @@ export function SidebarNavigation({ section, navigate, showDialog, favorites, to
   const shortcuts = useViewShortcuts()
   const prefix = useId()
   const [expanded, setExpanded] = useState<string[]>([])
-  const workspace: Entry[] = [
-    { name: myWork, icon: ListTodo },
-    { name: businessManagement, icon: BriefcaseBusiness, items: [
-      ...(admin ? [
-        { name: userManagement, icon: UserRoundCog },
-        { name: permissionManagement, icon: ShieldCheck },
-      ] : []),
-      { name: businessSettings, icon: Database },
-    ] },
-  ]
-  if (admin) workspace.push({ name: systemManagement, icon: Settings,
-    items: systemItems.map(([name, icon]) => ({ name, icon, dialog: !isSystemPage(name) })) })
-  const projectItems: Entry[] = [
-    { name: pages[0], icon: LayoutDashboard },
-    { name: '缺陷跟踪', icon: Workflow, items: [
-      { name: pages[1], icon: Bug, readOnly: !canWriteIssues(user, project.id) },
-    ] },
-    { name: '测试验证', icon: ClipboardCheck, items: [
-      { name: pages[5], icon: ListChecks, readOnly: !testWrite },
-      ...(libraries.size ? [{ name: libraryPage, icon: BookOpen,
-        readOnly: ![...libraries.values()].some((s) => s.access === 'maintain') }] : []),
-      { name: baselinePage, icon: GitPullRequest, readOnly: !testWrite },
-    ] },
-    { name: '质量分析', icon: ChartNoAxesCombined, items: [
-      { name: pages[2], icon: Layers },
-      { name: pages[3], icon: ChartPie },
-      { name: responsePage, icon: Timer },
-    ] },
-    { name: '项目管理', icon: FolderCog, items: [
-      { name: pages[4], icon: UsersRound, readOnly: !admin },
-      { name: '项目设置', icon: Settings, dialog: true },
-    ] },
-  ]
+  const menus = [...catalog.values()]
+  const readOnly: Record<string, boolean> = {
+    [pages[1]]: !canWriteIssues(user, project.id), [pages[4]]: !admin,
+    [pages[5]]: !testWrite, [baselinePage]: !canWriteBaselines(user, project.id),
+    [libraryPage]: ![...libraries.values()].some(s => s.access === 'maintain'),
+  }
+  function entries(parent: string): Entry[] {
+    return menus.flatMap(item => {
+      const { key } = item
+      if (item.parent !== parent || item.hidden || (!admin && adminMenus.includes(key)) ||
+        (key === libraryPage && !libraries.size)) return []
+      const items = Object.hasOwn(menuGroups, key) ? entries(key) : undefined
+      if (items && !items.length) return []
+      return [{ ...item, items, readOnly: readOnly[key] }]
+    })
+  }
+  const workspace = entries('个人工作区')
+  const projectItems = entries('项目导航')
 
   // A favorite references a live menu, never a cached project, label or permission.
-  const available = new Map([...workspace, ...projectItems]
-    .flatMap((entry) => [entry, ...(entry.items ?? [])]).map((entry) => [entry.name, entry]))
+  const available = new Map(flatten([...workspace, ...projectItems]).map(entry => [entry.key, entry]))
   const saved = favorites.flatMap((name) => available.get(name) ?? [])
   function toggle(name: string) {
     setExpanded((open) => open.includes(name) ? open.filter((key) => key !== name) : [...open, name])
   }
   function reveal(name: string) {
-    if (!expanded.includes(name)) toggle(name)
+    const parents = [name]
+    let parent = available.get(name)?.parent
+    while (parent && available.has(parent)) {
+      parents.push(parent)
+      parent = available.get(parent)?.parent
+    }
+    setExpanded(open => [...new Set([...open, ...parents])])
     requestAnimationFrame(() => {
       const target = document.getElementById(prefix + name)
       target?.querySelector('button')?.focus({ preventScroll: true })
@@ -97,40 +84,47 @@ export function SidebarNavigation({ section, navigate, showDialog, favorites, to
         toggleFavorite(name)
       }} />
   }
-  function link({ name, icon: Icon, readOnly, items, dialog }: Entry, shortcut = false) {
-    const label = name === responsePage ? '响应效率报表' :
-      name === '项目设置' && !admin ? '项目信息' : pageTitle(name)
+  function link(entry: Entry, shortcut = false) {
+    const { key: name, readOnly, items, url, disabled } = entry
+    const Icon = menuIcon(entry)
+    const dialog = ['项目设置', '系统邮箱', '系统更新'].includes(name)
+    const label = name === '项目设置' && !admin && !entry.label ? '项目信息' : menuTitle(entry)
     const current = section === name
     return <div className={'work-nav' + (current ? ' is-current' : '')} key={name}>
       <button className={current ? 'active' : ''} aria-current={current ? 'page' : undefined}
-        aria-label={shortcut ? '打开收藏 ' + label : undefined} aria-description={readOnly ? '只读' : undefined}
-        title={readOnly ? label + ' · 只读' : undefined}
-        onClick={() => items ? reveal(name) : dialog ? showDialog(name) : navigate(name)}>
-        <Icon />{label}{readOnly && <LockKeyhole className="nav-lock" aria-hidden />}
-        {items && <ChevronRight className="nav-arrow" />}
+        disabled={disabled} aria-label={shortcut ? '打开收藏 ' + label : undefined}
+        aria-description={disabled ? '已禁用' : readOnly ? '只读' : undefined}
+        title={disabled ? label + ' · 已禁用' : readOnly ? label + ' · 只读' :
+          url ?? entry.label ?? undefined}
+        onClick={() => url ? openMenuLink(url) : items ? reveal(name) : dialog ? showDialog(name) : navigate(name)}>
+        <Icon /><span className="truncate">{label}</span>
+        {disabled ? <Ban className="nav-lock" aria-hidden /> : readOnly && <LockKeyhole className="nav-lock" aria-hidden />}
+        {items && !disabled && <ChevronRight className="nav-arrow" />}
       </button>
-      {!shortcut && name === myWork && pin}
-      {star(name, label, shortcut)}
+      {!disabled && !shortcut && name === myWork && pin}
+      {!url && (!disabled || favorites.includes(name)) && star(name, label, shortcut)}
     </div>
   }
-  function branch(name: string, Icon: LucideIcon, content: ReactNode, items?: Entry[]) {
-    const open = expanded.includes(name)
+  function branch(name: string, Icon: LucideIcon, content: ReactNode, items?: Entry[], label = name) {
+    const disabled = catalog.get(name)?.disabled
+    const open = !disabled && expanded.includes(name)
     const id = prefix + name
-    const current = items?.some((entry) => entry.name === section)
+    const current = items && flatten(items).some(entry => entry.key === section)
     return <div key={name} className="nav-branch" id={id} data-current={!!current}>
       <div className="work-nav">
-        <button className="nav-parent" aria-expanded={open} aria-controls={id + '-list'} onClick={() => toggle(name)}>
-          <Icon />{name}
+        <button className="nav-parent" disabled={disabled} title={disabled ? label + ' · 已禁用' : undefined}
+          aria-expanded={open} aria-controls={id + '-list'} onClick={() => toggle(name)}>
+          <Icon /><span className="truncate" title={label}>{label}</span>
           {name === '收藏' && <small aria-hidden>{saved.length}</small>}
-          <ChevronRight className="nav-arrow" />
+          {disabled ? <Ban className="nav-arrow" aria-hidden /> : <ChevronRight className="nav-arrow" />}
         </button>
-        {items && star(name, name)}
+        {items && (!disabled || favorites.includes(name)) && star(name, label)}
       </div>
       <div className="nav-children" id={id + '-list'} hidden={!open} inert={!open}>{content}</div>
     </div>
   }
-  function render(entry: Entry) {
-    return entry.items ? branch(entry.name, entry.icon, entry.items.map((item) => link(item)), entry.items) : link(entry)
+  function render(entry: Entry): ReactNode {
+    return entry.items ? branch(entry.key, menuIcon(entry), entry.items.map(render), entry.items, menuTitle(entry)) : link(entry)
   }
   return <div className="sidebar-menus">
     <nav className="work-area" aria-label="个人工作区">

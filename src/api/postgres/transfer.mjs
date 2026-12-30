@@ -224,6 +224,7 @@ export function directorySources(sqlite) {
   if (roleCatalog && !validRoleCatalog(readRoleCatalog(roleCatalog.data), members)) {
     throw Error('PostgreSQL: 角色配置或成员角色无效')
   }
+  const menuCatalog = sqlite.prepare("SELECT data FROM workspace WHERE key='menuCatalog'").get()
   if (faults && faultCatalogError(JSON.parse(faults.data), new Set(byId.keys()))) {
     throw Error('PostgreSQL: 故障分类配置无效')
   }
@@ -300,6 +301,7 @@ export function directorySources(sqlite) {
     ...librarySources(sqlite, projects),
     table('fault_catalog', 'singleton data', () => faults ? [{ singleton: true, data: faults.data }] : []),
     table('role_catalog', 'singleton data', () => roleCatalog ? [{ singleton: true, data: roleCatalog.data }] : []),
+    table('menu_catalog', 'singleton data', () => menuCatalog ? [{ singleton: true, data: menuCatalog.data }] : []),
     table('members', 'id name role workspace readOnly issueRules avatar', () =>
       members.map((m) => ({ ...m, workspace: m.workspace === true, avatar: m.avatar ?? null,
         readOnly: m.readOnly ?? null, issueRules: m.issueRules ?? null })), 'id', 100001),

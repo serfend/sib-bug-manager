@@ -136,6 +136,11 @@ function initialize(db, transaction, atomic) {
       return typeof data === 'string' ? JSON.parse(data) : undefined
     },
     saveFaultCatalog: (catalog) => set('faultCatalog', catalog),
+    getMenuCatalog() {
+      const data = readKey.get('menuCatalog')?.data
+      return typeof data === 'string' ? JSON.parse(data) : undefined
+    },
+    saveMenuCatalog: (catalog) => set('menuCatalog', catalog),
     libraryWriter(project, actor, session) {
       requireMember(actor, session)
       return library.writer(project)

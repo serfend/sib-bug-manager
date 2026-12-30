@@ -91,7 +91,7 @@ test('a different id, role, expiry or scope cannot inherit a generated code', as
       return route.fulfill({ json: { id: original.id, code: 'local', expires } })
     return route.fulfill({ json: snapshots.shift() })
   })
-  await button(page, '项目管理').click()
+  await button(page, '成员与设置').click()
   await button(page, '项目成员').click()
   await button(page, '邀请成员').click()
   const link = page.getByLabel('邀请链接')
@@ -138,7 +138,7 @@ test('refresh excludes writes and can retry after failure without losing rows or
   const rows = page.locator('.invite-row')
   const link = page.getByLabel('邀请链接')
   try {
-    await button(page, '项目管理').click()
+    await button(page, '成员与设置').click()
     await button(page, '项目成员').click()
     await button(page, '邀请成员').click()
     await generate.click()

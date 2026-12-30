@@ -16,8 +16,11 @@
   border-radius: 7px;
 }
 .work-nav > button:first-child { flex: 1; min-width: 0; padding-right: 6px; }
-.work-nav:has(> button:first-child:hover) { background: #edf1f7; }
+.work-nav:has(> button:first-child:enabled:hover) { background: #edf1f7; }
+.work-nav > button:first-child:disabled { background: none; }
+.work-nav > button > .lucide-ban { margin-left: auto; width: 14px; height: 14px; }
 .work-nav > .nav-parent:first-child { padding-right: 12px; }
+.work-nav > .nav-parent:has(+ .menu-star) .truncate { max-width: calc(100% - 74px); }
 .work-nav > .nav-parent + .menu-star { position: absolute; right: 29px; }
 .work-nav > .nav-parent > .lucide-star { color: #be7906; fill: #ffd574; }
 .nav-parent small { font-weight: 600; }
@@ -37,9 +40,9 @@ nav.project-nav { padding: 10px 0; gap: 3px; }
   transition: transform .15s ease;
 }
 .nav-parent[aria-expanded=true] .nav-arrow { transform: rotate(90deg); }
-.nav-branch[data-current=true] .nav-parent,
-.nav-branch[data-current=true] .nav-parent > svg:first-child { color: var(--blue); }
-.nav-branch[data-current=true] .nav-parent[aria-expanded=false],
+.nav-branch[data-current=true] > .work-nav .nav-parent,
+.nav-branch[data-current=true] > .work-nav .nav-parent > svg:first-child { color: var(--blue); }
+.nav-branch[data-current=true] > .work-nav .nav-parent[aria-expanded=false],
 .work-nav.is-current:has(> button:first-child:hover) { background: #e6eeff; }
 .nav-children {
   position: relative;
@@ -63,6 +66,10 @@ nav.project-nav { padding: 10px 0; gap: 3px; }
   border-radius: 6px;
 }
 .nav-children button > svg { width: 16px; height: 16px; }
+.nav-children .nav-children { margin-left: 17px; padding-left: 4px; }
+.nav-children .nav-children button:first-child { padding-inline: 5px 1px; gap: 5px; }
+.nav-children .nav-children button.active::before { left: -5px; }
+.nav-children .nav-children button:has(.nav-lock) > svg:first-child { display: none; }
 .nav-children button.active::before { left: -12px; height: 18px; border-radius: 3px; }
 .nav-children button .nav-lock { width: 13px; height: 13px; margin-left: auto; color: #8290a5; }
 @supports (interpolate-size: allow-keywords) {
@@ -181,6 +188,10 @@ nav.project-nav { padding: 10px 0; gap: 3px; }
 @media (max-width: 920px), (pointer: coarse) {
   .work-nav .icon-btn { width: 34px; height: 36px; }
   .work-nav .menu-star svg { width: 17px; height: 17px; }
+}
+@media (min-width: 921px) and (max-width: 1320px), (min-width: 921px) and (pointer: coarse) {
+  .nav-children .nav-children button:first-child > svg:first-child { display: none; }
+  .sidebar-menus .nav-children .nav-children button:first-child { padding-inline: 4px 0; gap: 3px; }
 }
 .work-find {
   width: 164px;

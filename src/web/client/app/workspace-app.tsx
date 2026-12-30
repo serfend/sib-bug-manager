@@ -19,6 +19,7 @@ import {
   PanelLeftOpen,
   Pin,
   PinOff,
+  RotateCcw,
   Plus,
   Search,
   Settings,
@@ -31,6 +32,7 @@ import {
   Wrench,
 } from 'lucide-react'
 import { initialFaultCatalog } from '../../../shared/fault-catalog.mjs'
+import { navigationMenus } from '../../../shared/menu-catalog.mjs'
 import { pageTag, tagTitle } from '../../../shared/issue-tags.mjs'
 import { BusinessManagement } from './business-management'
 import type { TestLink } from '../../../shared/workspace-types'
@@ -39,8 +41,9 @@ import { canChange, canManageProductModels, canWriteTests, defaultRoles, hasAcce
 import { apiFetch, storageKey } from '../core/api'
 import {
   myWork, profilePage, profileRoute, profileSections, type ProfileSection,
-  systemManagement, systemLogs, toolManagement, userManagement, businessManagement, businessSettings,
+  systemManagement, systemLogs, menuManagement, toolManagement, userManagement, businessManagement, businessSettings,
   isAccountPage, isSystemPage, operationsManagement, permissionManagement,
+  menusHash,
   pages, pageTitle, personal, libraryPage, baselinePage, type JumpTarget, type PlanArrival,
 } from '../core/navigation'
 import { BrowseMemory, destination, useJourney } from '../core/journey'
@@ -52,7 +55,7 @@ import { Editor } from '../features/issues/editor'
 import { Issues } from '../features/issues/issues'
 import { TeamTools } from '../features/issues/team-tools'
 import { SidebarNavigation } from './project-navigation'
-import { Operations, SystemLogs } from '../features/system/menu'
+import { MenuManagement, Operations, SystemLogs } from '../features/system/menu'
 import { useDesktop } from '../features/notifications/desktop'
 import type { Message } from '../features/notifications/message-center'
 import { relevance } from '../features/notifications/notifications.mjs'
@@ -153,9 +156,14 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   const [now, tick] = useState(Date.now)
   const visibleIds = useMemo(() => new Set(data.projects.map((p) => p.id)), [data.projects])
   const issueIds = useMemo(() => new Set(data.issues.map((i) => i.id)), [data.issues])
+  const menus = useMemo(() => navigationMenus(data.menuCatalog), [data.menuCatalog])
+  const menuKey = (name: string) => personal.includes(name) || pageTag(name) >= 0 ? pages[1] : name
+  const disabled = (name: string) => menus.get(menuKey(name))?.disabled
+  const management = menus.get(menuManagement)
+  const fallback = [pages[1], pages[0], myWork].find(key => !disabled(key) && !menus.get(key)?.hidden) ?? profilePage
   function canVisit(id: number, name: string) {
     const target = data.projects.find((p) => p.id === id)
-    if (!target || !hasAccess(user, id)) return false
+    if (!target || !hasAccess(user, id) || disabled(name)) return false
     if (isAccountPage(name) || isSystemPage(name)) return isAdmin(user)
     if (name === libraryPage) return libraryScopes([target], user).size > 0
     return true
@@ -165,20 +173,24 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     const home = data.issues.find((i) => i.id === id)?.project ?? +sessionStorage[projectKey]
     const route = profileRoute(location.hash)
     const first =
+      location.hash === menusHash ? menuManagement :
       pinned && !location.hash ? myWork : pages[1]
     return { screen: { ...destination(visibleProject(home).id, first), ...route },
       selected: id || undefined }
   }, main, canLeaveDialog, (v) => visibleIds.has(v.screen.project) && (!v.selected || issueIds.has(v.selected)) &&
     canVisit(v.screen.project, v.screen.page),
     () => { show(''); expand(false) }, () => {
-      write({ screen: destination(project.id, pages[1]) }, true)
+      write({ screen: destination(project.id, fallback) }, true)
       toast('内容已变更或当前账号没有访问权限')
     })
   const { screen, selected, review } = visit
   const { project: projectId, initial, arrival } = screen
   const accessible = canVisit(projectId, screen.page)
-  const page = accessible ? screen.page : pages[1]
-  const modal = dialog || visit.panel
+  const page = accessible ? screen.page : fallback
+  const modal = disabled(dialog) ? undefined : dialog || visit.panel
+  useEffect(() => {
+    if (dialog && menus.get(dialog)?.disabled) show('')
+  }, [dialog, menus])
   const project = visibleProject(projectId)
   const parent = data.projects.find((p) => p.id === project.parentId)
   const [workMemory] = useState(() => new WeakMap<typeof screen, TodayMemory>())
@@ -227,6 +239,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       }
       if (location.hash.startsWith('#invite=')) return location.reload()
       if (location.hash.startsWith('#project=')) return followProject()
+      if (location.hash === menusHash) return write({ screen: destination(project.id, menuManagement) }, false, true)
       const route = profileRoute(location.hash)
       if (route) return write({ screen: { ...destination(project.id, profilePage), ...route } }, false, true)
       const id = Number(location.hash.slice(1))
@@ -260,12 +273,14 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       // Stay in release review, but start with the fallback project's own version IDs and browse state.
       const target = screen.page === pages[2] && canVisit(project.id, pages[2]) ? pages[2] : page
       write({ screen: destination(project.id, pageTag(target) >= 0 ? pages[1] : target) }, true)
-      toast('内容已变更或当前账号没有访问权限')
+      toast(disabled(screen.page) ? (screen.page === menuManagement && isAdmin(user)
+        ? '菜单管理已禁用，可在账号菜单恢复入口' : '该菜单已禁用') : '内容已变更或当前账号没有访问权限')
     }
   }, [accessible, projectId, project.id, selected, current?.project, modal])
   const businessPage = isAccountPage(page) || page === businessSettings
   const systemPage = isSystemPage(page)
   const workspacePage = page === myWork || page === profilePage || isAccountPage(page) || systemPage
+  const menuLabel = (key: string) => menus.get(key)?.label ?? pageTitle(key)
   const members = data.members.filter((m) => hasAccess(m, project.id))
   const teammates = members.filter((m) => m.id !== actor)
   const issues = useMemo(() => rows.filter((i) => i.project === project.id), [rows, project.id])
@@ -382,6 +397,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   }
   function showDialog(name: string) {
     expand(false)
+    if (disabled(name)) return toast('该菜单已禁用')
     if (name === '新建缺陷') setLink(undefined)
     if (name === searchPage || name === '消息中心') write({ screen, source: visit.source, panel: name, panelMemory: new Map() })
     else show(name)
@@ -394,7 +410,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   const detailContext = !detailProject || detailProject.id === project.id ? context : { ...context,
     project: detailProject, issues: rows.filter((i) => i.project === detailProject.id),
     members: data.members.filter((m) => hasAccess(m, detailProject.id)), change: changeFor(detailProject) }
-  const section = personal.includes(page) || pageTag(page) >= 0 ? pages[1] : page
+  const section = menuKey(page)
   function navigate(name: string) {
     expand(false)
     if (!canVisit(project.id, name)) return toast('当前账号没有访问权限')
@@ -424,6 +440,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
             />
           </div>
           <SidebarNavigation section={section} navigate={navigate} showDialog={showDialog}
+            catalog={menus}
             favorites={favorites} toggleFavorite={toggleFavorite}
             pin={(page === myWork || pinned) && <IconButton icon={pinned ? PinOff : Pin} onClick={toggleHome} disabled={savingHome}
               name={pinned ? '恢复缺陷管理首页' : '将我的工作台设为首页'} aria-pressed={pinned} />}>
@@ -525,6 +542,12 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                     工具下载
                   </MenuItem>}
                   <MotionSettings />
+                  {isAdmin(user) && (management?.hidden || management?.disabled) &&
+                    <MenuItem onClick={() => {
+                      close()
+                      void context.change({ kind: 'menu', action: 'recover', rev: data.menuCatalog?.rev ?? 0 },
+                        '菜单管理入口已恢复')
+                    }}><RotateCcw size={16} />恢复菜单管理入口</MenuItem>}
                   <MenuItem onClick={() => void signOut().catch((error) => toast(error.message))}>
                     <LogOut size={16} />
                     退出登录
@@ -555,14 +578,14 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               onClick={back}><ArrowLeft size={17} /><span>返回{visit.source}</span></button>}
             {detailProject && detailProject !== project ?
               <div className="crumbs"><FolderKanban size={17} /><span className="truncate">{detailProject.name}</span></div> :
-              page === myWork ? <div className="crumbs"><ListTodo size={17} /><strong>{myWork}</strong></div> :
+              page === myWork ? <div className="crumbs"><ListTodo size={17} /><strong className="truncate">{menuLabel(page)}</strong></div> :
               page === profilePage ? <div className="crumbs">{screen.profile ?
                 <><ChevronRight className="profile-separator" size={14} /><strong>{profileSections[screen.profile]}</strong></> :
                 <><UserRound size={17} /><strong>{profilePage}</strong></>}</div> :
               businessPage || systemPage ? <div className="crumbs">
-                {businessPage ? <><BriefcaseBusiness size={17} />{businessManagement}</> : <><Settings size={17} />{systemManagement}</>}
+                {businessPage ? <><BriefcaseBusiness size={17} /><span className="truncate">{menuLabel(businessManagement)}</span></> : <><Settings size={17} />{systemManagement}</>}
                 <ChevronRight size={14} />
-                <strong>{page}</strong></div> :
+                <strong className="truncate">{menuLabel(page)}</strong></div> :
             <div className={parent ? 'crumbs has-parent' : 'crumbs'}>
               {parent && (
                 <>
@@ -578,7 +601,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                 <span className="truncate">{project.name}</span>
               </button>
               <ChevronRight size={14} />
-              <strong className="truncate">{tagTitle(pageTitle(page), project.tagCatalog)}</strong>
+              <strong className="truncate">{tagTitle(menuLabel(page), project.tagCatalog)}</strong>
             </div>}
             <div className="grow" />
             {!online && (
@@ -617,6 +640,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                   if (id !== project.id) changeProject(id, businessSettings)
                 }} />}
               </BusinessManagement> :
+              page === menuManagement && isAdmin(user) ? <MenuManagement data={data} refresh={refresh} /> :
               page === systemLogs && isAdmin(user) ? <SystemLogs data={data} /> :
               page === operationsManagement && isAdmin(user) ? <Operations actor={actor} /> :
               page === toolManagement && isAdmin(user) ? <TeamTools key={user.id} management /> :
