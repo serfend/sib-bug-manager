@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Building2, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, CornerDownRight,
+  Building2, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, CornerDownRight, Ellipsis,
   Folder, FolderOpen, FolderPlus, Network, Pencil, Plus, Trash2, UserPlus, UserRoundMinus, UsersRound,
 } from 'lucide-react'
 import { useBrowse } from '../../core/journey'
 import { useApp, type Member } from '../../core/workspace'
-import { IconButton, Modal } from '../../ui/controls'
+import { IconButton, Modal, Popup } from '../../ui/controls'
 import { DepartmentPicker } from '../../ui/department-picker'
 import { Avatar } from '../../ui/people'
 import { SearchForm, SearchInput } from '../../ui/search-form'
-import { buildDirectory, matchesPerson, type Directory, type DirectoryData, type Scope } from './department-directory'
+import { buildDirectory, matchesPerson, type Department, type Directory, type DirectoryData, type Scope } from './department-directory'
 import { DepartmentDialog, type DepartmentDraft } from './department-editor'
 import { request } from './session'
 import { LoginStatus, UserIdentity } from './user-identity'
@@ -19,6 +19,31 @@ import './department-management.css'
 
 type BrowserProps = {
   model: Directory; scope: Scope; choose: (key: Scope) => void; edit: (draft: DepartmentDraft) => void
+}
+
+function DepartmentMenu({ item, edit }: { item: Department; edit: BrowserProps['edit'] }) {
+  return <Popup name={'部门菜单：' + item.name} tip="菜单" className="icon-btn dept-menu"
+    trigger={<Ellipsis size={18} />} align="right" wide={132}>
+    {close => {
+      function run(action: 'create' | 'update' | 'delete') {
+        close()
+        edit(action === 'create' ? { action, parentId: item.id } : { action, item })
+      }
+      return <div className="dept-actions" onKeyDown={event => {
+        if (!(event.target instanceof HTMLButtonElement) || event.altKey || event.ctrlKey || event.metaKey ||
+          (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return
+        event.preventDefault()
+        const buttons = Array.from(event.currentTarget.querySelectorAll('button'))
+        const step = event.key === 'ArrowRight' ? 1 : -1
+        buttons[(buttons.indexOf(event.target) + step + buttons.length) % buttons.length].focus()
+      }}>
+        <IconButton name="添加" title="添加下级部门" icon={Plus} onClick={() => run('create')} />
+        <IconButton name="编辑" title="编辑部门" icon={Pencil} onClick={() => run('update')} />
+        <IconButton name="删除" title="删除部门" icon={Trash2} className="icon-btn dept-remove"
+          onClick={() => run('delete')} />
+      </div>
+    }}
+  </Popup>
 }
 
 function DepartmentTree({ model, scope, choose, edit, query, search, folded, fold }: BrowserProps & {
@@ -34,6 +59,7 @@ function DepartmentTree({ model, scope, choose, edit, query, search, folded, fol
     if (!term) active.current?.scrollIntoView({ block: 'nearest' })
   }, [scope, term])
   function entry(id: Scope, depth = 0) {
+    const item = typeof id === 'number' && model.byId.get(id)
     const group = typeof id === 'number' && parents.has(id)
     const open = group && (!!term || !folded.includes(id))
     const Icon = id === 0 ? UsersRound : id === -1 ? UserRoundMinus : typeof id === 'string' ? CornerDownRight :
@@ -49,6 +75,7 @@ function DepartmentTree({ model, scope, choose, edit, query, search, folded, fol
         onClick={() => choose(id)}>
         <Icon size={16} /><span className="grow truncate">{name}</span><small>{count(id)}</small>
       </button>
+      {item && <DepartmentMenu item={item} edit={edit} />}
     </div>
   }
   return <div className="dept-tree" role="group" aria-label="组织架构">
@@ -263,14 +290,15 @@ export default function DepartmentManagement() {
       {draft && <DepartmentDialog model={model} draft={draft} close={() => edit(undefined)} saved={result => {
         edit(undefined)
         setData(result)
+        toast({ create: '部门已新增', update: '部门已更新', delete: '部门已删除',
+          add: '成员已添加', assign: '成员部门已调整' }[draft.action])
+        if ((draft.action === 'delete' || draft.action === 'update') && draft.item.id !== scope) return
         search('')
         if (draft.action === 'delete') choose(draft.item.parentId ?? 0)
         else if (draft.action !== 'assign') {
           select(result.id)
           fold([])
         }
-        toast({ create: '部门已新增', update: '部门已更新', delete: '部门已删除',
-          add: '成员已添加', assign: '成员部门已调整' }[draft.action])
       }} />}
     </div>}
   </section>

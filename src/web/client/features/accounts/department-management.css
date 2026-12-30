@@ -42,10 +42,10 @@
 .dept-search input { min-width: 0; flex: 1; background: transparent; color: var(--ink); padding: 0; border: none; }
 .dept-search:focus-within { border-color: #85a9f9; box-shadow: 0 0 0 3px var(--soft); }
 .dept-branches { margin: 14px -3px 0; padding: 0 3px; max-height: max(230px, calc(100dvh - 300px)); overflow: auto; scrollbar-width: thin; }
-.dept-node { gap: 0; margin-block: 2px; border-radius: 6px; font-size: 14px; }
-.dept-node:hover { background: var(--subtle); }
-.dept-node .icon-btn, .dept-indent { width: 21px; height: 26px; }
-.dept-node .icon-btn svg { width: 14px; }
+.dept-node { position: relative; gap: 0; margin-block: 2px; border-radius: 6px; font-size: 14px; }
+.dept-node:hover, .dept-node:where(:has(.dept-menu[aria-expanded=true])) { background: var(--subtle); }
+.dept-node .dept-toggle, .dept-indent { width: 21px; height: 26px; }
+.dept-node .dept-toggle svg { width: 14px; }
 .dept-node .dept-toggle[aria-expanded=true]:not(:hover) { color: var(--muted); background: transparent; }
 .dept-toggle[aria-expanded=true] svg { transform: rotate(90deg); }
 @media (prefers-reduced-motion: no-preference) {
@@ -54,10 +54,43 @@
 .dept-node button.grow { height: 40px; padding: 0 11px 0 3px; gap: 9px; text-align: left; }
 .dept-node button.grow:first-child { padding-left: 8px; }
 .dept-node button.grow svg { color: #7186a5; }
-.dept-node small { font-variant-numeric: tabular-nums; }
+.dept-node small { min-width: 16px; text-align: right; font-variant-numeric: tabular-nums; }
 .dept-node[data-selected=true] { font-weight: 600; background: var(--soft); }
-.dept-node[data-selected=true] :is(button, small, button.grow svg) { color: #235bdc; }
+.dept-node[data-selected=true] :is(button.grow, small, button.grow svg) { color: #235bdc; }
 .dept-node[data-selected=true] button.grow svg { stroke-width: 2.1; }
+.dept-node .dept-menu { margin-right: 5px; color: var(--blue); }
+@media (hover: hover) {
+  .dept-node small { transition: opacity var(--quick); }
+  .dept-node .dept-menu {
+    position: absolute;
+    right: 0;
+    width: 28px;
+    height: 28px;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .dept-node:has(.dept-menu):is(:hover, :has(:focus-visible, .dept-menu[aria-expanded=true])) {
+    .dept-menu { opacity: 1; pointer-events: auto; }
+    small { opacity: 0; }
+  }
+}
+.dept-node .dept-menu:is(:hover, :focus-visible) { background: white; box-shadow: 0 1px 4px #193e791a; }
+.dept-node .dept-menu[aria-expanded=true] { color: white; background: var(--blue); }
+.popup:has(> .dept-actions) { margin-block: 5px; }
+.dept-actions { display: flex; align-items: center; gap: 2px; }
+.dept-actions .icon-btn { width: 36px; height: 36px; }
+.dept-actions .icon-btn:first-child { color: var(--blue); }
+.dept-actions .icon-btn:first-child svg { width: 20px; height: 20px; stroke-width: 2; }
+.dept-actions .icon-btn:hover { background: var(--soft); }
+.dept-actions .dept-remove { position: relative; margin-left: 8px; color: #cc3945; }
+.dept-actions .dept-remove::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  height: 18px;
+  width: 1px;
+  background: var(--line);
+}
 .dept-unassigned, .dept-pending { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
 .dept-pending > small { display: block; padding: 2px 10px 5px; }
 .dept-first { width: 100%; min-height: 64px; color: var(--blue); }
@@ -100,7 +133,7 @@
 .dept-path button:hover, .dept-affiliation:hover, .dept-table .user-identity button:hover strong { color: var(--blue); }
 .dept-title { flex-wrap: wrap; gap: 3px; }
 .dept-title h2 { font-size: 20px; margin-right: 7px; }
-.dept-remove:hover { color: #c5333d; background: #ffeded; }
+.icon-btn.dept-remove:hover { color: #c5333d; background: #ffeded; }
 .dept-meta { flex-wrap: wrap; color: var(--ink); margin-top: 10px; }
 .dept-meta > span { display: flex; gap: 7px; align-items: center; }
 .dept-meta small { flex: none; font-size: inherit; }
