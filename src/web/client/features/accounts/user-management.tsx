@@ -4,6 +4,7 @@ import {
   RotateCw, Search, ShieldCheck, UserPlus, UserRoundCog, UsersRound,
 } from 'lucide-react'
 import { hasAccess, hasWorkspaceAccess, isAdmin, roles } from '../../../../shared/permissions.mjs'
+import { ownerIds } from '../../../../shared/issue-owners.mjs'
 import { projectTree } from '../../../../shared/project-tree.mjs'
 import { useBrowse } from '../../core/journey'
 import { usePageGuard, useSubmission } from '../../core/draft-guard'
@@ -132,9 +133,11 @@ export default function UserManagement({ rows, refresh }: { rows: Issue[]; refre
   const assignments = useMemo(() => {
     const byOwner = new Map<number, Issue[]>()
     for (const issue of rows) {
-      if (!issue.owner || issue.state === 3) continue
-      if (!byOwner.has(issue.owner)) byOwner.set(issue.owner, [])
-      byOwner.get(issue.owner)!.push(issue)
+      if (issue.state === 3) continue
+      for (const id of ownerIds(issue)) {
+        if (!byOwner.has(id)) byOwner.set(id, [])
+        byOwner.get(id)!.push(issue)
+      }
     }
     return byOwner
   }, [rows])

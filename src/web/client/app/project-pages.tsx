@@ -8,7 +8,7 @@ import { pages, pageTitle } from '../core/navigation'
 import { MemberAccess } from '../features/accounts/members'
 import { Metrics } from '../features/analytics/metrics'
 import { Priority, Status } from '../ui/issue-fields'
-import { Person } from '../ui/people'
+import { IssueOwners } from '../ui/people'
 import { WorkflowRules } from '../ui/workflow-field'
 
 type SubprojectProps = { rows: Issue[]; switchProject: (id: number) => void }
@@ -117,7 +117,7 @@ export function ProjectPages({ page, show, rows, switchProject, jump, position }
                 <Priority value={i.priority} />
                 <strong className="truncate grow" title={i.title}>{i.title}</strong>
                 <Status value={i.state} />
-                <Person id={i.owner} />
+                <IssueOwners issue={i} />
                 <ChevronRight size={16} />
               </button>
             ))}

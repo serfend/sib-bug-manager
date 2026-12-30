@@ -21,6 +21,14 @@ test('project read-only limits keep visible projects but remove tasks that canno
   assert.deepEqual(work.tasks.map((t) => [t.project.id, t.category]), [[2, 'owned'], [1, 'test'], [1, 'review']])
 })
 
+test('a secondary owner sees the work once and verification lists all owners', () => {
+  const shared = issue(1, { owner: 3, owners: [3, 1] })
+  const { tasks } = personalWork(user, projects, [shared, { ...shared, id: 2, state: 2 }], today)
+  assert.deepEqual(tasks.map(({ category, contacts }) => [category, contacts]), [
+    ['owned', [2]], ['verify', [3, 1]],
+  ])
+})
+
 test('verification needs both a direct relationship and acceptance rights, and supersedes ownership', () => {
   const fixed = (id, fields) => issue(id, { owner: 3, state: 2, ...fields })
   const rows = [

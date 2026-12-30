@@ -189,7 +189,7 @@ export function Today({ rows, jump, memory, active }: {
       </div>
       {items.map((task) => <TaskRow key={task.key} task={task} open={open}
         ref={task === returning ? returnRow : undefined}
-        contact={task.contact ? names.get(task.contact) : undefined} />)}
+        contact={task.contacts?.map((id) => names.get(id)).filter(Boolean).join('、')} />)}
     </div> : <div className="empty today-empty">
       {work.tasks.length ? <><Inbox />没有符合条件的待办
         <button className="link" onClick={() => filter(initial)}>查看全部待办</button></> :

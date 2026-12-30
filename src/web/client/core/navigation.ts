@@ -1,4 +1,5 @@
 import type { Filter, Issue } from './workspace'
+import { ownerIds } from '../../../shared/issue-owners.mjs'
 
 export const myWork = '我的工作台'
 export const profilePage = '个人主页'
@@ -34,7 +35,7 @@ export const pageTitle = (page: string) => page === pages[2] ? '版本风险' : 
 export const personal = ['我负责的', '我创建的', '我关注的']
 export const responsePage = '响应效率'
 export const personalFilters = (id: number) => [
-  (i: Issue) => i.owner === id,
+  (i: Issue) => ownerIds(i).includes(id),
   (i: Issue) => i.reporter === id,
   (i: Issue) => i.followers.includes(id),
 ]

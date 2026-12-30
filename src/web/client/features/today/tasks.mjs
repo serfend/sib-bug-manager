@@ -4,12 +4,13 @@
 import { validDate } from '../../../../shared/defect-fields.mjs'
 import { canCollaborate, canWriteIssues, canWriteTests, hasAccess } from '../../../../shared/permissions.mjs'
 import { acceptanceState, moveBlocker, issueKey, statesFor } from '../../../../shared/workspace.mjs'
+import { ownerIds } from '../../../../shared/issue-owners.mjs'
 
 /**
  * @typedef {'owned' | 'verify' | 'test' | 'review'} Category
  * @typedef {{
  *   key: string; category: Category; target: JumpTarget; project: Project
- *   title: string; code: string; detail: string; contact?: number
+ *   title: string; code: string; detail: string; contacts?: number[]
  *   priority?: number | null; due: string; days: number | null
  * }} Task
  * @typedef {{
@@ -43,7 +44,8 @@ export function personalWork(user, projects, rows, today = localDay()) {
   for (const issue of rows) {
     const project = allowed.get(issue.project)
     if (!project || issue.duplicateOf || issue.state === acceptanceState || !canWriteIssues(user, project.id)) continue
-    const mine = issue.owner === user.id
+    const owners = ownerIds(issue)
+    const mine = owners.includes(user.id)
     const workflow = issue.workflow ?? project.workflow
     // A missing plan needs attention and must not hide the verification task.
     const related = issue.state === 2 && (mine || issue.reporter === user.id || issue.tester === user.id)
@@ -54,7 +56,7 @@ export function personalWork(user, projects, rows, today = localDay()) {
     tasks.set(key, {
       key, project, category: verify ? 'verify' : 'owned', target: { kind: 'issue', id: issue.id },
       title: issue.title, code: key, detail: statesFor(workflow)[issue.state] + (blocker === 'plan' ? ' · 待提交方案' : ''),
-      contact: verify ? issue.owner : issue.reporter, priority: issue.priority, ...deadline(issue.dueDate),
+      contacts: verify ? owners : [issue.reporter], priority: issue.priority, ...deadline(issue.dueDate),
     })
   }
   for (const project of visible) {

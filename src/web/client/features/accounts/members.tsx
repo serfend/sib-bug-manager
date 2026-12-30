@@ -8,6 +8,7 @@ import { accessLevel, canCollaborate, canWrite, hasAccess, isAdmin, libraryAcces
 import { useApp, type Issue, type Member } from '../../core/workspace'
 import { userManagement } from '../../core/navigation'
 import { issueKey } from '../../../../shared/workspace.mjs'
+import { ownerIds } from '../../../../shared/issue-owners.mjs'
 import { projectTree } from '../../../../shared/project-tree.mjs'
 import { IconButton, Modal } from '../../ui/controls'
 import { MemberAvatar } from '../../ui/people'
@@ -366,7 +367,7 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
   const warning = changed ? staleMessage : conflict
   const locked = busy || !!warning
   const blocked = target && !target.workspace
-    ? rows.filter((i) => i.owner === target.id && i.state !== 3 && !hasAccess(target, i.project)) : []
+    ? rows.filter((i) => i.state !== 3 && !hasAccess(target, i.project) && ownerIds(i).includes(target.id)) : []
   const modified = !!target && !unchanged(target)
   const canSave = modified && !locked && !blocked.length
   usePageGuard(target ? { busy, modified } : undefined)
