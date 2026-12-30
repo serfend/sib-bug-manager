@@ -7,6 +7,7 @@ import {
 import { issueKey } from '../../../../shared/workspace.mjs'
 import { chatFiles } from '../../../../shared/chat-content.mjs'
 import { stamp } from '../../core/time'
+import { storageKey } from '../../core/api'
 import { useApp, type Issue, type Member } from '../../core/workspace'
 import { Popup } from '../../ui/controls'
 import { Priority, Status } from '../../ui/issue-fields'
@@ -137,7 +138,9 @@ function Message({ message, room, people, item, file, recall, quote, locate, rem
   </div>
 }
 
-function useTimeline({ messages, focusId, locate, read }: ThreadProps, actor: number) {
+function useTimeline({ room, messages, focusId, locate, read, more }: ThreadProps, actor: number) {
+  const { project } = useApp()
+  const key = storageKey('sib.chat.position.' + actor + '.' + project.id + '.' + room.id)
   const viewport = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const previous = useRef<{ first: number; last: number; offset: number }>(null)
@@ -163,13 +166,48 @@ function useTimeline({ messages, focusId, locate, read }: ThreadProps, actor: nu
   }
 
   useLayoutEffect(() => {
+    const box = viewport.current!
+    // Save only on departure, before React detaches the rows. New arrivals can
+    // change both the height and the first message of the latest page.
+    function save() {
+      if (!previous.current || !box.clientHeight) return
+      try {
+        if (pinned.current || focusId) return sessionStorage.removeItem(key)
+        const top = box.getBoundingClientRect().top
+        const anchor = Array.from(box.querySelectorAll<HTMLElement>('[data-message]'))
+          .find(el => el.getBoundingClientRect().bottom > top)
+        if (anchor) sessionStorage.setItem(key, JSON.stringify({
+          id: Number(anchor.dataset.message), offset: anchor.getBoundingClientRect().top - top,
+        }))
+      } catch { /* Reading still works without session storage. */ }
+    }
+    window.addEventListener('pagehide', save)
+    return () => {
+      window.removeEventListener('pagehide', save)
+      save()
+    }
+  }, [key, focusId])
+
+  useLayoutEffect(() => {
     const box = viewport.current
     if (!box || !last) return
     const before = previous.current
     // Anchor the previous first row when prepending a page, independently of
     // concurrent deliveries at the opposite edge of the timeline.
     if (!before && focusId) row(focusId)?.scrollIntoView({ block: 'center' })
-    else if (!before || (last.id !== before.last && last.sender === actor)) bottom()
+    else if (!before) {
+      let anchor
+      try {
+        anchor = JSON.parse(sessionStorage.getItem(key) ?? 'null')
+        sessionStorage.removeItem(key)
+      } catch { /* Open at the latest message. */ }
+      if (Number.isSafeInteger(anchor?.id) && anchor.id > (room.clearedThrough ?? 0) && Number.isFinite(anchor.offset)) {
+        const target = row(anchor.id)
+        if (target) box.scrollTop += target.getBoundingClientRect().top - box.getBoundingClientRect().top - anchor.offset
+        else if (more && anchor.id < first) return locate(anchor.id)
+        else bottom()
+      } else bottom()
+    } else if (last.id !== before.last && last.sender === actor) bottom()
     else if (first !== before.first && row(before.first)) box.scrollTop += row(before.first)!.offsetTop - before.offset
     else if (pinned.current && !focusId) bottom()
     previous.current = { first, last: last.id, offset: row(first)?.offsetTop ?? 0 }
@@ -195,7 +233,7 @@ function useTimeline({ messages, focusId, locate, read }: ThreadProps, actor: nu
       box.removeEventListener('scroll', sync)
       document.removeEventListener('visibilitychange', sync)
     }
-  }, [first, last?.id, last?.sender, focusId, actor, read])
+  }, [first, last?.id, last?.sender, focusId, actor, read, key, locate, more, room.clearedThrough])
   return { viewport, highlight, center, bottom, away }
 }
 

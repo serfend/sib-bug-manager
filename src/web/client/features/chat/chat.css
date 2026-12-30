@@ -95,6 +95,9 @@
   text-align: left;
 }
 .chat-match:hover { background: var(--subtle); }
+.chat-history-tabs.switcher { flex: none; margin: 0 4px 12px; }
+.chat-history-tabs.switcher button { flex: 1; padding: 0 4px; font-size: 13px; white-space: nowrap; }
+.chat-match .message-labels { margin-top: 5px; }
 .chat-match > span:first-child {
   display: flex;
   font-size: 13px;

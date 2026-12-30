@@ -501,6 +501,17 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     next.memory.set('chatMember', member)
     enter(next, true)
   }
+  function renderChat(target?: typeof screen, compact?: boolean) {
+    return <Suspense fallback={<ChunkSkeleton label={menuLabel(chatPage)} layout="chat" />}>
+      <Chat key={project.id + ':' + target?.id} chat={chat} memory={target?.memory} compact={compact}
+        visible={!current && !modal && !mobile}
+        viewMoments={canVisit(project.id, momentsPage) && !menus.get(momentsPage)?.hidden ? member => {
+          const next = destination(project.id, momentsPage)
+          next.memory.set('momentsScope', member)
+          enter(next, true)
+        } : undefined} />
+    </Suspense>
+  }
   const chatPages = chatPageKeys.flatMap((key) => {
     const entry = menus.get(key)
     return entry && !entry.hidden && canVisit(project.id, key) ? [entry] : []
@@ -765,9 +776,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
           <UpdateNotice />
           <BrowseMemory.Provider value={screen.memory}>
           <main key={screen.id} ref={main} className={page === chatPage ? 'chat-stage' : undefined}>
-            {page === chatPage ? <Suspense fallback={<ChunkSkeleton label={menuLabel(page)} layout="chat" />}>
-              <Chat key={project.id} chat={chat} memory={screen.memory} visible={!current && !modal && !mobile} />
-            </Suspense> :
+            {page === chatPage ? renderChat(screen) :
               page === myWork ? <Today key={screen.id} rows={rows} jump={jump} active={!current} memory={workMemory.get(screen)} /> :
               page === calendarPage ? <Suspense fallback={<ChunkSkeleton label={menuLabel(page)} />}>
                 <Calendar key={actor} rows={rows} jump={jump} issuesEnabled={!disabled(pages[1])} plansEnabled={!disabled(pages[5])}
