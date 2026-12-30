@@ -6,7 +6,6 @@ import { defaultUnits, exampleLog } from './data-cleaner.mjs'
 import cleanerSource from './data-cleaner.mjs?raw'
 import { csvFile, csvTemplate, jsonlTemplate, offlinePage } from './data-downloads.mjs'
 import type { Conversion } from './data-worker'
-import { TeamTools } from './team-tools'
 import './data-tools.css'
 
 type Kind = 'current' | 'voltage'
@@ -211,7 +210,6 @@ export function DataTools({ disabled, close, plot }: Props) {
           <Download size={14} />离线工具 (HTML)
         </button>
       </div>
-      <TeamTools disabled={disabled} />
     </section>
   )
 }

@@ -10,11 +10,6 @@
 .team-tools {
   container-type: inline-size;
 }
-.team-tools.embedded {
-  padding-top: 9px;
-  border-top: 1px solid var(--edge);
-  gap: 7px;
-}
 .tool-line,
 .tool-buttons,
 .tool-filter,
@@ -63,9 +58,6 @@
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-}
-.embedded .tool-list {
-  max-height: min(252px, 40dvh);
 }
 .tool-list li {
   display: grid;
@@ -121,6 +113,10 @@
   color: #854db2;
   background: #f4edfe;
 }
+.tool-mark.kind-link {
+  color: #08708a;
+  background: #dff5fa;
+}
 .tool-buttons {
   gap: 2px;
 }
@@ -131,7 +127,7 @@
 .tool-buttons .icon-btn:first-child:enabled:hover {
   background: #dce8ff;
 }
-.tool-buttons .icon-btn:nth-child(3):enabled:hover {
+.tool-buttons .icon-btn:last-child:enabled:hover {
   color: #bc3631;
   background: #fff0ef;
 }
@@ -169,10 +165,6 @@
   color: #66748a;
   flex-direction: column;
 }
-.embedded .tool-empty {
-  font-size: 12px;
-  padding: 6px 0;
-}
 .tool-empty svg {
   color: #8699b5;
 }
@@ -187,7 +179,11 @@
   min-width: 0;
   font-weight: 500;
 }
-.tool-editor :is(input[type='text'], textarea) {
+.tool-editor .switcher button {
+  flex: 1;
+  min-height: 32px;
+}
+.tool-editor :is(input[type='text'], input[type='url'], textarea) {
   width: 100%;
   padding: 8px 10px;
   border: 1px solid var(--edge);
@@ -257,17 +253,6 @@
   .tool-buttons {
     grid-column: 2;
     justify-content: flex-end;
-  }
-  .team-tools[data-admin='false'] .tool-list li {
-    grid-template-columns: 32px minmax(0, 1fr) 36px;
-    align-items: center;
-  }
-  .team-tools[data-admin='false'] .tool-buttons {
-    grid-column: 3;
-  }
-  .team-tools[data-admin='false'] .tool-buttons .icon-btn {
-    width: 36px;
-    height: 36px;
   }
   .tool-mark {
     width: 32px;

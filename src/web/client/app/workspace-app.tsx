@@ -41,7 +41,7 @@ import { canChange, canManageProductModels, canWriteTests, defaultRoles, hasAcce
 import { apiFetch, storageKey } from '../core/api'
 import {
   myWork, profilePage, profileRoute, profileSections, type ProfileSection,
-  systemManagement, systemLogs, menuManagement, toolManagement, userManagement, businessManagement, businessSettings,
+  systemManagement, systemLogs, menuManagement, teamToolsPage, toolManagement, userManagement, businessManagement, businessSettings,
   isAccountPage, isSystemPage, operationsManagement, permissionManagement,
   menusHash,
   pages, pageTitle, personal, libraryPage, baselinePage, type JumpTarget, type PlanArrival,
@@ -279,8 +279,9 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   }, [accessible, projectId, project.id, selected, current?.project, modal])
   const businessPage = isAccountPage(page) || page === businessSettings
   const systemPage = isSystemPage(page)
-  const workspacePage = page === myWork || page === profilePage || isAccountPage(page) || systemPage
   const menuLabel = (key: string) => menus.get(key)?.label ?? pageTitle(key)
+  const workspacePage = page === myWork || page === teamToolsPage || page === profilePage ||
+    isAccountPage(page) || systemPage
   const members = data.members.filter((m) => hasAccess(m, project.id))
   const teammates = members.filter((m) => m.id !== actor)
   const issues = useMemo(() => rows.filter((i) => i.project === project.id), [rows, project.id])
@@ -534,13 +535,6 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                     <Mail size={16} />
                     邮件提醒
                   </MenuItem>
-                  {!isAdmin(user) && <MenuItem onClick={() => {
-                    close()
-                    showDialog('工具下载')
-                  }}>
-                    <Wrench size={16} />
-                    工具下载
-                  </MenuItem>}
                   <MotionSettings />
                   {isAdmin(user) && (management?.hidden || management?.disabled) &&
                     <MenuItem onClick={() => {
@@ -579,6 +573,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
             {detailProject && detailProject !== project ?
               <div className="crumbs"><FolderKanban size={17} /><span className="truncate">{detailProject.name}</span></div> :
               page === myWork ? <div className="crumbs"><ListTodo size={17} /><strong className="truncate">{menuLabel(page)}</strong></div> :
+              page === teamToolsPage ? <div className="crumbs"><Wrench size={17} /><strong className="truncate">{menuLabel(page)}</strong></div> :
               page === profilePage ? <div className="crumbs">{screen.profile ?
                 <><ChevronRight className="profile-separator" size={14} /><strong>{profileSections[screen.profile]}</strong></> :
                 <><UserRound size={17} /><strong>{profilePage}</strong></>}</div> :
@@ -643,6 +638,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               page === menuManagement && isAdmin(user) ? <MenuManagement data={data} refresh={refresh} /> :
               page === systemLogs && isAdmin(user) ? <SystemLogs data={data} /> :
               page === operationsManagement && isAdmin(user) ? <Operations actor={actor} /> :
+              page === teamToolsPage ? <TeamTools key={user.id} /> :
               page === toolManagement && isAdmin(user) ? <TeamTools key={user.id} management /> :
               isAccountPage(page) && isAdmin(user) ? (
                 <Suspense fallback={<div role="status" className="empty">正在加载{page}…</div>}>

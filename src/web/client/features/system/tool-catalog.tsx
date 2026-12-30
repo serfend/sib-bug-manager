@@ -1,12 +1,13 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
-  ArrowDownWideNarrow, ChevronDown, CircleAlert, Download, FileSearch, HardDrive,
-  LoaderCircle, PackageOpen, Pencil, RefreshCw, Search, Trash2, Upload, UsersRound, X,
+  ArrowDownWideNarrow, ChevronDown, CircleAlert, Download, ExternalLink, FileSearch, HardDrive,
+  LoaderCircle, PackageOpen, Pencil, Plus, Search, Trash2, Upload, UsersRound, X,
 } from 'lucide-react'
-import { toolLimits } from '../../../../shared/team-tools.mjs'
-import { toolManagement } from '../../core/navigation'
+import { toolLimits, toolLinkError } from '../../../../shared/team-tools.mjs'
+import { teamToolsPage, toolManagement } from '../../core/navigation'
 import { stamp } from '../../core/time'
 import { IconButton, MenuItem, Modal, Popup, SelectionGroup } from '../../ui/controls'
+import { SearchForm } from '../../ui/search-form'
 import type { Tool } from '../issues/team-tools-api'
 import { bytes, fileKind, FileMark, toolKinds } from '../issues/tool-file'
 import './tool-catalog.css'
@@ -23,9 +24,25 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', {
   year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
 })
 
-export function ToolCatalog({ tools, matches, used, loading, locked, query, search, refresh, start,
+function ToolLink({ tool, children, name }: { tool: Tool; children: ReactNode; name: string }) {
+  if (toolLinkError(tool.url)) return <span>链接无效</span>
+  return <a href={tool.url} target="sib-team-tool" rel="noopener noreferrer"
+    aria-label={name} title={tool.url}>{children}</a>
+}
+
+function ToolIdentity({ tool }: { tool: Tool }) {
+  return <>
+    <FileMark name={tool.filename} />
+    <span className="grow">
+      <strong className="truncate">{tool.title}</strong>
+      <small className="truncate" title={tool.url || tool.filename}>{tool.url || tool.filename}</small>
+    </span>
+  </>
+}
+
+export function ToolCatalog({ management, tools, matches, used, loading, locked, query, search, refresh, start,
   download, downloading, remove, error }: {
-  tools?: Tool[]; matches?: Tool[]; used: number; loading: boolean; locked: boolean
+  management: boolean; tools?: Tool[]; matches?: Tool[]; used: number; loading: boolean; locked: boolean
   query: string; search: (text: string) => void; refresh: () => void; start: (tool?: Tool, files?: FileList) => void
   download: (tool: Tool) => void; downloading: string; remove: (tool: Tool) => void; error: string
 }) {
@@ -34,9 +51,15 @@ export function ToolCatalog({ tools, matches, used, loading, locked, query, sear
   const [detail, show] = useState<Tool>()
   const [dragging, drag] = useState(false)
   const filtered = category !== 'all' || !!query.trim()
+  function reset() {
+    select('all')
+    search('')
+    sortBy('最近更新')
+  }
   const rows = matches?.filter(t => category === 'all' || fileKind(t.filename) === category).sort(order[sort])
-  const full = (tools?.length ?? 0) >= toolLimits.count || used >= toolLimits.total
-  const canUpload = !locked && !!tools && !full && !detail
+  const full = (tools?.length ?? 0) >= toolLimits.count
+  const canAdd = management && !locked && !!tools && !full && !detail
+  const canUpload = canAdd && used < toolLimits.total
   return <section className="tool-catalog" onDragOver={e => {
     if (!e.dataTransfer.types.includes('Files')) return
     e.preventDefault()
@@ -52,12 +75,14 @@ export function ToolCatalog({ tools, matches, used, loading, locked, query, sear
   }}>
     {dragging && <div className="catalog-drop"><Upload size={28} />松开选择工具文件</div>}
     <div className="heading">
-      <h1>{toolManagement}</h1>
-      <small><UsersRound size={15} />所有团队成员可下载</small>
-      <span className="grow" />
-      <button className="btn primary" disabled={!canUpload} onClick={() => start()}>
-        <Upload size={16} />上传工具
-      </button>
+      <h1>{management ? toolManagement : teamToolsPage}</h1>
+      {management && <>
+        <small><UsersRound size={15} />所有团队成员可见</small>
+        <span className="grow" />
+        <button className="btn primary" disabled={!canAdd} onClick={() => start()}>
+          <Plus size={16} />添加工具
+        </button>
+      </>}
     </div>
     <SelectionGroup className="tabs tool-tabs" role="tablist" aria-label="工具类型">
       {(Object.keys(categories) as (keyof typeof categories)[]).map(key => {
@@ -71,11 +96,19 @@ export function ToolCatalog({ tools, matches, used, loading, locked, query, sear
       })}
     </SelectionGroup>
     <div role="tabpanel" id="tool-panel" aria-labelledby={'tool-tab-' + category}>
-      <div className="tool-toolbar">
+      <SearchForm className="tool-toolbar" label="工具筛选" onReset={reset} onRefresh={refresh}
+        refreshLabel="刷新工具列表" loading={loading} disabled={locked} extra={<>
+          {management && tools && <div className="tool-storage">
+            <HardDrive size={16} />已用
+            <span><b>{bytes(used)}</b> / {bytes(toolLimits.total)}</span>
+            <meter min={0} max={toolLimits.total} high={toolLimits.total * .9} optimum={0}
+              value={used} aria-label="工具存储用量" />
+          </div>}
+        </>}>
         <div className="tool-filter">
           <Search size={16} />
           <input type="text" aria-label="搜索团队工具" value={query} maxLength={180}
-            placeholder="搜索工具、文件名或发布人" onChange={e => search(e.target.value)} />
+            placeholder="搜索工具、文件名、链接或发布人" onChange={e => search(e.target.value)} />
           {query && <IconButton icon={X} name="清空工具搜索" onClick={() => search('')} />}
         </div>
         <Popup name="工具排序" className="btn tool-order" wide={168} align="right"
@@ -83,15 +116,10 @@ export function ToolCatalog({ tools, matches, used, loading, locked, query, sear
           {close => (Object.keys(order) as (keyof typeof order)[]).map(name =>
             <MenuItem key={name} selected={name === sort} onClick={() => { sortBy(name); close() }}>{name}</MenuItem>)}
         </Popup>
-        <IconButton icon={RefreshCw} name="刷新工具列表" disabled={locked || loading} onClick={refresh} />
-        {tools && <div className="tool-storage">
-          <HardDrive size={16} />已用
-          <span><b>{bytes(used)}</b> / {bytes(toolLimits.total)}</span>
-          <meter min={0} max={toolLimits.total} high={toolLimits.total * .9} optimum={0}
-            value={used} aria-label="工具存储用量" />
-        </div>}
-      </div>
-      {full && <div className="tool-error" role="status">已达到工具数量或存储上限，删除不再使用的工具后可继续上传。</div>}
+      </SearchForm>
+      {management && full && <div className="tool-error" role="status">已达到工具数量上限，删除不再使用的工具后可继续添加。</div>}
+      {management && !full && used >= toolLimits.total &&
+        <div className="tool-error" role="status">文件存储已满，仍可添加外部链接。</div>}
       {error && <div className="tool-error" role="alert"><CircleAlert size={16} />{error}
         <button className="link" onClick={refresh}>重新加载</button>
       </div>}
@@ -99,8 +127,8 @@ export function ToolCatalog({ tools, matches, used, loading, locked, query, sear
         <div className="empty tool-blank" role="status">
           {filtered ? <FileSearch /> : <PackageOpen />}
           <strong>{filtered ? '未找到匹配的工具' : '暂无团队工具'}</strong>
-          {filtered ? <button className="link" onClick={() => { select('all'); search('') }}>清空筛选</button> :
-            <small>单个文件不超过 {bytes(toolLimits.file)}，最多 {toolLimits.count} 个工具</small>}
+          {filtered ? <button className="link" onClick={reset}>清空筛选</button> :
+            management && <small>单个文件不超过 {bytes(toolLimits.file)}，最多 {toolLimits.count} 个工具</small>}
         </div> : !!rows?.length && <div className="tool-scroll" key={category + ':' + query + ':' + sort}>
           <table aria-label="团队工具列表">
             <thead><tr>
@@ -108,26 +136,26 @@ export function ToolCatalog({ tools, matches, used, loading, locked, query, sear
             </tr></thead>
             <tbody>{rows.map(tool => <tr key={tool.id}>
               <td className="tool-identity">
-                <button onClick={() => show(tool)} aria-label={'查看 ' + tool.title} title={tool.title}>
-                  <FileMark name={tool.filename} />
-                  <span className="grow">
-                    <strong className="truncate">{tool.title}</strong>
-                    <small className="truncate" title={tool.filename}>{tool.filename}</small>
-                  </span>
-                </button>
+                {tool.url && !management ? <ToolLink tool={tool} name={tool.title}><ToolIdentity tool={tool} /></ToolLink> :
+                  <button onClick={() => show(tool)} aria-label={'查看 ' + tool.title} title={tool.title}>
+                    <ToolIdentity tool={tool} />
+                  </button>}
               </td>
               <td className="tool-version">{tool.version ? <span className="truncate" title={tool.version}>
                 {tool.version}</span> : '-'}</td>
               <td className="tool-notes" title={tool.description}><span>{tool.description || '-'}</span></td>
-              <td className="tool-size">{bytes(tool.size)}</td>
+              <td className="tool-size">{tool.url ? '外部链接' : bytes(tool.size)}</td>
               <td className="tool-publisher truncate" title={tool.publisher}>{tool.publisher}</td>
               <td className="tool-time" title={stamp(tool.updated)}>{dateFormat.format(tool.updated)}</td>
               <td className="tool-buttons">
-                <IconButton icon={tool.id === downloading ? LoaderCircle : Download}
-                  name={(tool.id === downloading ? '正在下载 ' : '下载 ') + tool.title} disabled={locked}
-                  onClick={() => download(tool)} />
-                <IconButton icon={Pencil} name={'编辑 ' + tool.title} disabled={locked} onClick={() => start(tool)} />
-                <IconButton icon={Trash2} name={'删除 ' + tool.title} disabled={locked} onClick={() => remove(tool)} />
+                {management ? <>
+                  <IconButton icon={Pencil} name={'编辑 ' + tool.title} disabled={locked} onClick={() => start(tool)} />
+                  <IconButton icon={Trash2} name={'删除 ' + tool.title} disabled={locked} onClick={() => remove(tool)} />
+                </> : tool.url ? <ToolLink tool={tool} name={'打开 ' + tool.title}><ExternalLink size={15} />打开</ToolLink> :
+                  <button aria-label={(tool.id === downloading ? '正在下载 ' : '下载 ') + tool.title}
+                    disabled={locked} onClick={() => download(tool)}>
+                    {tool.id === downloading ? <LoaderCircle size={15} /> : <Download size={15} />}下载
+                  </button>}
               </td>
             </tr>)}</tbody>
           </table>
@@ -137,18 +165,19 @@ export function ToolCatalog({ tools, matches, used, loading, locked, query, sear
       </small>}
     </div>
     {detail && <Modal title="工具详情" close={() => show(undefined)} footer={<>
-      <button className="btn" disabled={locked} onClick={() => { show(undefined); start(detail) }}>
+      {management ? <button className="btn primary" disabled={locked} onClick={() => { show(undefined); start(detail) }}>
         <Pencil size={15} />编辑工具
-      </button>
+      </button> :
       <button className="btn primary" disabled={locked} onClick={() => { show(undefined); download(detail) }}>
         <Download size={15} />下载工具
-      </button>
+      </button>}
     </>}>
       <div className="tool-details">
         <div className="tool-line"><FileMark name={detail.filename} /><strong>{detail.title}</strong></div>
         <dl>
           <dt>版本</dt><dd>{detail.version || '未填写'}</dd>
-          <dt>文件</dt><dd>{detail.filename} · {bytes(detail.size)}</dd>
+          {detail.url ? <><dt>工具链接</dt><dd>{detail.url}</dd></> :
+            <><dt>文件</dt><dd>{detail.filename} · {bytes(detail.size)}</dd></>}
           <dt>发布人</dt><dd>{detail.publisher}</dd>
           <dt>更新时间</dt><dd>{stamp(detail.updated)}</dd>
           <dt>工具说明</dt><dd>{detail.description || '暂无说明'}</dd>

@@ -1,4 +1,4 @@
-import { toolChunkSize } from '../../../../shared/team-tools.mjs'
+import { toolChunkSize, toolDirectLimit } from '../../../../shared/team-tools.mjs'
 import { apiFetch, apiPath } from '../../core/api'
 
 export type Tool = {
@@ -7,18 +7,19 @@ export type Tool = {
   title: string
   version: string
   description: string
+  url: string
   filename: string
   size: number
   publisher: string
   updated: number
 }
-export type ToolDraft = Pick<Tool, 'title' | 'version' | 'description'> & { tool?: Tool; file?: File }
-
-class ProxyLimit extends Error {}
+export type ToolDraft = Pick<Tool, 'title' | 'version' | 'description' | 'url'> & {
+  source: 'file' | 'link'; tool?: Tool; file?: File
+}
 
 function responseError(status: number, message?: string) {
   if (message) return Error(message)
-  if (status === 413) return new ProxyLimit('上传请求超过网关限制（413），请检查代理的上传大小设置')
+  if (status === 413) return Error('上传请求超过网关限制（413），请检查代理是否允许 1 MiB 请求体')
   if (status === 401) return Error('登录已失效，请重新登录')
   if (status === 403) return Error('请求被拒绝，请检查账号权限或网关设置')
   if (status === 404) return Error('工具接口不可用，请检查服务端版本')
@@ -64,32 +65,28 @@ function publish(actor: number, path: string, body: FormData, progress?: (n: num
 export async function saveTool(actor: number, draft: ToolDraft, progress: (n: number) => void): Promise<Tool> {
   const body = new FormData()
   for (const key of ['title', 'version', 'description'] as const) body.set(key, draft[key].trim())
-  if (draft.file) body.set('file', draft.file)
+  const file = draft.source === 'file' ? draft.file : undefined
+  if (draft.source === 'link') body.set('url', draft.url.trim())
   if (draft.tool) body.set('rev', String(draft.tool.rev))
   const path = draft.tool ? '/' + draft.tool.id : ''
-  try {
-    return await publish(actor, path, body, progress)
-  } catch (error) {
-    // Only retry an explicit proxy rejection, never a quota error or an uncertain write.
-    const { file } = draft
-    if (!(error instanceof ProxyLimit) || !file || file.size <= toolChunkSize) throw error
-    progress(0)
-    let upload = ''
-    for (let offset = 0; offset < file.size; offset += toolChunkSize) {
-      const chunk = file.slice(offset, offset + toolChunkSize, 'application/octet-stream')
-      const query = new URLSearchParams({ size: String(file.size), upload })
-      const response = await request(actor, '/uploads/' + offset + '?' + query, {
-        method: 'POST', body: chunk, signal: AbortSignal.timeout(90000),
-      })
-      upload = (await response.json()).upload
-      if (!upload) throw error
-      progress(Math.floor((offset + chunk.size) * 100 / file.size))
-    }
-    body.delete('file')
-    body.set('upload', upload)
-    body.set('filename', file.name)
-    return publish(actor, path, body)
+  if (!file || file.size <= toolDirectLimit) {
+    if (file) body.set('file', file)
+    return publish(actor, path, body, progress)
   }
+  let upload = ''
+  for (let offset = 0; offset < file.size; offset += toolChunkSize) {
+    const chunk = file.slice(offset, offset + toolChunkSize, 'application/octet-stream')
+    const query = new URLSearchParams({ size: String(file.size), upload })
+    const response = await request(actor, '/uploads/' + offset + '?' + query, {
+      method: 'POST', body: chunk, signal: AbortSignal.timeout(90000),
+    })
+    upload = (await response.json()).upload
+    if (!upload) throw Error('未收到分片上传凭证，请重新上传')
+    progress(Math.floor((offset + chunk.size) * 100 / file.size))
+  }
+  body.set('upload', upload)
+  body.set('filename', file.name)
+  return publish(actor, path, body)
 }
 
 const item = ({ id, rev }: Tool) => '/' + id + '?rev=' + rev

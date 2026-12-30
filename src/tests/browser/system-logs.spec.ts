@@ -129,7 +129,9 @@ test('system menu, audit filters, linked runtime output and member isolation', a
     await dev.getByRole('button', { name: '业务管理', exact: true }).click()
     await expect(dev.getByRole('button', { name: /用户管理|系统管理|系统日志|运维管理|工具管理|系统邮箱|系统更新/ })).toHaveCount(0)
     await dev.getByRole('button', { name: '账号菜单' }).click()
-    await expect(dev.getByRole('button', { name: '工具下载' })).toBeVisible()
+    await expect(dev.getByRole('button', { name: '工具下载' })).toHaveCount(0)
+    await dev.keyboard.press('Escape')
+    await expect(dev.getByRole('button', { name: '团队工具', exact: true })).toBeVisible()
     expect(actor).not.toBe(member)
   } finally {
     await service.close()

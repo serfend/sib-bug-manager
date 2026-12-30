@@ -8,7 +8,7 @@ export const projectArchitecture = '项目架构'
 export const menuManagement = '菜单管理'
 export const menuRoots = ['个人工作区', '项目导航']
 export const menuGroups = {
-  个人工作区: ['我的工作台', '业务管理', '系统管理'],
+  个人工作区: ['我的工作台', '团队工具', '业务管理', '系统管理'],
   业务管理: ['用户管理', '权限管理', '业务配置'],
   系统管理: [menuManagement, '工具管理', '系统邮箱', '系统更新', '运维管理', '系统日志'],
   项目导航: ['项目概览', '缺陷跟踪', '测试验证', '质量分析', '项目管理'],

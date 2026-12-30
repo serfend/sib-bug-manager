@@ -75,10 +75,23 @@
 }
 .tool-scroll th:last-child { text-align: center; }
 .tool-scroll tbody tr { min-height: 74px; border-top: 1px solid var(--line); }
-.tool-identity button { width: 100%; gap: 11px; text-align: left; }
+.tool-scroll a { display: flex; align-items: center; text-decoration: none; }
+.tool-identity :is(button, a) { width: 100%; gap: 11px; text-align: left; }
 .tool-identity strong { font-size: 14px; color: var(--ink); }
-.tool-identity button:hover strong { color: var(--blue); }
+.tool-identity :is(button, a):hover strong { color: var(--blue); }
 .tool-identity small { margin-top: 4px; color: #64718a; }
+.tool-scroll .tool-buttons { justify-content: center; gap: 6px; }
+.tool-buttons :is(a, button:not(.icon-btn)) {
+  color: var(--blue);
+  background: var(--soft);
+  border-radius: 6px;
+  width: 76px;
+  min-height: 34px;
+  font-weight: 500;
+  justify-content: center;
+  gap: 6px;
+}
+.tool-buttons :is(a, button:not(.icon-btn):enabled):hover { background: #dce8ff; }
 .tool-version span {
   color: #106b5a;
   background: #e3f6ef;
@@ -126,8 +139,8 @@
   .tool-catalog .tool-tabs { gap: 22px; }
   .tool-storage meter { width: 60px; }
 }
-@container catalog (width < 760px) {
-  .tool-catalog .tool-tabs { gap: 18px; }
+@container catalog (width < 780px) {
+  .tool-catalog .tool-tabs { gap: 14px; }
   .tool-catalog .tool-tabs button { font-size: 13px; }
   .tool-tabs svg { display: none; }
   .tool-catalog .heading small { display: none; }
@@ -138,7 +151,7 @@
   .tool-scroll { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
   .tool-scroll thead { display: none; }
   .tool-scroll tbody tr {
-    grid-template-columns: auto minmax(0, 1fr) auto 102px;
+    grid-template-columns: auto minmax(0, 1fr) auto 76px;
     grid-template-areas: 'name name version buttons' 'notes notes notes notes' 'size publisher time time';
     padding: 14px 2px;
     gap: 8px 12px;
@@ -153,7 +166,7 @@
   .tool-scroll :is(.tool-time, .tool-size, .tool-publisher) { font-size: 12px; color: #68768b; }
   .tool-scroll .tool-buttons { grid-area: buttons; justify-self: end; }
 }
-@container catalog (width < 540px) {
+@container catalog (width < 580px) {
   .tool-catalog .heading { margin-bottom: 4px; gap: 6px; }
   .tool-catalog .tool-tabs { justify-content: space-between; gap: 12px; }
   .tool-tabs button span { display: none; }
@@ -169,10 +182,13 @@
   .tool-scroll .tool-buttons { gap: 4px; }
   .tool-buttons .icon-btn { width: 36px; height: 36px; }
 }
-@container catalog (width < 350px) {
-  .tool-catalog .tool-tabs { gap: 8px; }
-  .tool-catalog .tool-tabs button { font-size: 12px; }
+@container catalog (width < 370px) {
+  .tool-catalog .tool-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }
+  .tool-catalog .tool-tabs button { padding-block: 9px; justify-content: center; }
   .tool-scroll tbody tr { gap: 8px 6px; }
   .tool-scroll .tool-version { max-width: 58px; }
-  .tool-identity button { gap: 7px; }
+  .tool-identity :is(button, a) { gap: 7px; }
+}
+@container catalog (width < 310px) {
+  .tool-scroll tbody tr { grid-template-columns: auto auto minmax(0, 1fr) 78px; }
 }
