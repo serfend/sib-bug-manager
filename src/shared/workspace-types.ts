@@ -19,6 +19,7 @@ export interface Activity {
   fromState?: number
   toState?: number
   assignedTo?: number
+  assignedIds?: number[]
   user: number
   time: number
   text?: string
@@ -129,7 +130,9 @@ export interface Issue extends DefectFields, ProductTrace {
   title: string
   description: string
   sampleChange?: SampleChange
+  // Keep the first ID in the legacy column. Only multiple owners need the extension.
   owner: number
+  owners?: number[]
   reporter: number
   state: number
   priority: number
@@ -147,7 +150,7 @@ export interface Issue extends DefectFields, ProductTrace {
 }
 export type Draft = DefectFields & ProductTrace & Pick<
   Issue,
-  'title' | 'description' | 'owner' | 'priority' | 'module' | 'version' | 'productModel' | 'environment' | 'tags' | 'sampleChange'
+  'title' | 'description' | 'owner' | 'owners' | 'priority' | 'module' | 'version' | 'productModel' | 'environment' | 'tags' | 'sampleChange'
 >
 export type TagFields = { name: string; color: string; description: string; parentId?: number }
 export type IssueTag = TagFields & { id: number; archived?: true }

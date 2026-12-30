@@ -78,6 +78,8 @@ export const canAccept = (member, issue) =>
   (issue.project === undefined ? canCollaborate(member) : canWriteIssues(member, issue.project)) &&
   (isAdmin(member) || member.role === tester || issue.reporter === member.id)
 
+export { canAccept as canAssignOwners }
+
 /** @param {Member} member @param {Issue} source @param {Issue} primary */
 export const canManageDuplicate = (member, source, primary) =>
   source.project === primary.project && hasAccess(member, source.project) &&

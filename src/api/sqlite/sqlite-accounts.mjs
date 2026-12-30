@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { roles } from '../../shared/workspace.mjs'
 import { isAdmin } from '../../shared/permissions.mjs'
+import { ownerIds } from '../../shared/issue-owners.mjs'
 import { checkIdentityAvailable, inviteAccess } from '../workspace/invites.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 
@@ -166,7 +167,7 @@ export function sqliteAccounts({ db, getMembers, getFounder, transaction, get, s
         const members = getMembers()
         const { id, role, projects, workspace = false, readOnly } = change(members, get('projects'))
         const openIssue = !workspace && snapshot().issues.some((i) =>
-          i.owner === id && i.state !== 3 && !projects.includes(i.project))
+          i.state !== 3 && !projects.includes(i.project) && ownerIds(i).includes(id))
         check(!openIssue, '请先转交该成员在移除项目中的未关闭缺陷', 409)
         Object.assign(members.find((m) => m.id === id), { role, projects, workspace, readOnly })
         set('members', members)

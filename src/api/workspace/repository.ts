@@ -6,10 +6,9 @@ import type {
 export type Mutation = (Change | { kind: 'member' }) & { actor: number; project?: number }
 export type IssueMutation = Extract<Mutation, { kind: 'create' | 'edit' | 'duplicate' | 'archivePlan' | 'comment' | 'watch' }>
 // Staged per write, never part of the HTTP result or the synchronization journal.
-export type IssueEvent = Pick<Issue, 'id' | 'project' | 'rev' | 'workflow'> & {
+export type IssueEvent = Pick<Issue, 'id' | 'project' | 'rev' | 'workflow'> & Pick<Activity, 'assignedTo' | 'assignedIds'> & {
   created?: true
   assignment?: 'assign' | 'unassign'
-  assignedTo?: number
   mentioned?: number[]
   statusRecipients?: number[]
   fromState?: number
@@ -20,9 +19,9 @@ export type MutationResult = number | undefined
 export type Snapshot = Omit<Workspace, 'actor'> & { actor: number | undefined }
 
 export type IssueColumns = Omit<Issue, keyof DefectFields | keyof ProductTrace | 'history' | 'tags' | 'followers' | 'planVersion' |
-  'productModel' | 'sampleChange' | 'workflow' | 'defectProfile' | 'duplicateOf' | 'duplicateSources'>
+  'productModel' | 'sampleChange' | 'workflow' | 'defectProfile' | 'duplicateOf' | 'duplicateSources' | 'owners'>
 export type IssueRow = IssueColumns & { extra: string | null }
-export type EventColumns = Omit<Activity, 'archivedPlan'>
+export type EventColumns = Omit<Activity, 'archivedPlan' | 'assignedIds'>
 export type EventRow = {
   [K in keyof EventColumns]-?: undefined extends Activity[K] ? NonNullable<Activity[K]> | null : Activity[K]
 } & { extra: string | null }

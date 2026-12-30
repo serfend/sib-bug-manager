@@ -106,13 +106,14 @@ async function mutate(tx, input, session, directory, events) {
     ? targets.map((t) => t?.id).filter(Number.isSafeInteger) : []
   const locked = await loadIssues(tx, actor, { ids, lock: true })
   // A completed issue may still name someone who has since lost project access.
-  const assigning = (create || kind === 'edit') && (input.fields?.owner || input.fields?.tester !== undefined)
+  const assigning = (create || kind === 'edit') &&
+    (input.fields?.owner || input.fields?.owners !== undefined || input.fields?.tester !== undefined)
   const assigningCase = kind === 'testPlan' && (
     (input.action === 'saveCase' && input.fields?.assignee != null) ||
     (input.action === 'bulk' && input.patch?.assignee != null)
   )
   const verifyOwner = kind === 'edit' && input.fields?.state !== undefined && input.fields.state !== 3 &&
-    locked.some((issue) => issue.state !== input.fields.state && issue.owner && issue.owner !== actor.id)
+    locked.some((issue) => issue.state !== input.fields.state && issue.owner && (issue.owners || issue.owner !== actor.id))
   const maintaining = kind === 'testLibrary' && (input.action === 'save' || input.action === 'access')
   const planning = kind === 'testPlan' && ['create', 'settings', 'copy'].includes(input.action)
   const reviewing = kind === 'baseline' && input.action === 'freeze'

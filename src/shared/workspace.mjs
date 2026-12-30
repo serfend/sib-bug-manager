@@ -1,4 +1,4 @@
-import { canAccept, canCollaborate, canWriteIssues } from './permissions.mjs'
+import { canAccept, canAssignOwners, canCollaborate, canWriteIssues } from './permissions.mjs'
 import { allowsDefectTransition, defectWorkflows } from './defect-workflow.mjs'
 import { hasSubmittedPlan } from './verification-plan.mjs'
 export { roles } from './permissions.mjs'
@@ -64,6 +64,7 @@ export const acceptanceState = 3
 export const moveMessages = {
   workflow: '无法移至此状态，请检查处理流程',
   permission: '仅测试工程师、有协作权限的创建人或项目管理员可以验收',
+  assignment: '当前无权限修改负责人',
   plan: '请先提交验证方案，再确认验收',
 }
 
@@ -73,6 +74,7 @@ export const moveBlocker = (issue, state, user) => {
   if (!flow || !Number.isInteger(issue?.state) || !Number.isInteger(state) ||
       !(issue.project === undefined ? canCollaborate(user) : canWriteIssues(user, issue.project)) ||
       !allowsDefectTransition(flow.key, flow.version, flow.keys[issue.state], flow.keys[state])) return 'workflow'
+  if (state === 1 && issue.owner === 0 && !canAssignOwners(user, issue)) return 'assignment'
   if (state !== acceptanceState) return
   if (!canAccept(user, issue)) return 'permission'
   if (!hasSubmittedPlan(issue)) return 'plan'

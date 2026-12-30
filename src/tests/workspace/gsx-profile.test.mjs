@@ -89,7 +89,10 @@ test('GSX validates required fields after merging and rejects invalid assignment
     assert.throws(() => edit(id, { title: '不应保存', ...bad }), { status: 400 })
   }
   assert.throws(() => edit(id, { owner: 0, state: 1 }), { status: 400 })
+  assert.throws(() => edit(id, { owners: [] }), { status: 400 })
   assert.deepEqual(read(id), initial)
+  edit(id, { owners: [2, 3] })
+  assert.deepEqual(read(id).owners, [2, 3])
 })
 
 test('GSX supports all observed choices; staff, optional labels and dictionary edits are audited and idempotent', (t) => {

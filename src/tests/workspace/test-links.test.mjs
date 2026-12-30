@@ -126,7 +126,7 @@ test('invalid, duplicate, conflicting or excessive links never commit partial ch
 
 test('link edits check actual target projects, state permissions and revisions for the entire batch', (t) => {
   const { store, create, edit, read } = setup(t)
-  const id = create({ testLink: plan })
+  const id = create({ testLink: plan, owner: 2 })
   const other = create({}, 2)
   const before = [read(id), read(other)]
   const fields = { testLinks: [failure, passed], tags: [0], state: 1 }

@@ -137,7 +137,8 @@ export function postgresAccounts(db) {
       return admin(digest, async (tx) => {
         const access = change(await members(tx), await projects(tx))
         const { id, workspace, projects: allowed } = access
-        check(workspace || !await tx.one(`SELECT 1 FROM issues WHERE owner=$1 AND state<>3 AND
+        check(workspace || !await tx.one(`SELECT 1 FROM issues WHERE state<>3 AND
+          (owner=$1 OR (extra::json->'owners')::jsonb @> jsonb_build_array($1::int)) AND
           NOT (project=ANY($2::int[])) LIMIT 1`, [id, allowed]),
           '请先转交该成员在移除项目中的未关闭缺陷', 409)
         await setAccess(tx, id, access)

@@ -151,10 +151,10 @@ test('transition history, sign-off, comments and watch have distinct revision an
   const { create, getIssue, edit, mutate } = fixture()
   const id = create()
   const target = { id, rev: 1 }
-  edit(2, [target], { state: 1 })
-  assert.equal(getIssue(id).owner, 2)
+  edit(3, [target], { state: 1 })
+  assert.equal(getIssue(id).owner, 3)
   assert.deepEqual(getIssue(id).history.at(-1), {
-    user: 2, time: 102, action: '将状态修改为 处理中，领取了缺陷', assignedTo: 2, fromState: 0, toState: 1,
+    user: 3, time: 102, action: '将状态修改为 处理中，领取了缺陷', assignedTo: 3, fromState: 0, toState: 1,
   })
   assert.throws(() => edit(2, [target], { state: 2 }), { status: 409 })
   const move = (actor, state) => edit(actor, [getIssue(id)], { state })

@@ -105,7 +105,7 @@ test('v0 upgrade preserves the aggregate, permissions and unrelated tables acros
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), [])
     assert.throws(() => mutate({ actor: 2, kind: 'comment', text: '不可见', targets: [other] }), { status: 404 })
     assert.equal(mutate({ actor: 2, project: 1, kind: 'create', fields: { title: '新建' } }), 70)
-    mutate({ actor: 2, kind: 'edit', targets: [sample], fields: { tags: [0, 2], state: 1 } })
+    mutate({ actor: 1, kind: 'edit', targets: [sample], fields: { tags: [0, 2], state: 1, owner: 2 } })
     mutate({ actor: 2, kind: 'watch', targets: [sample], watch: false })
     mutate({ actor: 1, kind: 'comment', targets: [sample], text: ' 新评论 ' })
   })

@@ -55,6 +55,18 @@ test('reopening releases a former project owner without rewriting closed issues 
   assert.match(claimed.history.at(-1).action, /领取了缺陷/)
 })
 
+test('reopening preserves each eligible co-owner without notifying them as a new assignment', (t) => {
+  const { closed, revoke, edit, getIssue } = fixture(t)
+  const issue = closed()
+  edit(1, [issue], { owners: [2, 3, 1] })
+  revoke()
+  edit(1, [getIssue(issue.id)], { state: 0 })
+  const reopened = getIssue(issue.id)
+  assert.equal(reopened.owner, 3)
+  assert.deepEqual(reopened.owners, [3, 1])
+  assert.equal(reopened.history.at(-1).assignedTo, undefined)
+})
+
 test('reopening and starting preserve eligible owners, including admins without explicit projects', (t) => {
   const { closed, revoke, edit, getIssue } = fixture(t)
   const targets = [closed(2), closed(1, 1)]

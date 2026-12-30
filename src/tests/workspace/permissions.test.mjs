@@ -232,6 +232,38 @@ async function exercise(service) {
   await reporter('changes', create('工作区授权保留限制'), 403)
   await admin('admin/member', { ...grant, readOnly: {} })
   await reporter('changes', create('解除限制'))
+
+  await admin('admin/member', setRole('开发工程师'))
+  const { result: mine } = await reporter('changes', {
+    ...create('我的缺陷'), fields: { title: '我的缺陷', owners: [owner, dev] },
+  })
+  const { result: theirs } = await admin('changes', create('其他人的缺陷'))
+  const issues = async () => (await reporter('workspace')).issues.slice(0, 2)
+  const initial = await issues()
+  assert.deepEqual(initial[1].owners, [owner, dev])
+  assert.deepEqual(initial[1].history[0].assignedIds, [owner, dev])
+  for (const fields of [{ owner: dev }, { owners: [owner, dev] }, { state: 1 }, { state: 1, owner: dev }]) {
+    await reporter('changes', { ...edit(theirs, 1, fields), role: roles[0], reporter: dev }, 403)
+  }
+  await reporter('changes', {
+    ...edit(mine, 1, { owners: [dev], priority: 0 }), targets: [{ id: mine, rev: 1 }, { id: theirs, rev: 1 }],
+  }, 403)
+  for (const owners of [null, 1, [0], [owner, owner], [owner, '2'], [owner, observer], [owner, 9999]]) {
+    await reporter('changes', edit(mine, 1, { owners }), 400)
+  }
+  await reporter('changes', edit(mine, 1, { owner, owners: [dev, owner] }), 400)
+  assert.deepEqual(await issues(), initial)
+  await admin('admin/member', { id: dev, role: '开发工程师', projects: [] }, 409)
+  await reporter('changes', edit(mine, 1, { owner }))
+  assert.equal((await issues())[1].owners, undefined)
+  await admin('admin/member', setRole('测试工程师'))
+  await reporter('changes', edit(theirs, 1, { owners: [dev, owner] }))
+  await reporter('changes', edit(theirs, 2, { state: 1 }))
+  await reporter('changes', edit(theirs, 3, { owners: [] }), 400)
+  await admin('admin/member', setRole('开发工程师'))
+  await reporter('changes', edit(theirs, 3, { owner: dev }), 403)
+  await reporter('changes', edit(theirs, 3, { title: '仅修改标题' }))
+  assert.deepEqual((await issues())[0].owners, [dev, owner])
 }
 
 test('SQLite HTTP: observer invitation, live role changes, project scope and write gates', async (t) => {

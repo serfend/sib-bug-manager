@@ -7,7 +7,8 @@ import {
 import { tagsFor } from '../../shared/issue-tags.mjs'
 import { versionsFor } from '../../shared/project-versions.mjs'
 import { canSelectModel, productModelError, productModelText } from '../../shared/product-model.mjs'
-import { canWriteIssues } from '../../shared/permissions.mjs'
+import { canAssignOwners, canWriteIssues } from '../../shared/permissions.mjs'
+import { ownerIds, sameOwners, validOwnerIds } from '../../shared/issue-owners.mjs'
 import { mentions } from '../../shared/mentions.mjs'
 import {
   isTraceKey, productionChoice, productionError, productionSummary, sameProduction, traceError, traceLabels,
@@ -33,6 +34,7 @@ const labels = {
   description: '描述',
   sampleChange: '样品变更与验证',
   owner: '负责人',
+  owners: '负责人',
   state: '状态',
   priority: '优先级',
   module: '模块',
@@ -47,6 +49,29 @@ const editable = (field) => Object.hasOwn(labels, field)
 /** @param {string} key @returns {key is DefectKey} */
 const defectField = (key) => Object.hasOwn(defectLabels, key)
 
+/** @param {Issue} issue @param {number[]} ids */
+function setOwners(issue, ids) {
+  issue.owner = ids[0] ?? 0
+  if (ids.length > 1) issue.owners = ids
+  else delete issue.owners
+}
+
+/** @param {number[]} ids */
+function assignmentEvent(ids) {
+  if (!ids.length) return {}
+  return { assignedTo: ids[0], ...(ids.length > 1 && { assignedIds: ids }) }
+}
+
+/** @param {number[]} ids @param {Member[]} members @param {number} project */
+function ownerNames(ids, members, project) {
+  const people = new Map(members.map((member) => [member.id, member]))
+  return ids.map((id) => {
+    const member = people.get(id)
+    check(member && canWriteIssues(member, project), '负责人需要该项目的协作权限')
+    return member.name.replaceAll('，', ',')
+  }).join('、') || '未分配'
+}
+
 /**
  * @param {Issue} issue
  * @param {IssueFields} fields
@@ -55,6 +80,8 @@ const defectField = (key) => Object.hasOwn(defectLabels, key)
  * @param {WorkspaceWriter} repository
  */
 function applyFields(issue, fields, members, actor, repository) {
+  // A combined patch must not grant itself access by assigning the actor first.
+  const original = { ...issue }
   const changes = []
   let linkAction = ''
   const previousState = issue.state
@@ -66,6 +93,21 @@ function applyFields(issue, fields, members, actor, repository) {
   }
   for (const [field, value] of Object.entries(fields)) {
     check(editable(field) && (gsx || !Object.hasOwn(gsxFields, field)))
+    if (field === 'owner' || field === 'owners') {
+      // New clients may send both representations. Validate and apply them as one change.
+      if (field === 'owner' && Object.hasOwn(fields, 'owners')) continue
+      const ids = field === 'owners' ? value : value === 0 ? [] : [value]
+      check(validOwnerIds(ids) && (fields.owner === undefined || fields.owner === (ids[0] ?? 0)), '负责人列表无效')
+      const changed = !sameOwners(ownerIds(issue), ids)
+      check(!changed || canAssignOwners(actor, original), moveMessages.assignment, 403)
+      check(!gsx || ids.length, '请选择负责人')
+      const names = ownerNames(ids, members, issue.project)
+      if (changed) {
+        setOwners(issue, ids)
+        changes.push('将负责人修改为 ' + names)
+      }
+      continue
+    }
     if (field === 'testLink' || field === 'testLinks') {
       const plans = repository.getProjects().find((p) => p.id === issue.project)?.testPlans
       linkAction = applyTestLinks(issue, fields, plans ?? [])
@@ -126,11 +168,10 @@ function applyFields(issue, fields, members, actor, repository) {
     if (field === 'title' || field === 'description') {
       check(field === 'title' ? valid(value, gsx ? 255 : 120) : typeof value === 'string' && value.length <= 5000,
         labels[field] + '无效或超长')
-    } else if (field === 'owner' || field === 'tester') {
+    } else if (field === 'tester') {
       const member = members.find((m) => m.id === value && canWriteIssues(m, issue.project))
-      check((!gsx && field === 'owner' && value === 0) || member,
-        labels[field] + '需要该项目的协作权限')
-      display = member?.name.replaceAll('，', ',') || '未分配'
+      check(member, labels[field] + '需要该项目的协作权限')
+      display = member.name.replaceAll('，', ',')
     } else if (field === 'version') {
       const project = repository.getProjects().find((p) => p.id === issue.project)
       check(project && typeof value === 'number' && Number.isInteger(value), '版本无效')
@@ -154,7 +195,7 @@ function applyFields(issue, fields, members, actor, repository) {
     }
     if (JSON.stringify(issue[field]) === JSON.stringify(value)) continue
     if (field === 'state') {
-      const blocker = moveBlocker(issue, value, actor)
+      const blocker = moveBlocker(original, value, actor)
       if (blocker) check(false, issueKey(issue.id) + '：' + moveMessages[blocker], blocker === 'plan' ? 400 : 403)
       if (legacy && issue.state === 2 && value === 1) display += '（验证未通过）'
       if (legacy && issue.state === 3) display += '（重新打开）'
@@ -169,14 +210,19 @@ function applyFields(issue, fields, members, actor, repository) {
   const reopened = previousState === 3 && issue.state !== 3
   const recheck = legacy ? reopened || started : previousState !== issue.state && issue.state !== 3
   if (recheck && issue.owner) {
-    const owner = members.find((m) => m.id === issue.owner)
-    if (!owner || !canWriteIssues(owner, issue.project)) {
-      issue.owner = 0
-      if (!started) changes.push('将负责人修改为 未分配（原负责人已无项目协作权限）')
+    const eligible = new Set(members.filter((m) => canWriteIssues(m, issue.project)).map((m) => m.id))
+    const current = ownerIds(issue)
+    const retained = current.filter((id) => eligible.has(id))
+    if (retained.length !== current.length) {
+      check(canAssignOwners(actor, original), moveMessages.assignment, 403)
+      setOwners(issue, retained)
+      if (!started || retained.length)
+        changes.push('将负责人修改为 ' + ownerNames(retained, members, issue.project) + '（原负责人已无项目协作权限）')
     }
   }
   if (issue.state === 1 && !issue.owner) {
-    check(fields.state === 1, '处理中的缺陷需要负责人')
+    check(started, '处理中的缺陷需要负责人')
+    check(canAssignOwners(actor, original), moveMessages.assignment, 403)
     issue.owner = actor.id
     changes.push('领取了缺陷')
   }
@@ -222,11 +268,12 @@ function createIssue(repository, { project, fields }, { user, members, time, eve
   const { linkAction } = applyFields(issue, fields, members, user, repository)
   if (linkAction) issue.history[0].action += '，' + linkAction
   if (issue.sampleChange) issue.history[0].action += '，' + sampleChangeAction(undefined, issue.sampleChange)
-  if (issue.owner) issue.history[0].assignedTo = issue.owner
+  const owners = ownerIds(issue)
+  Object.assign(issue.history[0], assignmentEvent(owners))
   repository.saveIssue(issue)
   events?.push({
     id: issue.id, project, rev: issue.rev, created: true, assignment: issue.owner ? 'assign' : undefined,
-    ...(issue.owner && issue.owner !== user.id && { assignedTo: issue.owner }),
+    ...assignmentEvent(owners.filter((id) => id !== user.id)),
     ...(issue.workflow && { workflow: issue.workflow }),
   })
   return issue.id
@@ -240,27 +287,31 @@ function createIssue(repository, { project, fields }, { user, members, time, eve
  */
 function editIssue(issue, fields, { user, members, time, events }, repository) {
   check(fields && typeof fields === 'object')
-  const { owner, state } = issue
+  const { state } = issue
+  const previous = ownerIds(issue)
   const { action } = applyFields(issue, fields, members, user, repository)
   if (!action) return false
 
   issue.rev++
+  const owners = ownerIds(issue)
+  const before = new Set(previous)
+  const added = owners.filter((id) => !before.has(id))
   /** @type {Activity} */
-  const entry = { user: user.id, time, action }
-  if (issue.owner && issue.owner !== owner) entry.assignedTo = issue.owner
+  const entry = { user: user.id, time, action, ...assignmentEvent(added) }
   if (issue.state !== state) {
     entry.fromState = state
     entry.toState = issue.state
   }
   issue.history.push(entry)
-  if (events && (issue.owner !== owner || issue.state !== state)) {
+  const assignment = added.length ? 'assign' : owners.length < previous.length ? 'unassign' : undefined
+  if (events && (assignment || issue.state !== state)) {
     events.push({
       id: issue.id, project: issue.project, rev: issue.rev,
       ...(issue.workflow && { workflow: issue.workflow }),
-      assignment: issue.owner === owner ? undefined : issue.owner ? 'assign' : 'unassign',
-      ...(entry.assignedTo && entry.assignedTo !== user.id && { assignedTo: entry.assignedTo }),
+      assignment,
+      ...assignmentEvent(added.filter((id) => id !== user.id)),
       ...(issue.state !== state && {
-        statusRecipients: [issue.owner, issue.reporter, ...issue.followers].filter((id) => id && id !== user.id),
+        statusRecipients: [...owners, issue.reporter, ...issue.followers].filter((id) => id && id !== user.id),
       }),
       fromState: entry.fromState, toState: entry.toState,
     })
