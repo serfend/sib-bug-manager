@@ -8,6 +8,8 @@ export const menusHash = '#menus'
 
 export const myWork = '我的工作台'
 export const teamToolsPage = '团队工具'
+export const momentsPage = '朋友圈'
+export const momentsHash = '#moments'
 export const chatPage = '即时沟通'
 export const chatHash = '#chat'
 export const profilePage = '个人主页'

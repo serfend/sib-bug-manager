@@ -1,0 +1,132 @@
+.moment-compose {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  border-radius: 6px;
+}
+.moment-compose[data-over=true] {
+  outline: 2px dashed #83abff;
+  outline-offset: 6px;
+  background: #f7faff;
+}
+.moment-compose-author, .moment-compose-state, .moment-compose-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.moment-compose-author strong { font-size: 15px; }
+.moment-audience {
+  min-height: 32px;
+  border-radius: 6px;
+  padding: 0 9px;
+  font-size: 13px;
+  gap: 6px;
+  background: var(--subtle);
+  color: var(--body);
+}
+.moment-audience:is(:hover, [aria-expanded=true]) {
+  background: var(--soft);
+  color: var(--blue);
+}
+.moment-audiences .menu-item {
+  min-height: 40px;
+  padding-block: 8px;
+  height: auto;
+}
+.moment-audiences small {
+  display: block;
+  margin-top: 3px;
+}
+.moment-compose textarea {
+  border: 0;
+  padding: 0;
+  resize: none;
+  font-size: 15px;
+  line-height: 1.75;
+  background: transparent;
+  scrollbar-width: thin;
+}
+.moment-compose textarea:focus-visible {
+  outline: 1px solid var(--soft);
+  outline-offset: 6px;
+  border-radius: 2px;
+}
+.moment-compose-photos {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(100%, clamp(224px, 42dvh, 322px));
+  gap: 8px;
+}
+.moment-compose-photo {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 6px;
+  cursor: grab;
+  background: var(--subtle);
+}
+.moment-compose-photo[data-over=true] {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+.moment-compose-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.moment-compose-photo .icon-btn {
+  width: 25px;
+  height: 25px;
+  color: white;
+  background: #1420399c;
+  border-radius: 50%;
+}
+.moment-compose-photo .icon-btn:hover:not(:disabled) { background: #101828e0; }
+.moment-compose-photo > .icon-btn { position: absolute; top: 4px; right: 4px; }
+.moment-compose-photo > div {
+  position: absolute;
+  inset: auto 4px 4px;
+  display: flex;
+  justify-content: space-between;
+}
+@media (hover: hover) {
+  .moment-compose-photo:not(:hover, :focus-within) > div { opacity: 0; }
+}
+.moment-compose-state {
+  align-items: flex-start;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+.moment-compose-state small:last-child { white-space: nowrap; }
+.backdrop footer:has(.moment-compose-tools) { flex-wrap: wrap; }
+.moment-compose-status {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+  max-height: 5em;
+  overflow: auto;
+}
+.moment-compose-status[role=alert] { color: #be3434; }
+.moment-compose-tools { margin-right: auto; gap: 4px; }
+.moment-compose-tools .icon-btn { width: 36px; height: 36px; }
+.moment-compose-tools .icon-btn svg { width: 19px; height: 19px; }
+.moment-emojis {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+}
+.moment-emojis button {
+  height: 38px;
+  font-size: 21px;
+  border-radius: 6px;
+}
+.moment-emojis button:hover { background: var(--subtle); }
+@media (max-height: 700px) {
+  .moment-compose:has(.moment-compose-photos) textarea { height: 3.5em; }
+}
+@media (max-width: 480px) {
+  .moment-compose textarea { font-size: 16px; }
+}
+@media (max-width: 380px) {
+  .moment-compose-tools { gap: 0; }
+  .moment-compose-tools ~ .btn { padding-inline: 9px; }
+}

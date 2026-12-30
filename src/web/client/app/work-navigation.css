@@ -25,6 +25,7 @@
 .work-nav > .nav-parent > .lucide-star { color: #be7906; fill: #ffd574; }
 .nav-parent small { font-weight: 600; }
 .nav-parent small + .nav-arrow { margin-left: 0; }
+.moment-badge,
 .chat-badge {
   min-width: 18px;
   padding: 0 5px;

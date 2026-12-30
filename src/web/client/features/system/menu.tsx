@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react'
 import {
-  Activity, BookOpen, BriefcaseBusiness, Bug, ChartNoAxesCombined, ChartPie, ClipboardCheck,
+  Activity, Aperture, BookOpen, BriefcaseBusiness, Bug, ChartNoAxesCombined, ChartPie, ClipboardCheck,
   Database, ExternalLink, FolderCog, GitPullRequest, Layers, LayoutDashboard, ListTodo,
   Mailbox, MessagesSquare, PackageOpen, PanelsTopLeft, ScrollText, Settings, ShieldCheck, Timer, UserRoundCog,
   UsersRound, Workflow, Wrench, type LucideIcon,
@@ -10,7 +10,7 @@ import { toolLinkError } from '../../../../shared/team-tools.mjs'
 import type { Workspace } from '../../core/workspace'
 
 const icons: Record<string, LucideIcon> = {
-  我的工作台: ListTodo, 团队工具: Wrench, 业务管理: BriefcaseBusiness,
+  我的工作台: ListTodo, 朋友圈: Aperture, 团队工具: Wrench, 业务管理: BriefcaseBusiness,
   用户管理: UserRoundCog, 权限管理: ShieldCheck, 业务配置: Database, 系统管理: Settings, 菜单管理: PanelsTopLeft,
   工具管理: Wrench, 系统邮箱: Mailbox, 系统更新: PackageOpen, 运维管理: Activity, 系统日志: ScrollText,
   项目概览: LayoutDashboard, 即时沟通: MessagesSquare, 缺陷跟踪: Workflow, 缺陷管理: Bug,

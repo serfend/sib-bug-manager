@@ -3,7 +3,7 @@ import { Ban, Bookmark, ChevronRight, LockKeyhole, Star, type LucideIcon } from 
 import { adminMenus, menuGroups, menuTitle } from '../../../shared/menu-catalog.mjs'
 import type { MenuEntry } from '../../../shared/workspace-types'
 import { canWriteBaselines, canWriteIssues, canWriteTests, isAdmin } from '../../../shared/permissions.mjs'
-import { baselinePage, chatPage, libraryPage, myWork, pages } from '../core/navigation'
+import { baselinePage, chatPage, libraryPage, momentsPage, myWork, pages } from '../core/navigation'
 import { useApp } from '../core/workspace'
 import { libraryScopes } from '../features/issues/library-scope'
 import { useViewShortcuts } from '../features/issues/view-controls'
@@ -19,8 +19,9 @@ function flatten(entries: Entry[]): Entry[] {
   return entries.flatMap(entry => [entry, ...flatten(entry.items ?? [])])
 }
 
-export function SidebarNavigation({ section, navigate, showDialog, favorites, toggleFavorite, pin, children, unread, catalog }: {
+export function SidebarNavigation({ section, navigate, showDialog, favorites, toggleFavorite, pin, children, unread, momentUnread, catalog }: {
   catalog: Map<string, MenuEntry>
+  momentUnread: number
   unread: number
   section: string; navigate: (name: string) => void; showDialog: (name: string) => void
   favorites: string[]; toggleFavorite: (name: string) => void; pin: ReactNode; children: ReactNode
@@ -100,6 +101,8 @@ export function SidebarNavigation({ section, navigate, showDialog, favorites, to
         onClick={() => url ? openMenuLink(url) : items ? reveal(name) : dialog ? showDialog(name) : navigate(name)}>
         <Icon /><span className="truncate">{label}</span>
         {disabled ? <Ban className="nav-lock" aria-hidden /> : readOnly && <LockKeyhole className="nav-lock" aria-hidden />}
+        {!disabled && name === momentsPage && momentUnread > 0 && <span className="moment-badge" aria-hidden
+          title={momentUnread + ' 条未读互动'}>{momentUnread > 99 ? '99+' : momentUnread}</span>}
         {!disabled && name === chatPage && unread > 0 && <span className="chat-badge" aria-hidden>{unread > 99 ? '99+' : unread}</span>}
         {items && !disabled && <ChevronRight className="nav-arrow" />}
       </button>

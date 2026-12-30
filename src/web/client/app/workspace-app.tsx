@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Bell,
+  Aperture,
   ArrowLeft,
   BriefcaseBusiness,
   ChevronRight,
@@ -41,7 +42,7 @@ import { projectTree } from '../../../shared/project-tree.mjs'
 import { canChange, canManageProductModels, canWriteTests, defaultRoles, hasAccess, isAdmin } from '../../../shared/permissions.mjs'
 import { apiFetch, storageKey } from '../core/api'
 import {
-  chatHash, chatPage, myWork, profilePage, profileRoute, profileSections, type ProfileSection,
+  chatHash, chatPage, momentsHash, momentsPage, myWork, profilePage, profileRoute, profileSections, type ProfileSection,
   systemManagement, systemLogs, menuManagement, teamToolsPage, toolManagement, userManagement, businessManagement, businessSettings,
   isAccountPage, isSystemPage, operationsManagement, permissionManagement,
   menusHash,
@@ -73,6 +74,12 @@ import { Today, type TodayMemory } from '../features/today/today'
 import { useHomePreference } from '../features/today/home-preference'
 import { projectLink } from '../features/issues/view-preferences'
 import { useChat } from '../features/chat/use-chat'
+import { useMomentInbox } from '../features/moments/use-inbox'
+const Moments = lazy(() => import('../features/moments/moments').catch(() => ({
+  default: () => <div className="empty" role="alert">
+    朋友圈加载失败<button className="link" onClick={() => location.reload()}>刷新页面</button>
+  </div>,
+})))
 
 const Chat = lazy(() => import('../features/chat/chat').catch(() => ({
   default: () => <div className="empty" role="alert">
@@ -182,7 +189,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     const route = profileRoute(location.hash)
     const first =
       location.hash === menusHash ? menuManagement :
-      location.hash === chatHash ? chatPage :
+      location.hash === chatHash ? chatPage : location.hash === momentsHash ? momentsPage :
       pinned && !location.hash ? myWork : pages[1]
     return { screen: { ...destination(visibleProject(home).id, first), ...route },
       selected: id || undefined }
@@ -202,6 +209,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   }, [dialog, menus])
   const project = visibleProject(projectId)
   const chat = useChat(project.id, actor, data.members, page === chatPage)
+  const momentInbox = useMomentInbox(actor, page === momentsPage, data.members)
   const parent = data.projects.find((p) => p.id === project.parentId)
   const [workMemory] = useState(() => new WeakMap<typeof screen, TodayMemory>())
   if (!workMemory.has(screen)) workMemory.set(screen, {})
@@ -250,6 +258,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       if (location.hash.startsWith('#invite=')) return location.reload()
       if (location.hash.startsWith('#project=')) return followProject()
       if (location.hash === menusHash) return write({ screen: destination(project.id, menuManagement) }, false, true)
+      if (location.hash === momentsHash) return write({ screen: destination(project.id, momentsPage) }, false, true)
       if (location.hash === chatHash) return write({ screen: destination(project.id, chatPage) }, false, true)
       const route = profileRoute(location.hash)
       if (route) return write({ screen: { ...destination(project.id, profilePage), ...route } }, false, true)
@@ -291,7 +300,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   const businessPage = isAccountPage(page) || page === businessSettings
   const systemPage = isSystemPage(page)
   const menuLabel = (key: string) => menus.get(key)?.label ?? pageTitle(key)
-  const workspacePage = page === myWork || page === teamToolsPage || page === profilePage ||
+  const workspacePage = page === myWork || page === momentsPage || page === teamToolsPage || page === profilePage ||
     isAccountPage(page) || systemPage
   const members = data.members.filter((m) => hasAccess(m, project.id))
   const teammates = members.filter((m) => m.id !== actor)
@@ -459,6 +468,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
           </div>
           <SidebarNavigation section={section} navigate={navigate} showDialog={showDialog} unread={chat.unread}
             catalog={menus}
+            momentUnread={momentInbox.page?.unread ?? 0}
             favorites={favorites} toggleFavorite={toggleFavorite}
             pin={(page === myWork || pinned) && <IconButton icon={pinned ? PinOff : Pin} onClick={toggleHome} disabled={savingHome}
               name={pinned ? '恢复缺陷管理首页' : '将我的工作台设为首页'} aria-pressed={pinned} />}>
@@ -592,6 +602,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
             {detailProject && detailProject !== project ?
               <div className="crumbs"><FolderKanban size={17} /><span className="truncate">{detailProject.name}</span></div> :
               page === myWork ? <div className="crumbs"><ListTodo size={17} /><strong className="truncate">{menuLabel(page)}</strong></div> :
+              page === momentsPage ? <div className="crumbs"><Aperture size={17} /><strong className="truncate">{menuLabel(page)}</strong></div> :
               page === teamToolsPage ? <div className="crumbs"><Wrench size={17} /><strong className="truncate">{menuLabel(page)}</strong></div> :
               page === profilePage ? <div className="crumbs">{screen.profile ?
                 <><ChevronRight className="profile-separator" size={14} /><strong>{profileSections[screen.profile]}</strong></> :
@@ -651,6 +662,9 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               <Chat key={project.id} chat={chat} memory={screen.memory} visible={!current && !modal && !mobile} />
             </Suspense> :
               page === myWork ? <Today key={screen.id} rows={rows} jump={jump} active={!current} memory={workMemory.get(screen)} /> :
+              page === momentsPage ? <Suspense fallback={<div className="empty" role="status">正在加载朋友圈…</div>}>
+                <Moments key={actor} inbox={momentInbox} />
+              </Suspense> :
               page === profilePage ? <PersonalProfile rows={rows} jump={jump} show={showDialog} online={online}
                 section={screen.profile} openSection={openProfile}
                 pinned={pinned} savingHome={savingHome} toggleHome={toggleHome} /> :

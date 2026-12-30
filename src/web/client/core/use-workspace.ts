@@ -80,6 +80,9 @@ export function useWorkspace() {
     const stop = watchWorkspace(
       () => {
         const stream = new EventSource(apiPath('events'), { withCredentials: true })
+        stream.addEventListener('moments', event => {
+          window.dispatchEvent(new CustomEvent('sib-moments', { detail: event.data }))
+        })
         stream.addEventListener('chat', (event) => {
           window.dispatchEvent(new CustomEvent('sib-chat', { detail: JSON.parse(event.data) }))
         })
