@@ -49,9 +49,10 @@ export function sqliteChat(store, accounts) {
     const actor = accounts.current(req)
     checkChatAccess(actor, input, store.getProjects().some((p) => p.id === input.project))
     const ids = new Set(enabled.all().map((r) => r.member))
-    const active = store.getMembers().filter((m) => ids.has(m.id) && hasAccess(m, input.project))
-    const projectOwner = input.action === 'list' ? store.getFounder() : undefined
-    const operation = chatTransaction(input, active.map((m) => m.id), projectOwner)
+    const active = ids ? store.getMembers().filter((m) => ids.has(m.id) && hasAccess(m, input.project)) : []
+    const projectOwner = ['list', 'manage', 'members', 'profile', 'inbox', 'announcement', 'groupPolicies'].includes(input.action)
+      ? store.getFounder() : undefined
+    const operation = chatTransaction(input, active.map((m) => m.id), projectOwner, active, 'sqlite')
     let step = operation.next()
     while (!step.done) {
       const { sql, params } = step.value

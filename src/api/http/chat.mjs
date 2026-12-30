@@ -1,5 +1,5 @@
 import express from 'express'
-import { chatLimits, chatPageKeys, inlineImage } from '../../shared/chat-content.mjs'
+import { chatLimits, chatPageKeys, inlineImage, messageSelectionLimit } from '../../shared/chat-content.mjs'
 import { inspect } from '../attachments/attachment-validation.mjs'
 import { checkChatAccess } from '../workspace/chat.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
@@ -13,6 +13,12 @@ function parseId(value) {
   return id
 }
 
+function selection(ids) {
+  check(Array.isArray(ids) && ids.length && ids.length <= messageSelectionLimit && ids.every(validId) &&
+    new Set(ids).size === ids.length, '请选择 1 至 ' + messageSelectionLimit + ' 条不同的消息')
+  return ids
+}
+
 function members(req) {
   const ids = req.body?.members
   check(Array.isArray(ids) && ids.length && ids.length < 200 && ids.every(validId) &&
@@ -20,13 +26,14 @@ function members(req) {
   return ids
 }
 
-function history({ before, after, around, sender, q = '' }) {
+function history({ before, after, around, sender, filter, q = '' }) {
   const cursors = Object.entries({ before, after, around }).filter(([, v]) => v !== undefined)
-  check(cursors.length <= 1 && !(around && (q || sender !== undefined)), '查询位置不正确')
+  check(filter === undefined || ['featured', 'todo', 'done'].includes(filter), '消息筛选条件无效')
+  check(cursors.length <= 1 && !(around && (q || sender !== undefined || filter)), '查询位置不正确')
   check(typeof q === 'string' && q.length <= 200 && !q.includes('\0'), '搜索内容不能超过 200 个字符')
   const member = sender === undefined ? undefined : parseId(sender)
   check(member === undefined || member <= 2147483647, '成员编号不正确')
-  return { q: q.trim(), sender: member, ...Object.fromEntries(cursors.map(([key, value]) => [key, parseId(value)])) }
+  return { q: q.trim(), sender: member, filter, ...Object.fromEntries(cursors.map(([key, value]) => [key, parseId(value)])) }
 }
 
 async function attachment(item) {
@@ -128,7 +135,19 @@ export function mountChat(router, run, notifyChat) {
     return respond(req, res, 'create', { name: name.trim(), members: ids })
   })
   router.post(room + '/members', (req, res) => respond(req, res, 'members', { members: members(req) }))
+  router.post(room + '/inbox', (req, res) => {
+    const { kind, through, clearHistory } = req.body ?? {}
+    check(['hide', 'delete', 'restore'].includes(kind), '会话操作无效')
+    if (kind !== 'restore') check(through === 0 || validId(through), '消息编号不正确')
+    if (kind === 'delete') check(typeof clearHistory === 'boolean', '请选择是否删除聊天记录')
+    return respond(req, res, 'inbox', { change: { kind, through, clearHistory } })
+  })
   router.get(room + '/messages', (req, res) => respond(req, res, 'history', history(req.query)))
+  router.post(room + '/batch', (req, res) => {
+    const { ids, operation } = req.body ?? {}
+    check(operation === 'delete' || operation === 'recall', '批量操作无效')
+    return respond(req, res, 'batch', { ids: selection(ids), operation })
+  })
   router.post(room + '/messages', (req, _res, next) => {
     // Reject read-only accounts before buffering or decoding files; recheck in the transaction.
     checkChatAccess(req.sibActor, { ...req.chatContext, action: 'send' })
@@ -139,10 +158,22 @@ export function mountChat(router, run, notifyChat) {
   router.get(room + '/files/:id/:position', (req, res) => respond(req, res, 'file', {
     id: parseId(req.params.id), position: parseId(req.params.position),
   }))
-  for (const action of ['read', 'recall']) {
+  router.get(room + '/changes', (req, res) => respond(req, res, 'changes', {
+    since: req.query.since === '0' ? 0 : parseId(req.query.since),
+  }))
+  router.post(room + '/mark', (req, res) => {
+    const { id, featured, todo } = req.body ?? {}
+    check(validId(id), '消息编号不正确')
+    check((typeof featured === 'boolean' && todo === undefined) ||
+      (featured === undefined && ['todo', 'done', null].includes(todo)), '消息标记无效')
+    return respond(req, res, 'mark', { id, mark: featured === undefined ? { todo } : { featured } })
+  })
+  for (const action of ['read', 'recall', 'delete']) {
     router.post(room + '/' + action, (req, res) => {
       check(validId(req.body?.id), '消息编号不正确')
-      return respond(req, res, action, { id: req.body.id })
+      const todoVersion = action === 'read' ? req.body.todoVersion : undefined
+      check(todoVersion === undefined || validId(todoVersion), '待办版本无效')
+      return respond(req, res, action, { id: req.body.id, todoVersion })
     })
   }
 }

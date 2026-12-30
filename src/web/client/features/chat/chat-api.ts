@@ -2,6 +2,7 @@ import { apiFetch } from '../../core/api'
 import type { Assistance, AssistCandidate, AssistCommand } from '../../../../shared/chat-types'
 import type { ChatPresence, PresenceMode } from '../../../../shared/chat-types'
 import type { MessageChange, MessageFilter, MessageMark } from '../../../../shared/chat-types'
+import type { ChatProfile, FriendAction, Friendship, GroupPolicyChange, InboxChange, MemberChange } from '../../../../shared/chat-types'
 import type { ChatMessage, ChatPage, ChatRoom, Outgoing } from './chat-model'
 
 export function chatApi(project: number, actor: number) {
@@ -42,8 +43,11 @@ export function chatApi(project: number, actor: number) {
     assistStatus: (key: string, id: number, signal: AbortSignal) =>
       json<Assistance & { sdp?: string; iceServers?: RTCIceServer[]; candidates?: AssistCandidate[]; trickle?: boolean }>(
         room(key) + '/assist/' + id, undefined, signal),
+    inbox: (id: string, change: InboxChange) => json<ChatRoom>(room(id) + '/inbox', change),
     add: (id: string, members: number[]) => json<ChatRoom>(room(id) + '/members', { members }),
-    history(id: string, params: { before?: number; around?: number; q?: string; sender?: number }, signal: AbortSignal) {
+    history(id: string, params: {
+      before?: number; around?: number; q?: string; sender?: number; filter?: MessageFilter
+    }, signal: AbortSignal) {
       const query = new URLSearchParams()
       for (const [key, value] of Object.entries(params)) {
         if (value !== undefined) query.set(key, String(value))
@@ -61,7 +65,13 @@ export function chatApi(project: number, actor: number) {
       }
       return json<ChatMessage>(room(id) + '/messages', data)
     },
-    read: (key: string, id: number) => json(room(key) + '/read', { id }),
+    read: (key: string, id: number, todoVersion?: number) => json(room(key) + '/read', { id, todoVersion }),
+    batch: (key: string, operation: 'delete' | 'recall', ids: number[]) =>
+      json<MessageChange[]>(room(key) + '/batch', { operation, ids }),
+    changes: (key: string, since: number, signal: AbortSignal) =>
+      json<MessageChange[]>(room(key) + '/changes?since=' + since, undefined, signal),
+    mark: (key: string, id: number, change: MessageMark) => json<MessageChange>(room(key) + '/mark', { id, ...change }),
+    delete: (key: string, id: number) => json<MessageChange>(room(key) + '/delete', { id }),
     recall: (key: string, id: number) => json<ChatMessage>(room(key) + '/recall', { id }),
     file: async (key: string, id: number, position?: number) =>
       (await request(room(key) + '/files/' + id + (position ? '/' + position : ''))).blob(),

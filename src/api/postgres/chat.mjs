@@ -10,7 +10,7 @@ export function postgresChat(db) {
   const write = teamWriter(db)
   /** @param {ChatInput} input @param {{sibSession:string}} req */
   return (input, req) => {
-    const writing = !['history', 'file', 'list'].includes(input.action)
+    const writing = !['history', 'changes', 'file', 'list'].includes(input.action)
     /** @param {Transaction} tx */
     async function run(tx) {
       const actor = await requireSession(tx, req.sibSession)
@@ -24,8 +24,8 @@ export function postgresChat(db) {
         WHERE NOT a.disabled AND (m.workspace OR m.role=$1 OR EXISTS (
           SELECT 1 FROM member_projects p WHERE p.member=m.id AND p.project=$2)) ORDER BY m.id`,
       [roles[0], input.project])
-      const projectOwner = input.action === 'list' ? await founder(tx) : undefined
-      const operation = chatTransaction(input, active.map((m) => m.id), projectOwner)
+      const projectOwner = ['list', 'inbox'].includes(input.action) ? await founder(tx) : undefined
+      const operation = chatTransaction(input, active.map((m) => m.id), projectOwner, [actor], 'postgres')
       let step = operation.next()
       while (!step.done) {
         const { sql, params } = step.value

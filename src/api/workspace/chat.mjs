@@ -1,9 +1,12 @@
 // @ts-check
 /** @import { Member } from '../../shared/workspace-types.js' */
-/** @import { ChatAttachment, ChatMessage, ChatPage, ChatRoom } from '../../shared/chat-types.js' */
+/** @import { ChatAttachment, ChatCardRef, ChatMessage, ChatPage, ChatRoom } from '../../shared/chat-types.js' */
 import { randomUUID } from 'node:crypto'
-import { chatPreview } from '../../shared/chat-content.mjs'
+import { chatPreview, recallWindow } from '../../shared/chat-content.mjs'
+import { allMentions, defaultNotifications, groupLimit, groupManager, memberRights } from '../../shared/chat-members.mjs'
+import { mentionRanges } from '../../shared/mentions.mjs'
 import { canChat, hasAccess } from '../../shared/permissions.mjs'
+import { publicAssist } from './chat-assist.mjs'
 import { check } from './workspace-rules.mjs'
 
 /** @param {'sqlite'|'postgres'} engine */
@@ -95,21 +98,31 @@ export const chatAttachmentTable = `
  *   {action: 'list'} |
  *   {action: 'create', name: string, members: number[]} |
  *   {action: 'members', room: string, members: number[]} |
- *   {action: 'history', room: string, before?: number, after?: number, around?: number, sender?: number, q: string} |
- *   {action: 'read'|'recall', room: string, id: number} |
+ *   {action: 'inbox', room: string, change: import('../../shared/chat-types.js').InboxChange} |
+ *   {action: 'history', room: string, before?: number, after?: number, around?: number, sender?: number, q: string,
+ *      filter?: import('../../shared/chat-types.js').MessageFilter} |
+ *   {action: 'changes', room: string, since: number} |
+ *   {action: 'mark', room: string, id: number, mark: import('../../shared/chat-types.js').MessageMark} |
+ *   {action: 'read', room: string, id: number, todoVersion?: number} |
+ *   {action: 'recall', room: string, id: number} |
+ *   {action: 'delete', room: string, id: number} |
+ *   {action: 'batch', room: string, operation: 'delete'|'recall', ids: number[]} |
  *   {action: 'file', room: string, id: number, position?: number} |
  *   {action: 'send', room: string, text: string, clientId: string, issue?: number, replyTo?: number,
  *      file?: Upload, page?: string, markdown?: boolean, attachments?: (Upload & {offset: number, width: number, height: number})[]}
  * )} ChatInput */
-/** @typedef {{project: number, actor: number, active: Set<number>, projectOwner?: number}} Context */
+/** @typedef {{project: number, actor: number, active: Set<number>, projectOwner?: number, operator?: Member}} Context */
 /** @typedef {string|number|Buffer|null} Param */
 /** @typedef {{sql: string, params: Param[]}} Statement */
 /** @template T @typedef {Generator<Statement,T,unknown[]>} Operation */
 /** @typedef {{
  *   id: number, sender: number, client_id: string, created: number, text: string, recalled: number,
+ *   sharer: number, state: import('../../shared/chat-types.js').Assistance['state'], expires: number,
  *   issue?: number, filename?: string, type: string, size: number, reply?: number, author: number,
  *   quote: string, removed: number, quoted_file?: string, quoted_issue?: number, quoted_page?: string,
- *   page_key?: string, markdown: number, attachments?: ChatAttachment[]
+ *   card_kind?: ChatCardRef['kind'], card_id: string, card_name: string, quoted_kind?: ChatCardRef['kind'], quoted_name: string,
+ *   forward_preview?: string, quoted_forward?: string,
+ *   page_key?: string, markdown: number, attachments?: ChatAttachment[], featured: number, todo: 'todo'|'done'|null
  * }} MessageRow */
 
 // Both drivers execute these statements in one transaction. Yielding keeps SQLite
@@ -119,19 +132,35 @@ function* query(sql, ...params) {
   return /** @type {Row[]} */ (yield { sql, params })
 }
 
-/** @param {Member|undefined} actor @param {Pick<ChatInput,'action'|'actor'|'project'>} input */
+/** @param {Member|undefined} actor @param {Pick<ChatInput,'action'|'actor'|'project'> & {kind?:string}} input */
 export function checkChatAccess(actor, input, exists = true) {
   check(actor, '登录已失效，请重新登录', 401)
   check(actor.id === input.actor, '请确认当前账号', 409)
   check(exists && hasAccess(actor, input.project), '项目不存在或无权访问', 404)
-  if (['create', 'send', 'members'].includes(input.action)) {
+  if (['create', 'send', 'mark', 'members'].includes(input.action)) {
     check(canChat(actor, input.project), '当前项目仅可查看消息', 403)
   }
 }
 
-const fields = `m.id,m.sender,m.client_id,m.created,m.text,m.issue,m.page_key,m.markdown,m.recalled,m.filename,m.size,m.type,
+const fields = `m.id,m.sender,m.client_id,m.created,m.text,m.issue,m.page_key,m.markdown,m.recalled,m.filename,m.size,m.type,f.featured,f.todo,
+  w.preview AS forward_preview,qw.preview AS quoted_forward,
+  h.sharer,h.state,h.expires,m.card_kind,m.card_id,m.card_name,p.card_kind AS quoted_kind,p.card_name AS quoted_name,
   p.id AS reply,p.sender AS author,p.text AS quote,p.page_key AS quoted_page,p.recalled AS removed,p.filename AS quoted_file,p.issue AS quoted_issue`
-const replies = 'LEFT JOIN chat_messages p ON p.id=m.reply AND p.project=m.project AND p.room=m.room'
+const replies = `LEFT JOIN chat_message_state f ON f.message=m.id AND f.member=0
+  LEFT JOIN chat_forwards w ON w.message=m.id
+  LEFT JOIN chat_forwards qw ON qw.message=m.reply
+  LEFT JOIN chat_assists h ON h.message=m.id
+  LEFT JOIN chat_messages p ON p.id=m.reply AND p.project=m.project AND p.room=m.room`
+
+/** @param {string} alias @param {string} member */
+function notDeleted(alias, member) {
+  return `NOT EXISTS (SELECT 1 FROM chat_message_state d WHERE d.message=${alias}.id AND d.member=${member})`
+}
+
+/** @param {Pick<MessageRow,'featured'|'todo'>} row */
+function marks(row) {
+  return { ...(row.featured && { featured: true }), ...(row.todo && { todo: row.todo }) }
+}
 
 // Fetch only the metadata for the already authorized rows and their quotes.
 // Keep the one-to-many join out of the history cursor and page limit.
@@ -140,15 +169,14 @@ function* loadAttachments(rows) {
   /** @type {Set<number>} */
   const ids = new Set()
   for (const row of rows) {
-    if (row.id && !row.recalled) ids.add(row.id)
-    if (row.reply && !row.removed) ids.add(row.reply)
+    if (row.id && !row.recalled && !row.forward_preview) ids.add(row.id)
+    if (row.reply && !row.removed && !row.quoted_forward) ids.add(row.reply)
   }
-  if (!ids.size) return
   /** @type {Map<number, ChatAttachment[]>} */
   const byId = new Map()
   const keys = [...ids]
   /** @type {(ChatAttachment & {message: number})[]} */
-  const attachments = yield* query(`SELECT message,position,text_offset AS "offset",filename AS name,size,type,width,height
+  const attachments = !ids.size ? [] : yield* query(`SELECT message,position,text_offset AS "offset",filename AS name,size,type,width,height
     FROM chat_attachments WHERE message IN (${keys.map((_, i) => '$' + (i + 1))}) ORDER BY message,position`, ...keys)
   for (const { message, ...item } of attachments) {
     if (!byId.has(message)) byId.set(message, [])
@@ -156,7 +184,9 @@ function* loadAttachments(rows) {
   }
   for (const row of rows) {
     row.attachments = byId.get(row.id)
-    if (row.reply && !row.removed) row.quote = chatPreview(row.quote, byId.get(row.reply), row.quoted_page)
+    if (row.reply && !row.removed) row.quote = chatPreview(row.quote, byId.get(row.reply), row.quoted_page,
+      row.quoted_kind && { kind: row.quoted_kind, name: row.quoted_name },
+      row.quoted_forward ? JSON.parse(row.quoted_forward) : undefined)
   }
 }
 
@@ -168,10 +198,15 @@ function message(row) {
   const images = row.attachments?.filter((item) => item.width)
   const files = row.attachments?.filter((item) => !item.width)
   return {
-    ...base, text: row.text,
+    ...base, ...marks(row), text: row.text,
+    ...(row.forward_preview && { forward: JSON.parse(row.forward_preview) }),
     ...(images?.length && { images }),
     ...(files?.length && { files }),
     ...(row.page_key && { page: row.page_key }),
+    ...(row.sharer && { assist: publicAssist(row) }),
+    ...(row.card_kind && { card: row.card_kind === 'group'
+      ? { kind: row.card_kind, id: row.card_id, name: row.card_name }
+      : { kind: row.card_kind, id: Number(row.card_id), name: row.card_name } }),
     ...(row.markdown && { markdown: true }),
     ...(row.issue && { issue: row.issue }),
     ...(row.filename && { file: { name: row.filename, size: row.size, type: row.type } }),
@@ -183,53 +218,150 @@ function message(row) {
 const visible = `r.project=$1 AND (r.kind='project' OR EXISTS (
   SELECT 1 FROM chat_members me WHERE me.project=r.project AND me.room=r.id AND me.member=$2))`
 
+// A message can mention both the reader and everyone, and later become a task.
+// Count it once, including when only the task change is newer than the read cursor.
+/** @param {Map<string, ChatRoom>} rooms @param {Member} reader @param {string} where @param {Param[]} params */
+function* groupAlerts(rooms, reader, where, params) {
+  if (![...rooms.values()].some(r => r.kind !== 'direct' && (r.unread || r.messageVersion))) return
+  const scope = `FROM chat_rooms r
+    LEFT JOIN chat_members my ON my.project=r.project AND my.room=r.id AND my.member=$2
+    LEFT JOIN chat_inbox i ON i.project=r.project AND i.room=r.id AND i.member=$2`
+  const eligible = `${where} AND r.kind<>'direct' AND coalesce(my.delivery,'')<>'blocked'
+    AND m.id>coalesce(i.through_id,0) AND m.recalled=0 AND ${notDeleted('m', '$2')}`
+  /** @type {{room:string, text:string, unread:number, todo_version:number|null}[]} */
+  const rows = yield* query(`
+    SELECT r.id AS room,m.text,1 AS unread,f.todo_version ${scope}
+    JOIN chat_messages m ON m.project=r.project AND m.room=r.id AND m.id>coalesce(my.seen,0)
+    LEFT JOIN chat_message_state f ON f.message=m.id AND f.member=0 AND f.todo='todo'
+      AND f.todo_by<>$2 AND f.todo_version>coalesce(my.seen_todo,0)
+    WHERE ${eligible} AND m.sender<>$2 AND (m.text LIKE '%@%' OR f.message IS NOT NULL)
+    UNION ALL
+    SELECT r.id AS room,'' AS text,0 AS unread,f.todo_version ${scope}
+    JOIN chat_message_state f ON f.project=r.project AND f.room=r.id AND f.member=0 AND f.todo='todo'
+      AND f.todo_by<>$2 AND f.todo_version>coalesce(my.seen_todo,0)
+    JOIN chat_messages m ON m.id=f.message
+    WHERE ${eligible} AND (m.id<=coalesce(my.seen,0) OR m.sender=$2)`, ...params)
+  for (const row of rows) {
+    const room = rooms.get(row.room)
+    if (!room) continue
+    const names = [...allMentions, reader.name, room.cards?.[reader.id] ?? ''].sort((a, b) => b.length - a.length)
+    let atMe = false, atAll = false
+    for (const { start, end } of mentionRanges(row.text, names)) {
+      if (allMentions.includes(row.text.slice(start + 1, end))) atAll = true
+      else atMe = true
+    }
+    if (!atMe && !atAll && !row.todo_version) continue
+    const alerts = room.alerts ??= { categorized: 0, enabled: 0, extra: 0, todoVersion: 0 }
+    const flags = room.notifications ?? defaultNotifications
+    alerts.categorized += row.unread
+    alerts.todoVersion = Math.max(alerts.todoVersion, row.todo_version ?? 0)
+    if (atMe && flags.atMe) alerts.atMe = true
+    if (atAll && flags.atAll) alerts.atAll = true
+    if (row.todo_version && flags.todo) alerts.todo = true
+    if ((atMe && flags.atMe) || (atAll && flags.atAll) || (row.todo_version && flags.todo)) {
+      alerts.enabled++
+      if (!row.unread) alerts.extra++
+    }
+  }
+}
+
 /** @param {Context} ctx @param {string} [id] @returns {Operation<ChatRoom[]>} */
-function* roomList({ project, actor, active, projectOwner }, id) {
+function* roomList({ project, actor, active, projectOwner, operator }, id) {
   const where = visible + (id ? ' AND r.id=$3' : '')
   const params = id ? [project, actor, id] : [project, actor]
-  /** @type {(MessageRow & {room: string, name: string, kind: ChatRoom['kind'], unread: number})[]} */
-  const rows = yield* query(`SELECT r.id AS room,r.kind,r.name,${fields},
+  /** @type {(MessageRow & {room: string, name: string, kind: ChatRoom['kind'], unread: number, remark: string|null,
+   * delivery: import('../../shared/chat-types.js').GroupDelivery['mode']|null, folded: number, notifications: string|null,
+   * notice: string|null, notice_author: number, notice_created: number, notice_title: string, notice_text: string,
+   * dismissed: ChatRoom['dismissed'], through_id: number, cleared_through: number, version: number|null})[]} */
+  const rows = yield* query(`SELECT r.id AS room,r.kind,r.name,my.remark,my.delivery,my.folded,my.notifications,
+      i.dismissed,i.through_id,i.cleared_through,${fields},
+      a.id AS notice,a.author AS notice_author,a.created AS notice_created,a.title AS notice_title,a.text AS notice_text,
+      (SELECT max(v.version) FROM chat_message_state v
+        WHERE v.project=r.project AND v.room=r.id AND v.member IN (0,$2)) AS version,
       (SELECT count(*) FROM chat_messages u WHERE u.project=r.project AND u.room=r.id AND u.sender<>$2
-        AND u.recalled=0 AND u.id>coalesce(my.seen,0)) AS unread
+        AND u.recalled=0 AND u.id>coalesce(my.seen,0) AND u.id>coalesce(i.through_id,0)
+        AND ${notDeleted('u', '$2')}) AS unread
     FROM chat_rooms r
     LEFT JOIN chat_members my ON my.project=r.project AND my.room=r.id AND my.member=$2
+    LEFT JOIN chat_inbox i ON i.project=r.project AND i.room=r.id AND i.member=$2
+    LEFT JOIN chat_announcements a ON a.project=r.project AND a.room=r.id
     LEFT JOIN chat_messages m ON m.id=(SELECT id FROM chat_messages s
-      WHERE s.project=r.project AND s.room=r.id ORDER BY id DESC LIMIT 1)
-    ${replies} WHERE ${where} ORDER BY coalesce(m.id,0) DESC,r.id`, ...params)
+      WHERE s.project=r.project AND s.room=r.id AND s.id>coalesce(i.cleared_through,0)
+        AND ${notDeleted('s', '$2')} ORDER BY id DESC LIMIT 1)
+    ${replies} AND p.id>coalesce(i.cleared_through,0) AND ${notDeleted('p', '$2')}
+    WHERE ${where} ORDER BY coalesce(m.id,0) DESC,r.id`, ...params)
   yield* loadAttachments(rows)
   /** @type {Map<string, ChatRoom>} */
   const result = new Map()
   for (const row of rows) {
     result.set(row.room, { id: row.room, name: row.name, kind: row.kind, unread: row.unread, read: {},
+      ...(row.dismissed && (row.id ?? 0) <= row.through_id && { dismissed: row.dismissed }),
+      ...(row.cleared_through && { clearedThrough: row.cleared_through }),
+      ...(row.version && { messageVersion: row.version }),
+      ...(row.remark && row.kind !== 'direct' && { remark: row.remark }),
+      ...(row.delivery && { delivery: { mode: row.delivery, folded: !!row.folded } }),
+      ...(row.notifications && { notifications: JSON.parse(row.notifications) }),
+      ...(row.notice && row.kind !== 'direct' && { announcement: {
+        id: row.notice, author: row.notice_author, created: row.notice_created,
+        title: row.notice_title, text: row.notice_text, confirmed: [],
+      } }),
       members: row.kind === 'project' ? [...active] : [], ...(row.id && { last: message(row) }) })
   }
-  /** @type {{room:string, member:number, seen:number, owner:number|null}[]} */
-  const receipts = yield* query(`SELECT c.room,c.member,c.seen,r.owner FROM chat_members c
+  /** @type {{room:string, member:number, seen:number, owner:number|null, confirmed_announcement:string|null}[]} */
+  const receipts = yield* query(`SELECT c.room,c.member,c.seen,r.owner,c.confirmed_announcement FROM chat_members c
     JOIN chat_rooms r ON r.id=c.room AND r.project=c.project WHERE ${where} ORDER BY c.member`, ...params)
-  for (const { room, member, seen, owner } of receipts) {
+  for (const { room, member, seen, owner, confirmed_announcement } of receipts) {
     const item = result.get(room)
     if (!item || !active.has(member)) continue
     if (item.kind !== 'project') item.members.push(member)
     if (item.kind === 'group' && member === owner) item.owner = member
     if (seen) item.read[member] = seen
+    if (item.announcement && item.announcement.id === confirmed_announcement) item.announcement.confirmed.push(member)
   }
   if (!id && !result.has('project')) {
     result.set('project', { id: 'project', kind: 'project', name: '项目群', unread: 0, read: {}, members: [...active] })
   }
   const projectRoom = result.get('project')
   if (projectRoom && projectOwner && active.has(projectOwner)) projectRoom.owner = projectOwner
+  /** @type {{room:string,member:number,manager:number,silenced:number,card:string,removed:number}[]} */
+  const settings = yield* query(`SELECT s.* FROM chat_member_settings s JOIN chat_rooms r
+    ON r.id=s.room AND r.project=s.project WHERE ${where} ORDER BY s.member`, ...params)
+  for (const { room, member, manager, silenced, card, removed } of settings) {
+    const item = result.get(room)
+    if (!item || !active.has(member)) continue
+    if (removed) {
+      if (member === actor) result.delete(room)
+      else (item.removed ??= []).push(member)
+      continue
+    }
+    if (manager) (item.admins ??= []).push(member)
+    if (silenced) (item.silenced ??= []).push(member)
+    if (card) (item.cards ??= {})[member] = card
+  }
+  if (projectRoom?.removed) {
+    const removed = new Set(projectRoom.removed)
+    projectRoom.members = projectRoom.members.filter((member) => !removed.has(member))
+  }
+  if (operator) yield* groupAlerts(result, operator, where, params)
+  // Only managers can inspect other members' acknowledgements.
+  for (const room of result.values()) {
+    if (room.announcement && (!operator || !groupManager(room, operator))) {
+      room.announcement.confirmed = room.announcement.confirmed.filter(member => member === actor)
+    }
+  }
   return [...result.values()].filter((r) => r.kind !== 'direct' || r.members.length === 2)
 }
 
-/** @param {Extract<ChatInput,{action:'history'}>} input @returns {Operation<ChatPage>} */
-function* history({ project, room, before, after, around, sender, q }) {
-  const sql = `SELECT ${fields} FROM chat_messages m ${replies} WHERE m.project=$1 AND m.room=$2`
+/** @param {Extract<ChatInput,{action:'history'}>} input @param {number} cleared @returns {Operation<ChatPage>} */
+function* history({ project, room, actor, before, after, around, sender, q, filter }, cleared) {
+  const sql = `SELECT ${fields} FROM chat_messages m ${replies} AND p.id>$4 AND ${notDeleted('p', '$5')}
+    WHERE m.project=$1 AND m.room=$2 AND m.id>$4 AND ${notDeleted('m', '$5')}`
   if (around) {
     /** @type {MessageRow[]} */
-    const older = yield* query(sql + ' AND m.id<=$3 ORDER BY m.id DESC LIMIT 27', project, room, around)
+    const older = yield* query(sql + ' AND m.id<=$3 ORDER BY m.id DESC LIMIT 27', project, room, around, cleared, actor)
     check(older[0]?.id === around, '消息不存在', 404)
     /** @type {MessageRow[]} */
-    const newer = yield* query(sql + ' AND m.id>$3 ORDER BY m.id LIMIT 26', project, room, around)
+    const newer = yield* query(sql + ' AND m.id>$3 ORDER BY m.id LIMIT 26', project, room, around, cleared, actor)
     const page = [...older.slice(0, 26).reverse(), ...newer.slice(0, 25)]
     yield* loadAttachments(page)
     return { messages: page.map(message),
@@ -237,13 +369,16 @@ function* history({ project, room, before, after, around, sender, q }) {
   }
   const cursor = after ? ' AND m.id>$3' : ' AND m.id<$3'
   const search = q ? ` AND (lower(m.text || ' ' || coalesce(m.filename,'') ||
-    ' ' || coalesce(m.page_key,'') ||
-    ' ' || coalesce('SIB-' || CAST(m.issue AS text),'')) LIKE lower($4) ESCAPE '!' OR EXISTS (
-      SELECT 1 FROM chat_attachments i WHERE i.message=m.id AND lower(i.filename) LIKE lower($4) ESCAPE '!'))` : ''
-  const filters = (q || sender ? ' AND m.recalled=0' : '') + search + (sender ? ' AND m.sender=' + (q ? '$5' : '$4') : '')
+    ' ' || coalesce(m.page_key,'') || ' ' || coalesce(m.card_name,'') ||
+    ' ' || coalesce('SIB-' || CAST(m.issue AS text),'')) LIKE lower($6) ESCAPE '!' OR EXISTS (
+      SELECT 1 FROM chat_attachments i WHERE i.message=m.id AND lower(i.filename) LIKE lower($6) ESCAPE '!'))` : ''
+  const marked = filter === 'featured' ? ' AND f.featured=1' : filter === 'todo' ? " AND f.todo='todo'" :
+    filter === 'done' ? " AND f.todo='done'" : ''
+  const filters = (q || sender || filter ? ' AND m.recalled=0' : '') + marked + search +
+    (sender ? ' AND m.sender=' + (q ? '$7' : '$6') : '')
   const order = after ? ' ORDER BY m.id LIMIT 51' : ' ORDER BY m.id DESC LIMIT 51'
   /** @type {MessageRow[]} */
-  const rows = yield* query(sql + cursor + filters + order, project, room, after ?? before ?? Number.MAX_SAFE_INTEGER,
+  const rows = yield* query(sql + cursor + filters + order, project, room, after ?? before ?? Number.MAX_SAFE_INTEGER, cleared, actor,
     ...(q ? ['%' + q.replace(/[!%_]/g, '!$&') + '%'] : []), ...(sender ? [sender] : []))
   const page = rows.slice(0, 50)
   yield* loadAttachments(page)
@@ -260,13 +395,86 @@ function* addMembers({ project, active }, room, members) {
     VALUES ${values.join(',')} ON CONFLICT DO NOTHING RETURNING member`, project, room, ...members)
 }
 
-/** @param {ChatInput} input @param {number[]} activeIds @param {number} [projectOwner]
- * @returns {Operation<{value: unknown, notify?: number[]|null}>} */
-export function* chatTransaction(input, activeIds, projectOwner) {
+/** @param {Pick<Extract<ChatInput,{action:'mark'|'delete'|'recall'|'assist'}>, 'project'|'room'|'actor'|'id'|'action'>} input
+ * @param {import('../../shared/chat-types.js').MessageState} state */
+function* saveState({ project, room, actor, id, action }, state) {
+  // Both engines serialize writes within a room. An edit can affect messages
+  // well outside the newest page, so use a separate cursor from message IDs.
+  yield* query(`INSERT INTO chat_message_state(project,room,message,member,featured,todo,version)
+    VALUES ($1,$2,$3,$4,$5,$6,(SELECT coalesce(max(version),0)+1 FROM chat_message_state WHERE project=$1 AND room=$2))
+    ON CONFLICT(message,member) DO UPDATE SET featured=excluded.featured,todo=excluded.todo,version=excluded.version`,
+    project, room, id, action === 'delete' ? actor : 0, Number(!!state.featured), state.todo ?? null)
+}
+
+// A private deletion must not leave the other person waiting for a reply or
+// prevent a new invitation after the original card has disappeared.
+/** @param {Extract<ChatInput,{action:'delete'|'inbox'}>} input */
+function* stopHiddenAssist({ project, room, actor, ...change }) {
+  const single = change.action === 'delete'
+  /** @type {{message: number}[]} */
+  const stopped = yield* query(`UPDATE chat_assists SET state='ended',offer=NULL,answer=NULL
+    WHERE state IN ('pending','accepted','live') AND expires>$3 AND message IN
+      (SELECT id FROM chat_messages WHERE project=$1 AND room=$2${single ? ' AND id=$4' : ''})
+    RETURNING message`, project, room, Date.now(), ...single ? [change.id] : [])
+  for (const { message: id } of stopped) yield* saveState({ project, room, actor, id, action: 'assist' }, {})
+  return stopped.length > 0
+}
+
+/** @param {number[]} ids @param {number} [start] */
+function placeholders(ids, start = 1) {
+  return ids.map((_, index) => '$' + (start + index)).join(',')
+}
+
+/** @param {Extract<ChatInput,{action:'batch'|'recall'|'delete'}>} input
+ * @param {number} cleared @param {number[]|null} notify */
+function* changeMessages(input, cleared, notify) {
+  const { actor, project, room } = input
+  const ids = input.action === 'batch' ? input.ids : [input.id]
+  const operation = input.action === 'batch' ? input.operation : input.action
+  /** @type {(MessageRow & {assist_id?:number})[]} */
+  const rows = yield* query(`SELECT m.id,m.sender,m.created,m.client_id,m.recalled,h.message AS assist_id
+    FROM chat_messages m LEFT JOIN chat_assists h ON h.message=m.id
+    WHERE m.project=$1 AND m.room=$2 AND m.id>$3 AND ${notDeleted('m', '$4')}
+      AND m.id IN (${placeholders(ids, 5)}) ORDER BY m.id`, project, room, cleared, actor, ...ids)
+  check(rows.length === ids.length, '消息不存在或已删除，请重新选择', 404)
+  if (operation === 'recall') {
+    const cutoff = Date.now() - recallWindow
+    check(rows.every(row => row.sender === actor && !row.recalled && row.created >= cutoff),
+      '仅可撤回自己在两分钟内发送的消息', 403)
+    const list = placeholders(ids)
+    yield* query(`UPDATE chat_messages SET recalled=1,text='',issue=NULL,reply=NULL,
+      filename=NULL,size=NULL,type=NULL,data=NULL,page_key=NULL,markdown=0,card_kind=NULL,card_id=NULL,card_name=NULL
+      WHERE id IN (${list})`, ...ids)
+    for (const table of ['chat_attachments', 'chat_assists', 'chat_forwards']) {
+      yield* query(`DELETE FROM ${table} WHERE message IN (${list})`, ...ids)
+    }
+  }
+  let stopped = false
+  for (const { id, assist_id } of rows) {
+    if (operation === 'delete' && assist_id && (yield* stopHiddenAssist({ project, room, actor, id, action: 'delete' }))) stopped = true
+    yield* saveState({ project, room, actor, id, action: operation }, {})
+  }
+  const changes = rows.map(({ id }) => operation === 'delete' ? { id, deleted: true } : { id, recalled: true })
+  const value = input.action === 'batch' ? changes :
+    operation === 'delete' ? changes[0] : message({ ...rows[0], recalled: 1 })
+  return { value, notify: operation === 'delete' && !stopped ? [actor] : notify }
+}
+
+/** @param {number} recipient @param {number} actor */
+function* checkDelivery(recipient, actor) {
+  const blocked = yield* query(`SELECT 1 FROM chat_contact_profiles
+    WHERE owner=$1 AND member=$2 AND blocked=1`, recipient, actor)
+  check(!blocked.length, '暂时无法向该成员发送私信', 403)
+}
+
+/** @param {ChatInput} input @param {number[]} activeIds @param {number|undefined} projectOwner @param {Member[]} directory
+ * @param {'sqlite'|'postgres'} engine
+ * @returns {Operation<{value: unknown, notify?: number[]|null, moments?: number[]}>} */
+export function* chatTransaction(input, activeIds, projectOwner, directory, engine) {
   const { actor, project, action } = input
   const active = new Set(activeIds)
-  const ctx = { actor, project, active, projectOwner }
-  if (action === 'list') return { value: { rooms: yield* roomList(ctx) } }
+  const ctx = { actor, project, active, projectOwner, operator: directory.find((m) => m.id === actor) }
+  if (action === 'list') return { value: { rooms: yield* roomList(ctx), enabled: activeIds } }
   if (action === 'create') {
     const { members, name } = input
     const ids = [actor, ...members].sort((a, b) => a - b)
@@ -275,14 +483,30 @@ export function* chatTransaction(input, activeIds, projectOwner) {
       VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id`,
       project, id, name ? 'group' : 'direct', name, name ? actor : null)
     yield* addMembers(ctx, id, ids)
+    if (!name && inserted.length) yield* checkDelivery(members[0], actor)
+    const restored = !name && !inserted.length && (yield* query(`UPDATE chat_inbox SET dismissed=NULL
+      WHERE project=$1 AND room=$2 AND member=$3 AND dismissed IS NOT NULL RETURNING member`, project, id, actor)).length
     const [value] = yield* roomList(ctx, id)
-    return { value, ...(inserted.length && { notify: ids }) }
+    return { value, ...(inserted.length ? { notify: ids } : restored ? { notify: [actor] } : {}) }
   }
 
   const { room } = input
+  if (room === 'project' && ['manage', 'profile', 'send', 'inbox', 'announcement'].includes(action)) {
+    yield* query(`INSERT INTO chat_rooms(project,id,kind,name) VALUES ($1,'project','project','项目群')
+      ON CONFLICT DO NOTHING`, project)
+  }
   /** @type {number[] | null} */
   let notify = null
-  if (room !== 'project') {
+  let recipient
+  if (room === 'project') {
+    /** @type {{member:number, removed:number, silenced:number}[]} */
+    const settings = yield* query(`SELECT member,removed,silenced FROM chat_member_settings
+      WHERE project=$1 AND room=$2 AND (removed=1 OR member=$3)`, project, room, actor)
+    const removed = new Set(settings.filter((s) => s.removed).map((s) => s.member))
+    check(!removed.has(actor), '会话不存在或无权访问', 404)
+    if (action === 'send' || action === 'mark') check(!settings.some((s) => s.member === actor && s.silenced), '你已被禁言', 403)
+    if (removed.size) notify = activeIds.filter((id) => !removed.has(id))
+  } else {
     /** @type {{kind: string, member: number}[]} */
     const roster = yield* query(`SELECT r.kind,c.member FROM chat_rooms r JOIN chat_members c
       ON c.project=r.project AND c.room=r.id WHERE ${visible} AND r.id=$3`, project, actor, room)
@@ -296,9 +520,83 @@ export function* chatTransaction(input, activeIds, projectOwner) {
       const [value] = yield* roomList(ctx, room)
       return { value, ...(added.length && { notify: value.members }) }
     }
+    if (roster[0].kind === 'direct') {
+      recipient = participants.find(id => id !== actor)
+      check(action !== 'mark' && !(action === 'history' && input.filter), '仅群聊支持精华和待办消息')
+    } else if (action === 'send' || action === 'mark') {
+      const muted = yield* query(`SELECT 1 FROM chat_member_settings
+        WHERE project=$1 AND room=$2 AND member=$3 AND silenced=1`, project, room, actor)
+      check(!muted.length, '你已被禁言', 403)
+    }
     notify = participants
   }
-  if (action === 'history') return { value: yield* history(input) }
+  if (action === 'inbox') {
+    const { change } = input
+    let stopped = false
+    if (change.kind === 'restore') {
+      yield* query('UPDATE chat_inbox SET dismissed=NULL WHERE project=$1 AND room=$2 AND member=$3', project, room, actor)
+    } else {
+      // Do not discard messages that arrived while the confirmation dialog was open.
+      /** @type {{latest: number}[]} */
+      const [last] = yield* query(`SELECT coalesce(max(m.id),0) AS latest FROM chat_messages m
+        WHERE m.project=$1 AND m.room=$2 AND ${notDeleted('m', '$3')}`, project, room, actor)
+      check(change.through === last.latest, '会话有新消息，请重新确认', 409)
+      const clear = change.kind === 'delete' && change.clearHistory
+      if (change.kind === 'delete') {
+        yield* query('UPDATE chat_members SET folded=0 WHERE project=$1 AND room=$2 AND member=$3 AND folded=1',
+          project, room, actor)
+      }
+      if (clear && recipient) stopped = yield* stopHiddenAssist(input)
+      yield* query(`INSERT INTO chat_inbox(project,room,member,dismissed,through_id,cleared_through)
+        VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT(project,room,member) DO UPDATE SET
+        dismissed=excluded.dismissed,through_id=excluded.through_id,
+        cleared_through=CASE WHEN excluded.cleared_through>0 THEN excluded.cleared_through ELSE chat_inbox.cleared_through END`,
+        project, room, actor, change.kind, change.through, clear ? change.through : 0)
+    }
+    const [value] = yield* roomList(ctx, room)
+    return { value, notify: stopped ? notify : [actor] }
+  }
+  /** @type {{cleared_through: number}[]} */
+  const [inbox] = yield* query('SELECT cleared_through FROM chat_inbox WHERE project=$1 AND room=$2 AND member=$3',
+    project, room, actor)
+  const cleared = inbox?.cleared_through ?? 0
+  if (action === 'batch' || action === 'delete' || action === 'recall') return yield* changeMessages(input, cleared, notify)
+  if (action === 'history') return { value: yield* history(input, cleared) }
+  if (action === 'changes') {
+    /** @type {(Pick<MessageRow,'id'|'featured'|'todo'|'recalled'|'sharer'|'state'|'expires'> & {member:number})[]} */
+    const rows = yield* query(`SELECT m.id,m.recalled,s.member,s.featured,s.todo,h.sharer,h.state,h.expires FROM chat_message_state s
+      JOIN chat_messages m ON m.id=s.message
+      LEFT JOIN chat_assists h ON h.message=m.id
+      WHERE s.project=$1 AND s.room=$2 AND s.member IN (0,$3) AND s.version>$4 AND m.id>$5
+        AND (s.member=$3 OR ${notDeleted('m', '$3')})`, project, room, actor, input.since, cleared)
+    return { value: rows.map((r) => r.member ? { id: r.id, deleted: true } :
+      r.recalled ? { id: r.id, recalled: true } : { id: r.id, ...marks(r), ...(r.sharer && { assist: publicAssist(r) }) }) }
+  }
+  if ('id' in input) {
+    check(input.id > cleared, '消息不存在', 404)
+    const hidden = yield* query('SELECT 1 FROM chat_message_state WHERE message=$1 AND member=$2', input.id, actor)
+    check(!hidden.length, '消息不存在', 404)
+  }
+  if (action === 'mark') {
+    /** @type {Pick<MessageRow,'recalled'|'featured'|'todo'>[]} */
+    const [row] = yield* query(`SELECT m.recalled,f.featured,f.todo FROM chat_messages m
+      LEFT JOIN chat_message_state f ON f.message=m.id AND f.member=0
+      WHERE m.project=$1 AND m.room=$2 AND m.id=$3`, project, room, input.id)
+    check(row, '消息不存在', 404)
+    check(!row.recalled, '消息已撤回', 404)
+    const state = marks(row)
+    if ('featured' in input.mark) state.featured = input.mark.featured
+    else {
+      check(input.mark.todo !== 'done' || row.todo, '这条消息已不在待办中', 409)
+      state.todo = input.mark.todo ?? undefined
+    }
+    yield* saveState(input, state)
+    if (state.todo === 'todo' && row.todo !== 'todo') {
+      yield* query('UPDATE chat_message_state SET todo_version=version,todo_by=$2 WHERE message=$1 AND member=0',
+        input.id, actor)
+    }
+    return { value: { id: input.id, ...state }, notify }
+  }
   if (action === 'file') {
     const where = 'WHERE m.project=$1 AND m.room=$2 AND m.id=$3 AND m.recalled=0'
     const [value] = input.position
@@ -312,43 +610,35 @@ export function* chatTransaction(input, activeIds, projectOwner) {
     const [target] = yield* query('SELECT id FROM chat_messages WHERE project=$1 AND room=$2 AND id=$3',
       project, room, input.id)
     check(target, '消息不存在', 404)
-    const changed = yield* query(`INSERT INTO chat_members(project,room,member,seen)
-      VALUES ($1,$2,$3,$4)
-      ON CONFLICT(project,room,member) DO UPDATE SET seen=excluded.seen
-      WHERE chat_members.seen < excluded.seen RETURNING member`, project, room, actor, input.id)
+    const changed = yield* query(`INSERT INTO chat_members(project,room,member,seen,seen_todo)
+      VALUES ($1,$2,$3,$4,$5) ON CONFLICT(project,room,member) DO UPDATE SET
+      seen=CASE WHEN chat_members.seen<excluded.seen THEN excluded.seen ELSE chat_members.seen END,
+      seen_todo=CASE WHEN chat_members.seen_todo<excluded.seen_todo THEN excluded.seen_todo ELSE chat_members.seen_todo END
+      WHERE chat_members.seen<excluded.seen OR chat_members.seen_todo<excluded.seen_todo RETURNING member`,
+    project, room, actor, input.id, input.todoVersion ?? 0)
     return { value: {}, ...(changed.length && { notify }) }
-  }
-  if (action === 'recall') {
-    /** @type {MessageRow[]} */
-    const updated = yield* query(`UPDATE chat_messages SET recalled=1,text='',issue=NULL,reply=NULL,
-        filename=NULL,size=NULL,type=NULL,data=NULL,page_key=NULL,markdown=0
-      WHERE project=$1 AND room=$2 AND id=$3 AND sender=$4 AND created>=$5 AND recalled=0
-      RETURNING id,sender,client_id,created,recalled`, project, room, input.id, actor, Date.now() - 120000)
-    check(updated.length, '仅可撤回自己在两分钟内发送的消息', 403)
-    yield* query('DELETE FROM chat_attachments WHERE message=$1', input.id)
-    return { value: message(updated[0]), notify }
   }
   check(action === 'send', '仅可向群聊添加成员')
   const { clientId, text, issue, replyTo, file, page, markdown, attachments = [] } = input
-  if (room === 'project') {
-    yield* query(`INSERT INTO chat_rooms(project,id,kind,name) VALUES ($1,'project','project','项目群')
-      ON CONFLICT DO NOTHING`, project)
-  }
-  const sent = `SELECT ${fields} FROM chat_messages m ${replies}
+  const sent = `SELECT ${fields},${notDeleted('m', '$3')} AS accessible FROM chat_messages m
+    ${replies} AND p.id>$5 AND ${notDeleted('p', '$3')}
     WHERE m.project=$1 AND m.room=$2 AND m.sender=$3 AND m.client_id=$4`
-  /** @type {MessageRow[]} */
-  const existing = yield* query(sent, project, room, actor, clientId)
+  /** @type {(MessageRow & {accessible:boolean})[]} */
+  const existing = yield* query(sent, project, room, actor, clientId, cleared)
   if (existing.length) {
+    check(existing[0].id > cleared && existing[0].accessible, '该消息已删除', 409)
     yield* loadAttachments(existing)
     return { value: message(existing[0]) }
   }
+  if (recipient) yield* checkDelivery(recipient, actor)
   if (issue) {
     const [target] = yield* query('SELECT id FROM issues WHERE project=$1 AND id=$2', project, issue)
     check(target, '关联的缺陷不在当前项目', 404)
   }
   if (replyTo) {
-    const [target] = yield* query(`SELECT id FROM chat_messages WHERE project=$1
-      AND room=$2 AND id=$3 AND recalled=0`, project, room, replyTo)
+    check(replyTo > cleared, '引用的消息不存在或已撤回', 404)
+    const [target] = yield* query(`SELECT id FROM chat_messages m WHERE project=$1
+      AND room=$2 AND id=$3 AND recalled=0 AND ${notDeleted('m', '$4')}`, project, room, replyTo, actor)
     check(target, '引用的消息不存在或已撤回', 404)
   }
   yield* query(`INSERT INTO chat_messages(project,room,sender,client_id,created,text,issue,reply,filename,size,type,data,page_key,markdown)
@@ -356,7 +646,17 @@ export function* chatTransaction(input, activeIds, projectOwner) {
     project, room, actor, clientId, Date.now(), text, issue ?? null, replyTo ?? null,
     file?.name ?? null, file?.data.length ?? null, file?.type ?? null, file?.data ?? null, page ?? null, markdown ? 1 : 0)
   /** @type {MessageRow[]} */
-  const rows = yield* query(sent, project, room, actor, clientId)
+  const rows = yield* query(sent, project, room, actor, clientId, cleared)
+  if (!recipient) {
+    // Use the same private exclusion as deletion, including for search, quotes,
+    // files and forwards. Unblocking only affects future deliveries.
+    yield* query(`INSERT INTO chat_message_state(project,room,message,member,version)
+      SELECT c.project,c.room,$3,c.member,
+        (SELECT coalesce(max(version),0) FROM chat_message_state WHERE project=$1 AND room=$2)
+          + row_number() OVER (ORDER BY c.member)
+      FROM chat_members c WHERE c.project=$1 AND c.room=$2 AND c.member<>$4 AND c.delivery='blocked'`,
+    project, room, rows[0].id, actor)
+  }
   for (const [i, item] of attachments.entries()) {
     yield* query(`INSERT INTO chat_attachments(message,position,text_offset,filename,size,type,width,height,data)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, rows[0].id, i + 1, item.offset,
