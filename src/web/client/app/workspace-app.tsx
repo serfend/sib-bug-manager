@@ -599,7 +599,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               page === toolManagement && isAdmin(user) ? <TeamTools key={user.id} management /> :
               page === userManagement && isAdmin(user) ? (
                 <Suspense fallback={<div role="status" className="empty">正在加载用户管理…</div>}>
-                  <UserManagement key={screen.id} rows={rows} refresh={refresh} />
+                  <UserManagement key={screen.id} rows={rows} refresh={refresh}
+                    visitProject={(id) => jump({ kind: 'project', project: id })} />
                 </Suspense>
               ) :
               page !== pages[1] && page !== pages[5] && pages.includes(page) ? (

@@ -100,7 +100,7 @@
   gap: 11px;
   border: none;
 }
-.user-identity .grow > div, .user-role, .user-scope, .user-actions,
+.user-identity div.grow > div, .user-role, .user-scope, .user-actions,
 .user-actions > span, .user-meta, .invite-no, .login-status, .user-pagination {
   display: flex;
   gap: 8px;
@@ -156,8 +156,6 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.user-projects { display: flex; flex-wrap: wrap; gap: 6px; color: var(--body); font-size: 13px; }
-.user-projects span { border-radius: 4px; background: var(--subtle); padding: 3px 8px; overflow-wrap: anywhere; }
 .assignment-links { max-height: 260px; overflow: auto; }
 .assignment-links button {
   display: flex;

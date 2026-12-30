@@ -1,25 +1,20 @@
 import { useMemo, useRef } from 'react'
 import {
-  Activity as Pulse, ArrowRightLeft, Bug, CalendarDays, ChevronRight, CirclePlus, FolderKanban,
-  Inbox, KeyRound, Layers, ListTodo, Mail, MessageSquare, PencilLine, ShieldCheck, X,
+  Activity as Pulse, Bug, CalendarDays, ChevronRight, FolderKanban,
+  Inbox, KeyRound, Layers, ListTodo, Mail, ShieldCheck, X,
 } from 'lucide-react'
 import { hasAccess, hasWorkspaceAccess } from '../../../../shared/permissions.mjs'
-import { issueKey } from '../../../../shared/workspace.mjs'
 import { useBrowse } from '../../core/journey'
 import { myWork, pages, personal, personalFilters, profilePage, type JumpTarget } from '../../core/navigation'
-import { relative, stamp } from '../../core/time'
-import { useApp, type Activity, type Issue, type Member, type Project } from '../../core/workspace'
+import { useApp, type Issue, type Member, type Project } from '../../core/workspace'
 import { IconButton, SelectionGroup } from '../../ui/controls'
-import { Status } from '../../ui/issue-fields'
 import { MotionSettings } from '../../ui/motion'
 import { Avatar } from '../../ui/people'
 import { localDay } from '../today/tasks.mjs'
-import './personal-profile.css'
+import { ActivityList, dayLabel, issueActivity, More, ProfileIssue, recentDays, Week } from './profile-activity'
 
 const batch = 20
 const tabs = ['缺陷动态', ...personal]
-const clock = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-type Entry = { issue: Issue; event: Activity; index: number }
 type ProfileProps = {
   rows: Issue[]
   jump: (target: JumpTarget) => void
@@ -34,80 +29,7 @@ function profileData(user: Member, projects: Project[], rows: Issue[]) {
   const visible = new Map(projects.filter((p) => hasAccess(user, p.id)).map((p) => [p.id, p]))
   const issues = rows.filter((issue) => visible.has(issue.project)).sort((a, b) => b.updated - a.updated)
   const lists = personalFilters(user.id).map((matches) => issues.filter(matches))
-  const entries: Entry[] = []
-  for (const issue of issues) {
-    issue.history.forEach((event, index) => {
-      if (event.user === user.id) entries.push({ issue, event, index })
-    })
-  }
-  entries.sort((a, b) => b.event.time - a.event.time || b.index - a.index)
-  return { visible, lists, entries }
-}
-
-function recentDays(today: string, entries: Entry[]) {
-  const days = new Map<string, Entry[]>()
-  const date = new Date(today + 'T12:00:00')
-  date.setDate(date.getDate() - 6)
-  for (let i = 0; i < 7; i++) {
-    days.set(localDay(date), [])
-    date.setDate(date.getDate() + 1)
-  }
-  const start = new Date(today + 'T00:00:00')
-  start.setDate(start.getDate() - 6)
-  for (const entry of entries) {
-    if (entry.event.time < start.getTime()) break
-    days.get(localDay(new Date(entry.event.time)))?.push(entry)
-  }
-  return days
-}
-
-function dayLabel(day: string, today: string) {
-  if (day === today) return '今天'
-  const [year, month, date] = day.split('-')
-  return (today.startsWith(year) ? '' : year + '年') + Number(month) + '月' + Number(date) + '日'
-}
-
-function Week({ days, today, active, select }: {
-  days: Map<string, Entry[]>; today: string; active: string; select: (day: string) => void
-}) {
-  const counts = Array.from(days.values(), (list) => list.length)
-  const max = Math.max(1, ...counts)
-  return <section className="profile-week">
-    <h3>近 7 天动态<small>{counts.reduce((a, b) => a + b, 0)} 条</small></h3>
-    <div className="profile-bars" role="group" aria-label="按日期筛选缺陷动态">
-      {Array.from(days, ([day, { length }]) => {
-        const label = dayLabel(day, today) + ' · ' + length + ' 条动态'
-        return <button key={day} title={label} aria-label={label} aria-pressed={day === active}
-          disabled={!length && day !== active} data-today={day === today}
-          onClick={() => select(day === active ? '' : day)}>
-          <span>{length}</span>
-          <i style={{ height: 'calc(var(--bar-height) * ' + length / max + ')' }} />
-          <small>{day === today ? '今天' : Number(day.slice(5, 7)) + '/' + Number(day.slice(8))}</small>
-        </button>
-      })}
-    </div>
-  </section>
-}
-
-function ActivityRow({ entry, project, open }: { entry: Entry; project: Project; open: () => void }) {
-  const { event, issue } = entry
-  const kind = event.text ? 'comment' : event.toState != null ? 'move' :
-    event.action === '创建了缺陷' ? 'create' : 'edit'
-  const Icon = { comment: MessageSquare, move: ArrowRightLeft, create: CirclePlus, edit: PencilLine }[kind]
-  return <button className="profile-event" onClick={open}>
-    <span className="profile-symbol" data-kind={kind}><Icon size={16} /></span>
-    <span className="grow">
-      <span className="profile-event-info">
-        <span className="truncate" title={event.action}>{event.action || (event.text ? '评论了缺陷' : '更新了缺陷')}</span>
-        <span className="truncate" title={project.name}>{project.name}</span>
-        <time title={stamp(event.time)}>{clock.format(event.time)}</time>
-      </span>
-      <span className="profile-subject"><small>{issueKey(issue.id)}</small>
-        <strong className="truncate" title={issue.title}>{issue.title}</strong>
-      </span>
-      {event.text && <span className="profile-comment truncate">{event.text}</span>}
-    </span>
-  </button>
+  return { visible, lists, entries: issueActivity(user.id, issues) }
 }
 
 export function PersonalProfile({ rows, jump, show, online, pinned, savingHome, toggleHome }: ProfileProps) {
@@ -121,7 +43,6 @@ export function PersonalProfile({ rows, jump, show, online, pinned, savingHome, 
   const events = days.get(active) ?? entries
   const list = lists[tab - 1]
   const count = list?.length ?? events.length
-  const recent = events.slice(0, limit).map((entry) => ({ entry, date: localDay(new Date(entry.event.time)) }))
   function select(tab: number, day = '') {
     setView({ tab, day, limit: batch })
     feed.current?.scrollIntoView({ block: 'nearest' })
@@ -168,26 +89,11 @@ export function PersonalProfile({ rows, jump, show, online, pinned, savingHome, 
         </div>}
         {list ? list.slice(0, limit).map((issue) => {
           const source = visible.get(issue.project)!
-          return <button className="profile-issue" key={issue.id} onClick={() => jump({ kind: 'issue', id: issue.id })}>
-            <Bug size={17} />
-            <span className="grow">
-              <strong className="truncate" title={issue.title}>{issue.title}</strong>
-              <span className="profile-issue-info"><span>{issueKey(issue.id)}</span>
-                <span className="truncate" title={source.name}>{source.name}</span>
-                <time title={stamp(issue.updated)}>{relative(issue.updated)}更新</time>
-              </span>
-            </span>
-            <Status value={issue.state} workflow={issue.workflow ?? source.workflow ?? 'legacy'} />
-          </button>
-        }) : recent.map(({ entry, date }, index) => <div key={entry.issue.id + ':' + entry.index}>
-          {!active && recent[index - 1]?.date !== date &&
-            <h3 className="profile-date">{dayLabel(date, today)}</h3>}
-          <ActivityRow entry={entry} project={visible.get(entry.issue.project)!}
-            open={() => jump({ kind: 'issue', id: entry.issue.id })} />
-        </div>)}
-        {count > limit && <button className="link profile-more" onClick={() => setView({ tab, day, limit: limit + batch })}>
-          加载更多（{limit} / {count}）
-        </button>}
+          return <ProfileIssue key={issue.id} issue={issue} source={source}
+            open={() => jump({ kind: 'issue', id: issue.id })} />
+        }) : <ActivityList entries={events} limit={limit} today={today} grouped={!active}
+          project={(id) => visible.get(id)!} open={(id) => jump({ kind: 'issue', id })} />}
+        <More total={count} limit={limit} next={() => setView({ tab, day, limit: limit + batch })} />
       </div>
       <div className="profile-side">
         <Week days={days} today={today} active={active} select={(date) => select(0, date)} />

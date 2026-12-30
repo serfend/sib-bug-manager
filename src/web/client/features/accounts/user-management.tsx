@@ -11,10 +11,11 @@ import { usePageGuard, useSubmission } from '../../core/draft-guard'
 import { userManagement } from '../../core/navigation'
 import { useApp, type Issue, type Member } from '../../core/workspace'
 import { IconButton, Modal, SelectionGroup } from '../../ui/controls'
-import { AssignmentLinks, InviteDialog, recipient, useMemberAccess, type Invite } from './members'
+import { InviteDialog, recipient, useMemberAccess, type Invite } from './members'
 import { PermissionManagement, type PermissionSelection } from './permission-management'
 import { Level } from './role-picker'
 import { request } from './session'
+import { UserDetails, type DetailTab } from './user-details'
 import { LoginStatus, matchesUser, UserIdentity, type Account } from './user-identity'
 
 type Confirmation = { member: Member; account: Account } | { invite: Invite; scope: string }
@@ -45,26 +46,6 @@ function useAdminList<T>(path: string, revision: number) {
     return () => controller.abort()
   }, [path, directory, revision])
   return { items, loading, error }
-}
-
-function UserDetails({ member, account, issues, close, edit, permissions }: {
-  member: Member; account?: Account; issues: Issue[]; close: () => void; edit: () => void; permissions: () => void
-}) {
-  const { projects } = useApp()
-  const visible = projects.filter((p) => hasAccess(member, p.id))
-  return <Modal title="用户详情" small close={close} footer={<>
-    <button className="btn" onClick={permissions}><ShieldCheck size={16} />查看权限</button>
-    {!isAdmin(member) && <button className="btn primary" onClick={edit}><UserRoundCog size={16} />编辑权限</button>}
-  </>}>
-    <UserIdentity member={member} account={account} />
-    <div className="user-meta">{member.role}<Level role={member.role} />
-      <span className="grow" />{account && <LoginStatus disabled={account.disabled} />}</div>
-    <h3>{hasWorkspaceAccess(member) ? '整个工作区' : '已授权项目'} · {visible.length}</h3>
-    <div className="user-projects">{visible.map((p) => <span key={p.id}>{p.name}</span>)}
-      {!visible.length && '未分配项目'}</div>
-    <h3>负责的未关闭缺陷 · {issues.length}</h3>
-    {issues.length ? <AssignmentLinks issues={issues} /> : <small>暂无未关闭缺陷</small>}
-  </Modal>
 }
 
 function ConfirmAction({ action, count, close, reload }: {
@@ -113,7 +94,9 @@ function ConfirmAction({ action, count, close, reload }: {
   </Modal>
 }
 
-export default function UserManagement({ rows, refresh }: { rows: Issue[]; refresh: () => Promise<void> }) {
+export default function UserManagement({ rows, refresh, visitProject }: {
+  rows: Issue[]; refresh: () => Promise<void>; visitProject: (id: number) => void
+}) {
   const { directory, projects } = useApp()
   const [tab, setTab] = useBrowse<Tab>('userTab', 'users')
   const [selection, selectMember] = useBrowse<PermissionSelection>('permissionMember', { query: '', role: '' })
@@ -124,7 +107,7 @@ export default function UserManagement({ rows, refresh }: { rows: Issue[]; refre
   const [revision, update] = useState(0)
   const [inviting, invite] = useState(false)
   const [confirmation, confirm] = useState<Confirmation>()
-  const [detail, inspect] = useState<number>()
+  const [detail, inspect] = useBrowse<{ id: number; tab: DetailTab } | undefined>('userDetail', undefined)
   const { begin, editor } = useMemberAccess(rows, refresh)
   const users = useAdminList<Account>('admin/users', revision)
   const pending = useAdminList<Invite>('admin/invites', revision)
@@ -168,7 +151,7 @@ export default function UserManagement({ rows, refresh }: { rows: Issue[]; refre
   const pages = Math.max(1, Math.ceil(count / pageSize))
   const page = Math.min(filters.page, pages)
   const start = (page - 1) * pageSize
-  const selected = directory.find((m) => m.id === detail)
+  const selected = directory.find((m) => m.id === detail?.id)
   const loading = users.loading || pending.loading
   const current = invites ? pending : users
   const filtered = !!(query || scope || role || status)
@@ -266,19 +249,22 @@ export default function UserManagement({ rows, refresh }: { rows: Issue[]; refre
         const open = assignments.get(m.id)?.length ?? 0
         return <div role="row" key={m.id}>
           <div role="cell" className="user-info">
-            <UserIdentity member={m} account={account} inspect={() => inspect(m.id)} />
+            <UserIdentity member={m} account={account} inspect={() => inspect({ id: m.id, tab: 'home' })} />
           </div>
           <div role="cell" className="user-role">{m.role}<Level role={m.role} /></div>
           <div role="cell" className="user-scope">
-            {all ? <><Layers size={15} />整个工作区</> : !granted.length ? <small>未分配项目</small> :
-              <button title={granted.join('、')} onClick={() => inspect(m.id)}>
-                <FolderKanban size={15} /><span className="truncate">{granted[0]}</span>
-                {granted.length > 1 && <small>+{granted.length - 1}</small>}
+            {!all && !granted.length ? <small>未分配项目</small> :
+              <button title={all ? '整个工作区' : granted.join('、')} aria-label={'查看 ' + m.name + ' 的授权项目'}
+                onClick={() => inspect({ id: m.id, tab: 'projects' })}>
+                {all ? <><Layers size={15} />整个工作区</> : <>
+                  <FolderKanban size={15} /><span className="truncate">{granted[0]}</span>
+                  {granted.length > 1 && <small>+{granted.length - 1}</small>}
+                </>}
               </button>}
           </div>
           <div role="cell" className="user-count">
             {open ? <button className="link" aria-label={m.name + ' 负责的未关闭缺陷 ' + open}
-              onClick={() => inspect(m.id)}>{open}</button> : '0'}
+              onClick={() => inspect({ id: m.id, tab: 'home' })}>{open}</button> : '0'}
           </div>
           <div role="cell" className="user-status">{account ? <LoginStatus disabled={account.disabled} /> : '·'}</div>
           <div role="cell" className="user-actions">
@@ -308,15 +294,16 @@ export default function UserManagement({ rows, refresh }: { rows: Issue[]; refre
     </>}
     </div>
     {inviting && <InviteDialog chooseProject close={() => { invite(false); reload() }} />}
-    {selected && <UserDetails member={selected} account={accounts.get(selected.id)}
-      issues={assignments.get(selected.id) ?? []} close={() => inspect(undefined)}
+    {selected && detail && <UserDetails key={selected.id} member={selected} account={accounts.get(selected.id)}
+      accountError={users.error} rows={rows} tab={detail.tab} navigate={(tab) => inspect({ id: selected.id, tab })}
+      visitProject={visitProject} close={() => inspect(undefined)}
       permissions={() => {
         inspect(undefined)
         selectMember({ id: selected.id, role: '', query: '' })
         switchTab('permissions')
         document.getElementById('tab-permissions')?.focus()
       }}
-      edit={() => { inspect(undefined); begin(selected) }} />}
+      edit={(project) => { inspect(undefined); begin(selected, project) }} />}
     {confirmation && <ConfirmAction action={confirmation} close={() => confirm(undefined)} reload={reload}
       count={'member' in confirmation ? assignments.get(confirmation.member.id)?.length ?? 0 : 0} />}
     {editor}
