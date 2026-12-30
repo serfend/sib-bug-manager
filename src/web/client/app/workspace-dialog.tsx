@@ -3,8 +3,8 @@ import { Check, Plus } from 'lucide-react'
 import { isAdmin } from '../../../shared/permissions.mjs'
 import { projectTree } from '../../../shared/project-tree.mjs'
 import type { WorkflowKey } from '../../../shared/workspace-types'
-import { ProfileField, WorkflowField, WorkflowRules } from '../ui/workflow-field'
 import { useApp } from '../core/workspace'
+import { WorkflowFields, WorkflowNotice, WorkflowRules } from '../ui/workflow-field'
 import { PasswordDialog } from '../features/accounts/login'
 import { SystemUpdate } from '../features/updates/system-update'
 import { VersionManagement } from '../features/release/version-management'
@@ -58,8 +58,7 @@ export function WorkspaceDialog({
           </p>
         ))}
         <h3>流转与验收</h3>
-        {project.workflow && project.workflow !== 'legacy' ? <WorkflowRules value={project.workflow} /> :
-          <p>待处理 → 处理中 → 待验证 → 已关闭。验证不通过时退回处理中，已关闭的缺陷可重新打开。</p>}
+        <WorkflowRules value={project.workflow ?? 'legacy'} />
         <p>缺陷验收范围由角色和项目权限共同决定。</p>
         {!project.defectProfile && <p>未分配的缺陷开始处理时由操作人领取。</p>}
         <h3>项目范围</h3>
@@ -148,6 +147,7 @@ function ProjectDialog({ title, close, switchProject }: ProjectDialogProps) {
       close={close}
       footer={
         <>
+          {!settings && <WorkflowNotice />}
           <button type="button" className="btn" onClick={close}>
             {busy ? '关闭窗口' : admin ? '取消' : '关闭'}
           </button>
@@ -228,9 +228,8 @@ function ProjectDialog({ title, close, switchProject }: ProjectDialogProps) {
             </select>
           </label>
         )}
-        {!settings && <WorkflowField value={workflow} select={selectWorkflow} disabled={locked} />}
-        <ProfileField value={defectProfile} select={selectProfile} disabled={settings || locked} />
-        {(settings || workflow !== 'legacy') && <WorkflowRules value={workflow} />}
+        {<WorkflowFields value={workflow} select={selectWorkflow} disabled={locked} readOnly={settings}
+          profile={defectProfile} selectProfile={selectProfile} />}
       </form>
       {title === '项目设置' && <p>当前角色：{user.roleName ?? user.role}</p>}
     </Modal>

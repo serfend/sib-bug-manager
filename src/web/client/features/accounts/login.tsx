@@ -4,7 +4,7 @@ import { isMailAddress } from '../../../../shared/mail-address.mjs'
 import { canChange } from '../../../../shared/permissions.mjs'
 import { navigationMenus, menuTitle } from '../../../../shared/menu-catalog.mjs'
 import type { WorkflowKey } from '../../../../shared/workspace-types'
-import { ProfileField, WorkflowField, WorkflowRules } from '../../ui/workflow-field'
+import { WorkflowFields, WorkflowNotice } from '../../ui/workflow-field'
 import { useApp, type Workspace } from '../../core/workspace'
 import { IconButton, MenuItem, Modal, Popup } from '../../ui/controls'
 import { menuManagement, operationsManagement, systemLogs, systemManagement, toolManagement } from '../../core/navigation'
@@ -91,9 +91,9 @@ export function NoProjects({ data, refresh }: { data: Workspace; refresh: () => 
                   }}
                 />
               </label>
-              <WorkflowField value={workflow} select={selectWorkflow} disabled={locked} />
-              <ProfileField value={defectProfile} select={selectProfile} disabled={locked} />
-              {workflow !== 'legacy' && <WorkflowRules value={workflow} />}
+              <WorkflowFields value={workflow} select={selectWorkflow} disabled={locked}
+                profile={defectProfile} selectProfile={selectProfile} />
+              <WorkflowNotice />
               <div className="sign-feedback">{error && <p role="alert">{error}</p>}</div>
               <button className="btn primary" disabled={!name.trim() || locked} aria-busy={locked}>
                 <Plus size={16} />

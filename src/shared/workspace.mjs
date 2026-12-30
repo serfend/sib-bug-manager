@@ -63,6 +63,11 @@ export const environmentsFor = (profile) => profile === 'gsx' ? gsxEnvironments 
 export { legacyNames as tags } from './issue-tags.mjs'
 export const issueKey = (id) => 'SIB-' + id
 export const acceptanceState = 3
+/** @param {WorkflowKey} [workflow] */
+export function workflowPath(workflow) {
+  const release = lookup(workflow)?.keys.indexOf('released') ?? -1
+  return [0, 1, 2, ...(release > acceptanceState ? [release] : []), acceptanceState]
+}
 export const moveMessages = {
   workflow: '无法移至此状态，请检查处理流程',
   permission: '当前角色或项目权限不允许验收该缺陷',
