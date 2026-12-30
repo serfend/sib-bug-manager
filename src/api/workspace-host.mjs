@@ -17,6 +17,7 @@ import { mountRoutes } from './http/workspace-routes.mjs'
 import { loadRoutes } from './hot-routes.mjs'
 import { createEventStreams } from './http/event-streams.mjs'
 import { createResourceMonitor } from './monitor/resources.mjs'
+import { sqliteHistory } from './monitor/history.mjs'
 
 export async function mountWorkspace(app, store, transport, issueNotifications, updates, { key, send, logs, directory }) {
   const router = express.Router()
@@ -84,11 +85,11 @@ export async function mountWorkspace(app, store, transport, issueNotifications, 
       publish: (origin) => transport.publish(origin),
     } : store.eventTransport,
   })
-  const resources = createResourceMonitor(directory)
+  const resources = createResourceMonitor(directory, store.resourceHistory ?? sqliteHistory(store.db))
   return {
     endStreams: streams.endStreams,
     close() {
-      resources.close()
+      const saving = resources.close()
       streams.endStreams()
       issueNotifications?.close()
       reminders?.close()
@@ -98,7 +99,7 @@ export async function mountWorkspace(app, store, transport, issueNotifications, 
         const writing = logs.close()
         return writing ? writing.finally(() => store.close()) : store.close()
       }
-      return pending ? pending.finally(finish) : finish()
+      return Promise.all([pending, saving]).finally(finish)
     },
   }
 }

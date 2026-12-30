@@ -1,24 +1,9 @@
 import { useId, useState, type PointerEvent } from 'react'
-import { LocateFixed, Maximize2, Minimize2 } from 'lucide-react'
+import { Activity, ChartNoAxesColumn, LocateFixed, Maximize2, Minimize2 } from 'lucide-react'
+import { stamp } from '../../core/time'
 import { IconButton } from '../../ui/controls'
 import { clock, format, unitIndex, units, type Metric, type Point, type Snapshot } from './monitor'
-
-type Series = { key: Metric; label: string; color: string }
-type Chart = { title: string; rate?: boolean; lines: Series[] }
-export const charts: Chart[] = [
-  { title: 'CPU 使用率', lines: [
-    { key: 'cpu', label: '主机', color: '#326cf1' }, { key: 'service', label: '服务进程', color: '#16a99a' },
-  ] },
-  { title: '容量使用率', lines: [
-    { key: 'memory', label: '内存', color: '#0ca77a' }, { key: 'disk', label: '硬盘', color: '#ed912c' },
-  ] },
-  { title: '硬盘读写', rate: true, lines: [
-    { key: 'read', label: '读取', color: '#e98925' }, { key: 'write', label: '写入', color: '#4483f8' },
-  ] },
-  { title: '网络流量', rate: true, lines: [
-    { key: 'receive', label: '接收', color: '#8159dc' }, { key: 'send', label: '发送', color: '#0ca69a' },
-  ] },
-]
+import { charts, monthDay, pointTime, reading, type Chart, type Series } from './resource-metrics'
 
 function axis(values: number[], rate: boolean, capacity: boolean) {
   const high = Math.max(0, ...values)
@@ -46,17 +31,65 @@ function segments(points: Point[], step: number, coords: (Coordinate | null)[]) 
   return groups
 }
 
-type ChartProps = {
-  chart: Chart; points: Point[]; step: number; peak: boolean; expanded: boolean; expand: () => void
-  cursor?: number; hover: (index?: number) => void; pin: (index?: number) => void; pinned: boolean
-  stats: Snapshot['summary']; inspect: (time: number) => void
+function Trace({ data, line }: { data: Snapshot; line: Series }) {
+  const { points, step } = data
+  const values = points.map(p => p.avg[line.key])
+  const valid = values.filter(n => n !== null)
+  if (valid.length < 2) return <>—</>
+  const high = Math.max(...valid), low = Math.min(...valid)
+  const start = points[0].time, span = points.at(-1)!.time - start
+  const groups = segments(points, step, values.map((value, i) => value === null ? null : {
+    x: 100 * (points[i].time - start) / span,
+    y: high === low ? 12 : 22 - (value - low) / (high - low) * 20,
+  }))
+  return <svg className="ops-trace" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
+    {groups.map((group, i) => group.length === 1 ?
+      <circle key={i} cx={group[0].x} cy={group[0].y} r="1.6" fill={line.color} /> :
+      <polyline key={i} points={group.map(p => p.x + ',' + p.y).join(' ')}
+        stroke={line.color} strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" fill="none" />)}
+  </svg>
 }
 
-export function ResourceChart({ chart, points, step, peak, expanded, expand, cursor, hover, pin, pinned, stats, inspect }: ChartProps) {
+export function ResourceStats({ data, chart, inspect }: {
+  data: Snapshot; chart?: Chart; inspect: (time: number, chart: Chart) => void
+}) {
+  const { latest, summary } = data
+  return <div className="ops-stats" role="table" aria-label="时段统计">
+    <div role="row">
+      {['指标', data.step > 5000 ? '均值趋势' : '采样趋势', '最新值', '时段均值', '时段峰值', '峰值时间'].map(name =>
+        <span key={name} role="columnheader">{name}</span>)}
+    </div>
+    {(chart ? [chart] : charts).map(item => item.lines.map(line => {
+      const { key, label, color, name } = line
+      const at = summary.peakAt[key]
+      const rate = !!item.rate
+      const dated = data.step >= 3600000 || at != null && monthDay(at) !== monthDay(latest.time)
+      return <div key={key} role="row">
+        <strong role="rowheader"><i style={{ background: color }} />{name}</strong>
+        <span role="cell"><Trace data={data} line={line} /></span>
+        <span role="cell" data-label="最新值">{format(latest.values[key], rate)}</span>
+        <span role="cell" data-label="时段均值">{format(summary.avg[key], rate)}</span>
+        <span role="cell" data-label="时段峰值" data-high={!rate && (summary.peak[key] ?? 0) >= 90}>{format(summary.peak[key], rate)}</span>
+        <span role="cell">{at == null ? '—' :
+          <button className="link" aria-label={'定位' + label + '峰值'} title={'定位' + name + '峰值 · ' + stamp(at)}
+            onClick={() => inspect(at, item)}><LocateFixed size={14} />{dated && monthDay(at) + ' '}{clock(at)}</button>}</span>
+      </div>
+    }))}
+  </div>
+}
+
+type ChartProps = {
+  chart: Chart; data: Snapshot; peak: boolean; expanded: boolean; expand: () => void
+  cursor?: number; hover: (index?: number) => void; pin: (index?: number) => void; pinned: boolean
+  inspect: (time: number) => void
+}
+
+export function ResourceChart({ chart, data, peak, expanded, expand, cursor, hover, pin, pinned, inspect }: ChartProps) {
   const [hidden, hide] = useState<Metric>()
   const id = useId()
+  const { points, step } = data
   const { title, lines, rate = false } = chart
-  const readings = points.map(p => peak && p.peak ? p.peak : p.avg)
+  const readings = points.map(p => reading(p, peak))
   const active = lines.filter(line => line.key !== hidden)
   const values = readings.flatMap(p => active.map(line => p[line.key])).filter(n => n !== null)
   const { low, top, scale, unit } = axis(values, rate, lines[0].key === 'memory')
@@ -66,8 +99,13 @@ export function ResourceChart({ chart, points, step, peak, expanded, expand, cur
   const x = (i: number) => span ? 100 * (points[i].time - first) / span : 100
   const y = (value: number) => 100 * (top - value) / (top - low)
   const at = x(index)
-  const endTime = points[index].time
-  const time = step === 5000 ? clock(endTime) : clock(Math.floor(endTime / step) * step) + ' 至 ' + clock(endTime)
+  const time = pointTime(points[index], step)
+  const dated = step >= 3600000
+  function tick(time: number) {
+    if (!dated) return clock(time).slice(0, span >= 3600000 ? 5 : 8)
+    return span >= 4 * 86400000 ? monthDay(time) : monthDay(time) + ' ' + clock(time).slice(0, 5)
+  }
+  const collecting = data.count < (rate ? 3 : 2)
   const summary = active.map(({ label, key }) => label + ' ' + format(readings[index][key], rate)).join('，')
   function nearest(event: PointerEvent<HTMLDivElement>) {
     const rect = event.currentTarget.getBoundingClientRect()
@@ -81,7 +119,7 @@ export function ResourceChart({ chart, points, step, peak, expanded, expand, cur
       <h3>{title}{rate && !!values.length && <small>{unit}</small>}</h3>
       <div className="ops-legend">
         {lines.map(({ key, label, color }) => <button key={key} aria-pressed={key !== hidden}
-          aria-label={label} title={(key === hidden ? '显示' : '隐藏') + label}
+          aria-label={label} title={(key === hidden ? '显示' : '隐藏') + label + ' · ' + time}
           onClick={() => hide(key === hidden ? undefined : key)}>
           <i style={{ background: color }} />{label}
           <strong>{format(readings[index][key], rate)}</strong>
@@ -89,7 +127,7 @@ export function ResourceChart({ chart, points, step, peak, expanded, expand, cur
       </div>
       <IconButton icon={expanded ? Minimize2 : Maximize2} name={(expanded ? '还原' : '放大') + title} onClick={expand} />
     </div>
-    {values.length ? <div className="ops-plot" role="slider" tabIndex={0} aria-label={title + '采样时间'}
+    {values.length ? <div className="ops-plot" data-dated={dated} role="slider" tabIndex={0} aria-label={title + '采样时间'}
       aria-valuemin={0} aria-valuemax={end} aria-valuenow={index} aria-valuetext={time + '，' + summary}
       onPointerMove={e => { if (e.pointerType === 'mouse' && !pinned) hover(nearest(e)) }}
       onPointerLeave={() => hover()}
@@ -116,13 +154,13 @@ export function ResourceChart({ chart, points, step, peak, expanded, expand, cur
         return <div key={key} className="ops-series" style={{ color }}>
           <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
             <defs><linearGradient id={gradient} x1="0" x2="0" y1="0" y2="1">
-              <stop stopColor={color} stopOpacity=".15" /><stop offset="1" stopColor={color} stopOpacity=".01" />
+              <stop stopColor={color} stopOpacity=".17" /><stop offset="1" stopColor={color} stopOpacity=".015" />
             </linearGradient></defs>
             {groups.map((group, i) => {
               const path = 'M' + group.map(p => (p.x * 10).toFixed(2) + ',' + p.y.toFixed(2)).join(' L')
               return <g key={i}>
                 <path d={path + ' V100 H' + group[0].x * 10 + ' Z'} fill={'url(#' + gradient + ')'} />
-                <path d={path} fill="none" vectorEffect="non-scaling-stroke" stroke={color} strokeLinejoin="round" />
+                <path d={path} fill="none" vectorEffect="non-scaling-stroke" stroke={color} strokeWidth={2} strokeLinejoin="round" />
               </g>
             })}
           </svg>
@@ -131,24 +169,17 @@ export function ResourceChart({ chart, points, step, peak, expanded, expand, cur
           {dot && <i style={{ left: dot.x + '%', top: dot.y + '%' }} />}
         </div>
       })}
-      {cursor !== undefined ? <div className="ops-cursor" style={{ left: at + '%' }}>
-        <time style={{ transform: 'translateX(-' + at + '%)' }}>{time}</time>
-      </div> : (span ? [0, 25, 50, 75, 100] : [100]).map(t =>
-        <time key={t} style={{ left: t + '%', transform: 'translateX(-' + t + '%)' }}>
-          {clock(first + span * t / 100).slice(0, span >= 3600000 ? 5 : 8)}
+      {(span ? [0, 25, 50, 75, 100] : [100]).map(t =>
+        <time key={t} style={{ left: t + '%', transform: 'translateX(-' + t + '%)' }}
+          hidden={cursor !== undefined && Math.abs(at - t) < (step === 5000 ? 33 : 56)}>
+          {tick(first + span * t / 100)}
         </time>)}
-    </div> : <div className="ops-missing">{points.length === 1 && step === 5000 ? '正在采集' : '暂无可用指标'}</div>}
-    {expanded && stats && <div className="ops-stats">
-      <span>指标</span><span>时段均值</span><span>时段峰值</span><span>峰值时间</span>
-      {lines.map(({ key, label }) => {
-        const at = stats.peakAt[key]
-        return <div key={key}>
-          <span>{label}</span><span>{format(stats.avg[key], rate)}</span><span>{format(stats.peak[key], rate)}</span>
-          {at === null ? <span>—</span> :
-            <button className="link" aria-label={'定位' + label + '峰值'} title={'定位' + label + '峰值'}
-              onClick={() => { hide(undefined); inspect(at) }}><LocateFixed size={14} />{clock(at)}</button>}
-        </div>
-      })}
+      {cursor !== undefined && <div className="ops-cursor" style={{ left: at + '%' }}>
+        <time style={{ transform: 'translateX(-' + at + '%)' }}>{time}</time>
+      </div>}
+    </div> : <div className="ops-missing">
+      {collecting ? <><Activity size={23} />等待下一次采样</> : <><ChartNoAxesColumn size={23} />暂无可用指标</>}
     </div>}
+    {expanded && <ResourceStats data={data} chart={chart} inspect={at => { hide(undefined); inspect(at) }} />}
   </section>
 }

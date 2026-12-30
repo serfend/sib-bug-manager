@@ -3,11 +3,14 @@ import { readFile, statfs } from 'node:fs/promises'
 import { resolve, parse } from 'node:path'
 import { check } from '../workspace/workspace-rules.mjs'
 import { createIoReader } from './io.mjs'
+import { createHistory, hour, metrics } from './history.mjs'
 
 const interval = 5000
 const day = 86400000
-const periods = new Map([['5', interval], ['15', interval], ['60', 20000], ['360', 120000], ['1440', 480000]])
-const keys = ['cpu', 'service', 'memory', 'disk', 'read', 'write', 'receive', 'send']
+const periods = new Map([
+  ['5', interval], ['15', interval], ['60', 20000], ['360', 120000], ['1440', 480000],
+  ['10080', hour], ['21600', 2 * hour], ['129600', 12 * hour],
+])
 const round = n => Math.round(n * 100) / 100
 const percent = (used, total) => total > 0 && used >= 0 ? Math.min(100, round(100 * used / total)) : null
 
@@ -51,7 +54,7 @@ async function freeMemory() {
 
 export function statistics(samples, start = 0, end = samples.length) {
   const avg = {}, peak = {}, peakAt = {}
-  for (const key of keys) {
+  for (const key of metrics) {
     let sum = 0, count = 0, max = null, time = null
     for (let j = start; j < end; j++) {
       const value = samples[j].values[key]
@@ -77,12 +80,12 @@ export function aggregate(samples, step) {
     const start = i, end = (Math.floor(samples[i].time / step) + 1) * step
     while (i < samples.length && samples[i].time < end) i++
     const { avg, peak } = statistics(samples, start, i)
-    points.push({ time: samples[i - 1].time, avg, peak })
+    points.push({ from: samples[start].time, time: samples[i - 1].time, avg, peak })
   }
   return points
 }
 
-export function createResourceMonitor(directory) {
+export function createResourceMonitor(directory, storage) {
   const controller = new AbortController()
   const io = createIoReader(controller.signal)
   const root = resolve(directory)
@@ -91,6 +94,7 @@ export function createResourceMonitor(directory) {
     arch: os.arch(), volume: process.platform === 'win32' ? parse(root).root.slice(0, 2) : '',
   }
   const samples = [], cache = new Map()
+  const history = createHistory(storage)
   let latest, lastCpu, pending
   async function collect() {
     const current = cpuTimes()
@@ -115,6 +119,7 @@ export function createResourceMonitor(directory) {
     // A clock correction must not leave future samples on a backwards time axis.
     if (time <= samples.at(-1)?.time) samples.length = 0
     samples.push({ time, values })
+    history.append({ time, values })
     while (samples.length > day / interval + 1 || samples[0].time < time - day) samples.shift()
     cache.clear()
   }
@@ -131,17 +136,26 @@ export function createResourceMonitor(directory) {
       if (!latest) await sample()
       check(latest && Date.now() - latest.time < interval * 3, '暂时无法获取服务主机指标', 503)
       if (!cache.has(minutes)) {
-        const since = latest.time - Number(minutes) * 60000
-        const recent = samples.filter(sample => sample.time >= since)
-        cache.set(minutes, {
-          host, latest, step, points: aggregate(recent, step), count: recent.length, summary: statistics(recent),
-        })
+        if (step >= hour) {
+          const time = latest.time
+          const series = await history.series(time, Number(minutes), step)
+            .catch(() => check(false, '暂时无法获取主机历史指标', 503))
+          if (time !== latest.time) return this.snapshot({ minutes })
+          cache.set(minutes, { host, latest, step, ...series })
+        } else {
+          const since = latest.time - Number(minutes) * 60000
+          const recent = samples.filter(sample => sample.time >= since)
+          cache.set(minutes, {
+            host, latest, step, points: aggregate(recent, step), count: recent.length, summary: statistics(recent),
+          })
+        }
       }
       return cache.get(minutes)
     },
     close() {
       clearInterval(timer)
       controller.abort()
+      return history.close()
     },
   }
 }

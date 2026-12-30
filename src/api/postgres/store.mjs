@@ -13,6 +13,7 @@ import { eventTransport, founder, members, projects, requireSession, roleCatalog
 import { postgresAccounts } from './accounts.mjs'
 import { postgresMail } from './mail.mjs'
 import { postgresLogs } from '../logs/storage.mjs'
+import { postgresHistory } from '../monitor/history.mjs'
 import { postgresSharedViews } from './shared-views.mjs'
 import { postgresTools } from './team-tools.mjs'
 import { postgresChat } from './chat.mjs'
@@ -199,6 +200,7 @@ export async function openTeamPostgres(url) {
       accounts: postgresAccounts(db),
       mail: postgresMail(db),
       logs: postgresLogs(db),
+      resourceHistory: postgresHistory(db),
       sharedViews: postgresSharedViews(db),
       teamTools: postgresTools(db),
       chat: postgresChat(db),

@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { apiFetch } from '../../core/api'
 
 export type Metric = 'cpu' | 'service' | 'memory' | 'disk' | 'receive' | 'send' | 'read' | 'write'
 export type Values = Record<Metric, number | null>
-export type Point = { time: number; avg: Values; peak?: Values }
+export type Point = { from?: number; time: number; avg: Values; peak?: Values }
 export type Snapshot = {
   host: { platform: string; arch: string; volume: string }
   latest: {
@@ -20,9 +20,13 @@ export function useMonitor(actor: number, minutes: number, paused: boolean) {
   const [result, setResult] = useState<{ data: Snapshot; actor: number; minutes: number }>()
   const [error, report] = useState('')
   const [loading, setLoading] = useState(true)
+  const pending = useRef<AbortController>(null)
+  const data = result?.actor === actor ? result.data : undefined
+  const switching = result?.minutes !== minutes
   function refresh() { setRevision(n => n + 1) }
   useEffect(() => {
     const controller = new AbortController()
+    pending.current = controller
     const { signal } = controller
     async function load() {
       setLoading(true)
@@ -46,12 +50,20 @@ export function useMonitor(actor: number, minutes: number, paused: boolean) {
       } catch {
         if (!signal.aborted) report('暂时无法获取服务主机指标')
       } finally {
+        if (pending.current === controller) pending.current = null
         if (!signal.aborted) setLoading(false)
       }
     }
     void load()
     return () => controller.abort()
   }, [actor, minutes, revision])
+  // Freeze the current sample even if a poll is already in flight. Manual reloads still work.
+  useEffect(() => {
+    if (paused && data && !switching && pending.current) {
+      pending.current.abort()
+      setLoading(false)
+    }
+  }, [paused, data, switching])
   useEffect(() => {
     if (paused || loading || error && !result) return
     function onVisibility() { if (!document.hidden) refresh() }
@@ -62,8 +74,7 @@ export function useMonitor(actor: number, minutes: number, paused: boolean) {
       document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [paused, loading, error, result])
-  const data = result?.actor === actor ? result.data : undefined
-  return { data, loading, error, refresh, switching: result?.minutes !== minutes }
+  return { data, loading, error, refresh, switching }
 }
 
 export const clock = (time: number) => new Date(time).toTimeString().slice(0, 8)
