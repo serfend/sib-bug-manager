@@ -26,6 +26,7 @@ import { modelLabel, ProductModelInput } from './product-model'
 import { SampleChangeDetails, SampleChangeFields, sampleChangeSummary, sampleContentMissing } from './sample-change'
 import { canDiscard, usePageGuard, useSubmission, type DraftStatus } from '../../core/draft-guard'
 import './gsx-fields.css'
+import './editor.css'
 
 const defaults: Draft = {
   title: '',
@@ -397,96 +398,102 @@ export function Editor({
           {overQuota && <div role="alert" className="step-file-error">缺陷附件合计最多 10 份、20 MB，请减少选择。</div>}
         </section>
       )}
-      <label className="field">
-        缺陷标题 <em aria-hidden="true">*</em>
-        <input
-          autoFocus
-          required
-          aria-label="缺陷标题"
-          disabled={saving}
-          maxLength={gsx ? 255 : 120}
-          placeholder="简要描述遇到的问题"
-          value={draft.title}
-          onChange={(e) => set({ ...draft, title: e.target.value })}
-        />
-      </label>
-      {matches.length > 0 && (
-        <div className="matches">
-          <small>可能重复的缺陷</small>
-          {matches.map((i) => (
-            <a key={i.id} href={'#' + i.id} target="_blank" rel="noreferrer">
-              {issueKey(i.id)}　{i.title}
-              <ChevronRight size={14} />
-            </a>
-          ))}
-        </div>
-      )}
-      <label className="field">
-        缺陷描述{gsx && <em aria-hidden="true"> *</em>}
-        <textarea
-          rows={5}
-          required={gsx}
-          aria-label="缺陷描述"
-          disabled={saving}
-          value={draft.description}
-          maxLength={5000}
-          onChange={(e) => set({ ...draft, description: e.target.value })}
-          placeholder={'复现步骤\n实际结果\n预期结果'}
-        />
-      </label>
-      {evidence && <DefectLongField name="steps" value={draft} disabled={saving}
-        patch={(next) => set({ ...draft, ...next })} />}
-      <fieldset
-        className="form-grid"
-        disabled={saving}
-        style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}
-      >
-        {(['priority', 'owner', 'module', 'version', 'environment'] as const).map((k) => (
-          <div className="field" key={k}>
-            {fields[k]}{gsx && (k === 'owner' || k === 'priority') && <em aria-hidden="true"> *</em>}
-            <Picker
-              field={k}
-              value={draft[k]}
-              ownerRequired={latest?.state === 1}
-              onChange={(v) => !saving && set({ ...draft, [k]: v })}
-            />
-          </div>
-        ))}
-        <ProductModelInput
-          value={draft.productModel ?? ''}
-          error={modelError}
-          onChange={(productModel) => set({ ...draft, productModel })}
-        />
-      </fieldset>
-      <DefectEditor value={draft} disabled={saving} linkError={linkError} inlineSteps={!!evidence}
-        patch={(next) => set({ ...draft, ...next })} />
-      <SampleChangeFields
-        value={draft.sampleChange}
-        disabled={saving}
-        onChange={(sampleChange) => set({ ...draft, sampleChange })}
-      />
-      <div className="field">
-        标签
-        <div className="tags">
-          {tags.map((t, i) => (
-            <button
-              key={t}
+      <div className="issue-compose">
+        <div className="issue-description">
+          <label className="field">
+            缺陷标题 <em aria-hidden="true">*</em>
+            <input
+              autoFocus
+              required
+              aria-label="缺陷标题"
               disabled={saving}
-              className={draft.tags.includes(i) ? 'active' : ''}
-              onClick={() =>
-                set({
-                  ...draft,
-                  tags: draft.tags.includes(i) ? draft.tags.filter((id) => id !== i) : [...draft.tags, i],
-                })
-              }
-            >
-              {display('tag', i)}
-              {draft.tags.includes(i) && <Check size={13} />}
-            </button>
-          ))}
+              maxLength={gsx ? 255 : 120}
+              placeholder="简要描述遇到的问题"
+              value={draft.title}
+              onChange={(e) => set({ ...draft, title: e.target.value })}
+            />
+          </label>
+          {matches.length > 0 && (
+            <div className="matches">
+              <small>可能重复的缺陷</small>
+              {matches.map((i) => (
+                <a key={i.id} href={'#' + i.id} target="_blank" rel="noreferrer">
+                  {issueKey(i.id)}　{i.title}
+                  <ChevronRight size={14} />
+                </a>
+              ))}
+            </div>
+          )}
+          <label className="field">
+            缺陷描述{gsx && <em aria-hidden="true"> *</em>}
+            <textarea
+              rows={5}
+              required={gsx}
+              aria-label="缺陷描述"
+              disabled={saving}
+              value={draft.description}
+              maxLength={5000}
+              onChange={(e) => set({ ...draft, description: e.target.value })}
+              placeholder={'复现步骤\n实际结果\n预期结果'}
+            />
+          </label>
+          {evidence && <DefectLongField name="steps" value={draft} disabled={saving}
+            patch={(next) => set({ ...draft, ...next })} />}
+          <div className="field">
+            标签
+            <div className="tags">
+              {tags.map((t, i) => (
+                <button
+                  key={t}
+                  disabled={saving}
+                  className={draft.tags.includes(i) ? 'active' : ''}
+                  onClick={() =>
+                    set({
+                      ...draft,
+                      tags: draft.tags.includes(i) ? draft.tags.filter((id) => id !== i) : [...draft.tags, i],
+                    })
+                  }
+                >
+                  {display('tag', i)}
+                  {draft.tags.includes(i) && <Check size={13} />}
+                </button>
+              ))}
+            </div>
+          </div>
+          {!existing && <AttachmentPicker queue={queue} disabled={saving} stored={selectedFiles} />}
+        </div>
+        <div className="issue-attributes">
+          <fieldset
+            className="form-grid"
+            disabled={saving}
+            style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}
+          >
+            {(['priority', 'owner', 'module', 'version', 'environment'] as const).map((k) => (
+              <div className="field" key={k}>
+                {fields[k]}{gsx && (k === 'owner' || k === 'priority') && <em aria-hidden="true"> *</em>}
+                <Picker
+                  field={k}
+                  value={draft[k]}
+                  ownerRequired={latest?.state === 1}
+                  onChange={(v) => !saving && set({ ...draft, [k]: v })}
+                />
+              </div>
+            ))}
+            <ProductModelInput
+              value={draft.productModel ?? ''}
+              error={modelError}
+              onChange={(productModel) => set({ ...draft, productModel })}
+            />
+          </fieldset>
+          <DefectEditor value={draft} disabled={saving} linkError={linkError} inlineSteps={!!evidence}
+            patch={(next) => set({ ...draft, ...next })} />
+          <SampleChangeFields
+            value={draft.sampleChange}
+            disabled={saving}
+            onChange={(sampleChange) => set({ ...draft, sampleChange })}
+          />
         </div>
       </div>
-      {!existing && <AttachmentPicker queue={queue} disabled={saving} stored={selectedFiles} />}
     </Modal>
   )
 }
