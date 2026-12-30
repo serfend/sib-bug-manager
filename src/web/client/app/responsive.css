@@ -255,16 +255,30 @@
     display: none;
   }
   aside {
-    display: none;
     position: fixed;
     inset: 0 auto 0 0;
-    width: 228px;
+    width: min(282px, 85%);
     z-index: 28;
+    visibility: hidden;
+    transform: translateX(-100%);
+    transition: transform var(--slide) var(--ease-move), visibility var(--slide);
   }
-  .show-nav aside,
-  .show-nav .scrim {
-    display: flex;
+  .show-nav aside {
+    visibility: visible;
+    transform: none;
+    box-shadow: 12px 0 44px #15223b1a;
   }
+  .app .scrim {
+    display: block;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity var(--enter) ease, visibility var(--enter);
+  }
+  .app.show-nav .scrim {
+    visibility: visible;
+    opacity: 1;
+  }
+  .app:not(.show-nav) :is(aside, .scrim) { pointer-events: none; }
   .mobile {
     display: inline-flex;
     margin-left: -8px;

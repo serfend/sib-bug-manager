@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Bell,
   ArrowLeft,
@@ -51,7 +51,7 @@ import { ViewShortcuts } from '../features/issues/view-controls'
 import { useDesktop } from '../features/notifications/desktop'
 import type { Message } from '../features/notifications/message-center'
 import { relevance } from '../features/notifications/notifications.mjs'
-import { IconButton, Popup, MenuItem } from '../ui/controls'
+import { IconButton, Popup, MenuItem, useLayer } from '../ui/controls'
 import { Avatar } from '../ui/people'
 import { ProjectPages } from './project-pages'
 import type { ReleasePosition } from '../features/release/quality-check'
@@ -123,7 +123,22 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   const [mobile, expand] = useState(false)
   const [alert, setAlert] = useState('')
   const timer = useRef(0)
+  const sidebar = useRef<HTMLElement>(null)
+  const menu = useRef<HTMLButtonElement>(null)
+  const reopen = useRef<HTMLButtonElement>(null)
   const main = useRef<HTMLElement>(null)
+  useLayer(sidebar, mobile, () => expand(false), menu, false)
+  useEffect(() => {
+    const narrow = matchMedia('(max-width: 920px)')
+    const reset = () => expand(false)
+    narrow.addEventListener('change', reset)
+    return () => {
+      narrow.removeEventListener('change', reset)
+    }
+  }, [])
+  useLayoutEffect(() => {
+    if (collapsed) reopen.current?.focus({ preventScroll: true })
+  }, [collapsed])
   const canLeaveDialog = useRef<(() => boolean) | null>(null)
   const pendingLink = useRef(Number(location.hash.slice(1)))
   const [now, tick] = useState(Date.now)
@@ -197,15 +212,10 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       const target = owner && owner !== project.id ? destination(owner, pages[1]) : screen
       write({ screen: target, selected: id || undefined }, false, true)
     }
-    const escape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') expand(false)
-    }
     const interval = setInterval(() => tick(Date.now()), 30000)
     addEventListener('hashchange', checkHash)
-    addEventListener('keydown', escape)
     return () => {
       removeEventListener('hashchange', checkHash)
-      removeEventListener('keydown', escape)
       clearInterval(interval)
     }
   }, [data.projects, data.issues, visit])
@@ -341,8 +351,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   return (
     <Context.Provider value={context}>
       <div className={'app' + (collapsed ? ' compact' : '') + (mobile ? ' show-nav' : '')}>
-        {mobile && <div className="scrim" onClick={() => expand(false)} />}
-        <aside>
+        <div className="scrim" onClick={() => expand(false)} />
+        <aside ref={sidebar} id="workspace-nav" aria-label="工作区导航">
           <div className="brand">
             <img src="/sib.svg" width="34" height="34" alt="" />
             <strong>SibTrack</strong>
@@ -490,13 +500,18 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
             )}
           </Popup>
         </aside>
-        <div className="stage">
+        <div className="stage" inert={mobile}>
           <header className="topbar">
-            <button className="mobile icon-btn" aria-label="展开导航" onClick={() => expand(true)}>
+            <button ref={menu} className="mobile icon-btn" aria-label="展开导航" aria-controls="workspace-nav"
+              aria-expanded={mobile} onClick={() => expand(true)}>
               <Menu size={20} />
             </button>
             {collapsed && (
-              <button className="desktop icon-btn" aria-label="展开侧栏" onClick={() => collapse(false)}>
+              <button ref={reopen} className="desktop icon-btn" aria-label="展开侧栏" aria-controls="workspace-nav"
+                onClick={() => {
+                  collapse(false)
+                  requestAnimationFrame(() => sidebar.current?.querySelector<HTMLElement>('.brand button')?.focus())
+                }}>
                 <PanelLeftOpen size={18} />
               </button>
             )}
@@ -549,7 +564,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
           </header>
           <UpdateNotice />
           <BrowseMemory.Provider value={screen.memory}>
-          <main ref={main}>
+          <main key={screen.id} ref={main}>
             {page === myWork ? <Today key={screen.id} rows={rows} jump={jump} active={!current} memory={workMemory.get(screen)} /> :
               page === userManagement && isAdmin(user) ? (
                 <Suspense fallback={<div role="status" className="empty">正在加载用户管理…</div>}>

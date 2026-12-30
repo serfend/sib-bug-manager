@@ -71,11 +71,12 @@ function outsidePress(e: PointerEvent) {
   }
 }
 
-function useLayer(
+export function useLayer(
   ref: RefObject<HTMLElement | null>,
   shown: boolean,
   close: () => void,
   trigger?: RefObject<HTMLButtonElement | null>,
+  popup = !!trigger,
 ) {
   // Capture before React runs autoFocus. A menu item may unmount as it opens a dialog.
   const [origin] = useState(() =>
@@ -89,7 +90,7 @@ function useLayer(
     const root = ref.current
     if (!shown || !root) return
     const opener = trigger?.current ?? (origin?.active?.isConnected ? origin.active : origin?.fallback ?? null)
-    const layer = { root, opener, popup: !!trigger, close: () => dismiss.current() }
+    const layer = { root, opener, popup, close: () => dismiss.current() }
     layers.push(layer)
     if (layers.length === 1) {
       document.addEventListener('keydown', layerKey, true)
@@ -100,7 +101,7 @@ function useLayer(
       if (layers.at(-1) !== layer || root.contains(document.activeElement)) return
       const stops = tabStops(root)
       let initial = stops[0] ?? root
-      if (!trigger) {
+      if (!popup) {
         initial =
           stops.find((el) => el.matches('.dialog-body :is(input, textarea, select)')) ??
           root.querySelector<HTMLElement>(':scope > header > button') ??
@@ -118,11 +119,13 @@ function useLayer(
       }
       // Let unmounts, explicit focus (e.g. mentions) and the next dialog settle first.
       queueMicrotask(() => {
-        if (document.activeElement === document.body && opener instanceof HTMLElement && opener.isConnected)
+        // A sliding sidebar stays mounted while it leaves the viewport.
+        if ((document.activeElement === document.body || root.contains(document.activeElement)) &&
+            opener instanceof HTMLElement && opener.isConnected)
           opener.focus({ preventScroll: true })
       })
     }
-  }, [ref, shown, origin, trigger])
+  }, [ref, shown, origin, trigger, popup])
 }
 
 // Move only the marker, never the buttons. Read both positions in the *current*

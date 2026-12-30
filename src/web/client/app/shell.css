@@ -97,9 +97,19 @@ nav button:hover,
   background: #edf1f7;
 }
 nav button.active {
+  position: relative;
   background: #e6eeff;
   color: #245bed;
   font-weight: 600;
+}
+nav button.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  width: 3px;
+  height: 48%;
+  border-radius: 0 3px 3px 0;
+  background: currentColor;
 }
 nav .active svg {
   color: inherit;
@@ -259,8 +269,13 @@ nav .tag-link {
   display: none;
 }
 @media (min-width: 921px) {
+  aside {
+    transition: margin-left var(--slide) var(--ease-move), visibility var(--slide);
+  }
   .compact aside {
-    display: none;
+    margin-left: calc(-1 * var(--side));
+    visibility: hidden;
+    pointer-events: none;
   }
 }
 
