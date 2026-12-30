@@ -92,7 +92,7 @@ function MemberPicker({ accounts, selection, select, onPick }: Selection & { onP
     <div className="permission-people">
       {matches.map((m) => <button key={m.id} aria-pressed={id === m.id} ref={id === m.id ? active : undefined}
         aria-label={'查看 ' + m.name + ' 的权限'} onClick={() => { select({ ...selection, id: m.id }); onPick() }}>
-        <UserIdentity member={m} account={accounts.get(m.id)} size={32} />
+        <UserIdentity member={m} account={accounts.get(m.id)} size={32} picker />
         {accounts.get(m.id)?.disabled ? <LoginStatus disabled /> : <Level role={m.role} />}
       </button>)}
       {!matches.length && <div className="empty" role="status">没有匹配的用户

@@ -263,9 +263,7 @@ export default function UserManagement({ rows, refresh }: { rows: Issue[]; refre
         const open = assignments.get(m.id)?.length ?? 0
         return <div role="row" key={m.id}>
           <div role="cell" className="user-info">
-            <button onClick={() => inspect(m.id)} aria-label={'查看用户 ' + m.name}>
-              <UserIdentity member={m} account={account} />
-            </button>
+            <UserIdentity member={m} account={account} inspect={() => inspect(m.id)} />
           </div>
           <div role="cell" className="user-role">{m.role}<Level role={m.role} /></div>
           <div role="cell" className="user-scope">

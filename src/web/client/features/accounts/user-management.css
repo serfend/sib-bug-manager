@@ -89,11 +89,12 @@
 .user-table [role=columnheader]:last-child,
 .user-table:not(.pending-list) [role=columnheader]:nth-child(4),
 .user-count { text-align: center; }
-.user-info button, .user-identity {
+.user-info button.grow, .user-identity {
   width: 100%;
   min-width: 0;
   text-align: left;
 }
+.user-info button.grow { gap: 11px; }
 .user-identity.access-row {
   padding: 0;
   gap: 11px;
