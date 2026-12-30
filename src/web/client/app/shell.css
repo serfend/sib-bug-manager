@@ -229,6 +229,10 @@ nav .tag-link {
 .group > * {
   border: 2px solid white;
   margin-left: -6px;
+  transition: translate var(--enter) var(--ease-out);
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .group .avatar:hover { translate: 0 -2px; z-index: 1; }
 }
 .group span {
   width: 30px;

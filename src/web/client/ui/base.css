@@ -231,7 +231,13 @@ hr {
   white-space: nowrap;
   font-weight: 400;
 }
-.person .avatar.initials {
+.avatar.initials[data-tone='0'] { color: #2e60bb; background: #e7efff; }
+.avatar.initials[data-tone='1'] { color: #14765c; background: #dff6ed; }
+.avatar.initials[data-tone='2'] { color: #8152bc; background: #f0e9ff; }
+.avatar.initials[data-tone='3'] { color: #a24d21; background: #ffeadc; }
+.avatar.initials[data-tone='4'] { color: #116d88; background: #dff4fa; }
+.person .avatar { font-size: 12px; }
+.person .avatar.initials:not([data-tone]) {
   background: transparent;
   color: #a2adbd;
 }
