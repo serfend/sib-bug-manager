@@ -138,6 +138,56 @@ test('admin edits and tests saved scenario templates without losing drafts or ch
   await fits(dialog)
 })
 
+test('rich mail editor previews Markdown and HTML, preserves the source and restores the saved format', async ({ page }) => {
+  const settings = { ...configured, policies: structuredClone(defaultPolicies) }
+  const dialog = await start(page, settings)
+  await page.route('**/team/api/admin/mail', route => {
+    if (route.request().method() === 'POST') settings.policies = route.request().postDataJSON().policies
+    return route.fulfill({ json: settings })
+  })
+  await button(page, '缺陷指派').click()
+  await button(page, 'Markdown').click()
+  const body = dialog.getByLabel('邮件正文', { exact: true })
+  const preview = dialog.frameLocator('iframe[title="邮件正文预览"]')
+  await body.fill('## 缺陷 {{缺陷编号}}\n\n待处理')
+  await body.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(el.value.length - 3, el.value.length))
+  await button(page, '加粗').click()
+  const source = '## 缺陷 {{缺陷编号}}\n\n**待处理**'
+  await expect(body).toHaveValue(source)
+  await expect(preview.locator('h2')).toHaveText('缺陷 SIB-42')
+  await expect(preview.locator('strong')).toHaveText('待处理')
+  await button(page, '纯文本副本').click()
+  await expect(dialog.locator('.mail-copy')).toContainText('待处理')
+  await expect(dialog.locator('.mail-copy')).not.toContainText('**')
+  await button(page, 'HTML').click()
+  await expect(body).toHaveValue(source)
+  await body.fill('<p><b>{{发件人}}</b> 指派 {{缺陷编号}}</p><img src="https://example.org/pixel">')
+  await expect(preview.locator('p')).toHaveText('SibTrack 指派 SIB-42')
+  await expect(preview.locator('img')).toHaveCount(0)
+  await expect(dialog.locator('iframe')).toHaveAttribute('sandbox', '')
+  await button(page, '登录验证码').click()
+  await button(page, 'Markdown').click()
+  await dialog.getByLabel('邮件签名（选填）').fill('**{{发件人}}** 安全中心')
+  await expect(preview.locator('body')).toContainText('000000')
+  await expect(preview.locator('strong')).toHaveText('SibTrack')
+  await button(page, '保存配置').click()
+  await expect(dialog.getByRole('status')).toContainText('已保存')
+  expect(settings.policies.login.format).toBe('markdown')
+  expect(settings.policies.assigned.format).toBe('html')
+  await button(page, '完成').click()
+  await button(page, '系统邮箱').click()
+  await button(page, '缺陷指派').click()
+  await expect(button(page, 'HTML')).toHaveAttribute('aria-pressed', 'true')
+  await expect(preview.locator('b')).toHaveText('SibTrack')
+  for (const width of [320, 375, 800, 860, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 800 })
+    await fits(dialog)
+  }
+  await button(page, '恢复默认模板').click()
+  await expect(button(page, '纯文本')).toHaveAttribute('aria-pressed', 'true')
+  await expect(body).toHaveValue(defaultPolicies.assigned.body)
+})
+
 test('mobile administrators can prepare templates before configuring SMTP', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 })
   const dialog = await start(page, { ...server, policies: defaultPolicies })

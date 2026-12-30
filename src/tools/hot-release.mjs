@@ -3,7 +3,9 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join, relative, resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { buildSync } from 'esbuild'
-import { digest, incompatibilities, magic, readWebPackage, routeDependencies, validVersion, webFile } from '../api/hot-package.mjs'
+import {
+  digest, incompatibilities, magic, readWebPackage, routeDependencies, routePackages, validVersion, webFile,
+} from '../api/hot-package.mjs'
 
 export const hotPackageName = version => 'SibTrack-HotUpdate-' + version + '.sibhot'
 
@@ -78,10 +80,11 @@ export function prepareHotPackage(stage, version, { dist = 'dist', key = signing
   // Only bundled business handlers are replaceable. Never exclude the entire HTTP tree.
   const replaced = new Set(Object.keys(bundle.metafile.inputs).filter(name =>
     name.startsWith('api/http/') && !['api/http/accounts.mjs', 'api/http/event-streams.mjs'].includes(name)))
+  const serverPackages = [...routePackages, 'pg', 'yauzl']
   const metadata = {
     format: 1, version, api: digest(routes),
     server: fingerprint(['api', 'shared', 'deploy/server'], ['web/host.mjs', 'web/packaged.mjs'],
-      [pkg.engines, ...['express', 'pg', 'nodemailer', 'yauzl'].map(name => lock['node_modules/' + name]?.version)], replaced),
+      [pkg.engines, ...serverPackages.map(name => lock['node_modules/' + name]?.version)], replaced),
     desktop: fingerprint(['desktop'], [], [pkg.main, pkg.build, lock['node_modules/electron']?.version]),
   }
   const files = filesIn(dist).filter(name => !['config.js', 'version.json'].includes(name)).map(name => {

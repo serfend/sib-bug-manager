@@ -1,6 +1,8 @@
 import { compileFunction } from 'node:vm'
 import express from 'express'
+import * as marked from 'marked'
 import nodemailer from 'nodemailer'
+import * as parse5 from 'parse5'
 import { routeDependencies } from './hot-package.mjs'
 
 // Only publisher-signed server code reaches this loader. This is not a sandbox.
@@ -8,6 +10,8 @@ import { routeDependencies } from './hot-package.mjs'
 function dependency(name) {
   if (name === 'express') return express
   if (name === 'nodemailer') return nodemailer
+  if (name === 'marked') return marked
+  if (name === 'parse5') return parse5
   if (routeDependencies.has(name)) return process.getBuiltinModule(name)
   throw Error('接口模块依赖不受支持')
 }

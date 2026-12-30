@@ -196,6 +196,29 @@ test('SMTP refuses plaintext delivery when a local server rejects STARTTLS', asy
   assert.deepEqual(commands, ['EHLO', 'STARTTLS'])
 })
 
+test('SMTP sends both alternatives for saved rich templates, including the test disclaimer', async t => {
+  const { storage } = fixture()
+  const envelopes = []
+  t.mock.method(nodemailer, 'createTransport', () => ({
+    sendMail: async data => envelopes.push(data), close() {},
+  }))
+  const mail = createMailService({ storage, key: randomBytes(32) })
+  const policies = structuredClone(defaultPolicies)
+  Object.assign(policies.assigned, { format: 'markdown', body: '**{{缺陷编号}}** 请处理' })
+  await mail.save('admin', { ...input, policies, enabled: true })
+  await mail.test(message.to, 1, 'assigned')
+  await mail.send({ to: message.to, scene: 'assigned', render: context => sampleMail('assigned', context) }, 1)
+  assert.equal(envelopes.length, 2)
+  for (const envelope of envelopes) {
+    assert.match(envelope.html, /<strong>SIB-42<\/strong> 请处理/)
+    assert.match(envelope.text, /^SIB-42 请处理/)
+  }
+  for (const key of ['html', 'text']) {
+    assert.match(envelopes[0][key], /这是场景测试邮件/)
+    assert.doesNotMatch(envelopes[1][key], /这是场景测试邮件/)
+  }
+})
+
 test('per-account secrets are private, bound to identity and endpoint, and survive legacy saves', async () => {
   const { mail, storage, options } = fixture()
   const saved = await mail.save('admin', { ...input, enabled: true, routing })

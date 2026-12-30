@@ -3,8 +3,9 @@ import { gunzipSync } from 'node:zlib'
 
 export const magic = Buffer.from('SibTrack-Web/1\n')
 export const maxUpload = 16 * 1024 * 1024
+export const routePackages = ['express', 'nodemailer', 'marked', 'parse5']
 export const routeDependencies = new Set([
-  'express', 'nodemailer', 'node:crypto', 'node:fs', 'node:path', 'node:stream', 'node:zlib',
+  ...routePackages, 'node:crypto', 'node:fs', 'node:path', 'node:stream', 'node:zlib',
 ])
 export const digest = value => createHash('sha256').update(value).digest('hex')
 export const validDigest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)

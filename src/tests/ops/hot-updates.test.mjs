@@ -148,9 +148,12 @@ test('a signed API revision switches with its web assets, persists, and restores
   const candidate = join(root, 'candidate')
   cpSync(dist, candidate, { recursive: true })
   const entry = join(src, 'api/http/workspace-routes.mjs')
-  writeFileSync(entry, readFileSync(entry, 'utf8').replace('  mountAdminMail(router', `
-    router.get('/api/revision', (req, res) => res.json({ actor: req.sibActor.id }))
-    mountAdminMail(router`))
+  const source = readFileSync(entry, 'utf8').replace('  mountAdminMail(router', `
+    router.get('/api/revision', (req, res) => res.json({
+      actor: req.sibActor.id, preview: mailContent('**Updated**', 'markdown').text,
+    }))
+    mountAdminMail(router`)
+  writeFileSync(entry, `import { mailContent } from '../../shared/mail-content.mjs'\n` + source)
   writeFileSync(join(candidate, 'index.html'), '<script src="/assets/new.js"></script>')
   writeFileSync(join(candidate, 'assets/new.js'), '/* updated */')
   const next = readFileSync(join(root, build(root, '1.0.10', { dist: candidate, key })))
@@ -191,12 +194,13 @@ test('a signed API revision switches with its web assets, persists, and restores
   assert.match(await page(), /base\.js/)
   const result = await apply({ current: base.version, token: review.token })
   assert.equal(result.status, 200, await result.text())
-  assert.deepEqual(await (await endpoint()).json(), { actor: member })
+  const expected = { actor: member, preview: 'Updated' }
+  assert.deepEqual(await (await endpoint()).json(), expected)
   assert.equal((await call('revision', undefined, {})).status, 401)
   assert.match(await page(), /new\.js/)
   await service.close()
   service = await start()
-  assert.deepEqual(await (await endpoint()).json(), { actor: member })
+  assert.deepEqual(await (await endpoint()).json(), expected)
   assert.equal((await call('workspace')).status, 200)
   assert.equal((await call('changes', { kind: 'create', project: 1, fields: { title: 'After update' } })).status, 200)
   const invalid = { version: '1.0.11', routes: 'module.exports = {}', api: digest('module.exports = {}') }

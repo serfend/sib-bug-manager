@@ -34,6 +34,8 @@
 
 `shared/mail-policies.mjs` 统一定义场景、变量白名单、校验和纯文本渲染。业务场景为 `assigned`、`mentioned`、`status`，安全场景为 `verify`、`login`。安全邮件的验证码不参与模板插值。旧配置读取时使用默认策略，策略和 SMTP 共用私有配置与并发版本，不进入成员同步数据。详见[场景策略与模板](../operations/mail.md#场景策略与模板)。
 
+各模板的 `format` 可选 `text`（默认）、`markdown` 或 `html`。`shared/mail-content.mjs` 使用 Marked 解析 Markdown，再用 parse5 对两种富文本解析和重建允许的元素、样式及链接。变量在解析后的文字节点内替换并转义。客户端在隔离的预览框中展示结果；服务端根据保存的源码重新生成 `html` 和 `text`。同通道合并时，纯文本片段会转义后进入 HTML，自动缺陷链接只追加一次。试发说明和验证码固定内容在两个版本中均保留。
+
 `shared/mail-routing.mjs` 定义可选的 `routing`：原 SMTP 字段保留为 `primary`，`primaryEnabled` 控制主账号，`accounts` 保存额外账号，`pools[].members` 只接受不重复的账号 ID，`routes` 按场景、分组（`reminders` 或 `codes`）、`default` 逐级查找。缺省为主账号。老客户端未提交 `routing` 时原值不变。各账号仅在 ID 和 SMTP 目标一致时可沿用自身凭据。部署时请同步更新所有发信实例。
 
 选中通道后，按启用顺序尝试发送。仅在可确认未投递的失败时切换账号；每次回退重新核对配置版本，使用同一验证码和收件地址，按实际发件人重新渲染文案。每次 SMTP 超时上限 15 秒，从首次尝试起 25 秒后不再因 SMTP 故障开启下一次尝试。不记录服务商响应，不对结果不确定的发送重试。

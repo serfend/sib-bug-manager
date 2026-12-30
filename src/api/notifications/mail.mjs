@@ -5,6 +5,7 @@ import nodemailer from 'nodemailer'
 import { httpOrigin } from '../../shared/http.mjs'
 import { hostname, isMailAddress } from '../../shared/mail-address.mjs'
 import { defaultPolicies, sampleMail, scenes, validPolicies } from '../../shared/mail-policies.mjs'
+import { plainHtml } from '../../shared/mail-content.mjs'
 import { activeMembers, defaultRouting, primaryId, routeName, routeTarget, routingError } from '../../shared/mail-routing.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 
@@ -25,7 +26,7 @@ export function mailAvailable(config, scene = 'login') {
  * @typedef {SmtpFields & {credential:string}} Sealed
  * @typedef {MailRouting<NamedAccount & {credential:string}>} StoredRouting
  * @typedef {Settings & { credential: string, routing?: StoredRouting }} Stored
- * @typedef {{ to: string, subject: string, text: string }} Message
+ * @typedef {{ to: string, subject: string, text: string, html?: string }} Message
  * @typedef {Message | {to:string, scene:MailScene, render(context:MailContext):Omit<Message,'to'>}} Outgoing
  * @typedef {{ config(): Stored | undefined | Promise<Stored | undefined>,
  *   saveConfig(session: string, revision: number, next: Stored): void | Promise<unknown> }} Storage
@@ -133,7 +134,7 @@ function canFallback({ code, originalCode, timeoutType, responseCode, command })
 }
 
 /** @param {Settings & {password: string}} config @param {Message} message */
-async function smtp(config, { to, subject, text }) {
+async function smtp(config, { to, subject, text, html }) {
   const { host, port, secure, user, password, from, senderName } = config
   const transport = nodemailer.createTransport({
     host, port, secure, requireTLS: !secure, tls: { rejectUnauthorized: true, minVersion: 'TLSv1.2' },
@@ -143,7 +144,7 @@ async function smtp(config, { to, subject, text }) {
   })
   try {
     await transport.sendMail({
-      from: { name: senderName, address: from }, to: { name: '', address: to }, subject, text,
+      from: { name: senderName, address: from }, to: { name: '', address: to }, subject, text, html,
       signal: AbortSignal.timeout(15000),
     })
   } finally {
@@ -208,13 +209,14 @@ export function createMailService({ storage, key, send = smtp }) {
         if (another) continue
         throw error
       }
-      const { subject, text } = 'render' in message ? message.render({
+      const { subject, text, html } = 'render' in message ? message.render({
         senderName: account.senderName, origin: config.origin, policies: config.policies,
       }) : message
       check(typeof subject === 'string' && !/[\r\n]/.test(subject) && typeof text === 'string')
       try {
         const { enabled, origin, revision } = config
-        await send({ ...smtpFields(account), enabled, origin, revision, password }, { to: message.to, subject, text })
+        await send({ ...smtpFields(account), enabled, origin, revision, password },
+          { to: message.to, subject, text, ...(html !== undefined && { html }) })
         return { account: routeName(routing, id), fallback: index > 0 }
       } catch (error) {
         // Never log or return raw transport errors, which may contain credentials.
@@ -266,7 +268,9 @@ export function createMailService({ storage, key, send = smtp }) {
       try {
         return await deliver(config, scene ? { to, scene, render(context) {
           const example = sampleMail(scene, context)
-          return { subject: '【测试】' + example.subject, text: example.text + '\n\n这是场景测试邮件，示例数据不用于实际操作。' }
+          const note = '这是场景测试邮件，示例数据不用于实际操作。'
+          return { subject: '【测试】' + example.subject, text: example.text + '\n\n' + note,
+            ...('html' in example && { html: example.html + '<hr>' + plainHtml(note) }) }
         } } : { to, subject: 'SibTrack 系统邮箱测试', text: '这是一封来自 SibTrack 的测试邮件，系统邮箱已成功发送。' }, target)
       } finally {
         testing = false

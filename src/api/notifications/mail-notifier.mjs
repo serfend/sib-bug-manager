@@ -4,7 +4,7 @@
 /** @import { MailContext, ReminderScene } from '../../shared/mail-policies.mjs' */
 /** @typedef {MailContext & { enabled: boolean; keyReady: boolean; hasPassword: boolean; revision: number;
  *  routing?: import('../../shared/mail-routing.mjs').MailRouting }} Settings */
-/** @typedef {{ to: string; scene:ReminderScene; render(context:MailContext):{subject:string; text:string} }} Message */
+/** @typedef {{ to: string; scene:ReminderScene; render(context:MailContext):{subject:string; text:string; html?:string} }} Message */
 import { setImmediate as defer } from 'node:timers/promises'
 import { acceptanceState, statesFor } from '../../shared/workspace.mjs'
 import { assignedIds } from '../../shared/issue-owners.mjs'
