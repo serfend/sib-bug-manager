@@ -134,6 +134,7 @@ const migrations = [
   'CREATE TABLE fault_catalog (singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton), data text NOT NULL);',
   'ALTER TABLE projects ADD COLUMN "productModelProfiles" text;',
   'ALTER TABLE members ADD COLUMN "issueRules" jsonb;',
+  'ALTER TABLE accounts ADD COLUMN profile jsonb;',
 ]
 
 /** @param {import('./transaction.js').Transaction} tx */

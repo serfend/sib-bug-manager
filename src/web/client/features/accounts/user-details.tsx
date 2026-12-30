@@ -1,7 +1,7 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import {
   Activity, ArrowUpRight, Bug, ChevronRight, CircleCheck, CirclePlus, Copy, FolderKanban,
-  House, Inbox, Layers, Search, ShieldCheck, UserRoundCog,
+  House, IdCard, Inbox, Layers, Search, ShieldCheck, UserRoundCog,
 } from 'lucide-react'
 import { ownerIds } from '../../../../shared/issue-owners.mjs'
 import { hasAccess, hasWorkspaceAccess, isAdmin } from '../../../../shared/permissions.mjs'
@@ -16,6 +16,7 @@ import { localDay } from '../today/tasks.mjs'
 import { MemberPermissions } from './permission-management'
 import { ActivityList, activityKind, issueActivity, More, ProfileIssue, recentDays, Week } from './profile-activity'
 import { LoginStatus, type Account } from './user-identity'
+import { UserProfile } from './user-profile'
 import './user-details.css'
 
 const tabs = [
@@ -23,6 +24,7 @@ const tabs = [
   { id: 'activity', label: '动态', icon: Activity },
   { id: 'projects', label: '项目', icon: FolderKanban },
   { id: 'permissions', label: '权限', icon: ShieldCheck },
+  { id: 'profile', label: '用户资料', icon: IdCard },
 ] as const
 export type DetailTab = typeof tabs[number]['id']
 const metrics = [
@@ -289,6 +291,7 @@ export function UserDetails({ member, account, accountError, rows, tab, navigate
           update={(patch) => setFeed({ ...feed, limit: batch, ...patch })} />}
         {tab === 'projects' && <Projects member={member} data={data} visit={visitProject} issues={showIssues} activity={showActivity} />}
         {tab === 'permissions' && <MemberPermissions member={member} account={account} editRules={edit} />}
+        {tab === 'profile' && <UserProfile member={member} />}
       </div>
     </div>
   </Modal>

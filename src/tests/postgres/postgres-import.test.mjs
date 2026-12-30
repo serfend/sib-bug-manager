@@ -43,7 +43,7 @@ test('collaboration data survives team import, re-login and undo after retest', 
   delete process.env.SIB_SETUP_KEY
   delete process.env.SIB_ATTACHMENT_ROOT
   const source = await startService({ filename: base, port: 0 })
-  let actor, expected, views
+  let actor, expected, views, profile
   try {
     const call = request(source)
     const change = (input) => call('changes', { project: 1, ...input })
@@ -51,6 +51,8 @@ test('collaboration data survives team import, re-login and undo after retest', 
     const { result: version } = await change({ kind: 'version', action: 'save', rev: 0, name: 'v3.0' })
     const { code } = await call('admin/invites', { project: 1, role: '测试工程师' })
     const { member } = await request(source)('auth/register', { ...viewer, code })
+    profile = await call('auth/profile', { actor, id: member, rev: 0,
+      fields: { department: '研发', position: '测试', email: 'work@example.org', phone: '', bio: '' } })
     await change({ kind: 'testLibrary', action: 'access', member, access: 'none', rev: 0 })
     await change({ kind: 'testLibrary', action: 'save', fields: {
       code: 'T1', title: '首次登录', module: '认证', precondition: '', notes: '', maintainer: actor,
@@ -114,6 +116,7 @@ test('collaboration data survives team import, re-login and undo after retest', 
     await assert.rejects(other('auth/login', viewer), /403/)
     await call('admin/user-status', { actor, id: account.id, disabled: false })
     const { member } = await other('auth/login', viewer)
+    assert.deepEqual((await other('auth/profile?id=' + member)).profile, profile)
     const mine = { 'x-sib-actor': String(actor) }
     const theirs = { 'x-sib-actor': String(member) }
     assert.deepEqual(await call('workspace'), expected)

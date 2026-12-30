@@ -20,8 +20,12 @@ export function sqliteAccounts({ db, getMembers, getFounder, transaction, get, s
   }
   const maxInviteId = () => db.prepare('SELECT coalesce(max(id),0) AS id FROM invites').get().id
   transaction(() => {
-    if (!db.prepare('PRAGMA table_info(accounts)').all().some((c) => c.name === 'disabled')) {
+    const columns = db.prepare('PRAGMA table_info(accounts)').all()
+    if (!columns.some((c) => c.name === 'disabled')) {
       db.exec('ALTER TABLE accounts ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0 CHECK(disabled IN (0,1))')
+    }
+    if (!columns.some((c) => c.name === 'profile')) {
+      db.exec('ALTER TABLE accounts ADD COLUMN profile TEXT')
     }
     // Older databases require a project ID. Only new workspace invitations use NULL.
     const legacy = db.prepare('PRAGMA table_info(invites)').all().some((c) => c.name === 'project' && c.notnull)
@@ -78,8 +82,22 @@ export function sqliteAccounts({ db, getMembers, getFounder, transaction, get, s
       const name = project === null ? null : get('projects').find((p) => p.id === project)?.name
       return { project, role, expires, name, invitee, login }
     },
-    byLogin: (login) => db.prepare('SELECT * FROM accounts WHERE login=?').get(login),
-    byMember: (id) => db.prepare('SELECT * FROM accounts WHERE member=?').get(id),
+    byLogin: (login) => db.prepare('SELECT member,salt,hash,disabled FROM accounts WHERE login=?').get(login),
+    byMember: (id) => db.prepare('SELECT salt,hash FROM accounts WHERE member=?').get(id),
+    readProfile(id) {
+      const account = db.prepare('SELECT login,profile FROM accounts WHERE member=?').get(id)
+      if (account?.profile) account.profile = JSON.parse(account.profile)
+      return account
+    },
+    saveProfile(digest, id, rev, profile) {
+      transaction(() => {
+        const actor = current(digest)
+        check(actor && (actor.id === id || isAdmin(actor)), '无权修改此用户资料', 403)
+        const result = db.prepare("UPDATE accounts SET profile=? WHERE member=? AND coalesce(json_extract(profile,'$.rev'),0)=?")
+          .run(JSON.stringify(profile), id, rev)
+        check(result.changes, '用户资料已变更，请重新载入后再编辑', 409, 'PROFILE_CHANGED')
+      })
+    },
     register({ first, code, name, project, login, salt, hash }, session) {
       return transaction(() => {
         if (first) check(!initialized(), '团队已初始化，请登录', 409)

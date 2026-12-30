@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react'
 import {
   Activity as Pulse, Bug, CalendarDays, ChevronRight, FolderKanban,
-  Inbox, KeyRound, Layers, ListTodo, Mail, ShieldCheck, X,
+  IdCard, Inbox, KeyRound, Layers, ListTodo, Mail, ShieldCheck, X,
 } from 'lucide-react'
 import { hasAccess, hasWorkspaceAccess } from '../../../../shared/permissions.mjs'
 import { useBrowse } from '../../core/journey'
@@ -12,6 +12,7 @@ import { MotionSettings } from '../../ui/motion'
 import { Avatar } from '../../ui/people'
 import { localDay } from '../today/tasks.mjs'
 import { ActivityList, dayLabel, issueActivity, More, ProfileIssue, recentDays, Week } from './profile-activity'
+import { UserProfile } from './user-profile'
 
 const batch = 20
 const tabs = ['缺陷动态', ...personal]
@@ -45,7 +46,7 @@ export function PersonalProfile({ rows, jump, show, online, pinned, savingHome, 
   const count = list?.length ?? events.length
   function select(tab: number, day = '') {
     setView({ tab, day, limit: batch })
-    feed.current?.scrollIntoView({ block: 'nearest' })
+    requestAnimationFrame(() => feed.current?.scrollIntoView({ block: 'nearest' }))
   }
   return <section className="personal-profile" aria-label={profilePage}>
     <div className="profile-identity">
@@ -68,32 +69,37 @@ export function PersonalProfile({ rows, jump, show, online, pinned, savingHome, 
         <button className="btn" onClick={() => show('修改密码')}><KeyRound size={16} />修改密码</button>
       </div>
     </div>
-    <div className="profile-body">
+    <div className="profile-body" data-profile={tab === tabs.length}>
       <div className="profile-feed">
         <div ref={feed}>
-          <SelectionGroup className="profile-tabs" aria-label="个人缺陷">
+          <SelectionGroup className="profile-tabs" aria-label="个人主页内容">
             {tabs.map((label, index) => <button key={label} aria-pressed={tab === index}
               onClick={() => select(index)}>
               {!index && <Pulse size={17} />}{label}{!!index && <small>{lists[index - 1].length}</small>}
             </button>)}
+            <button aria-pressed={tab === tabs.length} onClick={() => select(tabs.length)}>
+              <IdCard size={17} />用户资料
+            </button>
           </SelectionGroup>
         </div>
-        {active && <div className="profile-filter">
-          <CalendarDays size={15} />{dayLabel(active, today)} · {events.length} 条动态
-          <IconButton name="清除日期筛选" icon={X} onClick={() => select(0)} />
-        </div>}
-        {!count && <div className="empty" role="status">
-          <Inbox />{tab ? '暂无' + tabs[tab] + '缺陷' : '暂无缺陷动态'}
-          {active ? <button className="link" onClick={() => select(0)}>查看全部动态</button> :
-            <button className="link" onClick={() => go(myWork)}>前往{myWork}<ChevronRight size={14} /></button>}
-        </div>}
-        {list ? list.slice(0, limit).map((issue) => {
-          const source = visible.get(issue.project)!
-          return <ProfileIssue key={issue.id} issue={issue} source={source}
-            open={() => jump({ kind: 'issue', id: issue.id })} />
-        }) : <ActivityList entries={events} limit={limit} today={today} grouped={!active}
-          project={(id) => visible.get(id)!} open={(id) => jump({ kind: 'issue', id })} />}
-        <More total={count} limit={limit} next={() => setView({ tab, day, limit: limit + batch })} />
+        {tab === tabs.length ? <UserProfile key={user.id} member={user} /> : <>
+          {active && <div className="profile-filter">
+            <CalendarDays size={15} />{dayLabel(active, today)} · {events.length} 条动态
+            <IconButton name="清除日期筛选" icon={X} onClick={() => select(0)} />
+          </div>}
+          {!count && <div className="empty" role="status">
+            <Inbox />{tab ? '暂无' + tabs[tab] + '缺陷' : '暂无缺陷动态'}
+            {active ? <button className="link" onClick={() => select(0)}>查看全部动态</button> :
+              <button className="link" onClick={() => go(myWork)}>前往{myWork}<ChevronRight size={14} /></button>}
+          </div>}
+          {list ? list.slice(0, limit).map((issue) => {
+            const source = visible.get(issue.project)!
+            return <ProfileIssue key={issue.id} issue={issue} source={source}
+              open={() => jump({ kind: 'issue', id: issue.id })} />
+          }) : <ActivityList entries={events} limit={limit} today={today} grouped={!active}
+            project={(id) => visible.get(id)!} open={(id) => jump({ kind: 'issue', id })} />}
+          <More total={count} limit={limit} next={() => setView({ tab, day, limit: limit + batch })} />
+        </>}
       </div>
       <div className="profile-side">
         <Week days={days} today={today} active={active} select={(date) => select(0, date)} />

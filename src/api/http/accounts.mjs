@@ -3,6 +3,7 @@ import { promisify } from 'node:util'
 import express from 'express'
 import { maxUpload } from '../hot-package.mjs'
 import { loginId, validLogin, validName, loginHint, nameHint } from '../../shared/account-identity.mjs'
+import { profileError, profileFields } from '../../shared/user-profile.mjs'
 import {
   assignableRoles, hasAccess, hasWorkspaceAccess, isAdmin, issueActions, issueLimitOptions, sameIssueRules, sameLimits,
 } from '../../shared/permissions.mjs'
@@ -15,6 +16,7 @@ const digest = (text) => createHash('sha256').update(text).digest('hex')
 const hashPassword = (password, salt) =>
   derive(password, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 })
 const ttl = 7 * 86400000
+const validMemberId = (id) => Number.isSafeInteger(id) && id > 0 && id <= 2_147_483_647
 
 // "name" on an invite preview is the project name, not the recipient.
 function preset({ invitee, login }) {
@@ -211,6 +213,32 @@ export function installAccounts(router, store, broadcast, updates) {
       })
       broadcast()
     })
+  })
+  // Contact details are private account data, separate from synced members and verified mail preferences.
+  router.get('/api/auth/profile', async (req, res) => {
+    res.set('Cache-Control', 'no-store')
+    const id = Number(req.query.id)
+    check(typeof req.query.id === 'string' && validMemberId(id))
+    check(id === req.sibActor.id || isAdmin(req.sibActor), '无权查看此用户资料', 403)
+    const account = await accounts.readProfile(id)
+    check(account, '账号不存在', 404)
+    res.json(account)
+  })
+  router.post('/api/auth/profile', async (req, res) => {
+    res.set('Cache-Control', 'no-store')
+    const { actor, id, rev, fields } = req.body
+    check(actor === req.sibActor.id && validMemberId(id))
+    check(id === actor || isAdmin(req.sibActor), '无权修改此用户资料', 403)
+    check(Number.isSafeInteger(rev) && rev >= 0 && fields && typeof fields === 'object' &&
+      !Array.isArray(fields) && Object.keys(fields).every((key) => Object.hasOwn(profileFields, key)))
+    const profile = { rev: rev + 1, updated: Date.now() }
+    for (const key of Object.keys(profileFields)) {
+      const error = profileError(key, fields[key])
+      check(!error, error, 400, key)
+      profile[key] = fields[key].trim()
+    }
+    await accounts.saveProfile(req.sibSession, id, rev, profile)
+    res.json(profile)
   })
   router.use('/api/admin', (req, res, next) => {
     check(isAdmin(req.sibActor), '需要管理员权限', 403)

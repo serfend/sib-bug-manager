@@ -300,10 +300,10 @@ export function directorySources(sqlite) {
     table('member_projects', 'member project position', () =>
       members.flatMap(({ id, projects }) => projects.map((project, position) => ({ member: id, project, position }))),
       'member,position'),
-    table('accounts', 'member login salt hash disabled', function* () {
+    table('accounts', 'member login salt hash disabled profile', function* () {
       // SQLite teams created before login suspension have no disabled column.
       for (const row of sqlite.prepare('SELECT * FROM accounts ORDER BY member').iterate()) {
-        yield { ...row, disabled: !!row.disabled }
+        yield { ...row, disabled: !!row.disabled, profile: row.profile ? JSON.parse(row.profile) : null }
       }
     }),
     table('invites', 'id digest project role expires invitee login', function* () {

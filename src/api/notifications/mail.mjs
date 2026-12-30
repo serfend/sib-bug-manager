@@ -3,7 +3,10 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { isIP } from 'node:net'
 import nodemailer from 'nodemailer'
 import { httpOrigin } from '../../shared/http.mjs'
+import { hostname, isMailAddress } from '../../shared/mail-address.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
+
+export { isMailAddress }
 
 /**
  * @typedef {{ enabled: boolean, host: string, port: number, secure: boolean, user: string,
@@ -16,20 +19,6 @@ import { check } from '../workspace/workspace-rules.mjs'
 const defaults = {
   enabled: false, host: '', port: 465, secure: true, user: '', from: '',
   senderName: 'SibTrack', origin: '', revision: 0, credential: '',
-}
-
-/** @param {string} value */
-function hostname(value) {
-  return value.length <= 253 && value.split('.').every((label) =>
-    /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))
-}
-
-/** @param {unknown} value @returns {value is string} */
-export function isMailAddress(value) {
-  if (typeof value !== 'string' || value.length > 254) return false
-  const [local, domain, extra] = value.split('@')
-  return extra === undefined && !!domain && domain.includes('.') && hostname(domain) &&
-    local.length <= 64 && /^[a-z0-9!#$%&'*+/=?^_\x60{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_\x60{|}~-]+)*$/i.test(local)
 }
 
 /** @param {string} value @param {number} limit */

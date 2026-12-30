@@ -276,6 +276,9 @@
   .detail-tabs button { gap: 4px; font-size: 13px; height: 43px; }
   .detail-content { padding-block: 14px; }
 }
+@media (max-width: 430px) {
+  .detail-tabs button svg { display: none; }
+}
 @media (max-width: 390px) {
   .detail-name > span:first-of-type svg { display: none; }
   .detail-name .login-status { gap: 3px; font-size: 12px; }

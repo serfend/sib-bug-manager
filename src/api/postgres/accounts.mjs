@@ -47,8 +47,19 @@ export function postgresAccounts(db) {
     preview: (digest) => db.read((tx) => tx.one(`SELECT i.project,i.role,i.expires,i.invitee,i.login,p.name
       FROM invites i LEFT JOIN projects p ON p.id=i.project
       WHERE i.digest=$1 AND i.expires>$2`, [digest, Date.now()])),
-    byLogin: (login) => db.read((tx) => tx.one('SELECT * FROM accounts WHERE login=$1', [login])),
-    byMember: (member) => db.read((tx) => tx.one('SELECT * FROM accounts WHERE member=$1', [member])),
+    byLogin: (login) => db.read((tx) => tx.one('SELECT member,salt,hash,disabled FROM accounts WHERE login=$1', [login])),
+    byMember: (member) => db.read((tx) => tx.one('SELECT salt,hash FROM accounts WHERE member=$1', [member])),
+    readProfile: (id) => db.read((tx) => tx.one('SELECT login,profile FROM accounts WHERE member=$1', [id])),
+    saveProfile(digest, id, rev, profile) {
+      return write(async (tx) => {
+        const actor = await requireSession(tx, digest)
+        check(actor.id === id || actor.role === roles[0], '无权修改此用户资料', 403)
+        const updated = await tx.one(`UPDATE accounts SET profile=$1
+          WHERE member=$2 AND coalesce((profile->>'rev')::bigint,0)=$3 RETURNING member`,
+          [profile, id, rev])
+        check(updated, '用户资料已变更，请重新载入后再编辑', 409, 'PROFILE_CHANGED')
+      }, { changed: false })
+    },
 
     register({ first, code, name, project, login, salt, hash }, session) {
       return write(async (tx) => {

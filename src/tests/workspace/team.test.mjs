@@ -424,6 +424,53 @@ test('PostgreSQL: directly adding project members is atomic and preserves existi
   await addProjectMembers(clients(service))
 })
 
+async function userProfiles(client) {
+  const admin = client(), dev = client()
+  const { member: actor } = await admin('auth/register', owner)
+  const { code } = await admin('admin/invites', { project: 1, role: '开发工程师' })
+  const { member: id } = await dev('auth/register', { login: 'dev', name: '林晓', password, code })
+  const path = 'auth/profile'
+  const mine = path + '?id=' + id
+  const fields = { department: ' 产品研发 ', position: '前端开发', email: 'work@example.org', phone: '+86 010-12345678', bio: '客户端\n工作台' }
+  const payload = { id, actor: id, rev: 0, fields }
+  await client()(mine, undefined, 401)
+  await dev(path + '?id=' + actor, undefined, 403)
+  await dev(path, { ...payload, id: actor }, 403)
+  await dev(path, { ...payload, actor }, 409)
+  for (const invalid of [{ email: 'not-an-email' }, { phone: 'abc' }, { position: 'x\ny' }, { role: '管理员' },
+    { bio: 'a'.repeat(201) }, { department: null }]) {
+    await dev(path, { ...payload, fields: { ...fields, ...invalid } }, 400)
+  }
+  assert.deepEqual(await dev(mine), { login: 'dev', profile: null })
+  const profile = await dev(path, payload)
+  assert.equal(profile.rev, 1)
+  assert.equal(profile.department, '产品研发')
+  assert.deepEqual(await admin(mine), { login: 'dev', profile })
+  assert.equal((await admin(path, { ...payload, actor }, 409)).code, 'PROFILE_CHANGED')
+  const next = await admin(path, { ...payload, actor, rev: 1, fields: { ...fields, phone: '', bio: '协作' } })
+  assert.equal(next.rev, 2)
+  assert.equal(next.phone, '')
+  assert.deepEqual((await dev(mine)).profile, next)
+  for (const result of [await admin('sync'), await dev('workspace'), await admin('admin/users'),
+    await admin('admin/logs?stream=business')]) {
+    assert.ok(!JSON.stringify(result).includes(fields.email))
+  }
+}
+
+test('SQLite: user profiles are versioned, private to the member and admins, and separate from sync', async (t) => {
+  await userProfiles(await fixture(t))
+})
+
+test('PostgreSQL: user profiles follow the same privacy and conflict rules', isolated, async (t) => {
+  const { url } = await temporaryCluster(t)
+  const service = await startService({ teamPostgresUrl: url, port: 0 })
+  try {
+    await userProfiles(clients(service))
+  } finally {
+    await service.close()
+  }
+})
+
 async function manageUsers(client) {
   const admin = client(), dev = client(), other = client()
   const { member: actor } = await admin('auth/register', owner)

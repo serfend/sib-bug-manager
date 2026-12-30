@@ -57,8 +57,21 @@
   gap: 4%;
 }
 .profile-tabs {
-  gap: 32px;
+  gap: 5px 28px;
+  flex-wrap: wrap;
   border-bottom: 1px solid var(--line);
+}
+.personal-profile .profile-feed { container: personal-feed / inline-size; }
+@container personal-feed (max-width: 610px) {
+  .profile-tabs { justify-content: space-between; column-gap: 4px; }
+}
+@container personal-feed (max-width: 475px) {
+  .profile-tabs svg { display: none; }
+  .profile-tabs button { gap: 3px; font-size: 13px; }
+  .profile-tabs small { font-size: 11px; min-width: 16px; padding: 1px 3px; }
+}
+@container personal-feed (max-width: 380px) {
+  .profile-tabs small { display: none; }
 }
 .profile-tabs button {
   height: 46px;
@@ -212,7 +225,6 @@
 .profile-start .switcher { margin-top: 13px; }
 .profile-start .switcher button { flex: 1; padding: 0 6px; }
 @media (max-width: 1110px) {
-  .profile-tabs { justify-content: space-between; gap: 5px; }
   .profile-side { padding-left: 20px; }
   .profile-body { gap: 3%; grid-template-columns: minmax(0, 1fr) 258px; }
 }
@@ -220,6 +232,7 @@
   .profile-body { display: flex; flex-direction: column; }
   .profile-side { display: contents; }
   .profile-side .profile-week { order: -1; padding: 0 0 12px; }
+  .profile-body[data-profile=true] .profile-week { order: 0; padding-top: 16px; border-top: 1px solid var(--line); }
   .profile-bars { --bar-height: 60px; height: 116px; margin-top: 6px; }
   .profile-feed { padding-bottom: 18px; }
   .profile-feed .empty { padding: 38px 0; }
@@ -238,12 +251,9 @@
   .profile-event-info { font-size: 12px; gap: 7px; }
   .profile-event-info span + span { padding-left: 7px; }
   .profile-issue { gap: 7px; padding-inline: 0; }
-  .profile-issue > svg, .profile-tabs svg { display: none; }
-  .profile-tabs button { gap: 3px; font-size: 13px; }
-  .profile-tabs small { font-size: 11px; min-width: 16px; padding: 1px 3px; }
+  .profile-issue > svg { display: none; }
 }
 @media (max-width: 380px) {
-  .profile-tabs small { display: none; }
   .profile-name > span { padding: 3px; }
   .profile-name > span svg { display: none; }
 }
