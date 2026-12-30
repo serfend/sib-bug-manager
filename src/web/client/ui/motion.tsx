@@ -11,9 +11,9 @@ type Mode = typeof choices[number][0]
 function readMode(): Mode {
   try {
     const value = localStorage.getItem(key)
-    if (value === 'on' || value === 'off') return value
+    if (value === 'on' || value === 'off' || value === 'system') return value
   } catch { /* Storage may be disabled in a private window. */ }
-  return 'system'
+  return 'on'
 }
 
 const Motion = createContext<{
@@ -47,8 +47,7 @@ export function MotionProvider({ children }: { children: ReactNode }) {
   function choose(next: Mode) {
     setMode(next)
     try {
-      if (next === 'system') localStorage.removeItem(key)
-      else localStorage.setItem(key, next)
+      localStorage.setItem(key, next)
       setTemporary(false)
     } catch { setTemporary(true) }
   }

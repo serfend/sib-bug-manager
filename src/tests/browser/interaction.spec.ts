@@ -99,6 +99,9 @@ test('reduced motion also covers selection markers, tooltips, charts and floatin
   const control = button(page, '列表')
   const marker = () => control.evaluate((el) => getComputedStyle(el, '::before').animationName)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await button(page, '账号菜单').click()
+  await button(page, '跟随系统').click()
+  await page.keyboard.press('Escape')
   await expect.poll(marker).toBe('marker-in')
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect.poll(marker).toBe('none')
@@ -115,10 +118,15 @@ test('reduced motion also covers selection markers, tooltips, charts and floatin
   await expect(button(page, '新建缺陷')).toBeFocused()
 })
 
-test('motion can be enabled locally even when the operating system disables animations', async ({ page }) => {
+test('motion defaults to on and remembers explicit choices even when the system reduces motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const menu = page.getByRole('dialog', { name: '账号菜单' })
   const mode = (name: string) => menu.getByRole('button', { name, exact: true })
+  await button(page, '账号菜单').click()
+  await expect(mode('开启')).toHaveAttribute('aria-pressed', 'true')
+  await expect(menu).toContainText('已开启')
+  await mode('跟随系统').click()
+  await page.reload()
   await button(page, '账号菜单').click()
   await expect(mode('跟随系统')).toHaveAttribute('aria-pressed', 'true')
   await expect(menu).toContainText('已关闭')
