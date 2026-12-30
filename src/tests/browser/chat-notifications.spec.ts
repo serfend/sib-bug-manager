@@ -1,0 +1,132 @@
+import { expect, test, type Page } from '@playwright/test'
+import { api, login, password } from './account'
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+
+test('group delivery and notifications: independent alerts, folding, blocking and account sync', async ({ page, browser, request }, info) => {
+  const phone = await browser.newPage({ viewport: { width: 360, height: 800 }, hasTouch: true })
+  try {
+    const peer = await login(phone, 'chen')
+    const loginResult = await request.post(api + 'auth/login', { data: { login: 'wuli', password } })
+    const headers = { 'X-Sib-Actor': String((await loginResult.json()).member) }
+    const invite = await request.post(api + 'admin/invites', { data: { role: '测试工程师', project: 1 } })
+    const account = 'group-inbox'
+    const join = await page.request.post(api + 'auth/register', {
+      data: { login: account, name: '纪宁', password, code: (await invite.json()).code },
+    })
+    const name = '版本验收群'
+    const created = await request.post(api + 'chat/1', {
+      headers, data: { members: [(await join.json()).member, peer], name },
+    })
+    const path = api + 'chat/1/' + (await created.json()).id
+    const send = async (clientId: string, text: string) => {
+      const result = await request.post(path + '/messages', { headers, multipart: { clientId, text } })
+      expect(result.ok()).toBeTruthy()
+      return (await result.json()).id
+    }
+    await page.goto('/team#chat')
+    const room = button(page, name)
+    const badge = room.locator('.chat-room-unread')
+    const dialog = page.getByRole('dialog', { name: '群聊设置' })
+    const mode = (name: string) => dialog.getByRole('radio', { name })
+    const flag = (name: string) => dialog.getByRole('switch', { name })
+    const settings = async () => {
+      await button(page, name + '的会话设置').click()
+      await page.locator('.chat-room-menu').getByText('群聊设置').click()
+    }
+    const save = async () => {
+      await dialog.getByRole('button', { name: '保存' }).click()
+      await expect(dialog).toHaveCount(0)
+    }
+    await button(page, '项目群').click()
+    await settings()
+    await expect(mode('接收并提醒')).toBeChecked()
+    await mode('接收但不提醒').check()
+    await flag('@全体').click()
+    await flag('群公告').click()
+    await page.mouse.move(0, 0)
+    await dialog.screenshot({ path: info.outputPath('group-settings.png'), animations: 'disabled' })
+    await save()
+    await expect(room.getByLabel('已免打扰')).toBeVisible()
+    const notice = await request.post(path + '/announcement', {
+      headers, data: { kind: 'publish', id: null, text: '请按时参加验收' },
+    })
+    expect(notice.ok()).toBeTruthy()
+    await send('all', '@全体成员 开始验收')
+    const task = await send('ordinary', '请核对版本')
+    await expect(badge).toHaveText('2')
+    await expect(badge).toHaveAttribute('data-muted', 'true')
+    await send('me', '@纪宁 请复核')
+    await send('later', '明天反馈')
+    await expect(badge).toHaveText('4')
+    await expect(badge).toHaveAttribute('data-muted', 'false')
+    await expect(room).toContainText('[@我的]')
+    await expect(room).not.toContainText('[@全体]')
+    await expect(room).not.toContainText('[群公告]')
+    await room.click()
+    await expect(badge).toHaveCount(0)
+    await expect(button(page, '查看群公告')).toHaveCount(0)
+    await button(page, '群公告').click()
+    await expect(page.getByRole('article')).toContainText('请按时参加验收')
+    await expect(button(page, '确认已读')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await button(page, '提及成员').click()
+    await button(page, '全体成员').click()
+    const editor = page.getByRole('textbox', { name: '输入消息' })
+    await expect(editor.locator('.chat-mention')).toHaveText('@全体成员')
+    await editor.press('ControlOrMeta+a')
+    await editor.press('Backspace')
+    await button(page, '项目群').click()
+    const todo = await request.post(path + '/mark', { headers, data: { id: task, todo: 'todo' } })
+    expect(todo.ok()).toBeTruthy()
+    await expect(room).toContainText('[群待办]')
+    await expect(badge).toHaveText('1')
+    await settings()
+    await flag('群待办').click()
+    await flag('@我的').click()
+    await save()
+    await expect(badge).toHaveCount(0)
+    await settings()
+    await mode('收入群折叠列表').check()
+    await save()
+    await button(page, '群聊折叠列表').click()
+    await room.click()
+    await button(page, '群聊设置').click()
+    await expect(mode('收入群折叠列表')).toBeChecked()
+    await mode('屏蔽').check()
+    await expect(flag('@我的')).toBeDisabled()
+    await dialog.getByRole('button', { name: '取消' }).click()
+    await expect(room).toHaveAccessibleDescription(/已折叠/)
+    await button(page, '群聊设置').click()
+    await mode('屏蔽').check()
+    await save()
+    await expect(room.getByLabel('已屏蔽消息')).toBeVisible()
+    await send('blocked', '屏蔽期间的消息')
+    await page.reload()
+    await expect(room).toContainText('明天反馈')
+    await expect(page.getByRole('log')).not.toContainText('屏蔽期间的消息')
+    await login(phone, account)
+    await phone.goto('/team#chat')
+    await button(phone, name + '的会话设置').tap()
+    await button(phone, '消息免打扰').tap()
+    const mobile = phone.getByRole('dialog', { name: '群通知设置' })
+    await expect(mobile.getByRole('radio', { name: '屏蔽' })).toBeChecked()
+    await expect(mobile.getByRole('switch', { checked: false })).toHaveCount(4)
+    await mobile.getByRole('radio', { name: '接收并提醒' }).tap()
+    await mobile.getByRole('switch', { name: '@我的' }).tap()
+    await mobile.getByRole('switch', { name: '群公告' }).tap()
+    await mobile.screenshot({ path: info.outputPath('mobile-notifications.png'), animations: 'disabled' })
+    await mobile.getByRole('button', { name: '保存' }).tap()
+    await expect(room.getByLabel('已屏蔽消息')).toHaveCount(0)
+    await expect(button(page, '查看群公告')).toContainText('待确认')
+    await expect(badge).toHaveText('1')
+    await button(page, '查看群公告').click()
+    await button(page, '确认已读').click()
+    await expect(badge).toHaveCount(0)
+    await send('resume', '恢复接收')
+    await expect(page.getByRole('log')).toContainText('恢复接收')
+    await expect(page.getByRole('log')).not.toContainText('屏蔽期间的消息')
+  } finally {
+    await phone.close()
+  }
+})
