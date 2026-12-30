@@ -75,6 +75,7 @@ test('members crop their own avatar and admins can replace it without losing an 
     await expect(change.locator('img')).toHaveJSProperty('naturalWidth', 144)
     const src = await change.locator('img').getAttribute('src')
     await expect(peer.locator('.account-home img')).toHaveAttribute('src', src!)
+    await peer.getByRole('button', { name: '业务', exact: true }).click()
     await peer.locator('.profile-projects button').first().click()
     await expect(peer.locator('.group .self-avatar img')).toHaveJSProperty('naturalWidth', 144)
     await peer.locator('.group .self-avatar').click()

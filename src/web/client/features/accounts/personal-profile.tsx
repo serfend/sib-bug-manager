@@ -1,22 +1,26 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import {
   Activity as Pulse, Bug, CalendarDays, ChevronRight, FolderKanban,
-  IdCard, Inbox, KeyRound, Layers, ListTodo, Mail, ShieldCheck, X,
+  House, Inbox, KeyRound, Layers, ListTodo, Mail, ShieldCheck,
 } from 'lucide-react'
 import { hasAccess, hasWorkspaceAccess } from '../../../../shared/permissions.mjs'
 import { useBrowse } from '../../core/journey'
-import { myWork, pages, personal, personalFilters, profilePage, type JumpTarget } from '../../core/navigation'
-import { useApp, type Issue, type Member, type Project } from '../../core/workspace'
-import { IconButton, SelectionGroup } from '../../ui/controls'
+import { myWork, pages, personal, personalFilters, profilePage, type JumpTarget, type ProfileSection } from '../../core/navigation'
+import { useApp, type Issue, type Project } from '../../core/workspace'
+import { SelectionGroup } from '../../ui/controls'
+import { SearchForm } from '../../ui/search-form'
 import { MotionSettings } from '../../ui/motion'
 import { EditableAvatar } from './avatar-editor'
 import { localDay } from '../today/tasks.mjs'
 import { ActivityList, dayLabel, issueActivity, More, ProfileIssue, recentDays, Week } from './profile-activity'
+import { ProfileCounts, ProfileMenu, ProfileNavigation } from './profile-menu'
 import { UserProfile } from './user-profile'
 
 const batch = 20
 const tabs = ['缺陷动态', ...personal]
 type ProfileProps = {
+  section?: ProfileSection
+  openSection: (section: ProfileSection, shortcut?: string) => void
   rows: Issue[]
   jump: (target: JumpTarget) => void
   show: (name: string) => void
@@ -26,29 +30,27 @@ type ProfileProps = {
   toggleHome: () => void
 }
 
-function profileData(user: Member, projects: Project[], rows: Issue[]) {
-  const visible = new Map(projects.filter((p) => hasAccess(user, p.id)).map((p) => [p.id, p]))
-  const issues = rows.filter((issue) => visible.has(issue.project)).sort((a, b) => b.updated - a.updated)
-  const lists = personalFilters(user.id).map((matches) => issues.filter(matches))
-  return { visible, lists, entries: issueActivity(user.id, issues) }
-}
-
-export function PersonalProfile({ rows, jump, show, online, pinned, savingHome, toggleHome }: ProfileProps) {
-  const { user, projects, project, go } = useApp()
-  const { visible, lists, entries } = useMemo(() => profileData(user, projects, rows), [user, projects, rows])
-  const today = localDay()
-  const days = useMemo(() => recentDays(today, entries), [today, entries])
-  const [{ tab, day, limit }, setView] = useBrowse('profile', { tab: 0, day: '', limit: batch })
-  const feed = useRef<HTMLDivElement>(null)
-  const active = days.has(day) ? day : ''
-  const events = days.get(active) ?? entries
-  const list = lists[tab - 1]
-  const count = list?.length ?? events.length
-  function select(tab: number, day = '') {
-    setView({ tab, day, limit: batch })
-    requestAnimationFrame(() => feed.current?.scrollIntoView({ block: 'nearest' }))
-  }
-  return <section className="personal-profile" aria-label={profilePage}>
+export function PersonalProfile(props: ProfileProps) {
+  const { section, openSection, rows, jump, online, pinned, show } = props
+  const { user, projects } = useApp()
+  const visible = useMemo(() => new Map(projects.filter((p) => hasAccess(user, p.id)).map((p) => [p.id, p])), [user, projects])
+  const [shortcut, clear] = useBrowse('profileShortcut', '')
+  const root = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!shortcut) return
+    // Only focus on first entry. Returning from a project restores the saved scroll position.
+    const frame = requestAnimationFrame(() => {
+      const target = root.current?.querySelector<HTMLElement>('[data-shortcut="' + shortcut + '"]')
+      const control = target?.querySelector('button[aria-pressed=true], button:not([aria-pressed])')
+      if (control instanceof HTMLElement) {
+        control.focus({ preventScroll: true })
+        target?.scrollIntoView({ block: 'nearest' })
+      }
+      clear('')
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [shortcut, clear])
+  return <section ref={root} className="personal-profile" aria-label={profilePage}>
     <div className="profile-identity">
       <span className="profile" title={online ? '已连接' : '连接中断'}>
         <EditableAvatar member={user} size={80} />
@@ -64,70 +66,103 @@ export function PersonalProfile({ rows, jump, show, online, pinned, savingHome, 
           <Layers size={15} />{hasWorkspaceAccess(user) ? '整个工作区' : visible.size + ' 个授权项目'}
         </div>
       </div>
-      <div className="profile-actions">
-        <button className="btn" onClick={() => show('邮件提醒')}><Mail size={16} />邮件提醒</button>
-        <button className="btn" onClick={() => show('修改密码')}><KeyRound size={16} />修改密码</button>
-      </div>
+      {section ? <ProfileNavigation section={section} openSection={openSection} /> :
+        <ProfileCounts rows={rows} visible={visible} openSection={openSection} />}
     </div>
-    <div className="profile-body" data-profile={tab === tabs.length}>
-      <div className="profile-feed">
-        <div ref={feed}>
-          <SelectionGroup className="profile-tabs" aria-label="个人主页内容">
-            {tabs.map((label, index) => <button key={label} aria-pressed={tab === index}
-              onClick={() => select(index)}>
-              {!index && <Pulse size={17} />}{label}{!!index && <small>{lists[index - 1].length}</small>}
-            </button>)}
-            <button aria-pressed={tab === tabs.length} onClick={() => select(tabs.length)}>
-              <IdCard size={17} />用户资料
-            </button>
-          </SelectionGroup>
-        </div>
-        {tab === tabs.length ? <UserProfile key={user.id} member={user} /> : <>
-          {active && <div className="profile-filter">
-            <CalendarDays size={15} />{dayLabel(active, today)} · {events.length} 条动态
-            <IconButton name="清除日期筛选" icon={X} onClick={() => select(0)} />
-          </div>}
-          {!count && <div className="empty" role="status">
-            <Inbox />{tab ? '暂无' + tabs[tab] + '缺陷' : '暂无缺陷动态'}
-            {active ? <button className="link" onClick={() => select(0)}>查看全部动态</button> :
-              <button className="link" onClick={() => go(myWork)}>前往{myWork}<ChevronRight size={14} /></button>}
-          </div>}
-          {list ? list.slice(0, limit).map((issue) => {
-            const source = visible.get(issue.project)!
-            return <ProfileIssue key={issue.id} issue={issue} source={source}
-              open={() => jump({ kind: 'issue', id: issue.id })} />
-          }) : <ActivityList entries={events} limit={limit} today={today} grouped={!active}
-            project={(id) => visible.get(id)!} open={(id) => jump({ kind: 'issue', id })} />}
-          <More total={count} limit={limit} next={() => setView({ tab, day, limit: limit + batch })} />
-        </>}
-      </div>
-      <div className="profile-side">
-        <Week days={days} today={today} active={active} select={(date) => select(0, date)} />
-        <section className="profile-projects">
-          <h3>我的项目<small>{visible.size}</small></h3>
-          <div>
-            {Array.from(visible.values(), (p) => <button key={p.id} onClick={() => jump({ kind: 'project', project: p.id })}>
-              <span><FolderKanban size={16} /></span>
-              <span className="truncate grow" title={p.name}>{p.name}</span>
-              {project.id === p.id && <small>当前</small>}
-              <ChevronRight size={15} />
-            </button>)}
-          </div>
-        </section>
-        <section className="profile-start">
-          <h3>默认首页</h3>
-          <SelectionGroup aria-label="默认首页">
-            {[pages[1], myWork].map((label, index) => {
-              const selected = pinned === !!index
-              return <button key={label} className={selected ? 'selected' : ''} aria-pressed={selected}
-                disabled={savingHome} onClick={() => { if (!selected) toggleHome() }}>
-                {index ? <ListTodo size={15} /> : <Bug size={15} />}{label}
-              </button>
-            })}
-          </SelectionGroup>
-        </section>
-        <MotionSettings />
-      </div>
-    </div>
+    {!section ? <>
+      <ProfileMenu projects={visible.size} pinned={pinned} openSection={openSection} show={show} />
+    </> :
+      section === 'settings' ? <ProfileSettings {...props} /> :
+      section === 'account' ? <UserProfile key={user.id} member={user} actions={
+        <button className="btn" onClick={() => show('修改密码')}><KeyRound size={15} />修改密码</button>
+      } /> :
+      <ProfileBusiness rows={rows} jump={jump} visible={visible} shortcut={shortcut} />}
   </section>
+}
+
+function ProfileSettings({ pinned, savingHome, toggleHome, show }: Pick<ProfileProps, 'pinned' | 'savingHome' | 'toggleHome' | 'show'>) {
+  return <div className="profile-settings">
+    <section className="profile-start" data-shortcut="home">
+      <h3><House size={17} />默认首页</h3>
+      <SelectionGroup aria-label="默认首页">
+        {[pages[1], myWork].map((label, index) => {
+          const selected = pinned === !!index
+          return <button key={label} className={selected ? 'selected' : ''} aria-pressed={selected}
+            disabled={savingHome} onClick={() => { if (!selected) toggleHome() }}>
+            {index ? <ListTodo size={15} /> : <Bug size={15} />}{label}
+          </button>
+        })}
+      </SelectionGroup>
+    </section>
+    <div data-shortcut="motion"><MotionSettings /></div>
+    <section>
+      <h3><Mail size={17} />邮件提醒</h3>
+      <button className="btn" aria-haspopup="dialog" onClick={() => show('邮件提醒')}>设置邮件提醒<ChevronRight size={15} /></button>
+    </section>
+  </div>
+}
+
+function ProfileBusiness({ rows, jump, visible, shortcut }: Pick<ProfileProps, 'rows' | 'jump'> & {
+  visible: Map<number, Project>; shortcut: string
+}) {
+  const { user, project, go } = useApp()
+  const { lists, entries } = useMemo(() => {
+    const issues = rows.filter((issue) => visible.has(issue.project)).sort((a, b) => b.updated - a.updated)
+    const lists = personalFilters(user.id).map((matches) => issues.filter(matches))
+    return { lists, entries: issueActivity(user.id, issues) }
+  }, [user.id, visible, rows])
+  const today = localDay()
+  const days = useMemo(() => recentDays(today, entries), [today, entries])
+  const [{ tab, day, limit }, setView] = useBrowse('profile', { tab: Math.max(0, tabs.indexOf(shortcut)), day: '', limit: batch })
+  const feed = useRef<HTMLDivElement>(null)
+  const active = days.has(day) ? day : ''
+  const events = days.get(active) ?? entries
+  const list = lists[tab - 1]
+  const count = list?.length ?? events.length
+  function select(tab: number, day = '') {
+    setView({ tab, day, limit: batch })
+    requestAnimationFrame(() => feed.current?.scrollIntoView({ block: 'nearest' }))
+  }
+  return <div className="profile-body">
+    <div className="profile-feed">
+      <div ref={feed} data-shortcut={tabs[tab]}>
+        <SelectionGroup className="profile-tabs" aria-label="业务内容">
+          {tabs.map((label, index) => <button key={label} aria-pressed={tab === index}
+            onClick={() => select(index)}>
+            {!index && <Pulse size={17} />}{label}{!!index && <small>{lists[index - 1].length}</small>}
+          </button>)}
+        </SelectionGroup>
+      </div>
+      {active && <SearchForm className="profile-filter compact" label="动态日期筛选"
+        resetLabel="清除日期筛选" onReset={() => select(0)}>
+        <CalendarDays size={15} />{dayLabel(active, today)} · {events.length} 条动态
+      </SearchForm>}
+      {!count && <div className="empty" role="status">
+        <Inbox />{tab ? '暂无' + tabs[tab] + '缺陷' : '暂无缺陷动态'}
+        {active ? <button className="link" onClick={() => select(0)}>查看全部动态</button> :
+          <button className="link" onClick={() => go(myWork)}>前往{myWork}<ChevronRight size={14} /></button>}
+      </div>}
+      {list ? list.slice(0, limit).map((issue) => {
+        const source = visible.get(issue.project)!
+        return <ProfileIssue key={issue.id} issue={issue} source={source}
+          open={() => jump({ kind: 'issue', id: issue.id })} />
+      }) : <ActivityList entries={events} limit={limit} today={today} grouped={!active}
+        project={(id) => visible.get(id)!} open={(id) => jump({ kind: 'issue', id })} />}
+      <More total={count} limit={limit} next={() => setView({ tab, day, limit: limit + batch })} />
+    </div>
+    <div className="profile-side">
+      <Week days={days} today={today} active={active} select={(date) => select(0, date)} />
+      <section className="profile-projects" data-shortcut="projects">
+        <h3>我的项目<small>{visible.size}</small></h3>
+        <div>
+          {Array.from(visible.values(), (p) => <button key={p.id} onClick={() => jump({ kind: 'project', project: p.id })}>
+            <span><FolderKanban size={16} /></span>
+            <span className="truncate grow" title={p.name}>{p.name}</span>
+            {project.id === p.id && <small>当前</small>}
+            <ChevronRight size={15} />
+          </button>)}
+        </div>
+      </section>
+    </div>
+  </div>
 }

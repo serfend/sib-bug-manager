@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ContactRound, Copy, IdCard, LockKeyhole, Pencil, RotateCw, TextAlignStart } from 'lucide-react'
 import { profileError, profileFields } from '../../../../shared/user-profile.mjs'
@@ -122,7 +122,7 @@ function Detail({ label, value, copy }: { label: string; value?: string; copy?: 
   </div>
 }
 
-export function UserProfile({ member }: { member: Member }) {
+export function UserProfile({ member, actions }: { member: Member; actions?: ReactNode }) {
   const { toast } = useApp()
   const [account, setAccount] = useState<AccountProfile>()
   const [attempt, retry] = useState(0)
@@ -150,7 +150,8 @@ export function UserProfile({ member }: { member: Member }) {
   return <div className="user-profile">
     <section>
       <div className="profile-block-title">
-        <h3><IdCard size={18} />基本信息</h3>
+          <h3 className="grow"><IdCard size={18} />基本信息</h3>
+          {actions}
         <button className="btn" onClick={() => edit(true)}><Pencil size={15} />编辑资料</button>
       </div>
       <dl>

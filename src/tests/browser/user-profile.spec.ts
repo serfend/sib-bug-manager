@@ -10,7 +10,7 @@ test('user profile edits persist across the personal page and admin details with
   const save = editor.getByRole('button', { name: '保存资料' })
   const mine = peer.getByRole('region', { name: '个人主页' })
   const edit = mine.getByRole('button', { name: '编辑资料' })
-  const profileTab = mine.getByRole('button', { name: '用户资料' })
+  const account = mine.getByRole('button', { name: '账号', exact: true })
   try {
     const grant = await page.request.post(api + 'admin/invites', { data: { role: '开发工程师', project: 1 } })
     const join = await peer.request.post(api + 'auth/register', {
@@ -19,8 +19,8 @@ test('user profile edits persist across the personal page and admin details with
     expect(join.ok()).toBeTruthy()
     await peer.route('**/team/api/auth/profile?*', (route) => route.abort(), { times: 1 })
     await peer.goto('/team#profile')
-    await mine.getByRole('button', { name: '缺陷动态' }).press('End')
-    await expect(profileTab).toHaveAttribute('aria-pressed', 'true')
+    await mine.getByRole('button', { name: '用户资料' }).press('Enter')
+    await expect(account).toHaveAttribute('aria-current', 'page')
     await mine.getByRole('button', { name: '重新加载' }).click()
     await expect(mine).toContainText('暂未填写个人简介')
     await edit.click()
@@ -37,7 +37,7 @@ test('user profile edits persist across the personal page and admin details with
     await save.click()
     await expect(mine).toContainText(bio)
     await peer.reload()
-    await profileTab.click()
+    await expect(account).toHaveAttribute('aria-current', 'page')
     await expect(mine).toContainText('zhiyao.lin@example.com')
     await peer.context().grantPermissions(['clipboard-read', 'clipboard-write'])
     await mine.getByRole('button', { name: '复制联系邮箱' }).click()
@@ -85,7 +85,7 @@ test('user profile edits persist across the personal page and admin details with
     await peer.screenshot({ path: info.outputPath('personal-mobile.png'), animations: 'disabled' })
     for (const app of [page, peer]) {
       await app.setViewportSize({ width: 320, height: 720 })
-      const tabs = app.locator(app === page ? '.detail-tabs' : '.profile-tabs')
+      const tabs = app.locator(app === page ? '.detail-tabs' : '.profile-nav')
       expect(await tabs.locator('button').evaluateAll((buttons) =>
         new Set(buttons.map((b) => b.offsetTop)).size)).toBe(1)
       for (const el of [tabs, app.locator('.user-profile')]) {

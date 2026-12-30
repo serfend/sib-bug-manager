@@ -1,5 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { pageTitle, profileHash, profilePage, type PlanArrival } from './navigation'
+import { pageTitle, profileHash, profilePage,
+  type PlanArrival, type ProfileSection } from './navigation'
 import type { Filter, Review } from './workspace'
 
 type Memory = Map<string, unknown>
@@ -20,7 +21,7 @@ export function destination(project: number, page: string, initial: Filter = {},
   return { id: ++nextId, project, page, initial, arrival, memory: new Map<string, unknown>(), scroll: 0 }
 }
 
-type Screen = ReturnType<typeof destination>
+type Screen = ReturnType<typeof destination> & { profile?: ProfileSection }
 export type Visit = {
   screen: Screen; panel?: string; panelMemory?: Memory; selected?: number; review?: Review; source?: string
 }
@@ -66,7 +67,7 @@ export function useJourney(start: () => Visit, main: RefObject<HTMLElement | nul
     const index = replace ? cursor.current : ++cursor.current
     const data = { journey: session.current, index }
     const url = next.selected ? '#' + next.selected :
-      next.screen.page === profilePage ? profileHash : location.pathname + location.search
+      next.screen.page === profilePage ? profileHash(next.screen.profile) : location.pathname + location.search
     if (replace || existingHash) history.replaceState(data, '', url)
     else history.pushState(data, '', url)
     entries.current.set(index, next)

@@ -3,7 +3,14 @@ import { ownerIds } from '../../../shared/issue-owners.mjs'
 
 export const myWork = '我的工作台'
 export const profilePage = '个人主页'
-export const profileHash = '#profile'
+export const profileSections = { business: '业务', settings: '配置', account: '账号' } as const
+export type ProfileSection = keyof typeof profileSections
+export const profileHash = (section?: ProfileSection) => section ? '#profile/' + section : '#profile'
+export function profileRoute(hash: string) {
+  if (hash === profileHash()) return { page: profilePage }
+  const profile = (Object.keys(profileSections) as ProfileSection[]).find((key) => hash === profileHash(key))
+  return profile && { page: profilePage, profile }
+}
 export const systemManagement = '系统管理'
 export const toolManagement = '工具管理'
 export const systemLogs = '系统日志'

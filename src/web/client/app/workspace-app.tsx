@@ -38,7 +38,8 @@ import { projectTree } from '../../../shared/project-tree.mjs'
 import { canChange, canManageProductModels, canWriteTests, hasAccess, isAdmin } from '../../../shared/permissions.mjs'
 import { apiFetch, storageKey } from '../core/api'
 import {
-  myWork, profileHash, profilePage, systemManagement, systemLogs, toolManagement, userManagement, businessManagement, businessSettings,
+  myWork, profilePage, profileRoute, profileSections, type ProfileSection,
+  systemManagement, systemLogs, toolManagement, userManagement, businessManagement, businessSettings,
   isAccountPage, isSystemPage, operationsManagement, permissionManagement,
   pages, pageTitle, personal, libraryPage, baselinePage, type JumpTarget, type PlanArrival,
 } from '../core/navigation'
@@ -162,8 +163,10 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   const { visit, enter, write, back, recent, recentProjects, changePlanTab, ownsHash } = useJourney(() => {
     const id = Number(location.hash.slice(1))
     const home = data.issues.find((i) => i.id === id)?.project ?? +sessionStorage[projectKey]
-    const first = location.hash === profileHash ? profilePage : pinned && !location.hash ? myWork : pages[1]
-    return { screen: destination(visibleProject(home).id, first),
+    const route = profileRoute(location.hash)
+    const first =
+      pinned && !location.hash ? myWork : pages[1]
+    return { screen: { ...destination(visibleProject(home).id, first), ...route },
       selected: id || undefined }
   }, main, canLeaveDialog, (v) => visibleIds.has(v.screen.project) && (!v.selected || issueIds.has(v.selected)) &&
     canVisit(v.screen.project, v.screen.page),
@@ -224,7 +227,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       }
       if (location.hash.startsWith('#invite=')) return location.reload()
       if (location.hash.startsWith('#project=')) return followProject()
-      if (location.hash === profileHash) return write({ screen: destination(project.id, profilePage) }, false, true)
+      const route = profileRoute(location.hash)
+      if (route) return write({ screen: { ...destination(project.id, profilePage), ...route } }, false, true)
       const id = Number(location.hash.slice(1))
       pendingLink.current = id
       const owner = data.issues.find((i) => i.id === id)?.project
@@ -287,11 +291,24 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     if (name === profilePage) {
       if (canLeaveDialog.current?.() === false) return
       expand(false)
-      if (page === profilePage) return selected ? back() : undefined
+      if (page === profilePage) {
+        if (selected || (screen.profile && visit.source === profilePage)) return back()
+        if (screen.profile) write({ screen: destination(project.id, profilePage) }, true)
+        return
+      }
       return enter(destination(project.id, name), true)
     }
     enter(destination(project.id, name, filter), page === profilePage || page === businessSettings ||
       (page !== name && pages.includes(page) && page !== pages[1]))
+  }
+  function openProfile(profile: ProfileSection, shortcut?: string) {
+    if (profile === screen.profile) return
+    const next = { ...destination(project.id, profilePage), profile }
+    // Switching sections keeps the business filters and a single step back to the menu.
+    if (screen.profile) next.memory = new Map(screen.memory)
+    if (shortcut) next.memory.set('profileShortcut', shortcut)
+    if (screen.profile) write({ screen: next, source: visit.source }, true)
+    else enter(next, true)
   }
   function changeProject(id: number, target = pages[1]) {
     // A just-created project may not be in the dialog's captured snapshot yet.
@@ -531,12 +548,16 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                 <PanelLeftOpen size={18} />
               </button>
             )}
-            {visit.source && <button className="back-link" aria-label={'返回' + visit.source} title={'返回' + visit.source}
+            {screen.profile ? <button className="back-link" aria-label="返回个人主页" title="返回个人主页"
+              onClick={() => go(profilePage)}><ArrowLeft size={17} /><span>{profilePage}</span></button> :
+              visit.source && <button className="back-link" aria-label={'返回' + visit.source} title={'返回' + visit.source}
               onClick={back}><ArrowLeft size={17} /><span>返回{visit.source}</span></button>}
             {detailProject && detailProject !== project ?
               <div className="crumbs"><FolderKanban size={17} /><span className="truncate">{detailProject.name}</span></div> :
               page === myWork ? <div className="crumbs"><ListTodo size={17} /><strong>{myWork}</strong></div> :
-              page === profilePage ? <div className="crumbs"><UserRound size={17} /><strong>{profilePage}</strong></div> :
+              page === profilePage ? <div className="crumbs">{screen.profile ?
+                <><ChevronRight className="profile-separator" size={14} /><strong>{profileSections[screen.profile]}</strong></> :
+                <><UserRound size={17} /><strong>{profilePage}</strong></>}</div> :
               businessPage || systemPage ? <div className="crumbs">
                 {businessPage ? <><BriefcaseBusiness size={17} />{businessManagement}</> : <><Settings size={17} />{systemManagement}</>}
                 <ChevronRight size={14} />
@@ -587,6 +608,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
           <main key={screen.id} ref={main}>
             {page === myWork ? <Today key={screen.id} rows={rows} jump={jump} active={!current} memory={workMemory.get(screen)} /> :
               page === profilePage ? <PersonalProfile rows={rows} jump={jump} show={showDialog} online={online}
+                section={screen.profile} openSection={openProfile}
                 pinned={pinned} savingHome={savingHome} toggleHome={toggleHome} /> :
               page === businessSettings ? <BusinessManagement>
                 {(close) => <ProjectList recent={recentProjects()} choose={(id) => {

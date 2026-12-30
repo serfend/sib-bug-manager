@@ -54,6 +54,11 @@ export function MotionProvider({ children }: { children: ReactNode }) {
   return <Motion.Provider value={{ mode, enabled, temporary, choose }}>{children}</Motion.Provider>
 }
 
+export function useMotionLabel() {
+  const { mode } = useContext(Motion)!
+  return choices.find(([value]) => value === mode)![1]
+}
+
 export function MotionSettings() {
   const { mode, enabled, temporary, choose } = useContext(Motion)!
   return <section className="motion-settings">
