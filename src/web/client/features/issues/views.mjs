@@ -4,7 +4,7 @@ export { nameError, nameLimit, pageSizes, sampleFilterOptions } from '../../../.
 export const viewKey = (user, project) => 'sib.views.v1.team.' + user + '.' + project
 
 /** @param {import('../../../../shared/workspace-types.js').WorkflowKey} [workflow] @param {'gsx'} [profile] */
-export function parseViews(raw, pages, workflow, profile, catalog) {
+export function parseViews(raw, pages, workflow, profile, catalog, versionCatalog) {
   let records
   try {
     records = JSON.parse(raw)
@@ -16,7 +16,8 @@ export function parseViews(raw, pages, workflow, profile, catalog) {
   for (const record of records) {
     if (!record || typeof record.id !== 'string' || !record.id || typeof record.name !== 'string') continue
     const { id, name, view } = record
-    if (views.some((v) => v.id === id) || nameError(name, views) || !validView(view, pages, workflow, profile, catalog)) continue
+    if (views.some((v) => v.id === id) || nameError(name, views) ||
+      !validView(view, pages, workflow, profile, catalog, versionCatalog)) continue
     views.push({ id, name: name.trim(), view })
   }
   return views

@@ -4,7 +4,8 @@
 import { hasAccess, hasWorkspaceAccess } from '../../../../shared/permissions.mjs'
 import { caseResults } from '../../../../shared/defect-fields.mjs'
 import { traceValues } from '../../../../shared/product-trace.mjs'
-import { issueKey, modules, statesFor, versions } from '../../../../shared/workspace.mjs'
+import { issueKey, modules, statesFor } from '../../../../shared/workspace.mjs'
+import { versionsFor } from '../../../../shared/project-versions.mjs'
 import { tagScope, tagsFor } from '../../../../shared/issue-tags.mjs'
 import { planProgress } from '../issues/plan-metrics.mjs'
 
@@ -80,7 +81,8 @@ export function finderIndex({ projects, rows, user, directory }, reviewProgress)
       status: statesFor(row.workflow ?? project.workflow)[row.state] ?? '',
       detail: person(row.owner) || (row.owner ? '' : '未分配'),
     }, [
-      person(row.reporter), modules[row.module], versions[row.version], row.productModel, 'P' + row.priority,
+      person(row.reporter), modules[row.module], versionsFor(project.versionCatalog).items[row.version]?.name,
+      row.productModel, 'P' + row.priority,
       ...tagScope(scope.tags, row.tags).map((id) => scope.tags[id]?.name),
       row.category, row.severity, row.foundVersion, row.fixedVersion,
       ...traceValues(row),

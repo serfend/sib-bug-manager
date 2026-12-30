@@ -179,7 +179,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   const parent = data.projects.find((p) => p.id === project.parentId)
   const [workMemory] = useState(() => new WeakMap<typeof screen, TodayMemory>())
   if (!workMemory.has(screen)) workMemory.set(screen, {})
-  useEffect(() => {
+  useLayoutEffect(() => {
     function find(e: KeyboardEvent) {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k' ||
           e.isComposing || e.repeat || e.defaultPrevented) return
@@ -252,7 +252,9 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     if (current || pendingLink.current !== selected) pendingLink.current = 0
     if (!accessible || (selected && !current && !modal && !pendingLink.current)) {
       if (modal && canLeaveDialog.current) return
-      write({ screen: destination(project.id, pageTag(page) >= 0 ? pages[1] : page) }, true)
+      // Stay in release review, but start with the fallback project's own version IDs and browse state.
+      const target = screen.page === pages[2] && canVisit(project.id, pages[2]) ? pages[2] : page
+      write({ screen: destination(project.id, pageTag(target) >= 0 ? pages[1] : target) }, true)
       toast('内容已变更或当前账号没有访问权限')
     }
   }, [accessible, projectId, project.id, selected, current?.project, modal])

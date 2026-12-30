@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { validDate } from '../../../../shared/defect-fields.mjs'
 import { canWriteTests } from '../../../../shared/permissions.mjs'
-import { versions } from '../../../../shared/workspace.mjs'
+import { versionOrder, versionsFor } from '../../../../shared/project-versions.mjs'
 import type { TestPlan, TestPlanDetails } from '../../../../shared/workspace-types'
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
 import { useApp } from '../../core/workspace'
@@ -58,6 +58,8 @@ export function PlanSettings({ plan, mode, close, select }: {
   const [base, setBase] = useState(plan)
   const [edits, setEdits] = useState<Partial<Values>>({})
   const initial = defaults(base, mode, user.id)
+  const catalog = versionsFor(project.versionCatalog)
+  const versions = catalog.items
   const { name, ...details } = { ...initial, ...edits }
   const { category, targetVersion, owner, state, startDate, dueDate, actualEnd, summary } = details
   const copy = mode === 'copy'
@@ -69,6 +71,8 @@ export function PlanSettings({ plan, mode, close, select }: {
   const duplicate = project.testPlans?.some((p) =>
     (mode !== 'settings' || p.id !== base?.id) && p.name === name.trim())
   const error = dateError(details) || (duplicate ? '计划名称已存在' : '') ||
+    (targetVersion != null && targetVersion !== initial.targetVersion && versions[targetVersion]?.archived
+      ? '目标版本已归档，请重新选择' : '') ||
     (unavailable ? '负责人需要该项目的协作权限' : '')
   const modified = Object.keys(edits).length > 0
   const status = { busy: saving, modified }
@@ -149,7 +153,13 @@ export function PlanSettings({ plan, mode, close, select }: {
               <option value="">未绑定</option>
               {targetVersion != null && !versions[targetVersion] &&
                 <option disabled value={targetVersion}>版本不可用</option>}
-              {versions.map((version, id) => <option key={version} value={id}>{version}</option>)}
+              {versionOrder(catalog).map((id) => {
+                const { name, archived } = versions[id]
+                if (archived && targetVersion !== id && initial.targetVersion !== id) return null
+                return <option key={id} value={id} disabled={archived && initial.targetVersion !== id}>
+                  {name}{archived && '（已归档）'}
+                </option>
+              })}
             </select>
           </label>
         </div>
@@ -172,7 +182,7 @@ export function PlanSummary({ plan }: { plan: TestPlan }) {
       <div><dt>项目</dt><dd>{project.name}</dd></div>
       <div><dt>计划名称</dt><dd>{plan.name}</dd></div>
       <div><dt>目标版本</dt><dd>{details?.targetVersion == null ? '未绑定' :
-        versions[details.targetVersion] ?? '版本不可用'}</dd></div>
+        versionsFor(project.versionCatalog).items[details.targetVersion]?.name ?? '版本不可用'}</dd></div>
       {details && <>
         <div><dt>计划分类</dt><dd>{details.category}</dd></div>
         <div><dt>负责人</dt><dd>{caseMember(directory, details.owner)}</dd></div>

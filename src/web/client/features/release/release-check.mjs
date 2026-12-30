@@ -1,7 +1,7 @@
 // @ts-check
 /** @import { Issue, Project, TestBaseline, TestCase, TestPlan } from '../../../../shared/workspace-types.js' */
 /** @typedef {{ plan: TestPlan; item: TestCase; priority?: number }} CaseEntry */
-import { versions } from '../../../../shared/workspace.mjs'
+import { versionOrder, versionsFor } from '../../../../shared/project-versions.mjs'
 import { releaseRisk } from '../analytics/analytics.mjs'
 
 /** @template {{ id: number }} T @param {T[]} rows */
@@ -70,7 +70,8 @@ function signal(group, defectRisk) {
 
 /** Only use the current authorized project snapshot. @param {Project} project @param {Issue[]} issues */
 export function releaseChecks(project, issues) {
-  const groups = versions.map(bucket)
+  const catalog = versionsFor(project.versionCatalog)
+  const groups = catalog.items.map(bucket)
   const unbound = bucket()
   /** @param {number | null | undefined} version */
   function byVersion(version) {
@@ -96,9 +97,11 @@ export function releaseChecks(project, issues) {
     group.reviews.sort((a, b) => b.rejected - a.rejected || b.pending - a.pending ||
       Number(b.finishing) - Number(a.finishing))
   }
-  const releases = groups.map((group, id) => {
+  const releases = versionOrder(catalog).map((id) => {
+    const group = groups[id]
+    const { name, archived } = catalog.items[id]
     const report = releaseRisk(group.issues)
-    return { id, version: versions[id], group, report, risk: signal(group, report.risk) }
-  })
+    return { id, version: name, archived, group, report, risk: signal(group, report.risk) }
+  }).sort((a, b) => Number(!!a.archived) - Number(!!b.archived))
   return { releases, unbound }
 }

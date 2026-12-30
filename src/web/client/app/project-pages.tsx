@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { ChevronRight, FolderKanban, FolderPlus, Plus, UserPlus } from 'lucide-react'
+import { ChevronRight, FolderKanban, FolderPlus, Plus, Settings2, UserPlus } from 'lucide-react'
 import { issueKey } from '../../../shared/workspace.mjs'
 import { canWriteIssues, isAdmin } from '../../../shared/permissions.mjs'
 import type { ReleaseNavigation } from '../features/release/quality-check'
@@ -63,6 +63,11 @@ export function ProjectPages({ page, show, rows, switchProject, jump, position }
       <div className="heading">
         <h1>{pageTitle(page)}</h1>
         <div className="grow" />
+        {page === pages[2] && (
+          <button className="btn primary" aria-haspopup="dialog" onClick={() => show('版本管理')}>
+            <Settings2 size={16} />版本管理
+          </button>
+        )}
         {page === '项目概览' && isAdmin(user) && (
           <button className="btn primary" onClick={() => show('新建子项目')}>
             <FolderPlus size={16} />

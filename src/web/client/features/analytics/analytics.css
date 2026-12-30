@@ -240,6 +240,10 @@
 .sib-release .version h2 {
   flex-wrap: wrap;
 }
+.sib-release .sr-name {
+  overflow-wrap: anywhere;
+  max-width: calc(100% - 32px);
+}
 .sib-release .sr-risk {
   font-size: 12px;
   font-weight: 500;

@@ -132,11 +132,11 @@ export function useIssueView(page: string, initial: Filter, preferredPlan?: numb
 export type ViewModel = ReturnType<typeof useIssueView>
 type Editor = { action: '保存为新视图' } | { action: '重命名视图' | '删除视图'; target: Saved }
 
-function read(key: string, { workflow, defectProfile: profile, tagCatalog }: Project): Saved[] {
+function read(key: string, { workflow, defectProfile: profile, tagCatalog, versionCatalog }: Project): Saved[] {
   try {
     const { sortKeys, extraKeys } = columnsFor(profile)
     // Normalize the baseline and current view together; old snapshots only knew seven columns.
-    return parseViews(localStorage.getItem(key), sources, workflow, profile, tagCatalog).map((record: Saved) => {
+    return parseViews(localStorage.getItem(key), sources, workflow, profile, tagCatalog, versionCatalog).map((record: Saved) => {
       const { view } = record
       if (view.order) return record
       const hidden = [...new Set([...view.hidden, ...extraKeys])]

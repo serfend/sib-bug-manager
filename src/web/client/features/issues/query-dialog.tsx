@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Plus, X } from 'lucide-react'
-import { environmentsFor, modules, prioritiesFor, statesFor, versions } from '../../../../shared/workspace.mjs'
+import { environmentsFor, modules, prioritiesFor, statesFor } from '../../../../shared/workspace.mjs'
+import { versionOrder, versionsFor } from '../../../../shared/project-versions.mjs'
 import { historical, tagsFor } from '../../../../shared/issue-tags.mjs'
 import { defectOptionsFor } from '../../../../shared/defect-fields.mjs'
 import { useApp } from '../../core/workspace'
@@ -24,6 +25,8 @@ export function QueryDialog({ source, apply, close }: {
   const states = statesFor(project.workflow)
   const used = new Set(issues.flatMap((i) => i.tags))
   const tags = tagsFor(project.tagCatalog).filter((t) => !historical(t) || used.has(t.id)).map((t) => t.name)
+  const catalog = versionsFor(project.versionCatalog)
+  const versions = versionOrder(catalog).map((id) => catalog.items[id].name)
   const choices: Partial<Record<SortKey, string[]>> = {
     ...defectOptionsFor(profile), state: states, tags, module: modules,
     priority: prioritiesFor(profile).map((name, i) => 'P' + i + (profile ? ' ' + name : '')),

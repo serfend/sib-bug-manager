@@ -393,15 +393,17 @@ export function ReleaseReview({ jump, position }: ReleaseNavigation) {
     <div className="sib-release" key={project.id}>
       <ReleaseCriteria />
       <QualityCheck group={unbound} jump={jump} position={position} version={null} />
-      {releases.map(({ version, id, group, report, risk }) => {
+      {releases.map(({ version, id, archived, group, report, risk }) => {
         const list = group.issues
+        if (archived && !list.length && !group.plans.length) return null
         const { closed } = report
         const rate = closed / (list.length || 1)
         return (
-          <section key={version} className="version" aria-label={version}>
+          <section key={id} className="version" aria-label={version}>
             <h2>
               <GitBranch size={18} />
-              {version}
+              <span className="sr-name">{version}</span>
+              {archived && <span className="sr-risk">已归档</span>}
               <span className={'sr-risk sr-' + risk}>{riskNames[risk]}</span>
               <div className="grow" />
               <button className="link" onClick={() => go('缺陷管理', { version: id })}>

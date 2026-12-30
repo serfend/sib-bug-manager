@@ -22,6 +22,7 @@ import { issueKey } from '../../../../shared/workspace.mjs'
 import { tagsFor } from '../../../../shared/issue-tags.mjs'
 import { TagField } from './tag-management'
 import { productModelError, productModelsFor, productModelText } from '../../../../shared/product-model.mjs'
+import { versionsFor } from '../../../../shared/project-versions.mjs'
 import { canWriteIssues } from '../../../../shared/permissions.mjs'
 import { stamp } from '../../core/time'
 import { targets, useApp, type Draft, type Issue } from '../../core/workspace'
@@ -53,8 +54,8 @@ const draftKeys: DraftKey[] = [...Object.keys(defaults) as DraftKey[], ...defect
   ...traceKeys, 'production',
   ...Object.keys(gsxFields) as (keyof typeof gsxFields)[], 'testLinks']
 
-function initialDraft(existing?: Issue, link?: TestLink): Draft {
-  if (!existing) return { ...defaults, testLinks: link ? [link] : [] }
+function initialDraft(defaultId: number, existing?: Issue, link?: TestLink): Draft {
+  if (!existing) return { ...defaults, version: defaultId, testLinks: link ? [link] : [] }
   const { title, description, owner, priority, module, version, productModel, environment, tags } = existing
   return {
     title, description, owner, priority, module, version, environment, tags,
@@ -171,9 +172,10 @@ export function Editor({
 }) {
   const { change, open, issues, project, user, members, directory, toast } = useApp()
   const editable = canWriteIssues(user, project.id)
+  const versions = versionsFor(project.versionCatalog)
   // Resolve once, never from a later retry or a fallback project with overlapping plan and case IDs.
   const [origin, setOrigin] = useState(() => ({
-    project: project.id, actor: user.id, link,
+    project: project.id, actor: user.id, link, defaultId: versions.defaultId,
     evidence: !existing && editable ? runEvidence(project, link) : undefined,
   }))
   const projectChanged = origin.project !== project.id || origin.actor !== user.id
@@ -183,7 +185,9 @@ export function Editor({
     return () => { writable.current = false }
   }, [editable, projectChanged])
   const gsx = project.defectProfile === 'gsx'
-  const [draft, set] = useState<Draft>(() => ({ ...initialDraft(existing, origin.link), ...origin.evidence?.fields }))
+  const [draft, set] = useState<Draft>(() => ({
+    ...initialDraft(origin.defaultId, existing, origin.link), ...origin.evidence?.fields,
+  }))
   const [again, setAgain] = useState(false)
   const [sequence, advance] = useState(0)
   const [submitting, save] = useSubmission()
@@ -218,8 +222,9 @@ export function Editor({
   const links = testLinksOf(draft)
   const detached = evidence && !links.some((l) => sameTestLink(l, evidence.link))
   const nextLink = origin.evidence ? undefined : origin.link
-  const changed = changedKeys(draft, base ?? initialDraft(undefined, origin.link))
-  const untouched = evidence && !changedKeys(draft, { ...defaults, ...evidence.fields, testLinks: [evidence.link] }).length
+  const initial = initialDraft(origin.defaultId, undefined, origin.link)
+  const changed = changedKeys(draft, base ?? initial)
+  const untouched = evidence && !changedKeys(draft, { ...initial, ...evidence.fields, testLinks: [evidence.link] }).length
   const modified = drafts.active
     ? changedKeys(draft, drafts.active.draft).length > 0 || !sameTestLink(origin.link, drafts.active.link)
     : changed.length > 0 && !untouched
@@ -241,7 +246,9 @@ export function Editor({
   const requiredError = gsx ? gsxDraftError(draft, members.filter((m) => canWriteIssues(m, project.id)), base) : ''
   const tags = tagsFor(project.tagCatalog)
   const unavailable = draft.tags.filter((id) => !tags[id] || (tags[id].archived && !base?.tags.includes(id)))
-  const submitDisabled = !draft.title.trim() || !!requiredError || !!modelError || ownerUnavailable ||
+  const versionUnavailable = draft.version !== base?.version &&
+    (!versions.items[draft.version] || versions.items[draft.version].archived)
+  const submitDisabled = !draft.title.trim() || !!requiredError || !!modelError || ownerUnavailable || versionUnavailable ||
     sampleContentMissing(draft.sampleChange) ||
     !!unavailable.length ||
     traceKeys.some((key) => traceError(key, draft[key] ?? '')) ||
@@ -314,8 +321,8 @@ export function Editor({
       if (!existing && again) {
         // Reset only after every attachment finished, including retries for a committed issue.
         setCreated(undefined)
-        setOrigin({ ...origin, link: nextLink, evidence: undefined })
-        set(initialDraft(undefined, nextLink))
+        setOrigin({ ...origin, link: nextLink, evidence: undefined, defaultId: versions.defaultId })
+        set(initialDraft(versions.defaultId, undefined, nextLink))
         advance((n) => n + 1)
         return
       }
@@ -512,6 +519,8 @@ export function Editor({
                 />
                 {k === 'owner' && ownerUnavailable &&
                   <small className="owner-error" role="alert">负责人已无项目协作权限，请重新选择</small>}
+                {k === 'version' && versionUnavailable &&
+                  <small className="owner-error" role="alert">版本已归档或不可用，请重新选择</small>}
               </div>
             ))}
             <ProductModelInput

@@ -3,13 +3,14 @@ import {
   ChevronDown, CircleCheck, CircleDashed, CircleDot, CirclePause, CircleStar, CircleX,
   Clock3, PackageCheck, RotateCcw, type LucideIcon,
 } from 'lucide-react'
-import { statesFor, prioritiesFor, modules, environmentsFor, versions } from '../../../shared/workspace.mjs'
+import { statesFor, prioritiesFor, modules, environmentsFor } from '../../../shared/workspace.mjs'
 import { historical, tagGroups, tagsFor } from '../../../shared/issue-tags.mjs'
 import { canWriteIssues } from '../../../shared/permissions.mjs'
 import { useApp, type Field, type FilterField, type Issue } from '../core/workspace'
 import { sampleFilterOptions } from '../features/issues/views.mjs'
 import { MenuItem, Popup } from './controls'
 import { OwnerPicker } from './owner-picker'
+import { VersionMenu, VersionText } from './version-picker'
 import { MemberAvatar, Person } from './people'
 import './workflow-status.css'
 
@@ -95,7 +96,7 @@ export function display(field: FilterField, v: number, full = false): ReactNode 
     case 'module':
       return modules[v]
     case 'version':
-      return versions[v]
+      return <VersionText id={v} />
     case 'environment':
       return <Environment value={v} />
     case 'sampleChanged':
@@ -138,11 +139,27 @@ export function Picker({
     if (ownAssignment) return assignment(ownerName)
     return <span className="read-value">{trigger ?? (value !== undefined && display(field, value))}</span>
   }
+  const button = {
+    name: label || fields[field],
+    align,
+    className: className ?? (filter ? 'btn filter' + (value === undefined ? '' : ' chosen') : 'select'),
+    trigger: ownAssignment ? ownerName : trigger ?? <>
+      {value === undefined ? fields[field] :
+        !filter && field === 'owner' && !value && project.defectProfile === 'gsx'
+          ? '请选择' : display(field, value, !filter)}
+      <ChevronDown size={14} />
+    </>,
+  }
+  if (field === 'version') return (
+    <Popup {...button} key={project.id} wide={276} align={align ?? 'right'}>
+      {(close) => <VersionMenu value={value} filter={filter} choices={choices}
+        choose={(id) => { onChange(id); close() }} />}
+    </Popup>
+  )
   const values = {
     state: statesFor(project.workflow),
     priority: prioritiesFor(project.defectProfile),
     module: modules,
-    version: versions,
     environment: environmentsFor(project.defectProfile),
     ...sampleFilterOptions,
   }
@@ -160,17 +177,6 @@ export function Picker({
     const used = new Set(issues.flatMap((i) => i.tags))
     return [...tagGroups(tags).flatMap(({ root, children }) => [root, ...children]),
       ...tags.filter((t) => historical(t) && (used.has(t.id) || t.id === value))].map((t) => t.id)
-  }
-  const button = {
-    name: label || fields[field],
-    align,
-    className: className ?? (filter ? 'btn filter' + (value === undefined ? '' : ' chosen') : 'select'),
-    trigger: ownAssignment ? ownerName : trigger ?? <>
-      {value === undefined ? fields[field] :
-        !filter && field === 'owner' && !value && project.defectProfile === 'gsx'
-          ? '请选择' : display(field, value, !filter)}
-      <ChevronDown size={14} />
-    </>,
   }
   // Keep invitations out of filters, quick edits and bulk actions.
   if (field === 'owner' && !filter && trigger === undefined && value !== undefined && !choices) {

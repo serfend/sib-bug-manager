@@ -30,8 +30,8 @@ import {
   modules,
   moveBlocker,
   statesFor,
-  versions,
 } from '../../../../shared/workspace.mjs'
+import { versionsFor } from '../../../../shared/project-versions.mjs'
 import { historical, pageTag, tagGroups, tagPage, tagScope, tagsFor, tagTitle } from '../../../../shared/issue-tags.mjs'
 import { sampleChangeValues } from '../../../../shared/sample-change.mjs'
 import { traceCsvValues, traceLabels } from '../../../../shared/product-trace.mjs'
@@ -90,7 +90,7 @@ function useExport(data: ReturnType<typeof issueColumns>) {
         modules[i.module],
         data.text(i, 'owner'),
         stamp(i.updated),
-        versions[i.version],
+        data.text(i, 'version'),
         data.text(i, 'reporter'),
         stamp(i.created),
         productModelText(i.productModel),
@@ -216,7 +216,9 @@ function IssueList({ model, issues, create }: {
   const [editing, edit] = useState<Filter>()
   const tags = useMemo(() => tagsFor(project.tagCatalog), [project.tagCatalog])
   const title = tagTitle(page, project.tagCatalog)
-  const data = useMemo(() => issueColumns(directory, project.testPlans ?? [], tags), [directory, project.testPlans, tags])
+  const versions = versionsFor(project.versionCatalog).items
+  const data = useMemo(() => issueColumns(directory, project.testPlans ?? [], tags, versions),
+    [directory, project.testPlans, tags, versions])
   const pinned = view.pinned ?? []
   const keys = [...pinned, ...(view.order ?? model.columns.sortKeys).filter((k) => !hidden.includes(k) && !pinned.includes(k))]
   const table = useRef<HTMLTableElement>(null)
@@ -246,13 +248,13 @@ function IssueList({ model, issues, create }: {
     const source = personalIndex < 0 ? issues : issues.filter(personalFilters(user.id)[personalIndex])
     const criteria = { ...filters }
     delete criteria.state
-    const rows = filterIssues(source, criteria, q, scope, directory, tags)
+    const rows = filterIssues(source, criteria, q, scope, directory, tags, versions)
     if (!query) return rows
     const parsed = parseQuery(query, project.defectProfile)
     return rows.filter((i) => matchesQuery(parsed, (key) =>
       key === 'tags' ? tagScope(tags, i.tags).map((id) => tags[id]?.name ?? '') :
       key === 'plan' || key === 'caseCode' ? data.values(i, key) : data.text(i, key)))
-  }, [issues, personalIndex, user.id, filters, q, query, scope, data, directory, project.defectProfile, tags])
+  }, [issues, personalIndex, user.id, filters, q, query, scope, data, directory, project.defectProfile, tags, versions])
   const found = metricIssues
     .filter((i) => filters.state === undefined || (!i.duplicateOf && i.state === filters.state))
     .sort(data.compare(sort, asc))

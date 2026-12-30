@@ -1,6 +1,7 @@
 // @ts-check
 /** @import { Issue, Member, TestPlan } from '../../../../shared/workspace-types.js' */
-import { environmentsFor, issueKey, modules, prioritiesFor, statesFor, versions } from '../../../../shared/workspace.mjs'
+import { environmentsFor, issueKey, modules, prioritiesFor, statesFor } from '../../../../shared/workspace.mjs'
+import { versionsFor } from '../../../../shared/project-versions.mjs'
 import { tagsFor } from '../../../../shared/issue-tags.mjs'
 import { defectOptionsFor, testLinksOf } from '../../../../shared/defect-fields.mjs'
 import { sampleChangeValues } from '../../../../shared/sample-change.mjs'
@@ -21,7 +22,7 @@ function day(value) {
 }
 
 /** @param {Member[]} directory @param {TestPlan[]} plans */
-export function issueColumns(directory, plans, tags = tagsFor()) {
+export function issueColumns(directory, plans, tags = tagsFor(), versions = versionsFor().items) {
   const names = new Map(directory.map((m) => [m.id, m.name]))
   const planNames = new Map(plans.map((p) => [p.id, p.name]))
   const codes = new Map(plans.map((p) => [p.id, new Map(p.cases.map((c) => [c.id, c.code]))]))
@@ -42,7 +43,7 @@ export function issueColumns(directory, plans, tags = tagsFor()) {
       case 'priority': return 'P' + i.priority + ' ' + prioritiesFor(i.defectProfile)[i.priority]
       case 'state': return statesFor(i.workflow)[i.state] ?? ''
       case 'module': return modules[i.module]
-      case 'version': return versions[i.version]
+      case 'version': return versions[i.version]?.name ?? '版本不可用'
       case 'environment': return environmentsFor(i.defectProfile)[i.environment]
       case 'tester': return i.defectProfile === 'gsx' && i.tester ? name(i.tester) : ''
       case 'department': case 'affiliation': return i.defectProfile === 'gsx' ? i[key] ?? '' : ''

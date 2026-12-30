@@ -1,5 +1,6 @@
 import { issueKey, modules, statesFor } from '../../../../shared/workspace.mjs'
 import { tagScope, tagsFor } from '../../../../shared/issue-tags.mjs'
+import { versionsFor } from '../../../../shared/project-versions.mjs'
 import { productModelText } from '../../../../shared/product-model.mjs'
 import { sampleChangeValues } from '../../../../shared/sample-change.mjs'
 import { traceValues } from '../../../../shared/product-trace.mjs'
@@ -8,7 +9,7 @@ import { sampleFilterOptions } from './views.mjs'
 import type { View } from './view-controls'
 
 export function filterIssues(issues: Issue[], filter: Filter, search: string, scope: View['scope'] = '全部',
-  directory: Member[] = [], tags = tagsFor()) {
+  directory: Member[] = [], tags = tagsFor(), versions = versionsFor().items) {
   const q = search.toLowerCase().trim()
   const key = scope === '标题' ? null : /^(?:sib-|#)(\d+)$/.exec(q)
   const { productModel, sampleChanged, sampleVerification, ...numeric } = filter
@@ -38,7 +39,7 @@ export function filterIssues(issues: Issue[], filter: Filter, search: string, sc
       i.severity, i.frequency, i.category, i.foundVersion, i.fixedVersion]
       .some((text) => text && text.toLowerCase().includes(q))) return true
     return [issueKey(i.id), i.title, i.description, statesFor(i.workflow)[i.state], modules[i.module],
-      ...tagScope(tags, i.tags).map((t) => tags[t]?.name)]
+      versions[i.version]?.name, ...tagScope(tags, i.tags).map((t) => tags[t]?.name)]
       .join(' ')
       .toLowerCase()
       .includes(q)
