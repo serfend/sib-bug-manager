@@ -14,7 +14,8 @@
     "build": "tsc -p src/web && vite build src/web",
     "build:frontend": "npm run build",
     "typecheck:backend": "tsc -p src/api",
-    "build:backend": "npm run typecheck:backend && esbuild server=src/api/server.mjs postgres=src/api/postgres/cli.mjs --bundle --platform=node --target=node22 --format=cjs --out-extension:.js=.cjs --outdir=release/backend",
+    "build:turn": "node src/tools/build-turn.mjs",
+    "build:backend": "npm run typecheck:backend && npm run build:turn && esbuild server=src/api/server.mjs postgres=src/api/postgres/cli.mjs --inject:release/turn/assets.mjs --bundle --platform=node --target=node22 --format=cjs --out-extension:.js=.cjs --outdir=release/backend",
     "build:server-runtime": "node src/tools/server-runtime.mjs",
     "postgres": "node src/api/postgres/cli.mjs",
     "start": "node src/web/server.mjs",
@@ -23,7 +24,7 @@
     "desktop": "npm run build && electron .",
     "desktop:dev": "electron .",
     "desktop:pack": "npm run build && npm run desktop:installer",
-    "desktop:installer": "install-electron && electron-builder --win nsis --x64 --publish never",
+    "desktop:installer": "npm run build:turn && install-electron && electron-builder --win nsis --x64 --publish never",
     "release:clients": "node src/tools/shortcuts.mjs release clients",
     "test": "node --test src/tests/*/*.test.mjs",
     "test:postgres": "node --test src/tests/postgres/*.test.mjs",
@@ -37,6 +38,7 @@
       "output": "release"
     },
     "electronDist": "node_modules/electron/dist",
+    "extraResources": [{ "from": "release/turn", "to": "turn", "filter": ["windows-amd64", "linux-amd64", "linux-arm64"] }],
     "files": [
       "dist/**/*",
       "src/desktop/**/*.mjs",

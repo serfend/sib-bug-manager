@@ -16,6 +16,7 @@ function packageServer(stage, name, npm) {
   const launcher = join(import.meta.dirname, '../deploy/server')
   buildSync({
     entryPoints: [join(import.meta.dirname, '../web/packaged.mjs')],
+    inject: [resolve('release/turn/assets.mjs')],
     outfile: join(server, 'server.cjs'),
     platform: 'node', target: 'node22', format: 'cjs', bundle: true,
     define: { 'import.meta.dirname': '__dirname' },

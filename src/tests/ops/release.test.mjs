@@ -127,6 +127,8 @@ test('a failed desktop build does not consume a release; the server ZIP runs out
   writeFileSync(join(root, 'dist/config.js'), '/* config */')
   writeFileSync(join(root, 'dist/assets/test.js'), '/* app */')
   mkdirSync(join(root, 'release/backend'), { recursive: true })
+  mkdirSync(join(root, 'release/turn'), { recursive: true })
+  writeFileSync(join(root, 'release/turn/assets.mjs'), 'export function sibTurnImage() { throw Error("fixture") }')
   writeFileSync(join(root, 'release/backend/postgres.cjs'), 'Test CLI')
   writeFileSync(join(root, 'release/backend/private.sqlite'), 'Not for distribution')
   const output = join(root, 'release')
