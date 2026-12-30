@@ -96,6 +96,7 @@ function useExport(data: ReturnType<typeof issueColumns>) {
         data.text(i, 'priority'),
         data.text(i, 'state'),
         modules[i.module],
+        data.text(i, 'source'),
         data.text(i, 'owner'),
         stamp(i.updated),
         data.text(i, 'version'),
@@ -229,8 +230,8 @@ function IssueList({ model, issues, create }: {
   const tags = useMemo(() => tagsFor(project.tagCatalog), [project.tagCatalog])
   const title = tagTitle(page, project.tagCatalog)
   const versions = versionsFor(project.versionCatalog).items
-  const data = useMemo(() => issueColumns(directory, project.testPlans ?? [], tags, versions),
-    [directory, project.testPlans, tags, versions])
+  const data = useMemo(() => issueColumns(directory, project.testPlans ?? [], tags, versions, project.defectSources),
+    [directory, project.testPlans, tags, versions, project.defectSources])
   const pinned = view.pinned ?? []
   const keys = [...pinned, ...(view.order ?? model.columns.sortKeys).filter((k) => !hidden.includes(k) && !pinned.includes(k))]
   const table = useRef<HTMLTableElement>(null)
@@ -265,7 +266,7 @@ function IssueList({ model, issues, create }: {
     const parsed = parseQuery(query, project.defectProfile)
     return rows.filter((i) => matchesQuery(parsed, (key) =>
       key === 'tags' ? tagScope(tags, i.tags).map((id) => tags[id]?.name ?? '') :
-      key === 'plan' || key === 'caseCode' || key === 'owner' ? data.values(i, key) : data.text(i, key)))
+      key === 'plan' || key === 'caseCode' || key === 'owner' || key === 'source' ? data.values(i, key) : data.text(i, key)))
   }, [issues, personalIndex, user.id, filters, q, query, scope, data, directory, project.defectProfile, tags, versions])
   const found = metricIssues
     .filter((i) => filters.state === undefined || (!i.duplicateOf && i.state === filters.state))
@@ -810,6 +811,9 @@ function Row({
             </td>
           )
         const value = k === 'created' || k === 'updated' ? stamp(i[k]) : data.text(i, k)
+        if (k === 'source') return <td key={k} className={className} title={data.sourceTitle(i)} data-label={columnLabels[k]}>
+          {value || <span className="dim">未关联</span>}
+        </td>
         return <td key={k} className={className} title={value} data-label={columnLabels[k]}>
           {k === 'updated' ? relative(i.updated) : <span className="truncate">{value || '未填写'}</span>}
         </td>

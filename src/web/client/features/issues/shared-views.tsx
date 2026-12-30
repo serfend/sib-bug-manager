@@ -7,7 +7,7 @@ import { tagTitle } from '../../../../shared/issue-tags.mjs'
 import { useApp, type Project } from '../../core/workspace'
 import { IconButton, MenuItem, Modal } from '../../ui/controls'
 import type { Saved, View, ViewModel } from './view-controls'
-import { nameError, nameLimit, sameView } from './views.mjs'
+import { nameError, nameLimit, restoreColumns, sameView } from './views.mjs'
 import { preference, PreferenceError } from './view-preferences'
 import './shared-views.css'
 
@@ -28,7 +28,7 @@ function snapshot(data: Snapshot, project: Project): Snapshot {
     for (const row of group.views) {
       if (typeof row?.id !== 'string' || !row.id || typeof row.name !== 'string' || nameError(row.name, views) ||
         !validSharedView(row.view, project)) continue
-      views.push({ id: row.id, name: row.name, view: row.view, scope })
+      views.push({ id: row.id, name: row.name, view: restoreColumns(row.view), scope })
     }
     return { ...group, views }
   }

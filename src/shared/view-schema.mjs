@@ -64,13 +64,15 @@ export function validView(view, pages, workflow, profile, catalog, versionCatalo
   const tag = pageTag(view.page)
   if (!pages.includes(view.page) && (tag < legacyNames.length || tagPage(tag) !== view.page)) return false
   const { sortKeys } = columnsFor(profile)
-  const { filters, q, mode, sort, asc, hidden, compact, size } = view
+  const { filters, q, mode, sort, asc, hidden, compact, size, order } = view
+  // Older layouts must still contain every column that existed before source.
+  const columns = Array.isArray(order) && !order.includes('source') ? sortKeys.filter(k => k !== 'source') : sortKeys
   if (view.query !== undefined) {
     if (typeof view.query !== 'string') return false
     try { parseQuery(view.query, profile) } catch { return false }
   }
   const sequence = (keys) => Array.isArray(keys) && new Set(keys).size === keys.length &&
-    keys.every((key) => sortKeys.includes(key))
+    keys.every((key) => columns.includes(key))
   return (
     filters &&
     typeof filters === 'object' &&
@@ -80,15 +82,15 @@ export function validView(view, pages, workflow, profile, catalog, versionCatalo
     (tag < 0 || filters.tag === tag) &&
     typeof q === 'string' &&
     (mode === '列表' || mode === '看板') &&
-    sortKeys.includes(sort) &&
+    columns.includes(sort) &&
     typeof asc === 'boolean' &&
     Array.isArray(hidden) &&
     (view.scope === undefined || scopes.includes(view.scope)) &&
-    (view.order === undefined || (sequence(view.order) && view.order.length === sortKeys.length)) &&
+    (order === undefined || (sequence(order) && order.length === columns.length)) &&
     (view.pinned === undefined || (sequence(view.pinned) && view.pinned.length <= 3 &&
       view.pinned.every((k) => !hidden.includes(k)))) &&
     new Set(hidden).size === hidden.length &&
-    hidden.every((k) => k !== 'title' && sortKeys.includes(k)) &&
+    hidden.every((k) => k !== 'title' && columns.includes(k)) &&
     typeof compact === 'boolean' &&
     pageSizes.includes(size)
   )

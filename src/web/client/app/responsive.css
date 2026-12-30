@@ -143,6 +143,9 @@
   .col-module {
     width: 10%;
   }
+  .col-source {
+    width: 112px;
+  }
   .col-id {
     width: 10%;
   }
@@ -248,6 +251,11 @@
   }
   .search {
     min-width: 158px;
+  }
+}
+@media (min-width: 921px) and (max-width: 1000px) {
+  .list-frame table:not(.custom-grid):has(.col-source) .col-updated {
+    display: none;
   }
 }
 @media (max-width: 920px) {
@@ -565,6 +573,17 @@
     grid-row: 3;
     grid-column: 2/4;
     font-size: 12px;
+  }
+  td.col-source {
+    grid-row: 4;
+    grid-column: 2/-1;
+    display: flex;
+    gap: 8px;
+    font-size: 12px;
+  }
+  td.col-source::before {
+    content: attr(data-label);
+    color: var(--muted);
   }
   td.col-updated {
     display: block;

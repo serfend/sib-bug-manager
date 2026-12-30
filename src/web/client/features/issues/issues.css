@@ -304,6 +304,9 @@ tr.checked {
 .col-module {
   width: 11%;
 }
+.col-source {
+  width: 124px;
+}
 .col-owner {
   width: 12%;
 }

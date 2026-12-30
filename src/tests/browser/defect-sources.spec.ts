@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { startService } from '../../api/service.mjs'
 import { webFrontend } from '../../web/host.mjs'
@@ -43,7 +44,7 @@ test('register design changes and complaints, create, link, navigate back and un
     await change({ kind: 'edit', targets: [{ id: first, rev: 1 }], fields: { state: 1 } })
     await page.goto(url)
     await click('缺陷跟踪')
-    await click('缺陷来源')
+    await page.getByLabel('项目导航').getByRole('button', { name: '缺陷来源', exact: true }).click()
     for (const width of [1080, 1280, 1440]) {
       await page.setViewportSize({ width, height: 900 })
       const label = button('设计变更管理').locator('.truncate')
@@ -101,6 +102,40 @@ test('register design changes and complaints, create, link, navigate back and un
     await expect(page.locator('.drawer .issue-source-line')).toHaveCount(2)
     await page.locator('.drawer .issue-source-line').filter({ hasText: '设计变更' }).click()
     await expect(page.locator('.source-issue')).toHaveCount(3)
+    await viewer.goto(url)
+    const sourceCell = (title: string) => viewer.locator('tbody tr').filter({ hasText: title }).locator('.col-source')
+    const linked = sourceCell('温度校准值在重启后丢失')
+    await expect(viewer.locator('th.col-source')).toHaveText('缺陷来源')
+    await expect(linked).toHaveText('设计变更、客诉')
+    await expect(linked).toHaveAttribute('title', /ECN-2026-018.*SR-1229-03/s)
+    await expect(sourceCell('低温环境下传感器读数跳变')).toHaveText('设计变更')
+    await expect(sourceCell('设备休眠后未上报电量')).toHaveText('未关联')
+    for (const width of [1440, 1080, 921, 390]) {
+      await viewer.setViewportSize({ width, height: 900 })
+      await viewer.evaluate(() => document.fonts.ready)
+      await expect(linked).toBeVisible()
+      const overflow = await viewer.locator('.table-wrap, th, td.col-source')
+        .evaluateAll(els => els.filter(el => el.scrollWidth > el.clientWidth).map(el => el.className))
+      expect(overflow, String(width)).toEqual([])
+      if (width === 1440 || width === 390)
+        await viewer.screenshot({ path: info.outputPath('issue-sources-' + width + '.png'), animations: 'disabled' })
+    }
+    await viewer.setViewportSize({ width: 1440, height: 900 })
+    await viewer.locator('th.col-source button').click()
+    await expect(viewer.locator('th.col-source')).toHaveAttribute('aria-sort', 'ascending')
+    await expect(viewer.locator('td.col-source').last()).toHaveText('未关联')
+    const action = (name: string) => viewer.getByRole('button', { name, exact: true }).click()
+    await action('更多筛选')
+    await action('组合筛选')
+    await viewer.getByLabel('筛选字段').selectOption('source')
+    await viewer.getByLabel('条件值').fill('客诉')
+    await action('确定')
+    await expect(viewer.locator('td.col-source')).toHaveText(['设计变更、客诉'])
+    const download = viewer.waitForEvent('download')
+    await action('导出')
+    const csv = await readFile(await (await download).path(), 'utf8')
+    expect(csv).toContain('"所属模块","缺陷来源","负责人"')
+    expect(csv).toContain('"设计变更、客诉","林青"')
     await viewer.goto(url + '#sources/design')
     await expect(viewer.locator('.source-issue')).toHaveCount(3)
     await expect.poll(() => viewer.getByRole('button', { name: '设计变更管理', exact: true }).locator('.truncate')
@@ -119,6 +154,8 @@ test('register design changes and complaints, create, link, navigate back and un
     await page.goto(url + '#sources/complaint')
     await page.locator('.source-row').first().click()
     await expect(page.locator('.source-issue')).toHaveCount(1)
+    await viewer.goto(url)
+    await expect(linked).toHaveText('客诉')
   } finally {
     await viewer.close()
     await server.close()

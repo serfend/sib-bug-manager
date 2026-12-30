@@ -3,6 +3,12 @@ import { sortKeys } from './columns.mjs'
 export { nameError, nameLimit, pageSizes, sampleFilterOptions } from '../../../../shared/view-schema.mjs'
 export const viewKey = (user, project) => 'sib.views.v1.team.' + user + '.' + project
 
+// Keep saved layouts intact while making the new column available in field settings.
+export function restoreColumns(view) {
+  if (!view.order || view.order.includes('source')) return view
+  return { ...view, order: [...view.order, 'source'], hidden: [...view.hidden, 'source'] }
+}
+
 /** @param {import('../../../../shared/workspace-types.js').WorkflowKey} [workflow] @param {'gsx'} [profile] */
 export function parseViews(raw, pages, workflow, profile, catalog, versionCatalog) {
   let records
@@ -18,7 +24,7 @@ export function parseViews(raw, pages, workflow, profile, catalog, versionCatalo
     const { id, name, view } = record
     if (views.some((v) => v.id === id) || nameError(name, views) ||
       !validView(view, pages, workflow, profile, catalog, versionCatalog)) continue
-    views.push({ id, name: name.trim(), view })
+    views.push({ id, name: name.trim(), view: restoreColumns(view) })
   }
   return views
 }

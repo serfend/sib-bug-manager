@@ -4,6 +4,7 @@ import { environmentsFor, modules, prioritiesFor, statesFor } from '../../../../
 import { versionOrder, versionsFor } from '../../../../shared/project-versions.mjs'
 import { historical, tagsFor } from '../../../../shared/issue-tags.mjs'
 import { defectOptionsFor } from '../../../../shared/defect-fields.mjs'
+import { sourceTypes } from '../../../../shared/defect-sources.mjs'
 import { useApp } from '../../core/workspace'
 import { IconButton, Modal, SelectionGroup } from '../../ui/controls'
 import { columnLabels, columnsFor, gsxSuggestions } from './columns.mjs'
@@ -29,6 +30,7 @@ export function QueryDialog({ source, apply, close }: {
   const versions = versionOrder(catalog).map((id) => catalog.items[id].name)
   const choices: Partial<Record<SortKey, string[]>> = {
     ...defectOptionsFor(profile), state: states, tags, module: modules,
+    source: Object.values(sourceTypes).map(type => type.name),
     priority: prioritiesFor(profile).map((name, i) => 'P' + i + (profile ? ' ' + name : '')),
     version: versions, environment: environmentsFor(profile), owner: ['未分配', ...names], reporter: names, followers: names,
     ...(profile && { tester: names, department: gsxSuggestions(issues, 'department'),

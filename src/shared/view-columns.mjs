@@ -2,7 +2,8 @@
 import { defectLabels, gsxFields } from './defect-fields.mjs'
 
 const base = {
-  id: '编号', title: '缺陷标题', priority: '优先级', state: '状态', module: '所属模块', owner: '负责人', updated: '更新时间',
+  id: '编号', title: '缺陷标题', priority: '优先级', state: '状态', module: '所属模块', source: '缺陷来源',
+  owner: '负责人', updated: '更新时间',
 }
 const legacyLabels = {
   ...base, created: '创建时间', reporter: '创建人', version: '版本', environment: '环境', tags: '标签',
