@@ -6,7 +6,7 @@ import test from 'node:test'
 import { startService } from '../../api/service.mjs'
 import { migrateTeam } from '../../api/postgres/import.mjs'
 import { toolChange } from '../../api/workspace/team-tools.mjs'
-import { toolFileError, toolLimits } from '../../shared/team-tools.mjs'
+import { toolChunkSize, toolFileError, toolLimits } from '../../shared/team-tools.mjs'
 import { isolated, temporaryCluster } from '../fixtures/postgres-cluster.mjs'
 
 async function exercise(t, teamPostgresUrl) {
@@ -86,6 +86,40 @@ async function exercise(t, teamPostgresUrl) {
   await admin.call(path + '?rev=3', 204, undefined, 'DELETE')
   await viewer.call(path + '?rev=3', 404)
   assert.deepEqual(await (await viewer.call('tools')).json(), [])
+
+  // Never expose partial bytes or accept another session's parts, even for the same admin.
+  const part = async (client, offset, data, status, id = '') => {
+    const response = await fetch(url + 'tools/uploads/' + offset + '?size=' + (toolChunkSize + 3) + '&upload=' + id, {
+      method: 'POST', headers: { ...client.headers, 'Content-Type': 'application/octet-stream' }, body: data,
+    })
+    assert.equal(response.status, status)
+    return (await response.json()).upload
+  }
+  const head = Buffer.alloc(toolChunkSize)
+  head.write('MZ')
+  await part(viewer, 0, head, 403)
+  const upload = await part(admin, 0, head, 200)
+  const staged = form()
+  staged.set('upload', upload)
+  staged.set('filename', '测试.exe')
+  await admin.call('tools', 409, staged)
+  await part(admin, 0, head, 409, upload)
+  const other = client()
+  const login = await other.call('auth/login', 200, { login: 'admin', password: 'tool-test-12345' })
+  other.headers.cookie = login.headers.get('set-cookie').split(';')[0]
+  other.headers['X-Sib-Actor'] = admin.headers['X-Sib-Actor']
+  await part(other, toolChunkSize, 'end', 409, upload)
+  await part(admin, toolChunkSize, 'end', 200, upload)
+  await other.call('tools', 409, staged)
+  assert.deepEqual(await (await viewer.call('tools')).json(), [])
+  const published = await (await admin.call('tools', 201, staged)).json()
+  await admin.call('tools', 409, staged)
+  const file = await viewer.call('tools/' + published.id + '?rev=1')
+  assert.deepEqual(Buffer.from(await file.arrayBuffer()), Buffer.concat([head, Buffer.from('end')]))
+  const fake = await part(admin, 0, Buffer.alloc(toolChunkSize), 200)
+  await part(admin, toolChunkSize, 'end', 200, fake)
+  staged.set('upload', fake)
+  await admin.call('tools', 400, staged)
   viewer.headers['X-Sib-Actor'] = admin.headers['X-Sib-Actor']
   await viewer.call('tools', 409)
 }

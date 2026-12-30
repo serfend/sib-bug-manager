@@ -59,8 +59,15 @@ node scripts/check.mjs http://127.0.0.1:18080 --web
 
 - 访问 [团队空间](http://127.0.0.1:18080/team)，私下把密钥交给建队人，完成管理员注册。随后执行 `node scripts/check.mjs http://127.0.0.1:18080 --web --initialized`。检查只读、无需账号，验证协议、纯 API、团队库可查询、匿名访问被拒及前端资源；空库必须有密钥保护。失败返回非零。
 - `SIB_RELEASE` 使用唯一镜像标签，`SIB_HTTP_PORT` 可改回环端口，`SIB_SETUP_FILE` 可指向其他密钥文件。日常在 `src/deploy/.env` 固定这些**非密**参数（含密钥路径，不含内容），或每次导出同样的环境变量。可用 `SIB_NODE_IMAGE`、`SIB_NGINX_IMAGE` 指定带摘要的已审核基础镜像；发布时留存两份成品镜像和对应部署文件。
-- 多人访问只经受控 HTTPS 入口转发到该回环端口，设置 `SIB_SECURE_COOKIE=1` 并重新 `up`，从 HTTPS 域名登录、生成邀请。外层同样要保留原始 Host（含非默认端口）、Origin、Cookie 和路径，禁用 API 缓冲与缓存，读取超时至少 90 秒，单请求允许 5 MiB。不要改端口映射为公网监听。Electron 连接同一 HTTPS 根地址，参见项目 README。
+- 多人访问只经受控 HTTPS 入口转发到该回环端口，设置 `SIB_SECURE_COOKIE=1` 并重新 `up`，从 HTTPS 域名登录、生成邀请。外层同样要保留原始 Host（含非默认端口）、Origin、Cookie 和路径，禁用 API 缓冲与缓存，读取超时至少 90 秒，常规请求允许 5 MiB；[团队工具上传](#团队工具上传)和签名更新检查需单独设置。不要改端口映射为公网监听。Electron 连接同一 HTTPS 根地址，参见项目 README。
+
 - API 在容器内监听 `0.0.0.0:18423`，不发布端口，只提供团队接口和健康检查。`SIB_DB=/var/lib/sibtrack/db/sib.sqlite` 是基名，团队库实际为 `sib.sqlite.team`。Compose 卷 `<项目名>_data` 挂载整个 `/var/lib/sibtrack`，默认项目名 `sibtrack`。只运行一个写实例，不用 `down -v`，不要将数据库放到 Web 目录。
+
+### 团队工具上传
+
+新增和替换分别向 `/team/api/tools`、`/team/api/tools/:id` 发起 POST。内置 Nginx 为这两个路径设置了 `client_max_body_size 33m;`，可容纳 32 MiB 文件及表单字段。更新独立 Web 容器需重建镜像；外层代理也需为这两个路径预留相同大小。网页热更新不会修改代理配置。
+
+旧网关返回 HTTP 413 且没有业务错误信息时，新版网页可将大文件改为分片上传。需同时更新业务 API，允许 `/team/api/tools/uploads/:offset` 接收 1 MiB 请求体，并将同一上传的请求转发到同一 API 实例。每个实例最多暂存 4 份，分片与登录会话绑定，闲置 2 分钟后清除，重启或切换接口版本后需重新上传。文件收齐并通过校验后才会发布；容量不足时应清理旧工具，不要调高代理限制。
 
 ## 启停和核验
 

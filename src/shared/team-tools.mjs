@@ -3,6 +3,7 @@ export const toolLimits = {
   count: 100, file: 32 * 1024 * 1024, total: 256 * 1024 * 1024,
   title: 48, version: 24, description: 180,
 }
+export const toolChunkSize = 1024 * 1024
 export const toolTypes = ['zip', '7z', 'rar', 'exe', 'msi', 'xlsx', 'pdf', 'txt', 'csv', 'json', 'jsonl']
 
 /** @param {string} name @param {number} size */

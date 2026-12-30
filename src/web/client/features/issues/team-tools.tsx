@@ -15,8 +15,9 @@ import './team-tools.css'
 const bytes = (size: number) => size >= 1048576 ? +(size / 1048576).toFixed(1) + ' MB'
   : size >= 1024 ? +(size / 1024).toFixed(1) + ' KB' : size + ' B'
 const fileTitle = (name: string) => name.replace(/\.[^.]+$/, '').slice(0, toolLimits.title)
-const failure = (err: unknown) => err instanceof Error && !(err instanceof TypeError)
-  ? err.message : '网络连接失败，请稍后重试'
+const failure = (err: unknown) => err instanceof DOMException && err.name === 'TimeoutError'
+  ? '上传分片超时，请重新上传' : err instanceof Error && !(err instanceof TypeError)
+    ? err.message : '网络连接失败，请稍后重试'
 
 function FileMark({ name }: { name: string }) {
   const Icon = /\.(zip|7z|rar)$/i.test(name) ? FileArchive : /\.(exe|msi)$/i.test(name) ? FileCog :
