@@ -48,7 +48,7 @@ import { apiFetch, storageKey } from '../core/api'
 import {
   calendarHash, calendarPage, chatHash, chatPage, momentsHash, momentsPage, myWork, profilePage, profileRoute, profileSections, type ProfileSection,
   calendarSettings, calendarSettingsHash, systemConfig,
-  knowledgePage, knowledgeHash, modelSettings, modelSettingsHash,
+  knowledgePage, knowledgeHash, modelSettings, modelSettingsHash, turnSettings, turnSettingsHash,
   systemManagement, systemLogs, menuManagement, teamToolsPage, toolManagement, userManagement, businessManagement, businessSettings,
   isAccountPage, isSystemPage, operationsManagement, permissionManagement, projectManagement, projectsHash,
   architectureHash, projectArchitecture, departmentManagement, departmentsHash, menusHash,
@@ -65,7 +65,7 @@ import { Editor } from '../features/issues/editor'
 import { Issues } from '../features/issues/issues'
 import { TeamTools } from '../features/issues/team-tools'
 import { SidebarNavigation } from './project-navigation'
-import { CalendarSettings, MenuManagement, ModelSettings, Operations, SystemLogs } from '../features/system/menu'
+import { CalendarSettings, MenuManagement, ModelSettings, Operations, SystemLogs, TurnSettings } from '../features/system/menu'
 import { useDesktop } from '../features/notifications/desktop'
 import { capture, searchPage, shortcutActions, shortcutPage, useShortcuts } from '../features/shortcuts/shortcuts'
 import { useCapture } from '../features/capture/use-capture'
@@ -219,7 +219,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   function canVisit(id: number, name: string) {
     const target = data.projects.find((p) => p.id === id)
     if (!target || !hasAccess(user, id) || disabled(name)) return false
-    if (name === projectManagement || name === modelSettings) return isFounder(user)
+    if (name === projectManagement || name === modelSettings || name === turnSettings) return isFounder(user)
     if (isAccountPage(name) || isSystemPage(name)) return isAdmin(user)
     if (name === libraryPage) return libraryScopes([target], user).size > 0
     return true
@@ -235,6 +235,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       location.hash === calendarHash ? calendarPage :
       location.hash === calendarSettingsHash ? calendarSettings :
       location.hash === modelSettingsHash ? modelSettings :
+      location.hash === turnSettingsHash ? turnSettings :
       location.hash === knowledgeHash ? knowledgePage :
       location.hash === chatHash ? chatPage : location.hash === momentsHash ? momentsPage :
       pinned && !location.hash ? myWork : sourceRoute(location.hash) ?? pages[1]
@@ -299,6 +300,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       if (location.hash === calendarHash) return write({ screen: destination(project.id, calendarPage) }, false, true)
       if (location.hash === calendarSettingsHash) return write({ screen: destination(project.id, calendarSettings) }, false, true)
       if (location.hash === modelSettingsHash) return write({ screen: destination(project.id, modelSettings) }, false, true)
+      if (location.hash === turnSettingsHash) return write({ screen: destination(project.id, turnSettings) }, false, true)
       if (location.hash === knowledgeHash) return write({ screen: destination(project.id, knowledgePage) }, false, true)
       if (location.hash === momentsHash) return write({ screen: destination(project.id, momentsPage) }, false, true)
       if (location.hash === chatHash) return write({ screen: destination(project.id, chatPage) }, false, true)
@@ -342,7 +344,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     }
   }, [accessible, projectId, project.id, selected, current?.project, modal])
   const businessPage = isAccountPage(page) || page === projectManagement || page === businessSettings || page === knowledgePage
-  const configPage = page === calendarSettings || page === modelSettings
+  const configPage = page === calendarSettings || page === modelSettings || page === turnSettings
   const systemPage = isSystemPage(page)
   const menuLabel = (key: string) => menus.get(key)?.label ?? pageTitle(key)
   const workspacePage = page === myWork || page === calendarPage || page === momentsPage || page === teamToolsPage || page === profilePage ||
@@ -809,6 +811,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               page === menuManagement && isAdmin(user) ? <MenuManagement data={data} refresh={refresh} /> :
               page === calendarSettings && isAdmin(user) ? <CalendarSettings actor={actor} /> :
               page === modelSettings && isFounder(user) ? <ModelSettings actor={actor} /> :
+              page === turnSettings && isFounder(user) ? <TurnSettings actor={actor} /> :
               page === systemLogs && isAdmin(user) ? <SystemLogs data={data} /> :
               page === operationsManagement && isAdmin(user) ? <Operations actor={actor} /> :
               page === teamToolsPage ? <TeamTools key={user.id} /> :

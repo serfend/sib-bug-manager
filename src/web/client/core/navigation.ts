@@ -16,6 +16,8 @@ export const calendarSettings = '日历配置'
 export const calendarSettingsHash = '#calendar-settings'
 export const modelSettings = '模型设置'
 export const modelSettingsHash = '#model-settings'
+export const turnSettings = '远程中继'
+export const turnSettingsHash = '#turn-settings'
 export const knowledgePage = '知识库'
 export const knowledgeHash = '#knowledge'
 export const teamToolsPage = '团队工具'
@@ -38,7 +40,7 @@ export const systemLogs = '系统日志'
 export const operationsManagement = '运维管理'
 export const isSystemPage = (name: string) =>
   name === menuManagement || name === systemLogs || name === toolManagement || name === operationsManagement ||
-  name === calendarSettings || name === modelSettings
+  name === calendarSettings || name === modelSettings || name === turnSettings
 export const userManagement = '用户管理'
 export const departmentManagement = '部门管理'
 export const departmentsHash = '#departments'

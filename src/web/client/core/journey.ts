@@ -1,7 +1,7 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { calendarHash, calendarPage, chatHash, chatPage, menuManagement, menusHash, momentsHash, momentsPage, pageTitle, profileHash, profilePage,
   architectureHash, calendarSettings, calendarSettingsHash, departmentManagement, departmentsHash, projectArchitecture, projectManagement, projectsHash,
-  knowledgeHash, knowledgePage, modelSettingsHash, modelSettings,
+  knowledgeHash, knowledgePage, modelSettingsHash, modelSettings, turnSettings, turnSettingsHash,
   type PlanArrival, type ProfileSection } from './navigation'
 import type { Filter, Review } from './workspace'
 import { sourceTypeFor } from './navigation'
@@ -78,6 +78,7 @@ export function useJourney(start: () => Visit, main: RefObject<HTMLElement | nul
       next.screen.page === calendarPage ? calendarHash :
       next.screen.page === calendarSettings ? calendarSettingsHash :
       next.screen.page === modelSettings ? modelSettingsHash :
+      next.screen.page === turnSettings ? turnSettingsHash :
       next.screen.page === knowledgePage ? knowledgeHash :
       next.screen.page === momentsPage ? momentsHash :
       next.screen.page === chatPage ? chatHash :

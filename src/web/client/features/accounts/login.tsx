@@ -8,8 +8,8 @@ import { WorkflowFields, WorkflowNotice } from '../../ui/workflow-field'
 import { useApp, type Workspace } from '../../core/workspace'
 import { IconButton, MenuItem, Modal, Popup } from '../../ui/controls'
 import { calendarSettings, menuManagement, operationsManagement, systemConfig, systemLogs, systemManagement, toolManagement } from '../../core/navigation'
-import { modelSettings } from '../../core/navigation'
-import { CalendarSettings, MenuManagement, menuIcon, ModelSettings, openMenuLink, Operations, SystemLogs } from '../system/menu'
+import { modelSettings, turnSettings } from '../../core/navigation'
+import { CalendarSettings, MenuManagement, menuIcon, ModelSettings, openMenuLink, Operations, SystemLogs, TurnSettings } from '../system/menu'
 import { TeamTools } from '../issues/team-tools'
 import { usePageGuard, useSubmission } from '../../core/draft-guard'
 import { request, signOut, type SessionStatus } from './session'
@@ -112,7 +112,7 @@ export function NoProjects({ data, refresh }: { data: Workspace; refresh: () => 
         {admin && !system?.hidden && <Popup className="btn" name={systemManagement} disabled={locked || system?.disabled}
           trigger={<><Settings size={16} />{systemManagement}<ChevronDown size={14} /></>}>
           {dismiss => [...menus.values()].filter(item => [systemManagement, systemConfig].includes(item.parent) && item.key !== systemConfig &&
-            (item.key !== modelSettings || isFounder(admin)) && !item.hidden)
+            (![modelSettings, turnSettings].includes(item.key) || isFounder(admin)) && !item.hidden)
             .map(item => {
               const Icon = menuIcon(item)
               return <MenuItem key={item.key} disabled={item.disabled} onClick={() => {
@@ -141,6 +141,9 @@ export function NoProjects({ data, refresh }: { data: Workspace; refresh: () => 
     {admin && dialog === toolManagement && <TeamTools administrator={admin} close={close} />}
     {admin && dialog === calendarSettings && <Modal title={calendarSettings} close={close}>
       <CalendarSettings actor={admin.id} embedded />
+    </Modal>}
+    {admin && dialog === turnSettings && isFounder(admin) && <Modal title={turnSettings} close={close}>
+      <TurnSettings actor={admin.id} embedded />
     </Modal>}
     {admin && dialog === modelSettings && <Modal title={modelSettings} close={close}>
       <ModelSettings actor={admin.id} embedded />
