@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { api, createIssue, login } from './account'
+import { chooseMember } from './member-picker'
 
 test('plan execution, linked defect, configurable fields, saved query and report share one scope', async ({ page }, info) => {
   const button = (name: string) => page.getByRole('button', { name, exact: true })
@@ -104,17 +105,26 @@ test('assigned cases retain each retry and reset while the report counts only re
   await button('测试计划').click()
   await button('新建计划').click()
   await page.getByLabel('计划名称').fill('复测与重置')
+  await chooseMember(page, '负责人', '陈良')
   await button('保存').click()
   await expect(page.getByLabel('切换测试计划').locator('option:checked')).toHaveText('复测与重置')
   await button('添加用例').click()
   await page.getByLabel('用例编号').fill('RUN-01')
   await page.getByLabel('用例标题').fill('同步恢复后刷新列表')
-  await page.getByLabel('用例指派人').selectOption({ label: '陈良' })
+  await chooseMember(page, '用例指派人', '陈良')
   await page.getByLabel('用例优先级').selectOption('0')
   await button('保存').click()
   const history = button('执行历史 RUN-01')
   await expect(history).toHaveText('0')
-  await page.getByLabel('筛选指派人').selectOption({ label: '陈良' })
+  const all = page.getByLabel('全选当前筛选用例')
+  await all.check()
+  await button('筛选指派人').click()
+  const search = page.getByRole('searchbox', { name: '搜索筛选指派人' })
+  await search.fill('陈')
+  await search.press('Escape')
+  await expect(all).toBeChecked()
+  await chooseMember(page, '筛选指派人', '陈良')
+  await expect(all).not.toBeChecked()
   await page.getByLabel('筛选优先级').selectOption('1')
   await expect(history).toHaveCount(0)
   await page.getByLabel('筛选优先级').selectOption('0')

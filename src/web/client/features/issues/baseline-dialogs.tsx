@@ -5,6 +5,7 @@ import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
 import { stamp } from '../../core/time'
 import { useApp } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
+import { MemberPicker } from '../../ui/member-picker'
 import { memberName, VersionFields } from './library-versions'
 import { freezeError, reviewProgress } from './baseline-rules'
 
@@ -63,11 +64,8 @@ export function FreezeBaseline({ original, plan, close, saved }: Actions & { ori
           onChange={(e) => setName(e.target.value)} />
       </label>
       <label className="field">评审人
-        <select aria-label="评审人" disabled={saving || readonly} value={reviewer}
-          onChange={(e) => assign(+e.target.value)}>
-          {unavailable && <option value={reviewer} disabled>{memberName(directory, reviewer)}（不可指派）</option>}
-          {collaborators.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-        </select>
+        <MemberPicker name="评审人" options={collaborators} value={reviewer} disabled={saving || readonly}
+          unavailable={memberName(directory, reviewer) + '（不可指派）'} onChange={assign} />
       </label>
       <label className="field">基线说明
         <textarea value={description} rows={3} maxLength={1000} disabled={saving || readonly}

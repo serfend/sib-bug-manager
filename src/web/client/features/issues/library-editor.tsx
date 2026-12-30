@@ -7,6 +7,7 @@ import type { CaseStep, LibraryFields, LibraryVersion } from '../../../../shared
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
 import { useApp } from '../../core/workspace'
 import { IconButton, Modal } from '../../ui/controls'
+import { MemberPicker } from '../../ui/member-picker'
 import { LibraryStatus, VersionFields, memberName, useLibraryPage } from './library-versions'
 
 const blankStep = (): CaseStep => ({ description: '', expected: '' })
@@ -155,10 +156,9 @@ export function LibraryEditor({ item, module, modules, close, saved }: {
           </select>
         </label>
         <label className="field">维护人
-          <select disabled={disabled} value={draft.maintainer} onChange={(e) => patch({ maintainer: +e.target.value })}>
-            {missing && <option disabled value={draft.maintainer}>{memberName(directory, draft.maintainer)}（不可选）</option>}
-            {collaborators.map((m) => <option value={m.id} key={m.id}>{m.name}</option>)}
-          </select>
+          <MemberPicker name="维护人" options={collaborators} value={draft.maintainer} disabled={disabled}
+            unavailable={memberName(directory, draft.maintainer) + '（不可选）'}
+            onChange={(maintainer) => patch({ maintainer })} />
         </label>
         <label className="library-checkbox"><input type="checkbox" disabled={disabled} checked={draft.automated}
           onChange={(e) => patch({ automated: e.target.checked })} />自动化用例</label>

@@ -5,6 +5,7 @@ import type { LibraryAccess } from '../../../../shared/workspace-types'
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
 import { useApp, type Project } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
+import { MemberPicker } from '../../ui/member-picker'
 import type { LibraryScope } from './library-scope'
 import './library-access.css'
 
@@ -43,13 +44,11 @@ export function LibraryAccessDialog({ close, project, memberId }: {
       {member ? <>
         {memberId !== undefined ? <div>授权成员：{member.name} · {member.role}</div> :
         <label className="field">授权成员
-          <select aria-label="授权成员" value={id} disabled={busy} onChange={(event) => {
+          <MemberPicker name="授权成员" options={candidates} value={id} disabled={busy} showRole onChange={(next) => {
             if (!canDiscard(status)) return
             setDraft(undefined)
-            select(+event.target.value)
-          }}>
-            {candidates.map((m) => <option value={m.id} key={m.id}>{m.name} · {m.role}</option>)}
-          </select>
+            select(next)
+          }} />
         </label>}
         <div>项目：{hasAccess(member, project.id) ? '可访问' : '不可访问'} · 当前库权限：{libraryLevels[libraryAccess(member, project)]}</div>
         <label className="field">访问级别

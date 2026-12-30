@@ -6,6 +6,7 @@ import type { TestCase, TestPlan } from '../../../../shared/workspace-types'
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
 import { useApp } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
+import { MemberPicker } from '../../ui/member-picker'
 import { caseMember, casePriority } from './case-runs'
 import './bulk-cases.css'
 
@@ -14,15 +15,15 @@ export function BulkCases({ plan, rev, targets, close }: {
 }) {
   const { user, members, directory, change, project } = useApp()
   const [saving, save] = useSubmission()
-  const [assignee, assign] = useState('')
+  const [assignee, assign] = useState<number | null>()
   const [priority, prioritize] = useState('')
   const [result, choose] = useState('')
   const [note, write] = useState('')
   const collaborators = members.filter((m) => canWriteTests(m, project.id))
-  const unavailable = assignee !== '' && assignee !== 'none' && !collaborators.some((m) => m.id === +assignee)
+  const unavailable = assignee != null && !collaborators.some((m) => m.id === assignee)
   const readonly = !canWriteTests(user, project.id)
   const stale = rev !== plan.rev
-  const modified = assignee !== '' || priority !== '' || result !== ''
+  const modified = assignee !== undefined || priority !== '' || result !== ''
   const status = { busy: saving, modified }
   usePageGuard(status)
   const dismiss = () => { if (canDiscard(status)) close() }
@@ -34,7 +35,7 @@ export function BulkCases({ plan, rev, targets, close }: {
     if (disabled) return
     return save(async () => {
       const patch = {
-        ...(assignee !== '' && { assignee: assignee === 'none' ? null : +assignee }),
+        ...(assignee !== undefined && { assignee }),
         ...(priority !== '' && { priority: priority === 'none' ? null : +priority }),
         ...(result !== '' && { result: +result, note: trimmed || undefined }),
       }
@@ -60,12 +61,10 @@ export function BulkCases({ plan, rev, targets, close }: {
         : stale && !saving && <div className="warning" role="alert">计划已更新，请关闭后重新选择用例。</div>}
       <div className="case-bulk-grid">
         <label className="field">指派人
-          <select aria-label="批量指派人" disabled={frozen} value={assignee} onChange={(e) => assign(e.target.value)}>
-            <option value="">不更改</option>
-            <option value="none">清除指派</option>
-            {unavailable && <option value={assignee} disabled>{caseMember(directory, +assignee)}（不可指派）</option>}
-            {collaborators.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-          </select>
+          <MemberPicker name="批量指派人" disabled={frozen} value={assignee === undefined ? -1 : assignee ?? 0}
+            options={[{ id: -1, name: '不更改' }, { id: 0, name: '清除指派' }, ...collaborators]}
+            unavailable={caseMember(directory, assignee) + '（不可指派）'}
+            onChange={(id) => assign(id === -1 ? undefined : id || null)} />
         </label>
         <label className="field">优先级
           <select aria-label="批量优先级" disabled={frozen} value={priority} onChange={(e) => prioritize(e.target.value)}>

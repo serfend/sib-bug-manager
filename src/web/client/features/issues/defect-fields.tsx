@@ -9,6 +9,7 @@ import type { DefectFields, DefectKey, TestLink, TestPlan } from '../../../../sh
 import { stamp } from '../../core/time'
 import { useApp } from '../../core/workspace'
 import { IconButton } from '../../ui/controls'
+import { MemberPicker } from '../../ui/member-picker'
 import { Person } from '../../ui/people'
 import { CaseHistory } from './case-runs'
 import { gsxSuggestions } from './columns.mjs'
@@ -143,14 +144,10 @@ export function DefectEditor({ value, disabled, patch, linkError, inlineSteps }:
     <>
       {gsx && <fieldset className="form-grid sample-fields gsx-fields" disabled={disabled}>
         <label className="field">{gsxFields.tester}<em aria-hidden="true"> *</em>
-          <select aria-label={gsxFields.tester} required value={value.tester ?? ''}
-            onChange={(e) => patch({ tester: e.target.value ? +e.target.value : undefined })}>
-            <option value="">请选择</option>
-            {value.tester && !people.some((m) => m.id === value.tester) &&
-              <option disabled value={value.tester}>{directory.find((m) => m.id === value.tester)?.name ??
-                '成员 #' + value.tester}（不可选）</option>}
-            {people.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-          </select>
+          <MemberPicker name={gsxFields.tester} disabled={disabled} value={value.tester ?? 0}
+            options={[{ id: 0, name: '请选择' }, ...people]}
+            unavailable={(directory.find((m) => m.id === value.tester)?.name ?? '成员 #' + value.tester) + '（不可选）'}
+            onChange={(id) => patch({ tester: id || undefined })} />
         </label>
         {gsxRequired.map(field)}
         {field('fixedVersion')}

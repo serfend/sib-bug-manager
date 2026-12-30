@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { api, login } from './account'
+import { chooseMember } from './member-picker'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
@@ -37,11 +38,19 @@ test('independent library grants, same-code keyboard lookup and open-history rev
     await button(page, '用例库').click()
     await button(page, '库权限').click()
     await expect(page.getByRole('dialog', { name: '库权限' })).toContainText('私有甲' + stamp)
-    await page.getByLabel('授权成员').selectOption(String(member))
+    await chooseMember(page, '授权成员', '陈良')
     await page.getByLabel('访问级别').selectOption('read')
     await page.screenshot({ path: test.info().outputPath('library-access.png'), animations: 'disabled' })
     await button(page, '保存库权限').click()
     await expect(button(page, '库权限')).toBeFocused()
+    await button(page, '新建库用例').click()
+    await button(page, '维护人').click()
+    const search = page.getByRole('searchbox', { name: '搜索维护人' })
+    await search.fill('陈良')
+    await expect(page.getByRole('dialog', { name: '维护人' })).toContainText('没有匹配的项目成员')
+    await search.press('Escape')
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog', { name: '新建库用例' })).toBeHidden()
     expect((await results()).items.map((item: { project: number }) => item.project)).toEqual([first])
     await grant(second, 'read', 0)
     const workspace = await (await reader.request.get(api + 'workspace')).json()

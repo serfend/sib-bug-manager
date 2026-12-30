@@ -31,6 +31,10 @@ export function Person({
 }) {
   const member = useApp()[source].find((m) => m.id === id)
   const name = member?.name ?? (id ? '前成员 #' + id : '未分配')
+  return <PersonLabel member={member} name={name} size={size} />
+}
+
+export function PersonLabel({ member, name, size = 24 }: { member?: Member; name: string; size?: number }) {
   return (
     <span className="person">
       <Avatar member={member} size={size} />

@@ -117,7 +117,7 @@ nav.project-nav { padding: 10px 0; gap: 3px; }
   .quick-run-filters button { min-height: 34px; color: var(--body); background: var(--subtle); border-radius: 5px; }
   .quick-run-filters button[aria-pressed=true] { color: var(--blue); background: var(--soft); }
   .runs .plan-tools.case-tools input { min-width: 70px; flex: 1 1 90px; }
-  .runs:not(.show-tools) .case-tools :is(select, small, .grow),
+  .runs:not(.show-tools) .case-tools :is(select, .member-picker, small, .grow),
   .runs:not(.show-tools) .run-display,
   .runs:not(.show-tools) .case-bulk-tools:not(.picked) { display: none; }
   .runs .plan-tools.case-tools { gap: 6px; margin-bottom: 8px; }

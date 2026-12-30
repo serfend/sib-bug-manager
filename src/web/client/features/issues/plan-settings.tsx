@@ -6,6 +6,7 @@ import type { TestPlan, TestPlanDetails } from '../../../../shared/workspace-typ
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
 import { useApp } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
+import { MemberPicker } from '../../ui/member-picker'
 import { caseMember } from './case-runs'
 import './plan-settings.css'
 
@@ -122,10 +123,8 @@ export function PlanSettings({ plan, mode, close, select }: {
             </select>
           </label>
           <label className="field">负责人
-            <select aria-label="负责人" value={owner} onChange={(e) => edit({ owner: +e.target.value })}>
-              {unavailable && <option value={owner} disabled>{caseMember(directory, owner)}（不可指派）</option>}
-              {collaborators.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-            </select>
+            <MemberPicker name="负责人" options={collaborators} value={owner} disabled={saving || readonly}
+              unavailable={caseMember(directory, owner) + '（不可指派）'} onChange={(owner) => edit({ owner })} />
           </label>
           <label className="field">开始日期
             <input type="date" value={startDate} onChange={(e) => edit({ startDate: e.target.value })} />

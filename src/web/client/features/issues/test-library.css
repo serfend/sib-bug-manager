@@ -167,6 +167,7 @@
 #library-editor .library-properties {
   grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
 }
+.library-properties select { height: 40px; }
 .library-properties .library-checkbox { padding-top: 12px; }
 .library-steps {
   padding: 12px 0;

@@ -9,7 +9,7 @@
   color: var(--blue);
   padding: 12px 0;
 }
-.defect-extra .field, .form-grid .field:has(select) {
+.defect-extra .field, .form-grid .field:has(select, .member-picker) {
   min-width: 0;
 }
 .defect-extra [role="alert"], .query-builder + [role="alert"] {
@@ -25,7 +25,7 @@
 .plan-head, .plan-nav, .plan-tools, .plan-case, .plan-progress {
   flex-wrap: wrap;
 }
-.plan-head select, .plan-tools :is(select, input), .plan-case select,
+.plan-head select, .plan-tools :is(select, input, .member-picker), .plan-case select,
 .query-builder :is(select, input), .column-dialog > div > input, .page-jump input {
   color: var(--body);
   background: white;

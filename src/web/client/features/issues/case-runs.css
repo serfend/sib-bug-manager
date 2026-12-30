@@ -5,7 +5,7 @@
   width: 116px;
   text-overflow: ellipsis;
 }
-.case-tools select[aria-label="筛选指派人"] {
+.case-tools .member-picker {
   width: 132px;
 }
 .case-people,
@@ -182,10 +182,10 @@
 }
 @media (max-width: 900px) {
   .plan-tools.case-tools input { width: 100%; }
-  .plan-tools.case-tools select { flex: 1 1 120px; }
+  .plan-tools.case-tools :is(select, .member-picker) { flex: 1 1 120px; }
 }
 @media (max-width: 700px) {
-  .plan-tools.case-tools select { flex-basis: calc(50% - 8px); }
+  .plan-tools.case-tools :is(select, .member-picker) { flex-basis: calc(50% - 8px); }
   .case-people { flex-basis: 100%; }
   .case-history { padding-inline: 7px; }
 }

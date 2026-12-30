@@ -23,6 +23,7 @@ import { useApp, type Issue } from '../../core/workspace'
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
 import { stamp } from '../../core/time'
 import { IconButton, MenuItem, Modal, Popup } from '../../ui/controls'
+import { MemberPicker, memberOptions } from '../../ui/member-picker'
 import type { PlanArrival } from '../../core/navigation'
 import { CaseHistory, RecordRun, caseMember, casePriority } from './case-runs'
 import './case-runs.css'
@@ -104,12 +105,10 @@ function CaseForm({ form, plan, close }: {
           value={module} onChange={(e) => setModule(e.target.value)} /></label>
         <div className="form-grid case-assignment">
           <label className="field">用例指派人
-            <select disabled={saving} value={assignee ?? ''}
-              onChange={(e) => setAssignee(e.target.value === '' ? null : +e.target.value)}>
-              <option value="">未指派</option>
-              {unavailable && <option disabled value={assignee}>{caseMember(directory, assignee)}（不可指派）</option>}
-              {collaborators.map((m) => <option value={m.id} key={m.id}>{m.name}</option>)}
-            </select>
+            <MemberPicker name="用例指派人" disabled={saving} value={assignee ?? 0}
+              options={[{ id: 0, name: '未指派' }, ...collaborators]}
+              unavailable={caseMember(directory, assignee) + '（不可指派）'}
+              onChange={(id) => setAssignee(id || null)} />
           </label>
           <label className="field">用例优先级
             <select disabled={saving} value={priority ?? ''}
@@ -231,7 +230,9 @@ function Runs({ plan, issues, edit, create, focusCase, clearFocus, arrival, repo
             {next ? '继续执行' : '查看计划报告'}<ArrowRight size={14} /></button>
         </div>
       </div>}
-      <div className="plan-tools case-tools" onChangeCapture={() => setSelection(undefined)}>
+      <div className="plan-tools case-tools" onChangeCapture={(e) => {
+        if (e.currentTarget.contains(e.target)) setSelection(undefined)
+      }}>
         <input placeholder="搜索用例编号或标题" value={q} onChange={(e) => search(e.target.value)} />
         <button className="btn run-filters" aria-expanded={more} onClick={() => toggle(!more)}>
           <Funnel size={15} />筛选{activeCount ? ' ' + activeCount : ''}</button>
@@ -251,11 +252,12 @@ function Runs({ plan, issues, edit, create, focusCase, clearFocus, arrival, repo
           <option value="">全部结果</option>
           {caseResults.map((r, i) => <option key={r} value={i}>{r}</option>)}
         </select>
-        <select aria-label="筛选指派人" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
-          <option value="">全部指派人</option>
-          <option value="none">未指派</option>
-          {Array.from(assignees, (id) => <option key={id} value={id}>{caseMember(directory, id)}</option>)}
-        </select>
+        <MemberPicker name="筛选指派人" compact value={!assignee ? -1 : assignee === 'none' ? 0 : +assignee}
+          options={[{ id: -1, name: '全部指派人' }, { id: 0, name: '未指派' }, ...memberOptions(directory, assignees, '成员 #')]}
+          onChange={(id) => {
+            setSelection(undefined)
+            setAssignee(id === -1 ? '' : id === 0 ? 'none' : String(id))
+          }} />
         <select aria-label="筛选优先级" value={priority} onChange={(e) => setPriority(e.target.value)}>
           <option value="">全部优先级</option>
           <option value="none">未设置</option>

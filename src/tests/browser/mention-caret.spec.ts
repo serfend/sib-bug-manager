@@ -10,6 +10,7 @@ test.beforeEach(async ({ page }) => {
 async function mention(page: Page) {
   await page.getByRole('button', { name: '提及成员', exact: true }).click()
   const menu = page.getByRole('dialog', { name: '提及成员', exact: true })
+  await menu.getByRole('searchbox', { name: '搜索成员' }).fill('陈')
   await menu.getByRole('button', { name: /陈良/ }).click()
   await expect(menu).toBeHidden()
   await expect(page.getByPlaceholder('添加评论…')).toBeFocused()

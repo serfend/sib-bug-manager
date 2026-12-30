@@ -8,9 +8,10 @@ import { productModelText } from '../../../../shared/product-model.mjs'
 import { canWriteIssues } from '../../../../shared/permissions.mjs'
 import { relative, stamp } from '../../core/time'
 import { targets, useApp, type Issue, type Review } from '../../core/workspace'
-import { IconButton, MenuItem, Modal, Popup, SelectionGroup } from '../../ui/controls'
+import { IconButton, Modal, Popup, SelectionGroup } from '../../ui/controls'
 import { display, fields, Picker, Priority, Status } from '../../ui/issue-fields'
-import { Avatar, MemberAvatar } from '../../ui/people'
+import { MemberMenu } from '../../ui/member-picker'
+import { MemberAvatar } from '../../ui/people'
 import { appendMention } from '../notifications/notifications.mjs'
 import { Attachments, useAttachmentQueue, useIssueAttachments } from './attachments'
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
@@ -185,15 +186,8 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
             placeholder="添加评论…"
           />
           <div>
-            <Popup name="提及成员" tip="提及成员" className="icon-btn" trigger={<AtSign size={18} />}>
-              {(dismiss) =>
-                members.map((m) => (
-                  <MenuItem key={m.id} onClick={() => mention(m.name, dismiss)}>
-                    <Avatar member={m} />
-                    {m.name}
-                  </MenuItem>
-                ))
-              }
+            <Popup name="提及成员" tip="提及成员" className="icon-btn" wide={300} trigger={<AtSign size={18} />}>
+              {(dismiss) => <MemberMenu name="成员" options={members} onChoose={({ name }) => mention(name, dismiss)} />}
             </Popup>
             <div className="grow" />
             <button

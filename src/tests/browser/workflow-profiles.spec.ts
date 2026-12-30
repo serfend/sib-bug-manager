@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test'
 import { login } from './account'
+import { chooseMember } from './member-picker'
 
 test('GSX required fields, fifth priority and workflow are independent', async ({ page }, info) => {
-  const id = await login(page)
+  await login(page)
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const field = (name: string) => page.getByLabel(name, { exact: true })
   await page.goto('/')
@@ -23,7 +24,7 @@ test('GSX required fields, fifth priority and workflow are independent', async (
     await page.getByRole('dialog').getByRole('button', { name, exact: true }).click()
     await page.locator('.menu-item').filter({ hasText: text }).click()
   }
-  await field('测试人员').selectOption(String(id))
+  await chooseMember(page, '测试人员', '吴丽')
   await field('严重程度').selectOption('建议')
   await field('复现概率').selectOption('仅出现一次')
   await field('缺陷类别').selectOption('蓝牙问题')
@@ -47,7 +48,7 @@ test('GSX required fields, fifth priority and workflow are independent', async (
 })
 
 test('bulk run, filtered reset and daily chart retain the evidence', async ({ page }, info) => {
-  const id = await login(page)
+  await login(page)
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const field = (name: string) => page.getByLabel(name, { exact: true })
   await page.goto('/')
@@ -68,7 +69,7 @@ test('bulk run, filtered reset and daily chart retain the evidence', async ({ pa
     await field('全选当前筛选用例').check()
     await button('批量操作').click()
     if (result === 4) {
-      await field('批量指派人').selectOption(String(id))
+      await chooseMember(page, '批量指派人', '吴丽')
       await field('批量优先级').selectOption('1')
     }
     await field('批量执行结果').selectOption(String(result))
