@@ -17,9 +17,10 @@ FROM server-base AS signed
 ARG SIB_SERVER_VERSION
 COPY --chown=node:node release/SibTrack-Server-${SIB_SERVER_VERSION}/server.cjs ./
 COPY --chown=node:node release/SibTrack-Server-${SIB_SERVER_VERSION}/dist/ ./dist/
-# The packaged host writes .data/hot-updates beside dist. Only the volume is writable.
+# Managed releases, hot updates and backups live on the volume, not in the image.
 RUN ln -s /var/lib/sibtrack/db .data
 USER node
+CMD ["node", "--import", "./setup.mjs", "server.cjs", "--start"]
 
 FROM ${NGINX_IMAGE} AS web
 COPY --chown=nginx:nginx src/deploy/nginx/nginx.conf /etc/nginx/nginx.conf

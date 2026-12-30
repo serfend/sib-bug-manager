@@ -30,7 +30,9 @@ docker compose up -d --no-build --pull never --wait --wait-timeout 90
 node scripts/check.mjs http://127.0.0.1:18080 --signed
 ```
 
-已建队时检查加 `--initialized`。已应用的签名包保存在卷内 `db/hot-updates/`，容器重建时重新验签。SQLite 快照不含热更新包和邮箱密钥，请另行保管。只接受版本更高、发布密钥相同且宿主和桌面指纹匹配的更新包。业务 API 可以随网页切换，发布密钥须按服务端代码签名密钥保管。容器完整升级时请重建对应版本镜像，勿直接运行 Windows 安装程序。参见[更新范围与恢复](../../README.md#网页热更新)。
+已建队时检查加 `--initialized`。已应用的签名热更新包保存在卷内 `db/hot-updates/`，容器重建时重新验签。SQLite 快照不含热更新包和邮箱密钥，请另行保管。只接受版本更高、发布密钥相同且宿主和桌面指纹匹配的热更新包。业务 API 可以随网页切换，发布密钥须按服务端代码签名密钥保管。
+
+新版 signed 镜像通过 `--start` 管理单个 SQLite 写实例。首次升级旧容器时重建镜像，此后可在「系统更新」确认[完整升级](../../README.md#完整升级)。只为 `/team/api/admin/updates/install` 放行最多 512 MiB 的请求。新版程序位于卷内 `db/server-updates/`，使用容器的 Linux Node.js 运行，不执行 Windows 程序。请限制数据卷访问，保留启动记录和数据库旁的备份。更新基础镜像、启动器和部署配置仍需重建镜像；同版或更高版本的镜像优先于卷内版本。
 
 ## 首次部署
 

@@ -18,6 +18,8 @@ export function activeProgram(root) {
   if (!existsSync(state)) return root
   const job = JSON.parse(readFileSync(state, 'utf8'))
   if (!valid(job)) throw Error('服务端版本记录无效。')
+  // A freshly deployed image may already supersede the volume's last upgrade.
+  if (job.target.localeCompare(checkWeb(join(root, 'dist')), 'en', { numeric: true }) <= 0) return root
   const program = join(dir, job.id)
   if (checkWeb(join(program, 'dist')) !== job.target) throw Error('升级目录与当前版本记录不符。')
   return program
