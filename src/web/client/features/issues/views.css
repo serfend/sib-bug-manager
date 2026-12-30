@@ -285,20 +285,13 @@
     display: none;
   }
 }
-@container (max-width: 360px) {
-  .issue-tools .view-toggle {
-    max-width: 74px;
-    gap: 4px;
-  }
-  .issue-tools .view-toggle > svg:last-child {
-    display: none;
-  }
-}
-@container (max-width: 324px) {
+@container (max-width: 380px) {
   .issue-tools .view-toggle {
     width: 36px;
+    padding: 0;
   }
-  .issue-tools .view-toggle span {
+  .issue-tools .view-toggle span,
+  .issue-tools .view-toggle > svg:last-child {
     display: none;
   }
   .issue-tools .view-toggle i {
@@ -306,6 +299,8 @@
     top: 5px;
     right: 5px;
   }
+}
+@container (max-width: 324px) {
   .issue-tools .filters .btn {
     padding: 0 2px;
     gap: 2px;

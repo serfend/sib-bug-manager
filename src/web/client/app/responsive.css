@@ -512,7 +512,20 @@
   td.check {
     grid-row: 2;
     grid-column: 1;
-    justify-self: start;
+    justify-self: stretch;
+  }
+  .list-frame td.check input[type=checkbox] {
+    width: 18px;
+    height: 18px;
+  }
+  .list-frame td.check input[type=checkbox]::before {
+    content: '';
+    position: absolute;
+    inset: -11px -4px -11px -1px;
+  }
+  .list-frame td.check input[type=checkbox]:checked::after {
+    left: 5px;
+    top: 2px;
   }
   td.col-id {
     grid-row: 1;

@@ -3,7 +3,7 @@ import { Plus, X } from 'lucide-react'
 import { environmentsFor, modules, prioritiesFor, statesFor, tags, versions } from '../../../../shared/workspace.mjs'
 import { defectOptionsFor } from '../../../../shared/defect-fields.mjs'
 import { useApp } from '../../core/workspace'
-import { IconButton, Modal } from '../../ui/controls'
+import { IconButton, Modal, SelectionGroup } from '../../ui/controls'
 import { columnLabels, columnsFor, gsxSuggestions } from './columns.mjs'
 import { dateColumn, formatQuery, operators, parseQuery, ruleLimit } from './query.mjs'
 import type { SortKey } from './view-controls'
@@ -54,12 +54,12 @@ export function QueryDialog({ source, apply, close }: {
       <button className="btn" onClick={close}>取消</button>
       <button className="btn primary" onClick={() => parse(true)}>确定</button>
     </>}>
-      <div className="query-modes">
+      <SelectionGroup className="query-modes" aria-label="查询模式">
         <button aria-pressed={text === undefined} onClick={() => text !== undefined && parse(false)}>基本</button>
         <button aria-pressed={text !== undefined} onClick={() => {
           if (text === undefined) { write(formatQuery(query)); warn('') }
         }}>PQL 子集</button>
-      </div>
+      </SelectionGroup>
       {text !== undefined ? <label className="field">
         <textarea aria-label="查询表达式" rows={6} value={text} maxLength={6000}
           placeholder={'状态 = "' + states[0] + '" AND 优先级 = "P0"'} onChange={(e) => { write(e.target.value); warn('') }} />

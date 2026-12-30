@@ -37,7 +37,7 @@ import { pages, personal, personalFilters, planPages, type PlanArrival } from '.
 import { productModelText } from '../../../../shared/product-model.mjs'
 import { relative, stamp } from '../../core/time'
 import { targets, useApp, type Filter, type FilterField, type Issue, type Field } from '../../core/workspace'
-import { IconButton, MenuItem, Popup } from '../../ui/controls'
+import { IconButton, MenuItem, Popup, SelectionGroup } from '../../ui/controls'
 import { display, fields, Picker } from '../../ui/issue-fields'
 import { Metrics } from '../analytics/metrics'
 import { Board } from './board'
@@ -184,6 +184,7 @@ function IssueList({ model, issues, create }: {
   const pinned = view.pinned ?? []
   const keys = [...pinned, ...(view.order ?? model.columns.sortKeys).filter((k) => !hidden.includes(k) && !pinned.includes(k))]
   const table = useRef<HTMLTableElement>(null)
+  const search = useRef<HTMLInputElement>(null)
   const layout = keys.join()
   useLayoutEffect(() => {
     const grid = table.current
@@ -357,6 +358,7 @@ function IssueList({ model, issues, create }: {
           <div className="search">
             <Search size={17} />
             <input
+              ref={search}
               aria-label="搜索缺陷"
               title="搜索标题、编号、描述、状态、模块、标签或产品型号"
               placeholder={scope === '全部' ? '搜索缺陷标题或编号' : '搜索缺陷' + scope}
@@ -373,6 +375,7 @@ function IssueList({ model, issues, create }: {
                 onClick={() => {
                   patch({ q: '' })
                   clearPage()
+                  search.current?.focus()
                 }}
               />
             )}
@@ -411,7 +414,7 @@ function IssueList({ model, issues, create }: {
           </div>
           <div className="grow" />
           <ViewMenu model={model} />
-          <div className="switcher">
+          <SelectionGroup aria-label="缺陷视图">
             {(['列表', '看板'] as const).map((m, i) => (
               <button
                 className={mode === m ? 'selected' : ''}
@@ -429,7 +432,7 @@ function IssueList({ model, issues, create }: {
                 <span>{m}</span>
               </button>
             ))}
-          </div>
+          </SelectionGroup>
           <ViewSettings model={model} reset={clearPage} />
         </div>
       </div>

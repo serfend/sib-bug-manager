@@ -146,6 +146,7 @@
   border-radius: 8px;
   border: 1px solid #e2e7ee;
   overflow: hidden;
+  animation: page-in var(--enter) var(--ease-out);
 }
 .table-wrap {
   overflow: auto;
@@ -243,6 +244,20 @@ input[type='checkbox']:indeterminate:after {
 }
 tr.checked {
   background: #f3f7ff;
+}
+.list-frame tbody tr:has(.col-title button:focus),
+.list-frame .custom-grid tr:has(.col-title button:focus) td.pinned {
+  background: #edf4ff;
+}
+.list-frame tr:has(.col-title button:focus) .col-title button {
+  color: #1f56c8;
+}
+.list-frame tr.checked .check,
+.list-frame tr:has(.col-title button:focus) .check {
+  box-shadow: inset 3px 0 var(--blue);
+}
+@media (max-width: 700px) {
+  .list-frame tr:is(.checked, :has(.col-title button:focus)) .check { box-shadow: none; }
 }
 .end {
   width: 50px;
