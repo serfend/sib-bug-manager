@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { ArrowRight, Trash2, UserPlus } from 'lucide-react'
-import { projectTree } from '../../../../shared/project-tree.mjs'
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
 import { useApp } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
+import { DepartmentPicker } from '../../ui/department-picker'
 import { SearchInput } from '../../ui/search-form'
 import { matchesPerson, type Department, type Directory, type DirectoryData, type Person } from './department-directory'
 import { request } from './session'
@@ -39,15 +39,11 @@ function useSave({ model, close, saved }: Props, modified: boolean) {
   return { busy, dismiss, save, error }
 }
 
-function options(model: Directory, exclude?: number) {
-  return (exclude ? projectTree(model.items, exclude) : model.tree).map(({ project, depth }) =>
-    <option key={project.id} value={project.id}>{'　'.repeat(Math.min(depth, 8))}{project.name}</option>)
-}
-
 function DepartmentEditor({ draft, ...props }: Props & { draft: Edit }) {
   const { model } = props
   const { action } = draft
   const base = draft.action === 'create' ? undefined : draft.item
+  const parents = base ? model.choices.filter(item => !model.paths.get(item.value)!.includes(base.id)) : model.choices
   const initialParent = draft.action === 'create' ? draft.parentId : draft.item.parentId
   const removing = action === 'delete'
   const [name, rename] = useState(draft.action === 'create' ? draft.name ?? '' : draft.item.name)
@@ -88,11 +84,10 @@ function DepartmentEditor({ draft, ...props }: Props & { draft: Edit }) {
         {!duplicate && !!model.count(key) && <p className="dept-note">已有 {model.count(key)} 名成员填写了该部门，保存后将一并纳入。</p>}
         {base && name.trim() !== base.name && !!members &&
           <p className="dept-note">改名将同步更新 {members} 名直属成员的用户资料。</p>}
-        <label className="field">上级部门
-          <select value={parent} disabled={busy} onChange={e => setParent(+e.target.value)}>
-            <option value={0}>无（一级部门）</option>{options(model, base?.id)}
-          </select>
-        </label>
+        <div className="field">上级部门
+          <DepartmentPicker label="上级部门" value={parent} disabled={busy} onChange={setParent}
+            options={[{ value: 0, name: '无（一级部门）', kind: 'root' }, ...parents]} />
+        </div>
         <label className="field">部门负责人
           <select value={manager} disabled={busy} onChange={e => setManager(+e.target.value)}>
             <option value={0}>暂不指定</option>
@@ -145,13 +140,11 @@ function MemberEditor({ draft, ...props }: Props & { draft: Move }) {
         </label>)}
         {!choices.length && <div className="empty">{term ? '没有匹配的成员' : '暂无可添加成员'}</div>}
       </div>
-      {!adding && <label className="field">目标部门
-        <select value={target} disabled={busy} onChange={e => setTarget(+e.target.value)}>
-          <option disabled value={-1}>请选择目标部门</option>
-          {options(model)}
-          <option value={0}>未分配（移出部门）</option>
-        </select>
-      </label>}
+      {!adding && <div className="field">目标部门
+        <DepartmentPicker label="目标部门" value={target} disabled={busy} onChange={setTarget}
+          placeholder="请选择目标部门" options={[...model.choices,
+            { value: 0, name: '未分配（移出部门）', kind: 'unassigned' }]} />
+      </div>}
       <p className="dept-note" aria-live="polite">{adding ? '已选 ' + people.length + ' 人' :
         target < 0 ? '共 ' + people.length + ' 人' : '将调整 ' + changes.length + ' 人'}，同步更新用户资料，项目权限不变。</p>
       {error && <p role="alert">{error}</p>}

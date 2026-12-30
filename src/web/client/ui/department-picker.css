@@ -1,0 +1,78 @@
+.department-picker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  color: var(--muted);
+}
+.field .department-picker { margin-top: 6px; }
+.department-picker > svg {
+  position: absolute;
+  left: 11px;
+  pointer-events: none;
+}
+.department-picker > input[role=combobox] {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  margin: 0;
+  padding: 0 33px 0 35px;
+  background: white;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--ink);
+  text-overflow: ellipsis;
+}
+.department-picker[data-compact=true] > input[role=combobox] { height: 36px; font-size: 13px; }
+.department-picker > input[role=combobox]:hover:enabled { border-color: #b7c2d4; }
+.department-picker > input[role=combobox]:focus {
+  border-color: #7ca8ff;
+  box-shadow: 0 0 0 2px var(--soft);
+}
+.department-picker > input[role=combobox]:disabled { background: var(--subtle); color: var(--muted); }
+.department-picker > input[role=combobox][aria-invalid=true] { border-color: #d05252; }
+.department-picker:has(.department-clear) > input[role=combobox] { padding-right: 54px; }
+.department-picker:focus-within > svg { color: var(--blue); }
+.department-picker > button {
+  position: absolute;
+  right: 4px;
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+}
+.department-picker > .department-clear { right: 30px; width: 22px; height: 22px; }
+.department-picker > button:enabled:hover { color: var(--blue); background: var(--soft); }
+.department-picker[data-open=true] .department-toggle svg { transform: rotate(180deg); color: var(--blue); }
+@media (prefers-reduced-motion: no-preference) {
+  .department-toggle svg { transition: transform var(--quick) var(--ease-out); }
+}
+.popup.department-options {
+  padding: 5px;
+  scroll-padding: 5px;
+  font-size: 13px;
+}
+.department-options > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 39px;
+  padding: 8px 10px;
+  border-radius: 5px;
+  color: var(--body);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.department-options > div > svg:first-child { color: #6981a2; }
+.department-options [role=option][data-kind] { color: #526682; }
+.department-options [role=option][data-active=true] { background: var(--subtle); }
+.department-options [role=option]:hover { background: var(--soft); }
+.department-options [role=option][aria-selected=true] { color: var(--blue); background: var(--soft); font-weight: 500; }
+.department-options [aria-selected=true] > svg:first-child { color: inherit; }
+.department-options [data-active=true][aria-selected=false] { box-shadow: inset 3px 0 #83abff; }
+.department-options .grow small { display: block; margin-top: 1px; font-weight: 400; }
+.department-options [role=option] > small { max-width: 42%; font-variant-numeric: tabular-nums; }
+.department-options mark { background: #dceaff; color: #144ab4; border-radius: 2px; }
+.department-options [role=status] { justify-content: center; padding: 22px 0; color: var(--muted); cursor: default; }

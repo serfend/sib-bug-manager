@@ -233,47 +233,9 @@ export function Popup({
   const panel = useRef<HTMLDivElement>(null)
   const panelId = useId()
   const [shown, toggle] = useState(false)
-  const [style, position] = useState<CSSProperties>({})
   const close = () => toggle(false)
   useLayer(panel, shown, close, button)
-  useLayoutEffect(() => {
-    if (!shown) return
-    function place() {
-      if (!button.current || !panel.current) return
-      const box = button.current.getBoundingClientRect()
-      const width = Math.min(wide, window.innerWidth - 24)
-      const left = Math.max(
-        12,
-        Math.min(innerWidth - width - 12, align === 'left' ? box.left : box.right - width),
-      )
-      const above =
-        innerHeight - box.bottom < panel.current.scrollHeight + 16 && box.top > innerHeight - box.bottom
-      const center = Math.min(width, Math.max(0, box.left + box.width / 2 - left))
-      position({
-        left,
-        width,
-        transformOrigin: center + 'px ' + (above ? 'bottom' : 'top'),
-        top: above ? 'auto' : box.bottom + 6,
-        bottom: above ? innerHeight - box.top + 6 : 'auto',
-        maxHeight: Math.min(420, (above ? box.top : innerHeight - box.bottom) - 16),
-      })
-    }
-    place()
-    // A keyboard user can open the next layer while its anchor is still moving.
-    function settle(e: Event) {
-      if (e.target instanceof Element && e.target.contains(button.current)) place()
-    }
-    window.addEventListener('scroll', place, true)
-    window.addEventListener('resize', place)
-    window.addEventListener('animationend', settle)
-    window.addEventListener('transitionend', settle)
-    return () => {
-      window.removeEventListener('scroll', place, true)
-      window.removeEventListener('resize', place)
-      window.removeEventListener('animationend', settle)
-      window.removeEventListener('transitionend', settle)
-    }
-  }, [shown, align, wide])
+  const style = usePopupPosition(button, panel, shown, wide, align)
   return (
     <>
       <button
@@ -311,6 +273,61 @@ export function Popup({
         )}
     </>
   )
+}
+
+export function usePopupPosition(
+  button: RefObject<HTMLElement | null>, panel: RefObject<HTMLElement | null>,
+  shown: boolean, wide: number | 'anchor', align: 'left' | 'right' = 'left', maxHeight = 420,
+) {
+  const [style, position] = useState<CSSProperties>({})
+  useLayoutEffect(() => {
+    if (!shown) return
+    const viewport = wide === 'anchor' ? window.visualViewport : null
+    function place(event?: Event) {
+      if (!button.current || !panel.current || event?.target === panel.current) return
+      const box = button.current.getBoundingClientRect()
+      const width = Math.min(wide === 'anchor' ? Math.max(264, box.width) : wide, window.innerWidth - 24)
+      const left = Math.max(
+        12,
+        Math.min(innerWidth - width - 12, align === 'left' ? box.left : box.right - width),
+      )
+      const top = viewport?.offsetTop ?? 0
+      const before = box.top - top
+      const after = (viewport?.height ?? innerHeight) + top - box.bottom
+      // A search list can grow after opening. Keep its direction stable as results change.
+      const height = wide === 'anchor' ? maxHeight : panel.current.scrollHeight
+      const above = after < height + 16 && before > after
+      const center = Math.min(width, Math.max(0, box.left + box.width / 2 - left))
+      position({
+        left,
+        width,
+        transformOrigin: center + 'px ' + (above ? 'bottom' : 'top'),
+        top: above ? 'auto' : box.bottom + 6,
+        bottom: above ? innerHeight - box.top + 6 : 'auto',
+        maxHeight: Math.min(maxHeight, (above ? before : after) - 16),
+      })
+    }
+    place()
+    // A keyboard user can open the next layer while its anchor is still moving.
+    function settle(e: Event) {
+      if (e.target instanceof Element && e.target.contains(button.current)) place()
+    }
+    window.addEventListener('scroll', place, true)
+    window.addEventListener('resize', place)
+    viewport?.addEventListener('resize', place)
+    viewport?.addEventListener('scroll', place)
+    window.addEventListener('animationend', settle)
+    window.addEventListener('transitionend', settle)
+    return () => {
+      window.removeEventListener('scroll', place, true)
+      window.removeEventListener('resize', place)
+      viewport?.removeEventListener('resize', place)
+      viewport?.removeEventListener('scroll', place)
+      window.removeEventListener('animationend', settle)
+      window.removeEventListener('transitionend', settle)
+    }
+  }, [shown, align, wide, button, panel, maxHeight])
+  return style
 }
 export function MenuItem({
   children,

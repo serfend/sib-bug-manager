@@ -6,6 +6,7 @@ import {
 import { useBrowse } from '../../core/journey'
 import { useApp, type Member } from '../../core/workspace'
 import { IconButton, Modal } from '../../ui/controls'
+import { DepartmentPicker } from '../../ui/department-picker'
 import { Avatar } from '../../ui/people'
 import { SearchForm, SearchInput } from '../../ui/search-form'
 import { buildDirectory, matchesPerson, type Directory, type DirectoryData, type Scope } from './department-directory'
@@ -247,15 +248,14 @@ export default function DepartmentManagement() {
     {model && <div className="dept-layout">
       <DepartmentTree {...props} model={model} query={query} search={search} folded={folded} fold={fold} />
       <div className="dept-content">
-        <select className="dept-switch" aria-label="切换部门" value={JSON.stringify(scope)}
-          onChange={e => choose(JSON.parse(e.target.value))}>
-          <option value={0}>全部成员</option>
-          {model.tree.map(({ project, depth }) => <option key={project.id} value={project.id}>
-            {'　'.repeat(Math.min(depth, 8))}{project.name} · {model.count(project.id)} 人
-          </option>)}
-          <option value={-1}>未分配 · {model.count(-1)} 人</option>
-          {[...model.pending].map(([id, name]) => <option key={id} value={JSON.stringify(id)}>{name}（待归档）</option>)}
-        </select>
+        <div className="dept-switch">
+          <DepartmentPicker<Scope> label="切换部门" value={scope} onChange={choose} options={[
+            { value: 0, name: '全部成员', kind: 'all', detail: model.count(0) + ' 人' },
+            ...model.choices,
+            { value: -1, name: '未分配', kind: 'unassigned', detail: model.count(-1) + ' 人' },
+            ...Array.from(model.pending, ([value, name]) => ({ value, name, kind: 'pending' as const, detail: '待归档' })),
+          ]} />
+        </div>
         <Overview {...props} model={model} />
         <Members key={JSON.stringify([scope, data?.rev])} {...props} model={model} inspect={inspect} loading={loading} reload={retry} />
       </div>

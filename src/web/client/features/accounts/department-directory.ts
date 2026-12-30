@@ -1,5 +1,6 @@
 import { projectTree } from '../../../../shared/project-tree.mjs'
 import type { Member } from '../../core/workspace'
+import type { DepartmentChoice } from '../../ui/department-picker'
 import { matchesUser, type Account } from './user-identity'
 
 export type Department = { id: number; name: string; parentId?: number; managerId?: number; description: string }
@@ -40,7 +41,12 @@ export function buildDirectory(data: DirectoryData, members: Member[]) {
   const count = (scope: Scope) => totals.get(scope) ?? 0
   const label = (scope: Scope) => typeof scope === 'string' ? pending.get(scope) :
     scope === 0 ? '全部成员' : scope === -1 ? '未分配' : byId.get(scope)?.name
-  return { ...data, byId, people, paths, parents, pending, count, label, tree }
+  const choices: DepartmentChoice<number>[] = tree.map(({ project, depth }) => ({
+    value: project.id, name: project.name, depth,
+    path: paths.get(project.id)!.slice(0, -1).map(label).join(' / '),
+    detail: count(project.id) + ' 人',
+  }))
+  return { ...data, byId, people, paths, parents, pending, count, label, tree, choices }
 }
 
 export function matchesPerson({ member, account }: Person, term: string) {
