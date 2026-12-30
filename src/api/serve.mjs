@@ -1,6 +1,6 @@
 import { startService } from './service.mjs'
 
-export async function serve(frontend) {
+export async function serve(frontend, managed) {
   const name = frontend ? 'SibTrack' : 'SibTrack API'
   try {
     const { url, close } = await startService({
@@ -17,8 +17,11 @@ export async function serve(frontend) {
       process.off('SIGTERM', stop)
       return close({ drain: true })
     }
-    process.once('SIGINT', stop)
-    process.once('SIGTERM', stop)
+    if (managed) managed(close)
+    else {
+      process.once('SIGINT', stop)
+      process.once('SIGTERM', stop)
+    }
     console.log(name + ': ' + url)
     return url
   } catch (error) {

@@ -25,6 +25,11 @@ export async function startService({
 }) {
   const origins = new Set(allowedOrigins.split(',').map((s) => s.trim()).filter(Boolean).map(httpOrigin))
   const app = express()
+  if (frontend?.maintenance) app.use((req, res, next) => {
+    if (!frontend.maintenance || req.method === 'GET' && ['/api/health', '/version.json'].includes(req.path))
+      return next()
+    res.status(503).set('Retry-After', '2').json({ message: '服务端正在升级，请稍后重试。' })
+  })
   app.use(['/api', '/team/api'], (req, res, next) => {
     res.set('Cache-Control', 'no-store')
     res.vary('Origin')

@@ -6,6 +6,7 @@ import { parseEnv } from 'node:util'
 import { serve } from '../../api/serve.mjs'
 import { localOrigin, runningVersion } from './running.mjs'
 import { checkWeb } from './stage.mjs'
+import { activeProgram, runWorker, supervise, updateRoot } from './supervisor.mjs'
 
 const settings = new Set([
   'HOST', 'PORT', 'SIB_NO_BROWSER', 'SIB_DB', 'SIB_ATTACHMENT_ROOT', 'SIB_SETUP_KEY',
@@ -80,17 +81,28 @@ function showPage(origin) {
 }
 
 export async function launchServer(frontend, dist) {
-  configure(dirname(dist))
+  if (process.argv.includes('--managed')) return runWorker(frontend)
+  const root = dirname(dist)
+  configure(root)
   const env = process.env
   const interactive = process.argv.includes('--start')
-  const version = interactive && checkWeb(dist)
+  const program = activeProgram(root)
+  const version = interactive && checkWeb(join(program, 'dist'))
   const sqlite = env.SIB_TEAM_POSTGRES_URL === undefined
-  if (sqlite && env.SIB_DB && env.SIB_DB !== ':memory:') checkStorage(dist, env.SIB_DB + '.team')
-  if (env.SIB_ATTACHMENT_ROOT) checkStorage(dist, env.SIB_ATTACHMENT_ROOT)
-  if (!interactive) return serve(frontend)
-
+  for (const web of new Set([dist, join(program, 'dist')])) {
+    if (sqlite && env.SIB_DB && env.SIB_DB !== ':memory:') checkStorage(web, env.SIB_DB + '.team')
+    if (env.SIB_ATTACHMENT_ROOT) checkStorage(web, env.SIB_ATTACHMENT_ROOT)
+  }
   const host = env.HOST || '127.0.0.1'
   const port = Number(env.PORT ?? 18423)
+  const origin = localOrigin(host, port)
+  const managed = interactive && sqlite && env.SIB_DB !== ':memory:' && origin && frontend.updates &&
+    resolve(process.cwd()) === root && (process.platform !== 'win32' || existsSync(join(program, 'runtime/node.exe')))
+  if (!managed && program !== root) throw Error('此目录已升级，请使用原目录的 start.bat 和原有数据库配置启动。')
+  if (!managed) frontend.updates?.bindInstaller({ manualReason: !sqlite ? 'postgres' :
+    env.SIB_DB === ':memory:' ? 'memory' : 'launcher' })
+  if (!interactive) return serve(frontend)
+
   console.log('SibTrack ' + version + '  |  Node.js ' + process.version)
   if (await alreadyRunning(host, port, version)) {
     console.log('检测到同版本服务正在运行，未启动新实例。')
@@ -99,6 +111,14 @@ export async function launchServer(frontend, dist) {
   if (!sqlite) console.log('数据库：PostgreSQL')
   else if (env.SIB_DB === ':memory:') console.log('临时内存库：停止服务后数据不保留。')
   else console.log('团队数据库：' + resolve((env.SIB_DB || '.data/sib.sqlite') + '.team'))
+  if (managed) {
+    checkStorage(dist, updateRoot(root))
+    checkStorage(dist, resolve(env.SIB_DB || '.data/sib.sqlite') + '.team.backups')
+    return supervise(root, program, origin, version, () => {
+      console.log('服务已就绪。请保持窗口开启，按 Ctrl+C 停止服务。')
+      showPage(origin)
+    })
+  }
   const url = await serve(frontend)
   if (!url) return
   console.log('服务已就绪。请保持窗口开启，按 Ctrl+C 停止服务。')
