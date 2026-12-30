@@ -4,6 +4,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  ChartNoAxesCombined,
   Check,
   ChevronLeft,
   ChevronDown,
@@ -37,7 +38,8 @@ import { traceCsvValues, traceLabels } from '../../../../shared/product-trace.mj
 import { defectKeys, defectLabels, testLinksOf } from '../../../../shared/defect-fields.mjs'
 import type { TestLink } from '../../../../shared/workspace-types'
 import { canWriteIssues } from '../../../../shared/permissions.mjs'
-import { pages, personal, personalFilters, planPages, type PlanArrival } from '../../core/navigation'
+import { pages, personal, personalFilters, planPages, responsePage, type PlanArrival } from '../../core/navigation'
+import { downloadCsv } from '../../core/csv'
 import { productModelText } from '../../../../shared/product-model.mjs'
 import { relative, stamp } from '../../core/time'
 import { targets, useApp, type Filter, type FilterField, type Issue, type Field } from '../../core/workspace'
@@ -103,22 +105,32 @@ function useExport(data: ReturnType<typeof issueColumns>) {
         data.text(i, 'tags'),
       ]),
     ]
-    const csv = rows
-      .map((row) =>
-        row
-          .map((cell) => '"' + (/^[\s=+@-]/.test(cell) ? "'" : '') + cell.replaceAll('"', '""') + '"')
-          .join(','),
-      )
-      .join('\r\n')
-    const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = project.name + '-缺陷清单.csv'
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(url), 5000)
+    downloadCsv(project.name + '-缺陷清单', rows)
     toast('已导出 ' + issues.length + ' 条缺陷')
   }
 }
+
+const ResponseReport = lazy(() => import('../analytics/response-report').catch(() => ({
+  default: () => <div className="empty" role="alert">响应效率加载失败
+    <button className="link" onClick={() => location.reload()}>刷新页面</button>
+  </div>,
+})))
+
+function IssueScopes({ page, children }: { page: string; children?: React.ReactNode }) {
+  const { issues, user, go } = useApp()
+  return <div className="issue-scopes" role="group" aria-label="项目缺陷范围">
+    {[pages[1], ...personal].map((name, index) => <button key={name}
+      aria-pressed={page === name || (!index && pageTag(page) >= 0)}
+      onClick={() => { if (page !== name) go(name) }}>
+      {index ? name : '全部'}<small>{index ? issues.filter(personalFilters(user.id)[index - 1]).length : issues.length}</small>
+    </button>)}
+    <button aria-pressed={page === responsePage} onClick={() => { if (page !== responsePage) go(responsePage) }}>
+      <ChartNoAxesCombined size={15} />{responsePage}
+    </button>
+    {children}
+  </div>
+}
+
 export function Issues({ page, initial, create, arrival }: {
   page: string; initial: Filter; create: (link?: TestLink) => void; arrival?: PlanArrival
 }) {
@@ -127,6 +139,11 @@ export function Issues({ page, initial, create, arrival }: {
   const plan = project.testPlans?.find((p) => p.id === model.view.planId)
   const scoped = useMemo(() => plan ? issues.filter((i) => testLinksOf(i).some((l) => l.planId === plan.id)) : [],
     [issues, plan])
+  if (page === responsePage) return (
+    <Suspense fallback={<div className="empty" role="status">正在加载响应效率…</div>}>
+      <ResponseReport create={() => create()}><IssueScopes page={page} /></ResponseReport>
+    </Suspense>
+  )
   if (!planPages.includes(page)) return <IssueList model={model} issues={issues} create={() => create()} />
   return (
     <Suspense fallback={<div className="empty" role="status">正在加载测试计划…</div>}>
@@ -352,12 +369,7 @@ function IssueList({ model, issues, create }: {
           </button>
         ) : <span className="access-level">只读</span>}
       </div>
-      {!view.planId && <div className="issue-scopes" role="group" aria-label="项目缺陷范围">
-        {[pages[1], ...personal].map((name, index) => <button key={name}
-          aria-pressed={page === name || (!index && pageTag(page) >= 0)}
-          onClick={() => { if (page !== name) go(name) }}>
-          {index ? name : '全部'}<small>{index ? issues.filter(personalFilters(user.id)[index - 1]).length : issues.length}</small>
-        </button>)}
+      {!view.planId && <IssueScopes page={page}>
         <Popup name="标签筛选" className="issue-tags" wide={230} align="right" trigger={<>标签<ChevronDown size={14} /></>}>
           {(close) => <TagOptions active={filters.tag} choose={(id) => {
             close()
@@ -366,7 +378,7 @@ function IssueList({ model, issues, create }: {
             else filter('tag', id)
           }} />}
         </Popup>
-      </div>}
+      </IssueScopes>}
       {view.planId && <button className="link plan-all-issues" onClick={() => go(pages[1])}>查看项目全部缺陷</button>}
       <Metrics
         issues={metricIssues}

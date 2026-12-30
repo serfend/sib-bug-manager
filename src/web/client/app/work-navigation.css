@@ -157,6 +157,7 @@ nav.project-nav { padding: 12px 0; }
   .topbar .crumbs button:not(:only-child) { overflow: hidden; }
 }
 @media (max-width: 374px) {
+  .issue-scopes button[aria-pressed] > svg { display: none; }
   .topbar { padding-inline: 9px; gap: 2px; }
   .topbar .crumbs:has(button) > :is(strong, svg:last-of-type) { display: none; }
 }

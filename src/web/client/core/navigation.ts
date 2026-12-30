@@ -22,6 +22,7 @@ export const baselinePage = '基线评审'
 export const planPages = [pages[5], libraryPage, baselinePage]
 export const pageTitle = (page: string) => page === pages[2] ? '版本风险' : page === pages[4] ? '项目成员' : page
 export const personal = ['我负责的', '我创建的', '我关注的']
+export const responsePage = '响应效率'
 export const personalFilters = (id: number) => [
   (i: Issue) => i.owner === id,
   (i: Issue) => i.reporter === id,

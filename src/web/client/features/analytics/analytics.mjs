@@ -33,7 +33,12 @@ function transition({ fromState, toState, action }, states, edges) {
   return [from, to]
 }
 
-function changes(issue, states, edges) {
+/**
+ * @param {import('../../../../shared/workspace-types').Issue} issue
+ * @param {string[]} states
+ * @param {number[][]} [edges]
+ */
+export function changes(issue, states, edges) {
   const result = []
   for (const event of issue.history ?? []) {
     if (!Number.isFinite(event.time) || event.time < issue.created) continue
