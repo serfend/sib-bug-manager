@@ -8,6 +8,9 @@ import {
   ChevronRight,
   ChevronsUpDown,
   CircleHelp,
+  CircleCheck,
+  CircleAlert,
+  Info,
   CornerDownRight,
   FolderKanban,
   FolderPlus,
@@ -64,6 +67,7 @@ import { useHomePreference } from '../features/today/home-preference'
 import { projectLink } from '../features/issues/view-preferences'
 
 const searchPage = '全局搜索'
+const noticeIcons = { info: Info, success: CircleCheck, error: CircleAlert }
 const UserManagement = lazy(() => import('../features/accounts/user-management').catch(() => ({
   default: () => <div className="empty" role="alert">
     用户管理加载失败<button className="link" onClick={() => location.reload()}>刷新页面</button>
@@ -121,7 +125,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   const [link, setLink] = useState<TestLink>()
   const [collapsed, collapse] = useState(false)
   const [mobile, expand] = useState(false)
-  const [alert, setAlert] = useState('')
+  const [alert, setAlert] = useState<{ id: number; text: string; tone: keyof typeof noticeIcons }>()
+  const NoticeIcon = alert && noticeIcons[alert.tone]
   const timer = useRef(0)
   const sidebar = useRef<HTMLElement>(null)
   const menu = useRef<HTMLButtonElement>(null)
@@ -134,6 +139,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     narrow.addEventListener('change', reset)
     return () => {
       narrow.removeEventListener('change', reset)
+      clearTimeout(timer.current)
     }
   }, [])
   useLayoutEffect(() => {
@@ -253,10 +259,10 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   }, [data.issues, user])
   const seen = data.seen[user.id] ?? now - 12 * 3600000
   const unread = messages.length > 0 && messages[0].event.time > seen
-  const toast = (text: string) => {
+  const toast = (text: string, tone: keyof typeof noticeIcons = 'info') => {
     clearTimeout(timer.current)
-    setAlert(text)
-    timer.current = window.setTimeout(() => setAlert(''), 3400)
+    timer.current = window.setTimeout(() => setAlert(undefined), 3400)
+    setAlert({ text, tone, id: timer.current })
   }
   function go(name: string, filter: Filter = {}) {
     enter(destination(project.id, name, filter), page !== name && pages.includes(page) && page !== pages[1])
@@ -297,7 +303,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   }
   const changeFor = (project: typeof data.projects[number]): React.ContextType<typeof Context>['change'] => async (input, success, onConflict) => {
     if (!canChange(user, input.kind)) {
-      toast('当前角色无权执行此操作')
+      toast('当前角色无权执行此操作', 'error')
       return
     }
     try {
@@ -310,15 +316,15 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       const response = await result.json()
       if (!result.ok) {
         if (result.status === 409 && onConflict) onConflict()
-        else toast(response.message)
+        else toast(response.message, 'error')
         if ([409, 401, 403, 404].includes(result.status)) await refresh()
         return
       }
       await refresh()
-      if (success) toast(success)
+      if (success) toast(success, 'success')
       return response.result ?? 0
     } catch {
-      toast('暂时无法连接服务器，请稍后重试')
+      toast('暂时无法连接服务器，请稍后重试', 'error')
     }
   }
   function showDialog(name: string) {
@@ -608,9 +614,10 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
           )
         )}
         </BrowseMemory.Provider>
-        {alert && (
-          <div className="toast" role="status">
-            {alert}
+        {alert && NoticeIcon && (
+          <div key={alert.id} className="toast" role="status" data-tone={alert.tone}>
+            <NoticeIcon size={18} aria-hidden />
+            <span>{alert.text}</span>
           </div>
         )}
       </div>

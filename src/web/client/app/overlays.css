@@ -550,4 +550,12 @@ button.select {
   max-width: 90%;
   width: max-content;
   pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  overflow-wrap: anywhere;
+  animation: notice-in var(--enter) var(--ease-out), notice-out 165ms 3235ms ease-in forwards;
 }
+.toast svg { color: #aacbff; }
+.toast[data-tone='success'] svg { color: #64ebbb; }
+.toast[data-tone='error'] svg { color: #ff9e99; }
