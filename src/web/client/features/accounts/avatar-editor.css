@@ -1,0 +1,76 @@
+.editable-avatar {
+  position: relative;
+  border-radius: 50%;
+  flex: none;
+}
+.editable-avatar > span:last-child {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: white;
+  color: #3e5c8e;
+  border: 1px solid var(--edge);
+  box-shadow: 0 1px 4px #15264d1a;
+  transition: color var(--quick), background var(--quick);
+}
+.editable-avatar:is(:hover, :focus-visible) > span:last-child {
+  color: white;
+  background: var(--blue);
+  border-color: white;
+}
+.profile-identity .editable-avatar > span:last-child { width: 30px; height: 30px; }
+.avatar-editor, .avatar-current, .avatar-file { display: flex; flex-direction: column; align-items: center; }
+.avatar-editor { gap: 16px; color: var(--body); }
+.avatar-editor[data-over=true] { outline: 2px dashed #729af3; outline-offset: 7px; border-radius: 6px; }
+.avatar-current { padding: 6px 0; gap: 13px; max-width: 100%; font-size: 16px; overflow-wrap: anywhere; }
+.avatar-current .avatar { font-size: 42px; box-shadow: 0 0 0 3px white, 0 0 0 4px var(--line); }
+.avatar-file {
+  gap: 5px;
+  width: 100%;
+  padding: 18px 6px;
+  color: var(--blue);
+  border: 1px dashed #b8cdfb;
+  border-radius: 8px;
+  background: #f7faff;
+  font-weight: 500;
+}
+.avatar-file small { color: #63758e; font-weight: 400; }
+.avatar-file:hover { background: var(--soft); border-color: var(--blue); }
+.avatar-owner, .avatar-zoom { display: flex; align-items: center; gap: 8px; max-width: 100%; }
+.avatar-owner .avatar { font-size: 13px; }
+.avatar-crop {
+  position: relative;
+  width: min(100%, 288px, 44vh);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 8px;
+}
+.avatar-crop canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.avatar-crop canvas:active { cursor: grabbing; }
+.avatar-crop:has(:focus-visible) { outline: 2px solid #83abff; outline-offset: 2px; }
+.avatar-crop::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 160px #15234195, inset 0 0 0 1.5px white;
+}
+.avatar-zoom { width: 338px; gap: 5px; }
+.avatar-zoom input { min-width: 0; flex: 1; accent-color: var(--blue); cursor: pointer; }
+.avatar-zoom input:focus-visible { outline: 2px solid #83abff; outline-offset: 3px; }
+.avatar-zoom small { color: var(--body); width: 37px; font-variant-numeric: tabular-nums; }
+.avatar-editor [role=alert] { color: #b83232; font-size: 13px; }
+@media (max-width: 640px) {
+  .editable-avatar > span:last-child { width: 22px; height: 22px; }
+  .editable-avatar > span:last-child svg { width: 13px; }
+  .profile-identity .editable-avatar > span:last-child { width: 25px; height: 25px; }
+  .dialog:has(.avatar-editor) { --pad: 16px; }
+  .dialog:has(.avatar-editor) footer { gap: 6px; flex-wrap: wrap; }
+  .dialog:has(.avatar-editor) .btn { padding-inline: 10px; }
+}

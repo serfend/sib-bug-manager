@@ -3,7 +3,8 @@ import { promisify } from 'node:util'
 import express from 'express'
 import { maxUpload } from '../hot-package.mjs'
 import { loginId, validLogin, validName, loginHint, nameHint } from '../../shared/account-identity.mjs'
-import { profileError, profileFields } from '../../shared/user-profile.mjs'
+import { avatarSide, profileError, profileFields } from '../../shared/user-profile.mjs'
+import { validPngIcon } from '../attachments/attachment-validation.mjs'
 import {
   assignableRoles, hasAccess, hasWorkspaceAccess, isAdmin, issueActions, issueLimitOptions, sameIssueRules, sameLimits,
 } from '../../shared/permissions.mjs'
@@ -239,6 +240,30 @@ export function installAccounts(router, store, broadcast, updates) {
     }
     await accounts.saveProfile(req.sibSession, id, rev, profile)
     res.json(profile)
+  })
+  router.post('/api/auth/avatar', async (req, res) => {
+    const { actor, id, base, png } = req.body
+    check(actor === req.sibActor.id && validMemberId(id) && (base === null || typeof base === 'string'))
+    check(id === actor || isAdmin(req.sibActor), '无权修改此用户头像', 403)
+    check(png === null || (typeof png === 'string' && png.length <= 120000 && validPngIcon(png, avatarSide)),
+      '头像格式不正确，请重新选择图片')
+    await accounts.saveAvatar(req.sibSession, id, base, png ? token() : null, png ? Buffer.from(png, 'base64') : null)
+    res.json({ ok: true })
+    broadcast()
+  })
+  router.get('/api/avatars/:id/:version', async (req, res) => {
+    const id = Number(req.params.id)
+    check(validMemberId(id))
+    const actor = req.sibActor
+    const target = await accounts.readAvatar(id, req.params.version)
+    // Use the same project overlap as the member directory, even for previously issued URLs.
+    const visible = target && (actor.id === id || isAdmin(actor) ||
+      (hasWorkspaceAccess(actor) && hasWorkspaceAccess(target)) ||
+      actor.projects?.some((p) => hasAccess(target, p)) || target.projects?.some((p) => hasAccess(actor, p)))
+    check(visible && target.data, '头像不存在', 404)
+    res.set({ 'Content-Type': 'image/png', 'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox" })
+    res.send(Buffer.from(target.data))
   })
   router.use('/api/admin', (req, res, next) => {
     check(isAdmin(req.sibActor), '需要管理员权限', 403)

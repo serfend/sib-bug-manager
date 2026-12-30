@@ -294,16 +294,17 @@ export function directorySources(sqlite) {
     }, 'id', 1),
     ...librarySources(sqlite, projects),
     table('fault_catalog', 'singleton data', () => faults ? [{ singleton: true, data: faults.data }] : []),
-    table('members', 'id name role workspace readOnly issueRules', () =>
-      members.map((m) => ({ ...m, workspace: m.workspace === true,
+    table('members', 'id name role workspace readOnly issueRules avatar', () =>
+      members.map((m) => ({ ...m, workspace: m.workspace === true, avatar: m.avatar ?? null,
         readOnly: m.readOnly ?? null, issueRules: m.issueRules ?? null })), 'id', 100001),
     table('member_projects', 'member project position', () =>
       members.flatMap(({ id, projects }) => projects.map((project, position) => ({ member: id, project, position }))),
       'member,position'),
-    table('accounts', 'member login salt hash disabled profile', function* () {
+    table('accounts', 'member login salt hash disabled profile avatar_png', function* () {
       // SQLite teams created before login suspension have no disabled column.
       for (const row of sqlite.prepare('SELECT * FROM accounts ORDER BY member').iterate()) {
-        yield { ...row, disabled: !!row.disabled, profile: row.profile ? JSON.parse(row.profile) : null }
+        yield { ...row, disabled: !!row.disabled, profile: row.profile ? JSON.parse(row.profile) : null,
+          avatar_png: row.avatar_png ?? null }
       }
     }),
     table('invites', 'id digest project role expires invitee login', function* () {

@@ -49,6 +49,19 @@ export function postgresAccounts(db) {
       WHERE i.digest=$1 AND i.expires>$2`, [digest, Date.now()])),
     byLogin: (login) => db.read((tx) => tx.one('SELECT member,salt,hash,disabled FROM accounts WHERE login=$1', [login])),
     byMember: (member) => db.read((tx) => tx.one('SELECT salt,hash FROM accounts WHERE member=$1', [member])),
+    readAvatar: (id, version) => db.read((tx) => tx.one(`SELECT a.avatar_png AS data,m.role,m.workspace,
+      ARRAY(SELECT project FROM member_projects WHERE member=m.id) AS projects
+      FROM members m JOIN accounts a ON a.member=m.id WHERE m.id=$1 AND m.avatar=$2`, [id, version])),
+    saveAvatar(digest, id, base, avatar, data) {
+      return write(async (tx) => {
+        const actor = await requireSession(tx, digest)
+        check(actor.id === id || actor.role === roles[0], '无权修改此用户头像', 403)
+        const updated = await tx.one('UPDATE members SET avatar=$1 WHERE id=$2 AND avatar IS NOT DISTINCT FROM $3 RETURNING id',
+          [avatar, id, base])
+        check(updated, '头像已变更，请重新打开后再试', 409, 'AVATAR_CHANGED')
+        await tx.query('UPDATE accounts SET avatar_png=$1 WHERE member=$2', [data, id])
+      }, { directory: true })
+    },
     readProfile: (id) => db.read((tx) => tx.one('SELECT login,profile FROM accounts WHERE member=$1', [id])),
     saveProfile(digest, id, rev, profile) {
       return write(async (tx) => {

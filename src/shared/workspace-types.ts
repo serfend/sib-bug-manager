@@ -4,6 +4,7 @@ export type IssueRules = Partial<Record<IssueAction, IssueLimit>>
 export interface Member {
   id: number
   name: string
+  avatar?: string
   role: string
   projects?: number[]
   readOnly?: Record<number, 'issues' | 'tests' | 'all'>

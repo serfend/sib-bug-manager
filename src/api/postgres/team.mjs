@@ -8,8 +8,9 @@ const memberFields = `
 
 /** @param {Transaction} tx @returns {Promise<Member[]>} */
 export async function members(tx) {
-  const rows = await tx.all('SELECT ' + memberFields + ' FROM members m ORDER BY m.id')
+  const rows = await tx.all('SELECT ' + memberFields + ',m.avatar FROM members m ORDER BY m.id')
   for (const row of rows) {
+    if (!row.avatar) delete row.avatar
     if (!row.readOnly) delete row.readOnly
     if (!row.issueRules) delete row.issueRules
   }

@@ -22,11 +22,13 @@
   box-shadow: 0 0 0 3px white, 0 0 0 4px var(--line);
 }
 .profile-identity .profile i {
-  width: 19px;
-  height: 19px;
+  width: 16px;
+  height: 16px;
   border: 3px solid white;
-  bottom: 2px;
-  right: 2px;
+  top: 1px;
+  right: 3px;
+  bottom: auto;
+  pointer-events: none;
 }
 .profile-name { gap: 13px; }
 .profile-name > span {
@@ -241,7 +243,7 @@
   .profile-identity { flex-wrap: wrap; padding: 4px 0 18px; gap: 15px; margin-bottom: 16px; }
   .profile-identity .profile { font-size: 25px; }
   .profile-identity .avatar { width: 60px !important; height: 60px !important; }
-  .profile-identity .profile i { width: 15px; height: 15px; bottom: 0; right: 0; }
+  .profile-identity .profile i { width: 14px; height: 14px; top: 0; right: 0; }
   .profile-name { gap: 8px; }
   .profile-meta { font-size: 12px; margin-top: 5px; }
   .profile-meta span { padding-right: 9px; margin-right: 3px; }

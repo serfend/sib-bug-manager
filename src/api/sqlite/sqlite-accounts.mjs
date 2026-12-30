@@ -27,6 +27,9 @@ export function sqliteAccounts({ db, getMembers, getFounder, transaction, get, s
     if (!columns.some((c) => c.name === 'profile')) {
       db.exec('ALTER TABLE accounts ADD COLUMN profile TEXT')
     }
+    if (!columns.some((c) => c.name === 'avatar_png')) {
+      db.exec('ALTER TABLE accounts ADD COLUMN avatar_png BLOB')
+    }
     // Older databases require a project ID. Only new workspace invitations use NULL.
     const legacy = db.prepare('PRAGMA table_info(invites)').all().some((c) => c.name === 'project' && c.notnull)
     if (legacy) db.exec('ALTER TABLE invites RENAME TO project_invites')
@@ -84,6 +87,23 @@ export function sqliteAccounts({ db, getMembers, getFounder, transaction, get, s
     },
     byLogin: (login) => db.prepare('SELECT member,salt,hash,disabled FROM accounts WHERE login=?').get(login),
     byMember: (id) => db.prepare('SELECT salt,hash FROM accounts WHERE member=?').get(id),
+    readAvatar(id, version) {
+      const member = getMembers().find((m) => m.id === id && m.avatar === version)
+      if (member) return { ...member, data: db.prepare('SELECT avatar_png FROM accounts WHERE member=?').get(id)?.avatar_png }
+    },
+    saveAvatar(digest, id, base, avatar, data) {
+      transaction(() => {
+        const actor = current(digest)
+        check(actor && (actor.id === id || isAdmin(actor)), '无权修改此用户头像', 403)
+        const members = getMembers()
+        const member = members.find((m) => m.id === id)
+        check(member && (member.avatar ?? null) === base, '头像已变更，请重新打开后再试', 409, 'AVATAR_CHANGED')
+        if (avatar) member.avatar = avatar
+        else delete member.avatar
+        db.prepare('UPDATE accounts SET avatar_png=? WHERE member=?').run(data, id)
+        set('members', members)
+      })
+    },
     readProfile(id) {
       const account = db.prepare('SELECT login,profile FROM accounts WHERE member=?').get(id)
       if (account?.profile) account.profile = JSON.parse(account.profile)

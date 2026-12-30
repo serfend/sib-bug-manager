@@ -7,6 +7,7 @@ import { stamp } from '../../core/time'
 import { useApp, type Member } from '../../core/workspace'
 import { IconButton, Modal } from '../../ui/controls'
 import { Avatar } from '../../ui/people'
+import { AvatarEditor } from './avatar-editor'
 import { request } from './session'
 import './user-profile.css'
 
@@ -27,12 +28,13 @@ function ProfileEditor({ member, account, close, save, reload }: {
   const formId = useId()
   const form = useRef<HTMLFormElement>(null)
   const [busy, run] = useSubmission()
+  const [avatarOpen, showAvatar] = useState(false)
   const [draft, change] = useState<Fields>(() =>
     Object.fromEntries(keys.map((key) => [key, account.profile?.[key] ?? ''])) as Fields)
   const [invalid, mark] = useState<Field>()
   const [failure, report] = useState<{ message: string; conflict: boolean }>()
   const modified = keys.some((key) => draft[key].trim() !== (account.profile?.[key] ?? ''))
-  usePageGuard({ busy, modified })
+  usePageGuard(avatarOpen ? undefined : { busy, modified })
   function cancel() {
     if (!canDiscard({ busy, modified })) return
     if (failure?.conflict) reload(false)
@@ -74,6 +76,7 @@ function ProfileEditor({ member, account, close, save, reload }: {
         <div className="grow"><strong className="truncate">{member.name}</strong>
           <small className="truncate" title={account.login}>{account.login}</small>
         </div>
+        <button type="button" className="link" disabled={busy} onClick={() => showAvatar(true)}>更换头像</button>
       </div>
       {keys.map((key) => {
         const { label, max } = profileFields[key]
@@ -96,6 +99,7 @@ function ProfileEditor({ member, account, close, save, reload }: {
       <small className="profile-privacy"><LockKeyhole size={14} />部门、职位、联系方式和简介仅本人和管理员可见</small>
       {failure && <div role="alert" ref={(el) => { el?.scrollIntoView({ block: 'nearest' }) }}>{failure.message}</div>}
     </form>
+    {avatarOpen && <AvatarEditor member={member} close={() => showAvatar(false)} />}
   </Modal>, document.body)
 }
 

@@ -1,10 +1,18 @@
+import { useState } from 'react'
 import { CircleUserRound, UserRound } from 'lucide-react'
+import { apiPath } from '../core/api'
 import { profilePage } from '../core/navigation'
 import { useApp, type Issue, type Member } from '../core/workspace'
 import { ownerIds } from '../../../shared/issue-owners.mjs'
 
 export function Avatar({ member, size = 24, title = member?.name }: { member?: Member; size?: number; title?: string }) {
   const style = { width: size, height: size }
+  const [failed, fail] = useState<string>()
+  if (member?.avatar && failed !== member.avatar) {
+    const version = member.avatar
+    return <img className="avatar" style={style} title={title || undefined} alt="" crossOrigin="use-credentials"
+      src={apiPath('avatars/' + member.id + '/' + encodeURIComponent(version))} onError={() => fail(version)} />
+  }
   return (
     <span className="avatar initials" style={style} data-tone={member && member.id % 5} title={title || undefined}>
       {member ? Array.from(member.name)[0] : <CircleUserRound size={size - 2} />}

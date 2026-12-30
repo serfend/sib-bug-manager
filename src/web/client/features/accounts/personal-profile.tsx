@@ -9,7 +9,7 @@ import { myWork, pages, personal, personalFilters, profilePage, type JumpTarget 
 import { useApp, type Issue, type Member, type Project } from '../../core/workspace'
 import { IconButton, SelectionGroup } from '../../ui/controls'
 import { MotionSettings } from '../../ui/motion'
-import { Avatar } from '../../ui/people'
+import { EditableAvatar } from './avatar-editor'
 import { localDay } from '../today/tasks.mjs'
 import { ActivityList, dayLabel, issueActivity, More, ProfileIssue, recentDays, Week } from './profile-activity'
 import { UserProfile } from './user-profile'
@@ -51,7 +51,7 @@ export function PersonalProfile({ rows, jump, show, online, pinned, savingHome, 
   return <section className="personal-profile" aria-label={profilePage}>
     <div className="profile-identity">
       <span className="profile" title={online ? '已连接' : '连接中断'}>
-        <Avatar member={user} size={80} />
+        <EditableAvatar member={user} size={80} />
         <i data-online={online} />
       </span>
       <div className="grow">

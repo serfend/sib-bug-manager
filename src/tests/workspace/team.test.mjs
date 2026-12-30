@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { startService } from '../../api/service.mjs'
 import { isolated, temporaryCluster } from '../fixtures/postgres-cluster.mjs'
+import { avatarPng } from '../fixtures/attachment-png.mjs'
 
 async function fixture(t) {
   const service = await startService({ filename: ':memory:', port: 0 })
@@ -451,9 +452,35 @@ async function userProfiles(client) {
   assert.equal(next.rev, 2)
   assert.equal(next.phone, '')
   assert.deepEqual((await dev(mine)).profile, next)
+  const upload = { actor: id, id, base: null, png: avatarPng }
+  await dev('auth/avatar', { ...upload, id: actor }, 403)
+  await dev('auth/avatar', { ...upload, png: 'invalid' }, 400)
+  const before = await dev('sync')
+  await dev('auth/avatar', upload)
+  const delta = await dev('sync?cursor=' + encodeURIComponent(before.cursor))
+  const version = delta.members.find((m) => m.id === id).avatar
+  assert.ok(version && !JSON.stringify(delta).includes(avatarPng))
+  const url = 'avatars/' + id + '/' + version
+  const image = await admin(url, undefined, null)
+  assert.equal(image.headers.get('content-type'), 'image/png')
+  assert.equal(Buffer.from(await image.arrayBuffer()).toString('base64'), avatarPng)
+  await client()(url, undefined, 401)
+  const peer = client()
+  const invite = await admin('admin/invites', { project: 1, role: '观察员' })
+  const { member } = await peer('auth/register', { login: 'viewer', name: '陈良', password, code: invite.code })
+  assert.equal((await peer(url, undefined, null)).status, 200)
+  await admin('changes', { kind: 'project', name: '独立项目' })
+  await admin('admin/member', { id: member, role: '观察员', projects: [2] })
+  await peer(url, undefined, 404)
+  assert.equal((await admin('auth/avatar', { ...upload, actor }, 409)).code, 'AVATAR_CHANGED')
+  await admin('auth/avatar', { ...upload, actor, base: version, png: null })
+  await dev(url, undefined, 404)
+  assert.equal((await dev('sync')).members.find((m) => m.id === id).avatar, undefined)
+  assert.deepEqual((await dev(mine)).profile, next)
   for (const result of [await admin('sync'), await dev('workspace'), await admin('admin/users'),
     await admin('admin/logs?stream=business')]) {
     assert.ok(!JSON.stringify(result).includes(fields.email))
+    assert.ok(!JSON.stringify(result).includes(avatarPng))
   }
 }
 

@@ -135,6 +135,7 @@ const migrations = [
   'ALTER TABLE projects ADD COLUMN "productModelProfiles" text;',
   'ALTER TABLE members ADD COLUMN "issueRules" jsonb;',
   'ALTER TABLE accounts ADD COLUMN profile jsonb;',
+  'ALTER TABLE members ADD COLUMN avatar text; ALTER TABLE accounts ADD COLUMN avatar_png bytea;',
 ]
 
 /** @param {import('./transaction.js').Transaction} tx */

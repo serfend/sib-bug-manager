@@ -9,7 +9,7 @@ import { openPostgres } from '../../api/postgres/connection.mjs'
 import { openTeamPostgres } from '../../api/postgres/store.mjs'
 import { migrateTeam } from '../../api/postgres/import.mjs'
 import { isolated, temporaryCluster } from '../fixtures/postgres-cluster.mjs'
-import { png } from '../fixtures/attachment-png.mjs'
+import { avatarPng, png } from '../fixtures/attachment-png.mjs'
 
 function request(service) {
   let cookie
@@ -53,6 +53,7 @@ test('collaboration data survives team import, re-login and undo after retest', 
     const { member } = await request(source)('auth/register', { ...viewer, code })
     profile = await call('auth/profile', { actor, id: member, rev: 0,
       fields: { department: '研发', position: '测试', email: 'work@example.org', phone: '', bio: '' } })
+    await call('auth/avatar', { actor, id: member, base: null, png: avatarPng })
     await change({ kind: 'testLibrary', action: 'access', member, access: 'none', rev: 0 })
     await change({ kind: 'testLibrary', action: 'save', fields: {
       code: 'T1', title: '首次登录', module: '认证', precondition: '', notes: '', maintainer: actor,
@@ -117,6 +118,8 @@ test('collaboration data survives team import, re-login and undo after retest', 
     await call('admin/user-status', { actor, id: account.id, disabled: false })
     const { member } = await other('auth/login', viewer)
     assert.deepEqual((await other('auth/profile?id=' + member)).profile, profile)
+    const version = expected.members.find((m) => m.id === member).avatar
+    assert.equal(await other('avatars/' + member + '/' + version), Buffer.from(avatarPng, 'base64').toString())
     const mine = { 'x-sib-actor': String(actor) }
     const theirs = { 'x-sib-actor': String(member) }
     assert.deepEqual(await call('workspace'), expected)

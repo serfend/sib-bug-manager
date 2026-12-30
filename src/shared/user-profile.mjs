@@ -1,5 +1,8 @@
 import { isMailAddress } from './mail-address.mjs'
 
+// Even an uncompressible RGBA thumbnail fits the 128 KiB JSON request limit.
+export const avatarSide = 144
+
 export const profileFields = {
   department: { label: '部门', max: 40 },
   position: { label: '职位', max: 40 },

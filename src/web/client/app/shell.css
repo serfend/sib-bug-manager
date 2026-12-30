@@ -256,13 +256,13 @@ nav .tag-link {
   margin-left: -6px;
   padding-left: 6px;
 }
-.group button:not(:first-child) span {
+.group button:not(:first-child) :is(span, img) {
   margin-left: -6px;
 }
 .group button:is(:hover, :focus-visible) {
   z-index: 1;
 }
-.group span {
+.group :is(span, img) {
   border: 2px solid white;
   transition: translate var(--enter) var(--ease-out);
 }

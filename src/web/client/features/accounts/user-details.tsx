@@ -11,7 +11,7 @@ import { useBrowse } from '../../core/journey'
 import { relative, stamp } from '../../core/time'
 import { useApp, type Issue, type Member, type Project } from '../../core/workspace'
 import { IconButton, Modal, SelectionGroup } from '../../ui/controls'
-import { Avatar } from '../../ui/people'
+import { EditableAvatar } from './avatar-editor'
 import { localDay } from '../today/tasks.mjs'
 import { MemberPermissions } from './permission-management'
 import { ActivityList, activityKind, issueActivity, More, ProfileIssue, recentDays, Week } from './profile-activity'
@@ -209,7 +209,7 @@ export function UserDetails({ member, account, accountError, rows, tab, navigate
   return <Modal title="用户详情" close={close}>
     <div className="user-details">
       <div className="detail-identity">
-        <Avatar member={member} size={60} />
+        <EditableAvatar member={member} size={60} />
         <div className="grow">
           <div className="detail-name">
             <strong className="truncate" title={member.name}>{member.name}</strong>
