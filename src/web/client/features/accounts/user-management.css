@@ -70,9 +70,13 @@
   border-bottom: 1px solid var(--line);
 }
 .pending-list [role=row] {
-  grid-template-columns: 1fr minmax(134px, 1.2fr) minmax(128px, 1.65fr) minmax(150px, 1.3fr) 80px;
-  min-height: 58px;
+  grid-template-columns: minmax(0, 1.8fr) minmax(126px, 1fr) minmax(110px, 1.35fr) minmax(150px, 1.2fr) 70px;
+  min-height: 64px;
 }
+.invite-no { min-width: 0; }
+.invite-no .grow > div { display: flex; align-items: center; gap: 6px; }
+.invite-no small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.invite-no small.truncate { margin-top: 3px; }
 .user-table .user-headers {
   border-radius: 6px 6px 0 0;
   min-height: 42px;

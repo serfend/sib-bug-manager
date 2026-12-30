@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react'
-import { ArrowRight, Eye, EyeOff, LoaderCircle, LogOut, Mailbox, PackageOpen, Plus } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, LoaderCircle, LockKeyhole, LogOut, Mailbox, PackageOpen, Plus } from 'lucide-react'
 import { canChange } from '../../../../shared/permissions.mjs'
 import type { WorkflowKey } from '../../../../shared/workspace-types'
 import { ProfileField, WorkflowField, WorkflowRules } from '../../ui/workflow-field'
@@ -115,6 +115,8 @@ export function Login({ status, entering, onSuccess }: LoginProps) {
   const pending = useRef(false)
   const first = !status.initialized
   const join = first || register
+  const preset = register && !first ? preview?.preset : undefined
+  const checking = register && !first && loading
   const heading = first ? '创建团队空间' : register ? '加入团队' : '登录团队空间'
   const action = first ? '创建并登录' : register ? '接受邀请' : '登录'
   const progress = entering ? '正在进入工作空间…' : first ? '正在创建…' : register ? '正在加入…' : '正在登录…'
@@ -124,10 +126,11 @@ export function Login({ status, entering, onSuccess }: LoginProps) {
   }
 
   useEffect(() => {
-    if (!form.current || !matchMedia('(pointer: fine)').matches) return
-    const fields = Array.from(form.current.querySelectorAll('input'))
+    if (!form.current || checking || !matchMedia('(pointer: fine)').matches) return
+    if (form.current.contains(document.activeElement)) return
+    const fields = Array.from(form.current.querySelectorAll<HTMLInputElement>('input:not([type="hidden"])'))
     fields.find((field) => !field.value)?.focus()
-  }, [join])
+  }, [join, checking, preset])
   useEffect(() => {
     if (error && !join && matchMedia('(pointer: fine)').matches)
       form.current?.querySelector<HTMLInputElement>('[name="password"]')?.select()
@@ -135,7 +138,7 @@ export function Login({ status, entering, onSuccess }: LoginProps) {
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (pending.current) return
+    if (pending.current || checking) return
     const values = Object.fromEntries(new FormData(e.currentTarget))
     if (typeof values.login === 'string') values.login = values.login.trim()
     if (typeof values.code === 'string') values.code = values.code.trim().split('#invite=').pop()!
@@ -159,7 +162,7 @@ export function Login({ status, entering, onSuccess }: LoginProps) {
       setBusy(false)
       return
     }
-    if (invite || location.hash.startsWith('#invite=')) return enter()
+    if (invite || location.hash.startsWith('#invite=')) return enter(preview?.project)
     onSuccess()
   }
   if (member && (loading || preview?.account || previewError)) {
@@ -173,9 +176,9 @@ export function Login({ status, entering, onSuccess }: LoginProps) {
               code={invite}
               entering={entering}
               enter={enter}
-              switchAccount={() => {
+              switchAccount={(register) => {
                 setMember(undefined)
-                mode(false)
+                mode(register)
               }}
             />
           ) : previewError ? (
@@ -195,15 +198,16 @@ export function Login({ status, entering, onSuccess }: LoginProps) {
         <Logo />
         <h1>{heading}</h1>
         {preview && <InviteSummary preview={preview} />}
+        {checking && <p role="status">正在加载邀请…</p>}
         {previewError && <p role="alert">{previewError}</p>}
-        <form ref={form} onSubmit={submit} onInput={() => error && report('')}>
+        <form key={preset ? invite : join ? 'register' : 'login'} ref={form} onSubmit={submit} onInput={() => error && report('')}>
           {first && status.setupKey && (
             <label className="field">
               初始化密钥
               <input disabled={busy} type="password" autoComplete="off" name="key" required />
             </label>
           )}
-          {join && !first && (
+          {preset ? <input type="hidden" name="code" value={invite} /> : join && !first && (
             <label className="field">
               邀请码
               <input
@@ -221,23 +225,31 @@ export function Login({ status, entering, onSuccess }: LoginProps) {
             </label>
           )}
           {join && (
-            <label className="field">
+            <label className="field sign-identity">
               姓名
+              {preset?.name && <LockKeyhole size={15} aria-hidden="true" />}
               <input
-                disabled={busy}
+                disabled={busy || checking}
+                readOnly={!!preset?.name}
+                defaultValue={preset?.name}
+                title={preset?.name}
                 name="name"
                 required
                 maxLength={18}
-                autoComplete="name"
+                autoComplete={preset?.name ? 'off' : 'name'}
                 placeholder="团队中显示的姓名"
               />
             </label>
           )}
-          <label className="field">
+          <label className="field sign-identity">
             登录账号
+            {preset?.login && <LockKeyhole size={15} aria-hidden="true" />}
             <input
-              disabled={busy}
-              autoComplete="username"
+              disabled={busy || checking}
+              readOnly={!!preset?.login}
+              defaultValue={preset?.login}
+              title={preset?.login}
+              autoComplete={preset?.login ? 'off' : 'username'}
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
@@ -251,7 +263,7 @@ export function Login({ status, entering, onSuccess }: LoginProps) {
             <label htmlFor="sign-password">密码</label>
             <input
               id="sign-password"
-              disabled={busy}
+              disabled={busy || checking}
               autoComplete={join ? 'new-password' : 'current-password'}
               autoCapitalize="none"
               autoCorrect="off"
@@ -278,16 +290,28 @@ export function Login({ status, entering, onSuccess }: LoginProps) {
             </label>
           )}
           <div className="sign-feedback">{error && <p role="alert">{error}</p>}</div>
-          <button type="submit" className="btn primary" aria-busy={busy} disabled={busy} aria-live="polite">
+          <button type="submit" className="btn primary" aria-busy={busy} disabled={busy || checking} aria-live="polite">
             {busy ? progress : action}
             {busy ? <LoaderCircle className="sign-spinner" size={16} /> : <ArrowRight size={16} />}
           </button>
         </form>
-        {!first && (
+        {preset ? (
+          <div className="sign-actions">
+            <button className="link" disabled={busy} onClick={() => {
+              setInvite('')
+              showPassword(false)
+              report('')
+              history.replaceState(null, '', '/team')
+            }}>更换邀请码</button>
+            <button className="link" disabled={busy} onClick={() => location.replace('/team')}>
+              {preview?.account ? '返回工作区' : '返回登录'}
+            </button>
+          </div>
+        ) : !first && (
           <div className="sign-actions">
             <button
               className="link"
-              disabled={busy}
+              disabled={busy || checking}
               onClick={() => {
                 if (pending.current) return
                 mode(!register)

@@ -10,7 +10,7 @@ import { usePageGuard, useSubmission } from '../../core/draft-guard'
 import { userManagement } from '../../core/navigation'
 import { useApp, type Issue, type Member } from '../../core/workspace'
 import { IconButton, Modal, SelectionGroup } from '../../ui/controls'
-import { AssignmentLinks, InviteDialog, useMemberAccess, type Invite } from './members'
+import { AssignmentLinks, InviteDialog, recipient, useMemberAccess, type Invite } from './members'
 import { PermissionManagement, type PermissionSelection } from './permission-management'
 import { Level } from './role-picker'
 import { request } from './session'
@@ -99,7 +99,10 @@ function ConfirmAction({ action, count, close, reload }: {
     <button className={'btn ' + (enabling ? 'primary' : 'user-danger')} disabled={busy || !!error}
       onClick={submit}>确认{label.slice(0, 2)}</button>
   </>}>
-    {'invite' in action ? <p>撤销「{action.scope}」的{action.invite.role}邀请（#{action.invite.id}）后，原链接将立即失效。</p> : <>
+    {'invite' in action ? <>
+      {action.invite.preset && <strong className="invite-recipient">{recipient(action.invite.preset)}</strong>}
+      <p>撤销「{action.scope}」的{action.invite.role}邀请（#{action.invite.id}）后，原链接将立即失效{action.invite.preset && '，预留资料将释放'}。</p>
+    </> : <>
       <UserIdentity member={action.member} account={action.account} />
       <p>{enabling ? '启用后，该用户可重新登录，按当前角色和授权范围访问工作区。' :
         '该用户将在所有设备上退出，无法再次登录。角色、项目权限和历史记录会保留。'}</p>
@@ -157,7 +160,7 @@ export default function UserManagement({ rows, refresh }: { rows: Issue[]; refre
   })
   const invitations = active?.filter((i) => (!role || role === i.role) &&
     (!scope || (scope === 'workspace' ? i.project === null : i.project === Number(scope))) &&
-    (!term || projectName(i.project).toLowerCase().includes(term) || ('#' + i.id).includes(term))) ?? []
+    (!term || [projectName(i.project), recipient(i.preset), '#' + i.id].some((s) => s.toLowerCase().includes(term)))) ?? []
   const count = invites ? invitations.length : matches.length
   const pages = Math.max(1, Math.ceil(count / pageSize))
   const page = Math.min(filters.page, pages)
@@ -206,7 +209,7 @@ export default function UserManagement({ rows, refresh }: { rows: Issue[]; refre
     </> : <>
     <div className="user-filters">
       <label><Search size={16} /><input type="search" aria-label={invites ? '搜索邀请' : '搜索用户'}
-        placeholder={invites ? '搜索项目或邀请编号' : '搜索姓名、登录账号或编号'}
+        placeholder={invites ? '搜索姓名、账号、项目或邀请编号' : '搜索姓名、登录账号或编号'}
         value={query} onChange={(e) => filter({ query: e.target.value })} /></label>
       <select aria-label="筛选角色" value={role} onChange={(e) => filter({ role: e.target.value })}>
         <option value="">全部角色</option>
@@ -227,10 +230,18 @@ export default function UserManagement({ rows, refresh }: { rows: Issue[]; refre
     {current.error && <div className="user-error" role="alert">{invites ? '邀请列表' : '登录信息'}{current.error}</div>}
     {invites ? <div role="table" aria-label="待接受邀请" className="user-table pending-list">
       <div role="row" className="user-headers">
-        {['邀请编号', '成员角色', '授权范围', '到期时间', '操作'].map((s) => <span key={s} role="columnheader">{s}</span>)}
+        {['受邀用户 / 编号', '成员角色', '授权范围', '到期时间', '操作'].map((s) => <span key={s} role="columnheader">{s}</span>)}
       </div>
       {invitations.slice(start, start + pageSize).map((i) => <div role="row" key={i.id}>
-        <div role="cell" className="invite-no"><Mail size={16} />#{i.id}</div>
+        <div role="cell" className="invite-no">
+          <Mail size={16} />
+          <div className="grow">
+            <div><strong className="truncate" title={i.preset?.name}>
+              {i.preset?.name ?? (i.preset ? '姓名待填写' : '未指定用户')}
+            </strong><small>#{i.id}</small></div>
+            {i.preset?.login && <small className="truncate" title={i.preset.login}>{i.preset.login}</small>}
+          </div>
+        </div>
         <div role="cell" className="user-role">{i.role}<Level role={i.role} /></div>
         <div role="cell" className="user-scope">{i.project === null ? <Layers size={15} /> : <FolderKanban size={15} />}
           <span className="truncate" title={projectName(i.project)}>{projectName(i.project)}</span></div>

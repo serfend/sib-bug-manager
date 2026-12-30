@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, UserPlus } from 'lucide-react'
 import { useSubmission } from '../../core/draft-guard'
+import type { InvitePreset } from './members'
 import { Level } from './role-picker'
 import { request } from './session'
 
@@ -8,6 +9,7 @@ type Preview = {
   project: number | null
   name: string | null
   role: string
+  preset?: InvitePreset
   account?: { id: number; name: string; role: string; authorized: boolean }
 }
 
@@ -47,13 +49,25 @@ export function AcceptInvite({ preview, code, entering, enter, switchAccount }: 
   code: string
   entering: boolean
   enter: (project?: number | null) => void
-  switchAccount: () => void
+  switchAccount: (register: boolean) => void
 }) {
   const [busy, run] = useSubmission()
   const [error, report] = useState('')
   const { id, name, role, authorized } = preview.account!
   const mismatch = !authorized && role !== preview.role
   const locked = busy || entering
+  if (preview.preset) return <>
+    <h1>新用户邀请</h1>
+    <InviteSummary preview={preview} />
+    <p className="invite-recipient">受邀用户：{[preview.preset.name, preview.preset.login].filter(Boolean).join(' · ')}</p>
+    <p>当前已登录为 {name}。注册后将切换至新账号，当前账号的权限不变。</p>
+    <button className="btn primary" disabled={locked} onClick={() => switchAccount(true)}>
+      <UserPlus size={16} />注册新账号
+    </button>
+    <div className="sign-actions">
+      <button className="link" disabled={locked} onClick={() => enter()}>返回工作区</button>
+    </div>
+  </>
   function accept() {
     if (authorized) return enter(preview.project)
     return run(async () => {
@@ -81,7 +95,7 @@ export function AcceptInvite({ preview, code, entering, enter, switchAccount }: 
         </button>
       )}
       <div className="sign-actions">
-        <button className="link" disabled={locked} onClick={switchAccount}>使用其他账号</button>
+        <button className="link" disabled={locked} onClick={() => switchAccount(false)}>使用其他账号</button>
         <button className="link" disabled={locked} onClick={() => enter()}>返回工作区</button>
       </div>
     </>
