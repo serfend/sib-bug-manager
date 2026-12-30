@@ -369,7 +369,7 @@
 }
 .grant-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 74px 74px;
+  grid-template-columns: minmax(0, 1fr) 74px 74px 32px;
   gap: 10px;
   padding: 6px 10px;
   align-items: center;
@@ -383,6 +383,8 @@
 }
 .grant-columns + .grant-columns { border-top: 1px solid var(--line); }
 .grant-columns .grant-project { padding-block: 6px; gap: 7px; }
+.grant-columns > :last-child { justify-self: center; }
+.grant-columns .configured { color: var(--blue); background: var(--soft); }
 .grant-columns select {
   font-size: 13px;
   color: var(--body);
@@ -396,7 +398,7 @@
 .grant-columns select[data-writable=true] { color: #12654e; background: #effaf6; border-color: #c6e8da; }
 .grant-columns select:disabled { background: var(--subtle); color: var(--muted); }
 @media (max-width: 480px) {
-  .grant-columns { grid-template-columns: minmax(0, 1fr) 60px 60px; gap: 6px; padding: 6px; }
+  .grant-columns { grid-template-columns: minmax(0, 1fr) 60px 60px 32px; gap: 5px; padding: 6px; }
   .grant-columns select { padding: 0 2px; height: 36px; }
 }
 .access-row {

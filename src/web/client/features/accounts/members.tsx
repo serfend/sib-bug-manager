@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowUpRight, Check, CircleCheck, Clock3, Copy, FolderKanban, KeyRound, Layers,
-  RotateCw, ShieldCheck, UserPlus, UserRound, UserRoundCog, X,
+  RotateCw, ShieldCheck, SlidersHorizontal, UserPlus, UserRound, UserRoundCog, X,
 } from 'lucide-react'
 import { loginHint, loginId, nameHint, validLogin, validName } from '../../../../shared/account-identity.mjs'
-import { accessLevel, canCollaborate, canWrite, hasAccess, isAdmin, libraryAccess, roles, sameLimits } from '../../../../shared/permissions.mjs'
+import {
+  accessLevel, canCollaborate, canWrite, hasAccess, isAdmin, libraryAccess, roles, sameIssueRules, sameLimits,
+} from '../../../../shared/permissions.mjs'
+import { IssuePermissions } from './issue-permissions'
 import { useApp, type Issue, type Member } from '../../core/workspace'
 import { userManagement } from '../../core/navigation'
 import { issueKey } from '../../../../shared/workspace.mjs'
@@ -343,11 +346,12 @@ export function AssignmentLinks({ issues }: { issues: Issue[] }) {
 export function useMemberAccess(rows: Issue[], saved?: () => void) {
   const { user, projects, directory, toast } = useApp()
   type Draft = Member & {
-    base: { role: string; projects: number[]; workspace?: boolean; readOnly?: Member['readOnly'] }
+    base: Pick<Member, 'role' | 'workspace' | 'readOnly' | 'issueRules'> & { projects: number[] }
     source: Member[]
     options: typeof projects
   }
   const [target, edit] = useState<Draft>()
+  const [ruleProject, configure] = useState<number>()
   const [busy, run] = useSubmission()
   const [error, report] = useState('')
   const [conflict, setConflict] = useState('')
@@ -355,7 +359,8 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
 
   function unchanged(member: Member) {
     if (!target || target.base.role !== member.role || !!target.base.workspace !== !!member.workspace ||
-        !sameLimits(target.base.readOnly, member.readOnly)) return false
+        !sameLimits(target.base.readOnly, member.readOnly) ||
+        !sameIssueRules(target.base.issueRules, member.issueRules)) return false
     if (member.workspace) return true
     const ids = new Set(member.projects)
     return ids.size === target.base.projects.length && target.base.projects.every((id) => ids.has(id))
@@ -372,14 +377,16 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
   const canSave = modified && !locked && !blocked.length
   usePageGuard(target ? { busy, modified } : undefined)
   const options = target?.source === directory ? target.options : projects
+  const focused = options.find((p) => p.id === ruleProject)
   const retained = target && !target.workspace ? options.filter((p) =>
     (target.base.workspace || target.base.projects.includes(p.id)) &&
     !hasAccess(target, p.id) && libraryAccess(target, p) !== 'none') : []
   const term = query.trim().toLowerCase()
 
-  function begin(member: Member, options = projects) {
+  function begin(member: Member, projectId?: number, options = projects) {
     const base = { role: member.role, projects: [...new Set(member.projects)], workspace: member.workspace,
-      readOnly: member.readOnly }
+      readOnly: member.readOnly, issueRules: member.issueRules }
+    configure(projectId)
     edit({ ...member, ...base, base, source: directory, options })
     search('')
     setConflict('')
@@ -398,7 +405,7 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
         if (snapshot.actor !== user.id) throw new Error('登录身份已变化，请刷新页面')
         const member = snapshot.members.find((m: Member) => m.id === target.id)
         if (!member || isAdmin(member)) throw new Error('该成员的权限已无法编辑')
-        begin(member, snapshot.projects)
+        begin(member, undefined, snapshot.projects)
       } catch (e) {
         report((e as Error).message)
       }
@@ -412,7 +419,10 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
         const { id, role, projects, base, workspace } = target
         const readOnly = target.readOnly && Object.fromEntries(Object.entries(target.readOnly)
           .filter(([id]) => hasAccess(target, Number(id))))
-        await request('admin/member', { actor: user.id, id, role, workspace, projects: workspace ? [] : projects, readOnly, base })
+        const issueRules = Object.fromEntries(Object.entries(target.issueRules ?? {})
+          .filter(([id]) => hasAccess(target, Number(id))))
+        await request('admin/member', { actor: user.id, id, role, workspace, projects: workspace ? [] : projects,
+          readOnly, issueRules, base })
         edit(undefined)
         toast('成员权限已更新')
         saved?.()
@@ -425,9 +435,9 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
   }
   const editor = isAdmin(user) && target && (
         <Modal
-          title={'成员权限 · ' + target.name}
+          title={(focused ? '缺陷权限 · ' : '成员权限 · ') + target.name}
           close={close}
-          small
+          small={!focused}
           footer={
             <>
               <button className="btn" disabled={busy} onClick={close}>
@@ -449,6 +459,13 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
               </button>
             </div>
           )}
+          {focused ? <IssuePermissions key={focused.id} member={target} project={focused} locked={locked}
+            back={() => configure(undefined)} update={(rules) => {
+              const issueRules = { ...target.issueRules }
+              if (Object.keys(rules).length) issueRules[focused.id] = rules
+              else delete issueRules[focused.id]
+              edit({ ...target, issueRules })
+            }} /> : <>
           <RolePicker
             label="工作空间角色"
             disabled={locked}
@@ -475,7 +492,7 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
               onChange={(e) => search(e.target.value)} />
           </label>}
           <div className="grant-matrix">
-            <div className="grant-columns"><span>项目访问</span><span>缺陷</span><span>测试</span></div>
+            <div className="grant-columns"><span>项目访问</span><span>缺陷</span><span>测试</span><span>细分</span></div>
             {projectTree(options).filter(({ project: p }) => p.name.toLowerCase().includes(term)).map(({ project: p, depth }) => {
               const visible = hasAccess(target, p.id)
               return <div className="grant-columns" key={p.id}>
@@ -507,6 +524,9 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
                     <option value="write">读写</option>
                   </select>
                 })}
+                <IconButton icon={SlidersHorizontal} name={'设置 ' + p.name + ' 的缺陷权限'}
+                  className={'icon-btn' + (target.issueRules?.[p.id] ? ' configured' : '')}
+                  disabled={locked || !canWrite(target, p.id, 'issues')} onClick={() => configure(p.id)} />
               </div>
             })}
           </div>
@@ -517,6 +537,7 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
           {!target.workspace && !target.projects?.length && (
             <p className="warning">未分配项目，保存后将退出该成员的现有会话。</p>
           )}
+          </>}
           {!!blocked.length && <div className="warning" role="alert">
             请先转交移除项目中的 {blocked.length} 条未关闭缺陷
             <AssignmentLinks issues={blocked} />

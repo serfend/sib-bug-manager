@@ -1,0 +1,68 @@
+.dialog:has(.issue-permissions) { width: 620px; }
+.issue-permissions .rule-context, .rule-project, .rule-groups, .rule-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.rule-context { font-size: 13px; color: var(--muted); }
+.rule-context button { min-height: 32px; }
+.rule-project {
+  justify-content: flex-start;
+  gap: 8px;
+  margin: 10px 0 16px;
+  font-size: 16px;
+  color: var(--ink);
+}
+.rule-project > svg { color: var(--blue); flex: none; }
+.rule-project strong { overflow-wrap: anywhere; }
+.rule-project small { margin-left: auto; white-space: nowrap; }
+.rule-groups {
+  gap: 2px;
+  padding: 3px;
+  background: var(--subtle);
+  border-radius: 7px;
+}
+.rule-groups button {
+  position: relative;
+  flex: 1;
+  justify-content: center;
+  height: 34px;
+  font-size: 13px;
+  color: var(--body);
+  border-radius: 5px;
+}
+.rule-groups button[aria-pressed=true] {
+  background: white;
+  color: var(--blue);
+  box-shadow: 0 1px 4px #18243b1c;
+  font-weight: 600;
+}
+.rule-groups i { position: absolute; top: 5px; right: 5px; background: var(--blue); width: 5px; height: 5px; border-radius: 50%; }
+.rule-list { min-height: 330px; }
+.rule-item { min-height: 66px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+.rule-list:has(> :nth-child(8)) .rule-item { min-height: 57px; padding-block: 7px; }
+.rule-item strong { font-size: 14px; font-weight: 500; color: var(--ink); }
+.rule-item small { display: block; margin-top: 3px; line-height: 1.45; }
+.rule-item select {
+  flex: none;
+  width: 166px;
+  padding: 0 8px;
+  height: 34px;
+  background: white;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--body);
+}
+.rule-item select[data-limit] { color: #245aca; background: #f2f7ff; border-color: #c1d7ff; }
+.rule-item select[data-limit=none] { color: #ab393b; background: #fff6f4; border-color: #f4d2ca; }
+.rule-item:has(select:disabled) { opacity: .65; }
+.rule-presets { margin-top: 12px; }
+@media (max-width: 530px) {
+  .rule-groups button { font-size: 12px; padding: 0; }
+  .rule-groups i { top: 2px; right: 2px; }
+  .rule-item { gap: 6px; }
+  .rule-item select { width: 136px; padding: 0 2px; font-size: 12px; }
+  .rule-list { min-height: 0; }
+}

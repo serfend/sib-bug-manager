@@ -148,6 +148,7 @@
 .permission-table [role=columnheader]:last-child { text-align: center; }
 .permission-table [role=row]:not(.permission-columns):hover { background: #fafbfe; }
 .permission-table .link { min-height: 36px; gap: 5px; }
+.permission-table .rule-link { white-space: nowrap; gap: 4px; font-size: 13px; }
 .explicit-grant { background: #f0eaff; color: #7145ac; padding: 1px 5px; border-radius: 4px; }
 .dialog:has(.role-comparison) { width: 770px; }
 .role-comparison { overflow: auto; margin-bottom: 12px; }
@@ -171,7 +172,7 @@
   font-weight: 500;
   background: white;
 }
-.role-comparison thead th { background: var(--subtle); }
+.role-comparison thead th { background: var(--subtle); position: sticky; top: 0; z-index: 1; }
 .role-comparison th:first-child { text-align: left; padding-left: 12px; }
 .role-comparison [data-current=true] { background: #f0f5ff; }
 .role-comparison th div { margin-top: 4px; }
@@ -200,6 +201,8 @@
   .role-comparison th:first-child { padding-left: 4px; justify-content: start; }
 }
 @container directory (max-width: 908px) {
+  .permission-table .rule-link svg { display: none; }
+  .permission-table .rule-link { font-size: 12px; }
   .permission-layout { --inset: 16px; grid-template-columns: 222px minmax(0, 1fr); }
   .permission-role dl > div { padding-inline: 10px; }
   .permission-table [role=row] { padding-inline: 8px; gap: 6px; grid-template-columns: minmax(0, 1fr) 68px 38px 38px 120px 65px; }

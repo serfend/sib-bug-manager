@@ -4,7 +4,8 @@ import {
   ListFilter, LockKeyhole, Search, SlidersHorizontal, UserRoundCog, UsersRound,
 } from 'lucide-react'
 import {
-  canAccept, canChange, canDeleteAttachment, canWrite, hasAccess, hasWorkspaceAccess, isAdmin, libraryAccess, roles,
+  canChange, canDeleteAttachment, canWrite, hasAccess, hasWorkspaceAccess, isAdmin, issueActionKeys,
+  issueActions, issueScope, libraryAccess, roles,
 } from '../../../../shared/permissions.mjs'
 import { projectTree } from '../../../../shared/project-tree.mjs'
 import { useBrowse } from '../../core/journey'
@@ -15,16 +16,20 @@ import { Level } from './role-picker'
 import { LoginStatus, matchesUser, UserIdentity, type Account } from './user-identity'
 
 // Evaluate the same ownership checks as the issue and attachment controls.
-const capabilities: { name: string; value: (m: Member) => boolean | string }[] = [
-  { name: '缺陷编辑', value: (m) => canChange(m, 'edit') },
-  { name: '缺陷验收', value: (m) => canAccept(m, { reporter: -1 }) ||
-    (canAccept(m, { reporter: m.id }) && '仅本人创建') },
-  { name: '删除附件', value: (m) => canDeleteAttachment(m, { user: -1 }) ||
-    (canDeleteAttachment(m, { user: m.id }) && '仅本人上传') },
-  { name: '测试计划维护', value: (m) => canChange(m, 'testPlan') },
-  { name: '项目管理', value: (m) => canChange(m, 'project') },
+const issueCapabilities = issueActionKeys.map((key) => ({
+  name: issueActions[key][0], key,
+  value: (m: Member) => {
+    const scope = issueScope(m, key)
+    if (key === 'deleteAttachment' && canDeleteAttachment(m, { user: m.id }) && !isAdmin(m)) return '仅本人上传'
+    return scope === 'reported' ? '仅本人创建' : scope === 'all'
+  },
+}))
+const management = [
+  { name: '测试计划维护', value: (m: Member) => canChange(m, 'testPlan') },
+  { name: '项目管理', value: (m: Member) => canChange(m, 'project') },
   { name: '用户管理', value: isAdmin },
 ]
+const capabilities = [...issueCapabilities.filter(({ key }) => ['edit', 'assign', 'accept'].includes(key)), ...management]
 
 function Capability({ value }: { value: boolean | string }) {
   if (typeof value === 'string') return <span className="capability limited">{value}</span>
@@ -50,8 +55,8 @@ function RoleComparison({ member, close }: { member: Member; close: () => void }
         </tr></thead>
         <tbody>{[
           { name: '查看与关注', value: (m: Member) => canChange(m, 'watch') },
-          { name: '缺陷评论', value: (m: Member) => canChange(m, 'comment') },
-          ...capabilities,
+          ...issueCapabilities,
+          ...management,
         ].map(({ name, value }) => <tr key={name}>
           <th scope="row">{name}</th>
           {roles.map((role) => <td key={role} data-current={role === member.role} data-compare={role === comparison}>
@@ -102,7 +107,9 @@ function MemberPicker({ accounts, selection, select, onPick }: Selection & { onP
   </div>
 }
 
-function ProjectPermissions({ member }: { member: Member }) {
+type EditRules = (project: number) => void
+
+function ProjectPermissions({ member, editRules }: { member: Member; editRules: EditRules }) {
   const { projects } = useApp()
   const [libraryId, configure] = useState<number>()
   const [query, search] = useBrowse('projectSearch:' + member.id, '')
@@ -117,7 +124,7 @@ function ProjectPermissions({ member }: { member: Member }) {
   const term = query.trim().toLowerCase()
   const visible = entries.filter(({ project, allowed, explicit }) =>
     (!term || project.name.toLowerCase().includes(term)) &&
-    (!scope || (scope === 'library' ? explicit : scope === 'limited' ? allowed &&
+    (!scope || (scope === 'rules' ? !!member.issueRules?.[project.id] : scope === 'library' ? explicit : scope === 'limited' ? allowed &&
       (!canWrite(member, project.id, 'issues') || !canWrite(member, project.id, 'tests')) : allowed === (scope === 'granted'))))
   return <section className="project-permissions">
     <div className="permission-tools">
@@ -133,6 +140,7 @@ function ProjectPermissions({ member }: { member: Member }) {
         <option value="granted">已授权项目</option>
         <option value="denied">未授权项目</option>
         <option value="limited">含只读模块</option>
+        <option value="rules">自定义缺陷权限</option>
         <option value="library">独立库权限</option>
       </select>
     </div>
@@ -154,7 +162,11 @@ function ProjectPermissions({ member }: { member: Member }) {
           </div>
           {(['issues', 'tests'] as const).map((area) => <div role="cell" key={area} className="permission-module">
             {allowed && <><small>{area === 'issues' ? '缺陷' : '测试'}</small>
-              {canWrite(member, project.id, area) ? <span className="permitted">读写</span> : '只读'}</>}
+              {!canWrite(member, project.id, area) ? '只读' : area === 'issues' && !admin
+                ? <button className="link rule-link" aria-label={'设置 ' + project.name + ' 的缺陷权限'}
+                  onClick={() => editRules(project.id)}>
+                  {member.issueRules?.[project.id] ? '自定义' : '读写'}<SlidersHorizontal size={13} />
+                </button> : <span className="permitted">读写</span>}</>}
           </div>)}
           <div role="cell"><span className={access === 'none' ? 'dim' : ''}>{libraryLevels[access]}</span>
             {explicit ? <small className="explicit-grant">独立授权</small> : !admin && <small>继承项目</small>}
@@ -175,10 +187,28 @@ function ProjectPermissions({ member }: { member: Member }) {
   </section>
 }
 
-export function PermissionManagement({ accounts, selection, select, edit }: Selection & { edit: (m: Member) => void }) {
+export function MemberPermissions({ member, account, editRules }: { member: Member; account?: Account; editRules: EditRules }) {
+  const [comparing, compare] = useState(false)
+  return <>
+    {account?.disabled && <p className="permission-disabled">此账号已停用，以下授权在重新启用后生效。</p>}
+    <section className="permission-role">
+      <div className="permission-tools">
+        <h3>角色权限上限</h3><span className="user-role">{member.role}<Level role={member.role} /></span>
+        <span className="grow" />
+        <button className="link" onClick={() => compare(true)}><Columns3 size={15} />角色对比</button>
+      </div>
+      <dl>{capabilities.map(({ name, value }) => <div key={name}>
+        <dt>{name}</dt><dd><Capability value={value(member)} /></dd>
+      </div>)}</dl>
+    </section>
+    <ProjectPermissions member={member} editRules={editRules} />
+    {comparing && <RoleComparison member={member} close={() => compare(false)} />}
+  </>
+}
+
+export function PermissionManagement({ accounts, selection, select, edit }: Selection & { edit: (m: Member, project?: number) => void }) {
   const { directory } = useApp()
   const [choosing, choose] = useState(false)
-  const [comparing, compare] = useState(false)
   const member = directory.find((m) => m.id === selection.id) ?? directory.find((m) => !isAdmin(m)) ?? directory[0]
   const account = accounts.get(member.id)
   const picker = <MemberPicker accounts={accounts} selection={{ ...selection, id: member.id }}
@@ -193,20 +223,8 @@ export function PermissionManagement({ accounts, selection, select, edit }: Sele
         {isAdmin(member) ? <span className="fixed-admin"><LockKeyhole size={14} />管理员权限固定</span> :
           <button className="btn" onClick={() => edit(member)}><UserRoundCog size={16} />编辑权限</button>}
       </div>
-      {account?.disabled && <p className="permission-disabled">此账号已停用，以下授权在重新启用后生效。</p>}
-      <section className="permission-role">
-        <div className="permission-tools">
-          <h3>角色权限上限</h3><span className="user-role">{member.role}<Level role={member.role} /></span>
-          <span className="grow" />
-          <button className="link" onClick={() => compare(true)}><Columns3 size={15} />角色对比</button>
-        </div>
-        <dl>{capabilities.map(({ name, value }) => <div key={name}>
-          <dt>{name}</dt><dd><Capability value={value(member)} /></dd>
-        </div>)}</dl>
-      </section>
-      <ProjectPermissions key={member.id} member={member} />
+      <MemberPermissions key={member.id} member={member} account={account} editRules={(id) => edit(member, id)} />
     </div>
     {choosing && <Modal title="切换用户" small close={() => choose(false)}>{picker}</Modal>}
-    {comparing && <RoleComparison member={member} close={() => compare(false)} />}
   </div>
 }
