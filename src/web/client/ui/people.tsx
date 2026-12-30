@@ -1,6 +1,7 @@
-import { CircleUserRound } from 'lucide-react'
+import { CircleUserRound, UserRound } from 'lucide-react'
 import { profilePage } from '../core/navigation'
-import { useApp, type Member } from '../core/workspace'
+import { useApp, type Issue, type Member } from '../core/workspace'
+import { ownerIds } from '../../../shared/issue-owners.mjs'
 
 export function Avatar({ member, size = 24, title = member?.name }: { member?: Member; size?: number; title?: string }) {
   const style = { width: size, height: size }
@@ -43,4 +44,32 @@ export function PersonLabel({ member, name, size = 24 }: { member?: Member; name
       </span>
     </span>
   )
+}
+
+export function IssueOwners({ issue, size = 24, source = 'members', full }: {
+  issue: Pick<Issue, 'owner' | 'owners'>
+  size?: number
+  source?: 'members' | 'directory'
+  full?: boolean
+}) {
+  const people = useApp()[source]
+  const ids = ownerIds(issue)
+  if (!ids.length) return <span className="person owner-empty">
+    <span style={{ width: size, height: size }}><UserRound size={Math.round(size * 0.63)} /></span>未分配
+  </span>
+  if (ids.length === 1) return <Person id={issue.owner} size={size} source={source} />
+  if (full) return <span className="owner-list">
+    {ids.map((id) => <Person key={id} id={id} size={20} source={source} />)}
+  </span>
+  const owners = ids.map((id) => people.find((m) => m.id === id))
+  const names = owners.map((member, i) => member?.name ?? '前成员 #' + ids[i]).join('、')
+  const compactSize = Math.min(size, 22)
+  return <span className="person owner-summary" title={names} aria-label={names}>
+    <span className="owner-stack" aria-hidden="true">
+      {owners.slice(0, 2).map((member, index) =>
+        <Avatar key={ids[index]} member={member} size={compactSize} title="" />)}
+      {ids.length > 2 && <span className="owner-extra" style={{ minWidth: compactSize, height: compactSize }}>+{ids.length - 2}</span>}
+    </span>
+    <span className="truncate">{names}</span>
+  </span>
 }

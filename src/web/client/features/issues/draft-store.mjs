@@ -4,6 +4,7 @@
 /** @import { EvidenceFile } from './step-evidence-api.js' */
 import { currentOutput, generalAttachment } from '../../../../shared/attachments.mjs'
 import { defectKeys, sameTestLink } from '../../../../shared/defect-fields.mjs'
+import { validOwnerIds } from '../../../../shared/issue-owners.mjs'
 import { productionError, traceKeys } from '../../../../shared/product-trace.mjs'
 import { runEvidence } from './run-evidence.mjs'
 
@@ -36,6 +37,7 @@ const validLink = (link) => Number.isSafeInteger(link?.planId) &&
 export function readableDraft({ draft, pending, selected, link, evidence }) {
   return typeof draft?.title === 'string' && typeof draft.description === 'string' &&
     [draft.owner, draft.priority, draft.module, draft.version, draft.environment].every(Number.isSafeInteger) &&
+    (draft.owners === undefined || (validOwnerIds(draft.owners) && draft.owners[0] === draft.owner)) &&
     [draft.productModel, draft.department, draft.affiliation, ...[...defectKeys, ...traceKeys].map((key) => draft[key])]
       .every((value) => value === undefined || typeof value === 'string') &&
     (!draft.production || !productionError(draft.production)) &&

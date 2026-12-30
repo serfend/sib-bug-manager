@@ -2,6 +2,7 @@ import { issueKey, modules, statesFor } from '../../../../shared/workspace.mjs'
 import { tagScope, tagsFor } from '../../../../shared/issue-tags.mjs'
 import { versionsFor } from '../../../../shared/project-versions.mjs'
 import { productModelText } from '../../../../shared/product-model.mjs'
+import { ownerIds } from '../../../../shared/issue-owners.mjs'
 import { sampleChangeValues } from '../../../../shared/sample-change.mjs'
 import { traceValues } from '../../../../shared/product-trace.mjs'
 import type { Issue, Field, Filter, Member } from '../../core/workspace'
@@ -28,11 +29,13 @@ export function filterIssues(issues: Issue[], filter: Filter, search: string, sc
       ) return false
     }
     const matches = criteria.every(([k, v]) =>
+      k === 'owner' ? v === 0 ? !i.owner : ownerIds(i).includes(v) :
       k === 'tag' ? tagScope(tags, i.tags).includes(v) : i[k as Field & keyof Issue] === v,
     )
     if (!matches || !q || key) return matches
     if (scope === '标题') return i.title.toLowerCase().includes(q)
     if (scope === '编号') return /^\d+$/.test(q) ? i.id === +q : issueKey(i.id).toLowerCase().includes(q)
+    if (ownerIds(i).some((id) => names?.get(id)?.toLowerCase().includes(q))) return true
     if (productModelText(i.productModel).toLowerCase().includes(q)) return true
     if (traceValues(i).some((text) => text.toLowerCase().includes(q))) return true
     if (i.defectProfile === 'gsx' && [i.tester && names?.get(i.tester), i.department, i.affiliation,

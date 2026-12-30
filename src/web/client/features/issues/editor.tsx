@@ -24,11 +24,13 @@ import { TagField } from './tag-management'
 import { canSelectModel, productModelError, productModelText } from '../../../../shared/product-model.mjs'
 import { versionsFor } from '../../../../shared/project-versions.mjs'
 import { canManageProductModels, canWriteIssues } from '../../../../shared/permissions.mjs'
+import { ownerFields, ownerIds, sameOwners } from '../../../../shared/issue-owners.mjs'
 import { stamp } from '../../core/time'
 import { targets, useApp, type Draft, type Issue } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
 import { display, fields, Picker } from '../../ui/issue-fields'
-import { Person } from '../../ui/people'
+import { IssueOwners, Person } from '../../ui/people'
+import { OwnerPicker } from '../../ui/owner-picker'
 import { attachmentLimits, AttachmentPicker, useAttachmentQueue } from './attachments'
 import { duplicateCandidates, duplicateMatches, titleProfile } from './duplicates.mjs'
 import { modelLabel, ProductModelInput } from './product-model'
@@ -50,7 +52,7 @@ const defaults: Draft = {
   tags: [],
   sampleChange: undefined,
 }
-type DraftKey = Exclude<keyof Draft, 'testLink'>
+type DraftKey = Exclude<keyof Draft, 'testLink' | 'owners'>
 const draftKeys: DraftKey[] = [...Object.keys(defaults) as DraftKey[], ...defectKeys,
   ...traceKeys, 'production',
   ...Object.keys(gsxFields) as (keyof typeof gsxFields)[], 'testLinks']
@@ -59,7 +61,7 @@ function initialDraft(defaultId: number, existing?: Issue, link?: TestLink): Dra
   if (!existing) return { ...defaults, version: defaultId, testLinks: link ? [link] : [] }
   const { title, description, owner, priority, module, version, productModel, environment, tags } = existing
   return {
-    title, description, owner, priority, module, version, environment, tags,
+    title, description, owner, owners: existing.owners, priority, module, version, environment, tags,
     ...Object.fromEntries(defectKeys.map((k) => [k, existing[k]])),
     ...(existing.defectProfile === 'gsx' && {
       tester: existing.tester, department: existing.department, affiliation: existing.affiliation,
@@ -73,6 +75,7 @@ function initialDraft(defaultId: number, existing?: Issue, link?: TestLink): Dra
 
 function changedKeys(draft: Draft, base: Draft) {
   return draftKeys.filter((key) => {
+    if (key === 'owner') return !sameOwners(ownerIds(draft), ownerIds(base))
     if (isTraceKey(key)) return (draft[key] ?? '').trim() !== (base[key] ?? '').trim()
     if (key === 'production') return !sameProduction(draft[key], base[key])
     if (key === 'testLinks') return !sameTestLinks(draft, base)
@@ -89,6 +92,7 @@ function changedKeys(draft: Draft, base: Draft) {
 }
 
 function summary(key: DraftKey, draft: Draft, plans: TestPlan[], tags: ReturnType<typeof tagsFor>) {
+  if (key === 'owner') return <IssueOwners issue={draft} full />
   if (key === 'testLinks') return testLinksOf(draft).map((link) => testCaption(plans, link)).join('\n') || '未关联'
   if (key === 'tester') return draft.tester ? <Person id={draft.tester} source="directory" /> : '未选择'
   if (key === 'department' || key === 'affiliation') return draft[key]?.trim() || '无'
@@ -127,7 +131,8 @@ function Reconcile({
     const updates = changed
       .filter((k) => !conflicts.includes(k) || choices[k] === 'theirs')
       .map((k) => [k, k === 'testLinks' ? testLinksOf(latest) : latest[k]])
-    merge({ ...draft, ...Object.fromEntries(updates) })
+    merge({ ...draft, ...Object.fromEntries(updates),
+      ...(updates.some(([key]) => key === 'owner') && { owners: latest.owners }) })
   }
   return (
     <div className="warning">
@@ -241,8 +246,8 @@ export function Editor({
   const modelError = productModelError(draft.productModel ?? '') ||
     (model && model !== productModelText(base?.productModel) && !canSelectModel(project, model)
       ? '此型号已不可用，请重新选择或清空' : '')
-  const ownerUnavailable = !gsx && draft.owner !== 0 && draft.owner !== base?.owner &&
-    !members.some((member) => member.id === draft.owner && canWriteIssues(member, project.id))
+  const ownerUnavailable = !gsx && changed.includes('owner') &&
+    ownerIds(draft).some((id) => !members.some((m) => m.id === id && canWriteIssues(m, project.id)))
   const linkError = testLinkError(project.testPlans ?? [], links) ||
     (detached && (prefill?.clear || selectedFiles.length) ? '预填证据与测试关联不一致' : '')
   const requiredError = gsx ? gsxDraftError(draft, members.filter((m) => canWriteIssues(m, project.id)), base) : ''
@@ -304,7 +309,10 @@ export function Editor({
             ? {
                 kind: 'edit',
                 targets: targets([base]),
-                fields: Object.fromEntries(changed.map((key) => [key, fields[key]])),
+                fields: {
+                  ...Object.fromEntries(changed.map((key) => [key, fields[key]])),
+                  ...(changed.includes('owner') && fields.owners && { owners: fields.owners }),
+                },
               }
             : { kind: 'create', fields },
           existing ? '已保存修改' : '已创建缺陷',
@@ -515,12 +523,13 @@ export function Editor({
             {(['priority', 'owner', 'module', 'version', 'environment'] as const).map((k) => (
               <div className="field" key={k}>
                 {fields[k]}{gsx && (k === 'owner' || k === 'priority') && <em aria-hidden="true"> *</em>}
-                <Picker
-                  field={k}
-                  value={draft[k]}
-                  ownerRequired={latest?.state === 1}
-                  onChange={(v) => !saving && set({ ...draft, [k]: v })}
-                />
+                {k === 'owner' ? (
+                  <OwnerPicker draft={draft} issue={latest ?? base}
+                    onChange={(ids) => !saving && set({ ...draft, ...ownerFields(ids) })} />
+                ) : (
+                  <Picker field={k} value={draft[k]}
+                    onChange={(v) => !saving && set({ ...draft, [k]: v })} />
+                )}
                 {k === 'owner' && ownerUnavailable &&
                   <small className="owner-error" role="alert">负责人已无项目协作权限，请重新选择</small>}
                 {k === 'version' && versionUnavailable &&

@@ -37,7 +37,8 @@ import { sampleChangeValues } from '../../../../shared/sample-change.mjs'
 import { traceCsvValues, traceLabels } from '../../../../shared/product-trace.mjs'
 import { defectKeys, defectLabels, testLinksOf } from '../../../../shared/defect-fields.mjs'
 import type { TestLink } from '../../../../shared/workspace-types'
-import { canWriteIssues } from '../../../../shared/permissions.mjs'
+import { canAssignOwners, canWriteIssues } from '../../../../shared/permissions.mjs'
+import { ownerFields, ownerIds, sameOwners } from '../../../../shared/issue-owners.mjs'
 import { pages, personal, personalFilters, planPages, responsePage, type PlanArrival } from '../../core/navigation'
 import { downloadCsv } from '../../core/csv'
 import { productModelText } from '../../../../shared/product-model.mjs'
@@ -45,6 +46,7 @@ import { relative, stamp } from '../../core/time'
 import { targets, useApp, type Filter, type FilterField, type Issue, type Field } from '../../core/workspace'
 import { IconButton, MenuItem, Popup, SelectionGroup } from '../../ui/controls'
 import { display, fields, Picker } from '../../ui/issue-fields'
+import { OwnerPicker } from '../../ui/owner-picker'
 import { Metrics } from '../analytics/metrics'
 import { Board } from './board'
 import { DuplicateMark } from './duplicate-merge'
@@ -253,7 +255,7 @@ function IssueList({ model, issues, create }: {
     const parsed = parseQuery(query, project.defectProfile)
     return rows.filter((i) => matchesQuery(parsed, (key) =>
       key === 'tags' ? tagScope(tags, i.tags).map((id) => tags[id]?.name ?? '') :
-      key === 'plan' || key === 'caseCode' ? data.values(i, key) : data.text(i, key)))
+      key === 'plan' || key === 'caseCode' || key === 'owner' ? data.values(i, key) : data.text(i, key)))
   }, [issues, personalIndex, user.id, filters, q, query, scope, data, directory, project.defectProfile, tags, versions])
   const found = metricIssues
     .filter((i) => filters.state === undefined || (!i.duplicateOf && i.state === filters.state))
@@ -272,7 +274,6 @@ function IssueList({ model, issues, create }: {
         selection.some((i) => i.state !== v) && selection.every((i) => i.state === v || canMove(i, v, user)),
     )
   const pendingPlans = selection.filter((i) => moveBlocker(i, acceptanceState, user) === 'plan')
-  const ownerRequired = selection.some((i) => i.state === 1)
   useEffect(() => {
     if (selection.length !== selectedIds.length) select(selection.map((i) => i.id))
     if (pageNo !== current) jump(current)
@@ -327,16 +328,18 @@ function IssueList({ model, issues, create }: {
     setConflict(false)
     toast('数据已变更，本次未修改任何缺陷。请核对最新数据后重新勾选')
   }, [conflict, updating, toast])
-  async function batch(key: 'owner' | 'priority' | 'state', value: number) {
+  async function batch(...[key, value]: ['owner', number[]] | ['priority' | 'state', number]) {
     if (!editable || updating || !selection.length) return
     if (key === 'state' && !batchStates.includes(value)) return
-    const count = selection.filter((issue) => issue[key] !== value).length
+    if (key === 'owner' && !selection.every((i) => canAssignOwners(user, i))) return
+    const count = selection.filter((issue) =>
+      key === 'owner' ? !sameOwners(ownerIds(issue), value) : issue[key] !== value).length
     if (!count) return toast('所选缺陷的' + fields[key] + '已经是该值')
     setUpdating(count)
     try {
       // Validate every selected revision, even for rows that already have this value.
       const result = await change(
-        { kind: 'edit', targets: targets(selection), fields: { [key]: value } },
+        { kind: 'edit', targets: targets(selection), fields: key === 'owner' ? ownerFields(value) : { [key]: value } },
         '已更新 ' + count + ' 条缺陷',
         () => {
           select([])
@@ -499,14 +502,14 @@ function IssueList({ model, issues, create }: {
       ) : selection.length > 0 && (
         <div className="bulk">
           <strong>已选 {selection.length} 条</strong>
-          {editable && (['owner', 'priority', 'state'] as const).map((k) =>
+          <OwnerPicker selection={selection} onChange={(ids) => batch('owner', ids)} />
+          {editable && (['priority', 'state'] as const).map((k) =>
             k === 'state' && !batchStates.length ? null : (
               <Picker
                 key={k}
                 field={k}
                 label={'批量修改' + fields[k]}
                 choices={k === 'state' ? batchStates : undefined}
-                ownerRequired={ownerRequired}
                 onChange={(v) => batch(k, v)}
               />
             ),
@@ -714,10 +717,13 @@ function Row({
   disabled: boolean
   toggle: () => void
 }) {
-  const { open, change, user } = useApp()
+  const { open, change, user, members } = useApp()
   const comments = i.history.filter((h) => h.text).length
   const watching = i.followers.includes(user.id)
-  function update(k: Exclude<Field, 'reporter'>, v: number) {
+  function assign(ids: number[]) {
+    return change({ kind: 'edit', targets: targets([i]), fields: ownerFields(ids) }, '已更新 ' + issueKey(i.id))
+  }
+  function update(k: Exclude<Field, 'reporter' | 'owner'>, v: number) {
     if (k === 'state' && !canMove(i, v, user)) return
     return change({ kind: 'edit', targets: targets([i]), fields: { [k]: v } }, '已更新 ' + issueKey(i.id))
   }
@@ -753,7 +759,12 @@ function Row({
             <ModelCaption value={i.productModel} />
           </td>
         )
-        if (k === 'priority' || k === 'state' || k === 'module' || k === 'owner') return (
+        if (k === 'owner') return (
+          <td className={className} key={k}>
+            <OwnerPicker issue={i} label={issueKey(i.id) + ' ' + fields[k]} onChange={assign} />
+          </td>
+        )
+        if (k === 'priority' || k === 'state' || k === 'module') return (
             <td className={className} key={k}>
               <Picker
                 field={k}
@@ -766,7 +777,6 @@ function Row({
                     <FilePlus2 size={15} />验收前先提交方案
                   </MenuItem>
                 ) : undefined}
-                ownerRequired={i.state === 1}
                 choices={
                   k === 'state'
                     ? statesFor(i.workflow).map((_, x) => x).filter((s) => i.state === s || canMove(i, s, user))
@@ -812,11 +822,12 @@ function Row({
                 <Star size={15} />
                 {watching ? '取消关注' : '关注缺陷'}
               </MenuItem>
-              {canWriteIssues(user, i.project) && i.owner !== user.id && (
+              {canAssignOwners(user, i) && !ownerIds(i).includes(user.id) && (
                 <MenuItem
                   onClick={() => {
                     close()
-                    update('owner', user.id)
+                    const eligible = new Set(members.filter((m) => canWriteIssues(m, i.project)).map((m) => m.id))
+                    assign([...ownerIds(i).filter((id) => eligible.has(id)), user.id])
                   }}
                 >
                   <Check size={15} />

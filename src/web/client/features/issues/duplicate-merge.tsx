@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { ArrowLeft, ChevronRight, GitMerge, RotateCcw, Search, Undo2 } from 'lucide-react'
 import { linkedTest, testLinksOf } from '../../../../shared/defect-fields.mjs'
 import { canAccept, canManageDuplicate } from '../../../../shared/permissions.mjs'
+import { ownerIds } from '../../../../shared/issue-owners.mjs'
 import { issueKey, modules, statesFor } from '../../../../shared/workspace.mjs'
 import { versionsFor } from '../../../../shared/project-versions.mjs'
 import { apiFetch } from '../../core/api'
@@ -31,7 +32,7 @@ function Impact({ issue, label, files }: { issue: Issue; label: string; files?: 
     <b>{label} · {issueKey(issue.id)}</b>
     <strong>{issue.title}</strong>
     <span>{statesFor(issue.workflow)[issue.state]} · P{issue.priority} · {modules[issue.module]} · {versionsFor(project.versionCatalog).items[issue.version]?.name}</span>
-    <span>负责人：{issue.owner ? names(issue.owner) : '未分配'}</span>
+    <span>负责人：{issue.owner ? ownerIds(issue).map(names).join('、') : '未分配'}</span>
     <span>评论 {issue.history.filter((h) => h.text).length} · 附件 {files ?? '…'} · 关注 {issue.followers.length}</span>
     {!!issue.followers.length && <details>
       <summary>关注人</summary>{issue.followers.map(names).join('、')}

@@ -4,7 +4,7 @@ import { issueKey, modules, moveBlocker, moveMessages, statesFor } from '../../.
 import { canWriteIssues } from '../../../../shared/permissions.mjs'
 import { targets, useApp, type Filter, type Issue } from '../../core/workspace'
 import { Priority, Status } from '../../ui/issue-fields'
-import { Person } from '../../ui/people'
+import { IssueOwners } from '../../ui/people'
 import { ModelCaption } from './product-model'
 import { DuplicateMark } from './duplicate-merge'
 
@@ -155,7 +155,7 @@ export function Board({
                 <strong><DuplicateMark issue={i} />{i.title}</strong>
                 <ModelCaption value={i.productModel} />
                 <span className="line">
-                  <Person id={i.owner} size={21} />
+                  <IssueOwners issue={i} size={21} />
                   {modules[i.module]}
                 </span>
               </button>

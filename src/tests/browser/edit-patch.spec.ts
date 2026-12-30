@@ -56,6 +56,7 @@ test('editing a closed issue preserves a former owner until explicitly reassigne
   await button(page, '编辑缺陷').click()
   await page.locator('.form-grid button[aria-label=负责人]').click()
   await page.locator('.menu-item').filter({ hasText: '吴丽' }).click()
+  await button(page, '确定').click()
   await button(page, '保存修改').click()
   await expect(owner).toContainText('吴丽')
   expect(writes).toEqual([

@@ -23,6 +23,16 @@ test('structured conditions round-trip quoted values, dates, exact membership, A
   }
 })
 
+test('owner filters match each full name while exports retain the entire assignment', () => {
+  const issue = { owner: 1, owners: [1, 2] }
+  const columns = issueColumns([{ id: 1, name: '甲' }, { id: 2, name: '乙方' }], [])
+  const matches = (q) => matchesQuery(parseQuery(q), (field) => columns.values(issue, field))
+  assert.equal(columns.text(issue, 'owner'), '甲、乙方')
+  assert.ok(matches('负责人 = 乙方'))
+  assert.ok(matches('负责人 != 乙'))
+  assert.equal(matches('负责人 != 甲'), false)
+})
+
 test('stored plan views fail closed for invalid queries, scopes, column layouts and plan ids', () => {
   const view = { page: '测试计划', filters: {}, planId: 1, sort: 'created', asc: true, q: '42',
     scope: '编号', mode: '列表', compact: false, size: 100, order: sortKeys, hidden: ['module'],

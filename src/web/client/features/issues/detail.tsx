@@ -6,6 +6,8 @@ import {
 } from '../../../../shared/workspace.mjs'
 import { productModelText } from '../../../../shared/product-model.mjs'
 import { canWriteIssues } from '../../../../shared/permissions.mjs'
+import { ownerFields } from '../../../../shared/issue-owners.mjs'
+import { OwnerPicker } from '../../ui/owner-picker'
 import { relative, stamp } from '../../core/time'
 import { targets, useApp, type Issue, type Review } from '../../core/workspace'
 import { IconButton, Modal, Popup, SelectionGroup } from '../../ui/controls'
@@ -244,16 +246,17 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
         {(['priority', 'owner', 'module', 'version', 'environment'] as const).map((k) => (
           <div key={k}>
             {fields[k]}
-            <Picker
-              field={k}
-              value={i[k]}
-              ownerRequired={i.state === 1}
-              className="quick"
-              trigger={k === 'priority' ? <Priority value={i.priority} full /> : display(k, i[k])}
-              onChange={(v) =>
-                change({ kind: 'edit', targets: targets([i]), fields: { [k]: v } }, '已更新' + fields[k])
-              }
-            />
+            {k === 'owner' ? (
+              <OwnerPicker issue={i} onChange={(ids) =>
+                change({ kind: 'edit', targets: targets([i]), fields: ownerFields(ids) }, '已更新负责人')} />
+            ) : (
+              <Picker field={k} value={i[k]} className="quick"
+                trigger={k === 'priority' ? <Priority value={i.priority} full /> : display(k, i[k])}
+                onChange={(v) =>
+                  change({ kind: 'edit', targets: targets([i]), fields: { [k]: v } }, '已更新' + fields[k])
+                }
+              />
+            )}
           </div>
         ))}
         <div className="model-property">

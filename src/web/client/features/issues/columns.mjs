@@ -3,6 +3,7 @@
 import { environmentsFor, issueKey, modules, prioritiesFor, statesFor } from '../../../../shared/workspace.mjs'
 import { versionsFor } from '../../../../shared/project-versions.mjs'
 import { tagsFor } from '../../../../shared/issue-tags.mjs'
+import { ownerIds } from '../../../../shared/issue-owners.mjs'
 import { defectOptionsFor, testLinksOf } from '../../../../shared/defect-fields.mjs'
 import { sampleChangeValues } from '../../../../shared/sample-change.mjs'
 
@@ -27,8 +28,9 @@ export function issueColumns(directory, plans, tags = tagsFor(), versions = vers
   const planNames = new Map(plans.map((p) => [p.id, p.name]))
   const codes = new Map(plans.map((p) => [p.id, new Map(p.cases.map((c) => [c.id, c.code]))]))
   const name = (/** @type {number} */ id) => id ? names.get(id) ?? '成员 #' + id : '未分配'
-  /** @param {Issue} i @param {'plan' | 'caseCode'} key @returns {string[]} */
+  /** @param {Issue} i @param {'plan' | 'caseCode' | 'owner'} key @returns {string[]} */
   function values(i, key) {
+    if (key === 'owner') return i.owner ? ownerIds(i).map(name) : [name(0)]
     const result = /** @type {Set<string>} */ (new Set())
     for (const { planId, caseId } of testLinksOf(i)) {
       const value = key === 'plan' ? planNames.get(planId) : caseId && codes.get(planId)?.get(caseId)
@@ -47,7 +49,8 @@ export function issueColumns(directory, plans, tags = tagsFor(), versions = vers
       case 'environment': return environmentsFor(i.defectProfile)[i.environment]
       case 'tester': return i.defectProfile === 'gsx' && i.tester ? name(i.tester) : ''
       case 'department': case 'affiliation': return i.defectProfile === 'gsx' ? i[key] ?? '' : ''
-      case 'owner': case 'reporter': return name(i[key])
+      case 'owner': return values(i, key).join('、')
+      case 'reporter': return name(i[key])
       case 'tags': return i.tags.map((t) => tags[t]?.name).join('、')
       case 'followers': return i.followers.map(name).join('、')
       case 'created': case 'updated': return day(i[key])

@@ -33,6 +33,59 @@ async function start(page: Page, actor = 1) {
   return { owner, menu, editor, data, writes }
 }
 
+test('new issues can search a small owner list by name or role', async ({ page }) => {
+  const { owner, menu } = await start(page)
+  await owner.click()
+  const search = menu.getByRole('searchbox', { name: '搜索负责人' })
+  const names = menu.locator('.person .truncate')
+  await expect(search).toBeFocused()
+  await search.fill('林')
+  await expect(names).toHaveText(['林城'])
+  await search.fill('观察')
+  await expect(menu).toContainText('没有匹配的项目成员')
+  await search.clear()
+  await expect(names).toHaveText(['未分配', '吴丽', '林城'])
+  await search.fill('开发')
+  await expect(names).toHaveText(['林城'])
+  await search.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await menu.getByRole('button', { name: '确定' }).click()
+  await expect(owner).toContainText('林城')
+  await owner.click()
+  await expect(search).toHaveValue('')
+})
+
+test('a long owner list keeps the next choice steady and selected people accessible', async ({ page }, info) => {
+  const { owner, menu, editor, data } = await start(page)
+  await editor.getByLabel('缺陷标题').fill('订单详情页切换标签后金额未刷新')
+  await editor.getByLabel('缺陷描述').fill('订单金额变更后，在订单详情与支付记录间切换，页面仍显示旧金额。')
+  data.members.push(
+    { id: 5, name: '陈知夏', role: '测试工程师', projects: [1] },
+    { id: 6, name: '许然', role: '产品经理', projects: [1] },
+    { id: 7, name: '夏宁', role: '开发工程师', projects: [1] },
+    { id: 8, name: '赵明远', role: '测试工程师', projects: [1] },
+  )
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await owner.click()
+  const row = (name: string) => menu.locator('.menu-item').filter({ hasText: name })
+  await expect(row('赵明远')).toBeAttached()
+  await expect(menu.getByRole('status')).toContainText('邮件提醒未启用')
+  await row('吴丽').hover()
+  const position = (await row('林城').boundingBox())!
+  await row('吴丽').click()
+  expect((await row('林城').boundingBox())!.y).toBeCloseTo(position.y, 0)
+  await row('林城').click()
+  await row('陈知夏').click()
+  await page.mouse.move(0, 0)
+  await page.screenshot({ path: info.outputPath('roster.png'), animations: 'disabled' })
+  for (const name of ['许然', '夏宁', '赵明远']) await row(name).click()
+  await expect(menu.getByRole('button', { name: '移除负责人 赵明远' })).toBeInViewport()
+  await expect(menu).toContainText('已选 6 人')
+  await menu.getByRole('button', { name: '确定' }).click()
+  await expect(owner.locator('.person')).toHaveCount(6)
+  expect(await owner.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true)
+})
+
 test('an owner invitation is scoped to this project and requires acceptance before selection', async ({ page }) => {
   const { owner, menu, editor, data, writes } = await start(page)
   const title = editor.getByLabel('缺陷标题')
@@ -58,6 +111,7 @@ test('an owner invitation is scoped to this project and requires acceptance befo
   data.members.push({ id: 5, name: '小宇', role: '开发工程师', projects: [1] })
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await menu.locator('.menu-item').filter({ hasText: '小宇' }).click()
+  await menu.getByRole('button', { name: '确定' }).click()
   await expect(owner).toContainText('小宇')
   expect(writes).toEqual([{
     path: '/team/api/admin/invites', actor: 1, role: '开发工程师',
@@ -75,6 +129,7 @@ test('collaborators can assign without seeing invitations or assuming mail deliv
   await owner.click()
   await expect(menu.getByRole('status')).toContainText('无法确认邮件提醒状态')
   await menu.locator('.menu-item').filter({ hasText: '吴丽' }).click()
+  await menu.getByRole('button', { name: '确定' }).click()
   await expect(owner).toContainText('吴丽')
   expect(writes).toEqual([])
 })

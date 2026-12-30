@@ -23,6 +23,7 @@ test('GSX required fields, fifth priority and workflow are independent', async (
   for (const [name, text] of [['负责人', '吴丽'], ['优先级', '最低'], ['环境', '注册环境']]) {
     await page.getByRole('dialog').getByRole('button', { name, exact: true }).click()
     await page.locator('.menu-item').filter({ hasText: text }).click()
+    if (name === '负责人') await button('确定').click()
   }
   await chooseMember(page, '测试人员', '吴丽')
   await field('严重程度').selectOption('建议')

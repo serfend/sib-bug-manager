@@ -6,12 +6,13 @@ import {
 import { statesFor, prioritiesFor, modules, environmentsFor } from '../../../shared/workspace.mjs'
 import { historical, tagGroups, tagsFor } from '../../../shared/issue-tags.mjs'
 import { canWriteIssues } from '../../../shared/permissions.mjs'
+import { ownerIds } from '../../../shared/issue-owners.mjs'
 import { useApp, type Field, type FilterField, type Issue } from '../core/workspace'
 import { sampleFilterOptions } from '../features/issues/views.mjs'
 import { MenuItem, Popup } from './controls'
-import { OwnerPicker } from './owner-picker'
+import { MemberMenu, memberOptions } from './member-picker'
 import { VersionMenu, VersionText } from './version-picker'
-import { MemberAvatar, Person } from './people'
+import { Person } from './people'
 import './workflow-status.css'
 
 export const fields: Record<FilterField, string> = {
@@ -77,8 +78,9 @@ function Environment({ value }: { value: number }) {
 function personFilterIds(issues: Issue[], field: 'owner' | 'reporter', initial: number[] = []) {
   const ids = new Set(initial)
   for (const issue of issues) {
-    const id = issue[field]
-    if (Number.isSafeInteger(id) && id > 0) ids.add(id)
+    for (const id of field === 'owner' ? ownerIds(issue) : [issue.reporter]) {
+      if (Number.isSafeInteger(id) && id > 0) ids.add(id)
+    }
   }
   return [...ids]
 }
@@ -115,7 +117,6 @@ export function Picker({
   className,
   choices,
   menuEnd,
-  ownerRequired,
   label,
   align,
 }: {
@@ -125,28 +126,19 @@ export function Picker({
   className?: string
   choices?: number[]
   menuEnd?: (close: () => void) => ReactNode
-  ownerRequired?: boolean
   label?: string
   align?: 'left' | 'right'
-} & ({ field: Field; filter?: boolean } | { field: FilterField; filter: true })) {
-  const { members, issues, user, project } = useApp()
-  const ownAssignment = field === 'owner' && !filter && value === user.id && trigger !== undefined
-  const ownerName = ownAssignment && <span className="truncate" title={user.name}>{user.name}</span>
-  function assignment(control: ReactNode) {
-    return <span className="person"><MemberAvatar member={user} size={24} />{control}</span>
-  }
+} & ({ field: Exclude<Field, 'owner'>; filter?: boolean } | { field: FilterField; filter: true })) {
+  const { members, directory, issues, user, project } = useApp()
   if (!filter && !canWriteIssues(user, project.id)) {
-    if (ownAssignment) return assignment(ownerName)
     return <span className="read-value">{trigger ?? (value !== undefined && display(field, value))}</span>
   }
   const button = {
     name: label || fields[field],
     align,
     className: className ?? (filter ? 'btn filter' + (value === undefined ? '' : ' chosen') : 'select'),
-    trigger: ownAssignment ? ownerName : trigger ?? <>
-      {value === undefined ? fields[field] :
-        !filter && field === 'owner' && !value && project.defectProfile === 'gsx'
-          ? '请选择' : display(field, value, !filter)}
+    trigger: trigger ?? <>
+      {value === undefined ? fields[field] : display(field, value, !filter)}
       <ChevronDown size={14} />
     </>,
   }
@@ -156,6 +148,18 @@ export function Picker({
         choose={(id) => { onChange(id); close() }} />}
     </Popup>
   )
+  if (field === 'owner' || field === 'reporter') {
+    const owner = field === 'owner'
+    const ids = choices ?? personFilterIds(issues, field, owner ? [0, ...members.map((m) => m.id)] : [])
+    return <Popup {...button} key={project.id} wide={300}>
+      {(close) => <>
+        <MemberMenu name={fields[field]} selected={[value ?? -1]}
+          options={[{ id: -1, name: '全部' + fields[field] }, ...memberOptions(owner ? members : directory, ids)]}
+          onChoose={({ id }) => { onChange(id); close() }} />
+        {menuEnd?.(close)}
+      </>}
+    </Popup>
+  }
   const values = {
     state: statesFor(project.workflow),
     priority: prioritiesFor(project.defectProfile),
@@ -163,27 +167,15 @@ export function Picker({
     environment: environmentsFor(project.defectProfile),
     ...sampleFilterOptions,
   }
-  const options =
-    choices ??
-    (field === 'owner'
-      ? filter
-        ? personFilterIds(issues, field, [0, ...members.map((m) => m.id)])
-        : [...(ownerRequired || project.defectProfile === 'gsx' ? [] : [0]), ...members.filter((m) => canWriteIssues(m, project.id)).map((m) => m.id)]
-      : field === 'reporter'
-        ? personFilterIds(issues, field)
-        : field === 'tag' ? tagChoices() : values[field].map((_, i) => i))
+  const options = choices ?? (field === 'tag' ? tagChoices() : values[field].map((_, i) => i))
   function tagChoices() {
     const tags = tagsFor(project.tagCatalog)
     const used = new Set(issues.flatMap((i) => i.tags))
     return [...tagGroups(tags).flatMap(({ root, children }) => [root, ...children]),
       ...tags.filter((t) => historical(t) && (used.has(t.id) || t.id === value))].map((t) => t.id)
   }
-  // Keep invitations out of filters, quick edits and bulk actions.
-  if (field === 'owner' && !filter && trigger === undefined && value !== undefined && !choices) {
-    return <OwnerPicker key={project.id} button={button} options={options} value={value} onChange={onChange} />
-  }
-  const picker = (
-    <Popup {...button} wide={field === 'reporter' || field === 'owner' ? 240 : undefined}>
+  return (
+    <Popup {...button}>
       {(close) => (
         <>
           {filter && (
@@ -214,5 +206,4 @@ export function Picker({
       )}
     </Popup>
   )
-  return ownAssignment ? assignment(picker) : picker
 }
