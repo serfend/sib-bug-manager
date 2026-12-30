@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Activity, Download, FileUp, Paperclip, X, Zap } from 'lucide-react'
-import { IconButton } from '../../ui/controls'
+import { Activity, ChevronDown, Download, FileUp, Paperclip, X, Zap } from 'lucide-react'
+import { IconButton, MenuItem, Popup } from '../../ui/controls'
+import { measurementFormatNames, measurementFormats, measurementTemplate } from './measurement-formats.mjs'
 import { formatReading, paintMeasurement } from './measurement-plot'
 import {
   chartTitles, measurementAxes, measurementFilename, measurementSeries, measurementUnits,
@@ -16,6 +17,16 @@ type ChartProps = {
   close: () => void
 }
 type ImportResult = { file: File; table?: MeasurementTable; error?: string }
+const acceptedFiles = measurementFormats.map(({ extension }) => '.' + extension).join(',')
+
+function download(file: File) {
+  const url = URL.createObjectURL(file)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = file.name
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 30000)
+}
 
 export function MeasurementChart({ initialFile, ...props }: ChartProps) {
   const { kind, disabled, close } = props
@@ -72,9 +83,20 @@ export function MeasurementChart({ initialFile, ...props }: ChartProps) {
     <div className="measurement-heading">
       <Icon size={16} aria-hidden="true" />
       <strong className="grow">{title}</strong>
+      <Popup name="下载示例" className="link" align="right" disabled={disabled}
+        trigger={<><Download size={14} />下载示例<ChevronDown size={14} /></>}>
+        {(dismiss) => measurementFormats.map((format) => (
+          <MenuItem key={format.extension} disabled={disabled} onClick={() => {
+            download(measurementTemplate(kind, format))
+            dismiss()
+          }}>
+            {format.extension.toUpperCase()} 模板<small>{format.label}</small>
+          </MenuItem>
+        ))}
+      </Popup>
       <IconButton name={'关闭' + title} icon={X} onClick={close} />
     </div>
-    <input ref={input} type="file" hidden accept=".csv,.txt,.tsv,.dat,.log" disabled={disabled}
+    <input ref={input} type="file" hidden accept={acceptedFiles} disabled={disabled}
       aria-label={'选择' + title + '数据文件'} onChange={(event) => {
         choose(event.target.files)
         event.target.value = ''
@@ -87,7 +109,7 @@ export function MeasurementChart({ initialFile, ...props }: ChartProps) {
         <span>更换文件</span>
       </> : <>
         <span><FileUp size={16} aria-hidden="true" />选择数据文件</span>
-        <small>CSV、TXT、TSV、DAT、LOG · ≤ 10 MB</small>
+        <small>{measurementFormatNames} · ≤ 10 MB</small>
       </>}
     </button>
     {loading ? <small role="status">正在解析数据…</small> :
@@ -132,16 +154,6 @@ function MeasurementPreview({ table, file, kind, disabled, add, close }: ChartPr
     return () => { active = false }
   }, [series, kind, file])
 
-  function download() {
-    if (!png) return
-    const url = URL.createObjectURL(png)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = png.name
-    link.click()
-    window.setTimeout(() => URL.revokeObjectURL(url), 30000)
-  }
-
   if (!series) return <div role="alert" className="evidence-error">未找到包含至少两个有效数值的{quantity}列</div>
   return <>
     <div className="measurement-fields">
@@ -172,7 +184,7 @@ function MeasurementPreview({ table, file, kind, disabled, add, close }: ChartPr
         {series.skipped > 0 && <span className="measurement-skipped">已跳过 {series.skipped} 行无效数据</span>}
       </div>
       <div className="measurement-actions">
-        <button type="button" className="btn" disabled={disabled || !png} onClick={download}>
+        <button type="button" className="btn" disabled={disabled || !png} onClick={() => png && download(png)}>
           <Download size={15} />下载 PNG
         </button>
         <button type="button" className="btn primary" disabled={disabled || !png}

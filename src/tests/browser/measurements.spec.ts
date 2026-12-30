@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { login } from './account'
 
@@ -9,6 +10,37 @@ test.beforeEach(async ({ page }) => {
   await button(page, '新建缺陷').click()
   await page.getByLabel('缺陷标题', { exact: true }).fill('波形测试：电压下降时电流异常')
 })
+
+const delimiters = { CSV: ',', TXT: ' ', TSV: '\t', DAT: ';', LOG: '|' }
+for (const [channel, title, unit, peak] of [['电流', '电流输出图', 'mA', '42'], ['电压', '电压图', 'V', '3.31']]) {
+  test(channel + ' templates download and import directly in every supported format', async ({ page }) => {
+    if (channel === '电压') await page.setViewportSize({ width: 320, height: 740 })
+    await button(page, '导入' + channel).click()
+    const trigger = button(page, '下载示例')
+    const menu = page.getByRole('dialog', { name: '下载示例' })
+    const input = page.getByLabel('选择' + title + '数据文件')
+    await trigger.click()
+    await expect(menu.getByRole('button')).toHaveCount(Object.keys(delimiters).length)
+    await page.keyboard.press('Escape')
+    await expect(trigger).toBeFocused()
+    for (const [format, delimiter] of Object.entries(delimiters)) {
+      await trigger.click()
+      const pending = page.waitForEvent('download')
+      await menu.getByRole('button', { name: format + ' 模板' }).click()
+      const download = await pending
+      const name = channel + '导入模板.' + format.toLowerCase()
+      expect(download.suggestedFilename()).toBe(name)
+      await expect(menu).toBeHidden()
+      const buffer = await readFile(await download.path())
+      expect(buffer.toString('utf8').split(/\r?\n/)[0].trim()).toBe('时间(ms)' + delimiter + channel + '(' + unit + ')')
+      await input.setInputFiles({ name, buffer, mimeType: 'text/plain' })
+      await expect(page.locator('.measurement-source')).toContainText(name)
+      await expect(page.locator('.measurement-chart canvas')).toHaveAccessibleName(title + '预览，单位 ' + unit + '，横轴 时间(ms)')
+      await expect(page.locator('.measurement-stats')).toContainText('最大 ' + peak)
+    }
+    await expect(page.locator('.evidence-row')).toHaveCount(0)
+  })
+}
 
 test('raw logs produce both chart attachments without sending the source data', async ({ page }) => {
   const uploads: string[] = []

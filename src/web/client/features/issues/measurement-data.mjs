@@ -1,5 +1,6 @@
 // @ts-check
 import Papa from 'papaparse'
+import { measurementFormatNames, measurementFormats } from './measurement-formats.mjs'
 import { measurementUnits, unitPower } from './measurement-series.mjs'
 
 const rowsLimit = 200000
@@ -8,7 +9,9 @@ const cellsLimit = 2000000
 
 /** @param {File} file */
 export async function readMeasurement(file) {
-  if (!/\.(csv|tsv|txt|dat|log)$/i.test(file.name)) throw Error('请选择 CSV、TXT、TSV、DAT 或 LOG 数据文件')
+  const name = file.name.toLowerCase()
+  if (!measurementFormats.some(({ extension }) => name.endsWith('.' + extension)))
+    throw Error('请选择 ' + measurementFormatNames + ' 格式的数据文件')
   if (!file.size) throw Error('数据文件为空')
   if (file.size > 10 * 1024 * 1024) throw Error('数据文件不能超过 10 MB，请分段导入')
   const bytes = new Uint8Array(await file.arrayBuffer().catch(() => { throw Error('文件读取失败，请重新选择') }))
