@@ -47,6 +47,7 @@ import { apiFetch, storageKey } from '../core/api'
 import {
   calendarHash, calendarPage, chatHash, chatPage, momentsHash, momentsPage, myWork, profilePage, profileRoute, profileSections, type ProfileSection,
   calendarSettings, calendarSettingsHash, systemConfig,
+  knowledgePage, knowledgeHash, modelSettings, modelSettingsHash,
   systemManagement, systemLogs, menuManagement, teamToolsPage, toolManagement, userManagement, businessManagement, businessSettings,
   isAccountPage, isSystemPage, operationsManagement, permissionManagement, projectManagement, projectsHash,
   architectureHash, projectArchitecture, departmentManagement, departmentsHash, menusHash,
@@ -63,7 +64,7 @@ import { Editor } from '../features/issues/editor'
 import { Issues } from '../features/issues/issues'
 import { TeamTools } from '../features/issues/team-tools'
 import { SidebarNavigation } from './project-navigation'
-import { CalendarSettings, MenuManagement, Operations, SystemLogs } from '../features/system/menu'
+import { CalendarSettings, MenuManagement, ModelSettings, Operations, SystemLogs } from '../features/system/menu'
 import { useDesktop } from '../features/notifications/desktop'
 import type { Message } from '../features/notifications/message-center'
 import { relevance } from '../features/notifications/notifications.mjs'
@@ -84,6 +85,11 @@ import { useChat } from '../features/chat/use-chat'
 import { PresenceAvatar, PresenceContext, PresencePicker } from '../features/chat/presence'
 import { useMomentInbox } from '../features/moments/use-inbox'
 
+const Knowledge = lazy(() => import('../features/knowledge/knowledge').catch(() => ({
+  default: () => <div role="alert" className="empty">知识库加载失败
+    <button className="link" onClick={() => location.reload()}>刷新页面</button>
+  </div>,
+})))
 const DefectSources = lazy(() => import('../features/issues/defect-sources').catch(() => ({
   default: () => <div className="empty" role="alert">缺陷来源加载失败
     <button className="link" onClick={() => location.reload()}>刷新页面</button>
@@ -211,7 +217,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   function canVisit(id: number, name: string) {
     const target = data.projects.find((p) => p.id === id)
     if (!target || !hasAccess(user, id) || disabled(name)) return false
-    if (name === projectManagement) return isFounder(user)
+    if (name === projectManagement || name === modelSettings) return isFounder(user)
     if (isAccountPage(name) || isSystemPage(name)) return isAdmin(user)
     if (name === libraryPage) return libraryScopes([target], user).size > 0
     return true
@@ -226,6 +232,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       location.hash === departmentsHash ? departmentManagement :
       location.hash === calendarHash ? calendarPage :
       location.hash === calendarSettingsHash ? calendarSettings :
+      location.hash === modelSettingsHash ? modelSettings :
+      location.hash === knowledgeHash ? knowledgePage :
       location.hash === chatHash ? chatPage : location.hash === momentsHash ? momentsPage :
       pinned && !location.hash ? myWork : sourceRoute(location.hash) ?? pages[1]
     return { screen: { ...destination(visibleProject(home).id, first), ...route },
@@ -301,6 +309,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       if (location.hash === departmentsHash) return write({ screen: destination(project.id, departmentManagement) }, false, true)
       if (location.hash === calendarHash) return write({ screen: destination(project.id, calendarPage) }, false, true)
       if (location.hash === calendarSettingsHash) return write({ screen: destination(project.id, calendarSettings) }, false, true)
+      if (location.hash === modelSettingsHash) return write({ screen: destination(project.id, modelSettings) }, false, true)
+      if (location.hash === knowledgeHash) return write({ screen: destination(project.id, knowledgePage) }, false, true)
       if (location.hash === momentsHash) return write({ screen: destination(project.id, momentsPage) }, false, true)
       if (location.hash === chatHash) return write({ screen: destination(project.id, chatPage) }, false, true)
       const sourcePage = sourceRoute(location.hash)
@@ -342,8 +352,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
         ? '菜单管理已禁用，可在账号菜单恢复入口' : '该菜单已禁用') : '内容已变更或当前账号没有访问权限')
     }
   }, [accessible, projectId, project.id, selected, current?.project, modal])
-  const businessPage = isAccountPage(page) || page === projectManagement || page === businessSettings
-  const configPage = page === calendarSettings
+  const businessPage = isAccountPage(page) || page === projectManagement || page === businessSettings || page === knowledgePage
+  const configPage = page === calendarSettings || page === modelSettings
   const systemPage = isSystemPage(page)
   const menuLabel = (key: string) => menus.get(key)?.label ?? pageTitle(key)
   const workspacePage = page === myWork || page === calendarPage || page === momentsPage || page === teamToolsPage || page === profilePage ||
@@ -769,6 +779,14 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               page === projectManagement && isFounder(user) ? <Suspense fallback={<ChunkSkeleton label={menuLabel(page)} layout="projects" />}>
                 <ProjectManagement rows={rows} changeFor={changeFor} visit={(id) => jump({ kind: 'project', project: id })} />
               </Suspense> :
+              page === knowledgePage ? <Suspense fallback={<ChunkSkeleton label={menuLabel(page)} layout="directory" />}>
+                <Knowledge key={project.id}>
+                  {(close) => <ProjectList recent={recentProjects()} choose={id => {
+                    close()
+                    if (id !== project.id) changeProject(id, knowledgePage)
+                  }} />}
+                </Knowledge>
+              </Suspense> :
               page === businessSettings ? <BusinessManagement>
                 {(close) => <ProjectList recent={recentProjects()} choose={(id) => {
                   close()
@@ -783,6 +801,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               </Suspense> :
               page === menuManagement && isAdmin(user) ? <MenuManagement data={data} refresh={refresh} /> :
               page === calendarSettings && isAdmin(user) ? <CalendarSettings actor={actor} /> :
+              page === modelSettings && isFounder(user) ? <ModelSettings actor={actor} /> :
               page === systemLogs && isAdmin(user) ? <SystemLogs data={data} /> :
               page === operationsManagement && isAdmin(user) ? <Operations actor={actor} /> :
               page === teamToolsPage ? <TeamTools key={user.id} /> :

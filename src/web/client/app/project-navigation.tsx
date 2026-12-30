@@ -5,7 +5,7 @@ import type { MenuEntry } from '../../../shared/workspace-types'
 import { canChange, canWriteBaselines, canWriteIssues, canWriteTests, isAdmin, isFounder, issueScope } from '../../../shared/permissions.mjs'
 import {
   baselinePage, calendarSettings, chatPage, libraryPage, momentsPage, myWork, pages, projectManagement, reviewPage,
-  sourcePages, systemConfig, systemManagement, transferPage,
+  businessManagement, knowledgePage, modelSettings, sourcePages, systemConfig, systemManagement, transferPage,
 } from '../core/navigation'
 import { useApp } from '../core/workspace'
 import { libraryScopes } from '../features/issues/library-scope'
@@ -37,9 +37,10 @@ export function SidebarNavigation({ section, navigate, showDialog, favorites, to
   const prefix = useId()
   const [expanded, setExpanded] = useState<string[]>([])
   useEffect(() => {
-    if (section === calendarSettings) {
+    if (section === calendarSettings || section === modelSettings) {
       setExpanded(open => [...new Set([...open, systemManagement, systemConfig])])
     }
+    if (section === knowledgePage) setExpanded(open => [...new Set([...open, businessManagement])])
     if (Object.values(sourcePages).includes(section)) {
       setExpanded(open => [...new Set([...open, '缺陷跟踪', '缺陷来源'])])
     }
@@ -57,7 +58,7 @@ export function SidebarNavigation({ section, navigate, showDialog, favorites, to
     return menus.flatMap(item => {
       const { key } = item
       if (item.parent !== parent || item.hidden || (!admin && adminMenus.includes(key)) ||
-        (key === projectManagement && !isFounder(user)) || (key === libraryPage && !libraries.size)) return []
+        ((key === projectManagement || key === modelSettings) && !isFounder(user)) || (key === libraryPage && !libraries.size)) return []
       const items = Object.hasOwn(menuGroups, key) ? entries(key) : undefined
       if (items && !items.length) return []
       return [{ ...item, items, readOnly: readOnly[key] }]

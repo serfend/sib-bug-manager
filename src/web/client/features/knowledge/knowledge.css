@@ -1,0 +1,85 @@
+.kb-page .source-detail-top { flex-wrap: wrap; }
+.kb-page .source-info > div:last-child { grid-column: 1 / -1; }
+.kb-page .source-info dt { width: 58px; }
+.kb-page .heading .management-project { flex-shrink: 1; }
+.kb-page .heading h1 { flex: none; }
+.kb-reference {
+  display: grid;
+  gap: 6px;
+  max-height: 144px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  background: var(--subtle);
+  padding: 12px;
+  margin-bottom: 15px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.kb-related {
+  display: grid;
+  width: 100%;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  text-align: left;
+  gap: 14px;
+  padding: 14px 3px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.kb-related:hover { color: var(--blue); background: var(--subtle); }
+.kb-more { width: 100%; min-height: 42px; }
+.kb-progress, .kb-auto, .kb-article-head, .kb-keywords, .kb-fact > div:first-child {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.kb-progress {
+  margin: 6px 0 9px;
+  padding: 7px 10px 7px 14px;
+  min-height: 46px;
+  color: #405775;
+  background: #f4f8fc;
+  font-size: 13px;
+}
+.kb-progress > svg, .kb-article-head { color: var(--blue); }
+.kb-progress progress { width: 106px; height: 7px; accent-color: #11957e; margin-left: 10px; }
+.kb-count { height: 27px; padding-inline: 5px; font-variant-numeric: tabular-nums; }
+.kb-count:hover, .kb-count[aria-pressed=true] { color: var(--blue); text-decoration: underline; }
+.kb-progress small { color: var(--muted); font-size: 12px; margin-right: 8px; }
+.kb-failed { color: #b74635; }
+.kb-auto { color: #077863; gap: 4px; }
+.kb-article { padding: 18px 0; margin: 0 0 17px; border-block: 1px solid var(--line); }
+.kb-article-head { margin-bottom: 12px; }
+.kb-article-head h3 { color: var(--ink); }
+.kb-article small { color: var(--muted); font-size: 12px; }
+.kb-article-head small { margin-left: auto; }
+.kb-keywords button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 4px 8px;
+  background: #edf4ff;
+  color: #295bb2;
+  font-size: 12px;
+  border-radius: 5px;
+}
+.kb-keywords button:hover { background: #dbeaff; }
+.kb-fact { margin-top: 14px; line-height: 1.75; color: var(--body); overflow-wrap: anywhere; }
+.kb-fact strong { color: var(--ink); font-size: 13px; }
+.kb-fact button { gap: 3px; color: #087766; font-size: 12px; min-height: 26px; }
+.kb-citations { margin: 8px 0; border-left: 3px solid #7fcabc; background: #f4faf9; padding: 9px 12px; font-size: 13px; }
+.kb-citations small { display: inline-block; margin-left: 8px; }
+.kb-citations > div + div { margin-top: 10px; }
+.kb-citations > div > div { white-space: pre-wrap; }
+@container sources (max-width: 775px) {
+  .kb-page[data-detail=true] .kb-progress, .kb-progress small, .kb-progress progress { display: none; }
+  .kb-progress { gap: 5px; font-size: 12px; padding: 7px; }
+  .kb-progress .link { font-size: 12px; }
+}
+@container sources (max-width: 455px) {
+  .kb-page .source-tabs span { display: none; }
+  .kb-page .source-tabs button { font-size: 12px; }
+  .kb-page .source-detail-top .source-list-back { width: 100%; justify-content: flex-start; }
+  .kb-related { gap: 6px; }
+}
