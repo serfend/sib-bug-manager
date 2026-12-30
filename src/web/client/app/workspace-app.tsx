@@ -282,7 +282,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       if (page === profilePage) return selected ? back() : undefined
       return enter(destination(project.id, name), true)
     }
-    enter(destination(project.id, name, filter), page !== name && pages.includes(page) && page !== pages[1])
+    enter(destination(project.id, name, filter), page === profilePage || (page !== name && pages.includes(page) && page !== pages[1]))
   }
   function changeProject(id: number, target = pages[1]) {
     // A just-created project may not be in the dialog's captured snapshot yet.
@@ -457,7 +457,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
             <button className="account-home" aria-label={profilePage} title={profilePage}
               aria-current={page === profilePage ? 'page' : undefined} onClick={() => go(profilePage)}>
               <span className="profile">
-                <Avatar member={user} size={36} />
+                <Avatar member={user} size={36} title={profilePage} />
                 <i data-online={online} />
               </span>
               <span className="truncate">
@@ -465,68 +465,68 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                 <small>{user.role}</small>
               </span>
             </button>
-          <Popup
-            name="账号菜单"
-            className="icon-btn account-menu"
-            tip="账号菜单"
-            align="right"
-            wide={212}
-            trigger={<ChevronsUpDown size={16} />}
-          >
-            {(close) => (
-              <>
-                <MenuItem onClick={() => { close(); go(profilePage) }}>
-                  <UserRound size={16} />
-                  {profilePage}
-                </MenuItem>
-                <MenuItem
-                  onClick={() => {
-                    close()
-                    showDialog('修改密码')
-                  }}
-                >
-                  <KeyRound size={16} />
-                  修改密码
-                </MenuItem>
-                <MenuItem onClick={() => {
-                  close()
-                  showDialog('邮件提醒')
-                }}>
-                  <Mail size={16} />
-                  邮件提醒
-                </MenuItem>
-                {isAdmin(user) && (
+            <Popup
+              name="账号菜单"
+              className="icon-btn account-menu"
+              tip="账号菜单"
+              align="right"
+              wide={212}
+              trigger={<ChevronsUpDown size={16} />}
+            >
+              {(close) => (
+                <>
+                  <MenuItem onClick={() => { close(); go(profilePage) }}>
+                    <UserRound size={16} />
+                    {profilePage}
+                  </MenuItem>
+                  <MenuItem
+                    onClick={() => {
+                      close()
+                      showDialog('修改密码')
+                    }}
+                  >
+                    <KeyRound size={16} />
+                    修改密码
+                  </MenuItem>
                   <MenuItem onClick={() => {
                     close()
-                    showDialog('系统邮箱')
+                    showDialog('邮件提醒')
                   }}>
-                    <Mailbox size={16} />
-                    系统邮箱
+                    <Mail size={16} />
+                    邮件提醒
                   </MenuItem>
-                )}
-                {isAdmin(user) && (
+                  {isAdmin(user) && (
+                    <MenuItem onClick={() => {
+                      close()
+                      showDialog('系统邮箱')
+                    }}>
+                      <Mailbox size={16} />
+                      系统邮箱
+                    </MenuItem>
+                  )}
+                  {isAdmin(user) && (
+                    <MenuItem onClick={() => {
+                      close()
+                      showDialog('系统更新')
+                    }}>
+                      <PackageOpen size={16} />
+                      系统更新
+                    </MenuItem>
+                  )}
                   <MenuItem onClick={() => {
                     close()
-                    showDialog('系统更新')
+                    showDialog(isAdmin(user) ? '工具管理' : '工具下载')
                   }}>
-                    <PackageOpen size={16} />
-                    系统更新
+                    <Wrench size={16} />
+                    {isAdmin(user) ? '工具管理' : '工具下载'}
                   </MenuItem>
-                )}
-                <MenuItem onClick={() => {
-                  close()
-                  showDialog(isAdmin(user) ? '工具管理' : '工具下载')
-                }}>
-                  <Wrench size={16} />
-                  {isAdmin(user) ? '工具管理' : '工具下载'}
-                </MenuItem>
-                <MenuItem onClick={() => void signOut().catch((error) => toast(error.message))}>
-                  <LogOut size={16} />
-                  退出登录
-                </MenuItem>
-              </>
-            )}
-          </Popup>
+                  <MenuItem onClick={() => void signOut().catch((error) => toast(error.message))}>
+                    <LogOut size={16} />
+                    退出登录
+                  </MenuItem>
+                </>
+              )}
+            </Popup>
           </div>
         </aside>
         <div className="stage" inert={mobile}>

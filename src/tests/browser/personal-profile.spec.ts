@@ -129,6 +129,7 @@ test('mobile navigation, project member shortcut and draft guard work independen
   await button(page, '个人主页').press('Enter')
   await expect(page.locator('.stage')).toHaveJSProperty('inert', false)
   await expect(page.locator('.crumbs')).toContainText('个人主页')
+  await expect(page.locator('#workspace-nav')).toBeHidden()
   await page.screenshot({ path: info.outputPath('mobile.png') })
   for (const width of [320, 390, 768, 921, 1001, 1280]) {
     await page.setViewportSize({ width, height: 844 })
