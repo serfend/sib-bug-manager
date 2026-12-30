@@ -4,7 +4,7 @@ import { AtSign, CheckCheck, Inbox, MailCheck, Search, X } from 'lucide-react'
 import { issueKey } from '../../../../shared/workspace.mjs'
 import { relative, stamp } from '../../core/time'
 import { useApp, type Activity, type Issue } from '../../core/workspace'
-import { IconButton, Modal } from '../../ui/controls'
+import { IconButton, Modal, SelectionGroup } from '../../ui/controls'
 import { Avatar } from '../../ui/people'
 import { DesktopSettings } from './desktop'
 
@@ -115,7 +115,7 @@ export function MessageCenter({
             />
           )}
         </div>
-        <div className="switcher" role="group" aria-label="消息筛选">
+        <SelectionGroup aria-label="消息筛选">
           {filters.map((option) => (
             <button
               key={option.name}
@@ -126,7 +126,7 @@ export function MessageCenter({
               {option.name === '未读' ? '未读 ' + unread.length + ' 条' : option.name}
             </button>
           ))}
-        </div>
+        </SelectionGroup>
         <button
           className="link"
           disabled={marking || !unread.length}
