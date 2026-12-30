@@ -197,6 +197,8 @@ async function mutate(tx, input, session, directory, events) {
     check(library, '用例库存储不可用', 503)
     await library.flush()
     await tx.query('UPDATE projects SET "libraryRev"=$2 WHERE id=$1', [project.id, project.libraryRev])
+  } else if (project && kind === 'knowledge') {
+    await tx.query('UPDATE projects SET knowledge=$2 WHERE id=$1', [project.id, JSON.stringify(project.knowledge)])
   } else if (project && kind === 'defectSource') {
     await tx.query('UPDATE projects SET "defectSources"=$2 WHERE id=$1', [project.id, JSON.stringify(project.defectSources)])
   } else if (project && kind === 'tag') {
@@ -282,7 +284,7 @@ export async function openTeamPostgres(url) {
       /** @param {Mutation} input @param {string} session @param {IssueEvent[]} [events] */
       mutate(input, session, events) {
         const directory = ['project', 'rename', 'addProductModel', 'manageProductModel', 'tag', 'fault', 'menu', 'version',
-          'defectSource', 'testPlan', 'testLibrary', 'baseline'].includes(input.kind)
+          'defectSource', 'knowledge', 'testPlan', 'testLibrary', 'baseline'].includes(input.kind)
         return write((tx) => mutate(tx, input, session, directory, events), {
           directory, change: (result) => committedChange(input, result),
         })

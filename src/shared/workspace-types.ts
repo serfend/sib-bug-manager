@@ -232,7 +232,9 @@ export type SourceFields = {
 export type DefectSource = SourceFields & {
   id: number; type: SourceType; rev: number; reporter: number; created: number; updated: number
 }
+export type KnowledgeNote = { id: number; title: string; detail: string; updated: number; editor: number }
 export type Project = {
+  knowledge?: { rev: number; items: KnowledgeNote[] }
   defectSources?: DefectSource[]
   tagCatalog?: TagCatalog
   versionCatalog?: VersionCatalog
@@ -279,6 +281,8 @@ export type IssueFields = Partial<Draft & Pick<Issue, 'state'>> & {
 }
 type Target = Pick<Issue, 'id'> & Partial<Pick<Issue, 'rev'>>
 export type Change =
+  | { kind: 'knowledge'; action: 'save'; id?: number; rev: number; title: string; detail: string }
+  | { kind: 'knowledge'; action: 'remove'; id: number; rev: number }
   | { kind: 'defectSource'; action: 'create'; type: SourceType; fields: SourceFields }
   | { kind: 'defectSource'; action: 'edit'; id: number; rev: number; fields: SourceFields }
   | ({ kind: 'menu'; rev: number } & MenuAction)

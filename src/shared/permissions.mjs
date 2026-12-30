@@ -278,6 +278,7 @@ export function canChange(member, kind, project) {
     case 'testLibrary': // Explicit library grants are independent of project membership.
       return memberPermissions(member).testLibrary === 'all'
     case 'tag':
+    case 'knowledge':
     case 'fault':
     case 'menu':
     case 'version':

@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { isAdmin } from '../../shared/permissions.mjs'
 import { validTagCatalog } from '../../shared/issue-tags.mjs'
 import { validSourceFields } from '../../shared/defect-sources.mjs'
+import { valid } from '../workspace/workspace-rules.mjs'
 import { validFavorites } from '../../shared/menu-favorites.mjs'
 import { transferError } from '../../shared/transfer-presets.mjs'
 import { faultCatalogError } from '../../shared/fault-catalog.mjs'
@@ -238,7 +239,14 @@ export function directorySources(sqlite) {
     throw Error('PostgreSQL: 故障分类配置无效')
   }
   const memberIds = new Set(members.map((m) => String(m.id)))
-  for (const { workflow, defectProfile, defectSources, libraryPolicy, testPlans, tagCatalog, productModels, productModelProfiles, versionCatalog } of projects) {
+  for (const { workflow, defectProfile, defectSources, knowledge, libraryPolicy, testPlans, tagCatalog, productModels, productModelProfiles, versionCatalog } of projects) {
+    if (knowledge !== undefined && (!Number.isSafeInteger(knowledge?.rev) || knowledge.rev < 1 ||
+        !Array.isArray(knowledge.items) || knowledge.items.length > 300 ||
+        knowledge.items.some(row => !Number.isSafeInteger(row?.id) || row.id < 1 || row.id > knowledge.rev ||
+          !valid(row.title, 120) || !valid(row.detail, 3000) || !Number.isSafeInteger(row.editor) || !Number.isFinite(row.updated)) ||
+        new Set(knowledge.items.map(row => row.id)).size !== knowledge.items.length)) {
+      throw Error('PostgreSQL: 知识库无效')
+    }
     if (defectSources !== undefined && (!Array.isArray(defectSources) || defectSources.some((row, index) =>
       !validSourceFields(row) || !['design', 'complaint'].includes(row.type) || row.id !== index + 1 ||
       !Number.isSafeInteger(row.rev) || row.rev < 1 || !Number.isSafeInteger(row.reporter)))) {
@@ -305,11 +313,12 @@ export function directorySources(sqlite) {
   return [
     // Parents may have newer IDs than their children. Insert parent-first across
     // batch boundaries, but compare in the same ID order as the SQL cursor.
-    table('projects', 'id name parentId testPlans libraryRev libraryPolicy workflow defectProfile baselines tagCatalog productModels productModelProfiles versionCatalog defectSources', (importing) => {
+    table('projects', 'id name parentId testPlans libraryRev libraryPolicy workflow defectProfile baselines tagCatalog productModels productModelProfiles versionCatalog defectSources knowledge', (importing) => {
       const rows = importing ? tree.map(({ project }) => project) : projects
       return rows.map((p) => ({ ...p, parentId: p.parentId ?? null,
         tagCatalog: p.tagCatalog ? JSON.stringify(p.tagCatalog) : null,
         defectSources: p.defectSources ? JSON.stringify(p.defectSources) : null,
+        knowledge: p.knowledge ? JSON.stringify(p.knowledge) : null,
         versionCatalog: p.versionCatalog ? JSON.stringify(p.versionCatalog) : null,
         productModels: p.productModels ? JSON.stringify(p.productModels) : null,
         productModelProfiles: p.productModelProfiles ? JSON.stringify(p.productModelProfiles) : null,

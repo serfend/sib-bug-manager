@@ -190,6 +190,7 @@ const migrations = [
   forwardTable,
   chatNotificationColumns + chatTodoColumns,
   holidaySchema,
+  'ALTER TABLE projects ADD COLUMN knowledge text; ALTER TABLE settings ADD COLUMN model jsonb;',
 ]
 
 /** @param {import('./transaction.js').Transaction} tx */

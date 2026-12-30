@@ -37,6 +37,7 @@ const changes = {
   testPlan: ['测试计划', { create: '创建计划', settings: '修改计划设置', copy: '复制计划', rename: '重命名计划',
     saveCase: '保存测试用例', execute: '执行测试用例', bulk: '批量更新用例' }],
   defectSource: ['缺陷来源', { create: '登记来源', edit: '编辑来源' }],
+  knowledge: ['知识库', { save: '保存知识条目', remove: '删除知识条目' }],
   testLibrary: ['用例库', { access: '修改用例库权限', save: '保存库用例', plan: '加入测试计划' }],
   baseline: ['测试基线', { freeze: '冻结基线', decide: '评审用例', complete: '完成评审', plan: '生成测试计划' }],
   seen: ['消息', '标记已读'],
@@ -64,6 +65,7 @@ function change({ kind, action, project, targets, fields, planId, caseId, baseli
   let target = scope
   if (kind === 'testPlan') target = join(scope, ref('计划', planId ?? result), ref('用例', caseId))
   if (kind === 'defectSource') target = join(scope, ref('来源', id ?? result))
+  if (kind === 'knowledge') target = join(scope, ref('知识', id ?? result))
   if (kind === 'testLibrary') target = join(scope, ref('库用例', id ?? (action === 'save' ? result : null)),
     ref('成员', member), ref('计划', planId))
   if (kind === 'baseline') target = join(scope, ref('基线', baselineId ?? result), ref('计划', planId))
