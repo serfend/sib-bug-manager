@@ -41,6 +41,7 @@ function chatSources(sqlite) {
     source('chat_rooms', hasOwner ? 'project id kind name owner' : 'project id kind name',
       'project,id', 'project,id COLLATE "C"'),
     source('chat_contacts', 'project member rev data', 'project,member', 'project,member'),
+    source('chat_friends', 'first_id second_id requester token accepted', 'first_id,second_id', 'first_id,second_id'),
     source('chat_members', 'project room member seen' + (memberColumns.has('remark') ? ' remark' : ''),
     'project,room,member', 'project,room COLLATE "C",member'),
     source('chat_member_settings', 'project room member manager silenced card removed',
@@ -53,8 +54,9 @@ function chatSources(sqlite) {
 }
 
 function momentSources(sqlite) {
-  const exists = sqlite.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='moments'").get()
+  const hasTable = sqlite.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?")
   function source(name, columns, order) {
+    const exists = hasTable.get(name)
     // Preserve the high-water marks of deleted posts and notifications too.
     const last = exists && order === 'id' && sqlite.prepare('SELECT seq FROM sqlite_sequence WHERE name=?').get(name)
     const rows = () => exists ? sqlite.prepare('SELECT * FROM ' + name + ' ORDER BY ' + order).iterate() : []
@@ -62,6 +64,9 @@ function momentSources(sqlite) {
   }
   return [
     source('moments', 'id author created text visibility images', 'id'),
+    source('moment_audience', 'post kind target', 'post,kind,target'),
+    source('moment_group_readers', 'post member group_id', 'post,member,group_id'),
+    source('moment_preferences', 'member data', 'member'),
     source('moment_images', 'post position data', 'post,position'),
     source('moment_activity', 'id post actor created text reply_to', 'id'),
     source('moment_inbox', 'member activity kind seen', 'member,activity'),

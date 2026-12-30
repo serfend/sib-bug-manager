@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { roles } from '../../shared/workspace.mjs'
 import { assignable, isAdmin } from '../../shared/permissions.mjs'
 import { changeRole } from '../workspace/roles.mjs'
-import { changeDepartment, departmentDirectory } from '../workspace/departments.mjs'
+import { changeDepartment, checkProfileDepartment, departmentDirectory } from '../workspace/departments.mjs'
 import { ownerIds } from '../../shared/issue-owners.mjs'
 import { checkIdentityAvailable, inviteAccess, projectInvitees } from '../workspace/invites.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
@@ -159,6 +159,12 @@ export function sqliteAccounts({ db, getMembers, getFounder, getRoleCatalog, tra
       transaction(() => {
         const actor = current(digest)
         check(actor && (actor.id === id || isAdmin(actor)), '无权修改此用户资料', 403)
+        if (!isAdmin(actor) && profile.department) {
+          const row = db.prepare(`SELECT profile->>'department' AS department,
+            (SELECT data FROM workspace WHERE key='departmentCatalog') AS catalog FROM accounts
+            WHERE member=? AND coalesce(profile->>'rev',0)=?`).get(id, rev)
+          if (row) checkProfileDepartment(row.catalog, row.department, profile.department)
+        }
         const result = db.prepare("UPDATE accounts SET profile=? WHERE member=? AND coalesce(json_extract(profile,'$.rev'),0)=?")
           .run(JSON.stringify(profile), id, rev)
         check(result.changes, '用户资料已变更，请重新载入后再编辑', 409, 'PROFILE_CHANGED')

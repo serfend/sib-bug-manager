@@ -1,6 +1,6 @@
 import { assignable, roles } from '../../shared/permissions.mjs'
 import { changeRole } from '../workspace/roles.mjs'
-import { changeDepartment, departmentDirectory } from '../workspace/departments.mjs'
+import { changeDepartment, checkProfileDepartment, departmentDirectory } from '../workspace/departments.mjs'
 import { checkIdentityAvailable, inviteAccess, projectInvitees } from '../workspace/invites.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 import { loginPage, loginValues, revokeQuery, sessionValues } from '../workspace/login-activity.mjs'
@@ -118,6 +118,12 @@ export function postgresAccounts(db) {
       return write(async (tx) => {
         const actor = await requireSession(tx, digest)
         check(actor.id === id || actor.role === roles[0], '无权修改此用户资料', 403)
+        if (actor.role !== roles[0] && profile.department) {
+          const row = await tx.one(`SELECT profile->>'department' AS department,
+            (SELECT data FROM department_catalog) AS catalog FROM accounts
+            WHERE member=$1 AND coalesce((profile->>'rev')::bigint,0)=$2`, [id, rev])
+          if (row) checkProfileDepartment(row.catalog, row.department, profile.department)
+        }
         const updated = await tx.one(`UPDATE accounts SET profile=$1
           WHERE member=$2 AND coalesce((profile->>'rev')::bigint,0)=$3 RETURNING member`,
           [profile, id, rev])

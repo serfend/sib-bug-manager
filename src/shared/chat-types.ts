@@ -1,5 +1,7 @@
 export type ContactGroup = { id: string; name: string; members: number[] }
 export type ContactBook = { rev: number; groups: ContactGroup[] }
+export type Friendship = { member: number; state: 'incoming' | 'outgoing' | 'accepted'; token: string }
+export type FriendAction = 'request' | 'accept' | 'decline' | 'cancel' | 'remove'
 export type ContactDirectory = ContactBook & {
   departments: { id: number; name: string; parentId?: number }[]
   assignments: Record<number, number>

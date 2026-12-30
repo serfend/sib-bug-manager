@@ -8,6 +8,14 @@ const validName = (name) => !!name && !profileError('department', name) &&
 const validDescription = (text) => typeof text === 'string' && text.length <= 200 && !text.includes('\0')
 const emptyProfile = Object.fromEntries(Object.keys(profileFields).map(key => [key, '']))
 
+// An official department now grants access to posts. A profile edit cannot
+// grant membership, but existing free-text departments remain editable.
+export function checkProfileDepartment(catalog, current, next) {
+  if (!catalog || current?.toLowerCase() === next.toLowerCase()) return
+  check(!JSON.parse(catalog).items.some(item => item.name.toLowerCase() === next.toLowerCase()),
+    '加入正式部门需由管理员在部门管理中调整', 403)
+}
+
 export function validDepartmentCatalog(catalog, members) {
   if (!Number.isSafeInteger(catalog?.rev) || catalog.rev < 0 ||
       !Array.isArray(catalog.items) || catalog.items.length > maxDepartments) return false

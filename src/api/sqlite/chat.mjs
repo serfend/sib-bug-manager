@@ -3,6 +3,7 @@
 import { chatAttachmentTable, chatMemberSettings, chatTables, chatTransaction, checkChatAccess } from '../workspace/chat.mjs'
 import { hasAccess } from '../workspace/workspace-rules.mjs'
 import { chatContactsTable } from '../workspace/chat-contacts.mjs'
+import { friendshipTable } from '../workspace/chat-friends.mjs'
 
 /** @param {ReturnType<typeof import('../store.mjs').openStore>} store
  * @param {{current: (req: unknown) => import('../../shared/workspace-types.js').Member|undefined}} accounts */
@@ -12,7 +13,7 @@ export function sqliteChat(store, accounts) {
     if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='chat_images'").get())
       db.exec('ALTER TABLE chat_images RENAME TO chat_attachments')
     db.exec(chatTables('sqlite') + chatAttachmentTable + chatMemberSettings)
-    db.exec(chatContactsTable)
+    db.exec(chatContactsTable + friendshipTable)
     const messageColumns = new Set(db.prepare('PRAGMA table_info(chat_messages)').all().map(c => c.name))
     if (!messageColumns.has('page_key')) {
       db.exec('ALTER TABLE chat_messages ADD COLUMN page_key text; ALTER TABLE chat_messages ADD COLUMN markdown integer NOT NULL DEFAULT 0;')

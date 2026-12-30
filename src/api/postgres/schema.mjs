@@ -6,6 +6,8 @@ import { sharedViewsSchema } from './shared-views.mjs'
 import { toolSourceCheck } from '../workspace/team-tools.mjs'
 import { chatAttachmentTable, chatMemberSettings, chatTables } from '../workspace/chat.mjs'
 import { momentTables } from '../workspace/moments.mjs'
+import { momentAudienceTable, momentGroupTables, momentHistoryTable } from '../workspace/moment-audience.mjs'
+import { friendshipTable } from '../workspace/chat-friends.mjs'
 import { chatContactsTable } from '../workspace/chat-contacts.mjs'
 import { postgresLogsSchema } from '../logs/storage.mjs'
 import { resourceHistorySchema } from '../monitor/history.mjs'
@@ -165,6 +167,8 @@ const migrations = [
   chatMemberSettings,
   "ALTER TABLE chat_members ADD COLUMN IF NOT EXISTS remark text NOT NULL DEFAULT '';",
   chatContactsTable,
+  friendshipTable + momentAudienceTable,
+  momentGroupTables,
 ]
 
 /** @param {import('./transaction.js').Transaction} tx */
