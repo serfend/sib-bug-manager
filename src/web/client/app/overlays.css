@@ -1,4 +1,22 @@
 /* Floating controls and panels */
+.icon-hint {
+  position: fixed;
+  z-index: 65;
+  pointer-events: none;
+  max-width: min(260px, 100% - 16px);
+  overflow-wrap: anywhere;
+  background: #1e2a40;
+  box-shadow: 0 3px 10px #1327471f;
+  color: white;
+  font-size: 12px;
+  line-height: 18px;
+  padding: 5px 9px;
+  border-radius: 5px;
+  animation: hint-in var(--quick) 380ms var(--ease-out) backwards;
+}
+@keyframes hint-in {
+  from { visibility: hidden; opacity: 0; translate: 0 2px; }
+}
 .popup {
   position: fixed;
   background: white;
@@ -12,6 +30,7 @@
   overflow: auto;
   scrollbar-width: thin;
   overscroll-behavior: contain;
+  animation: menu-open 155ms var(--ease-out);
 }
 .menu-item {
   width: 100%;
@@ -88,6 +107,7 @@
   align-items: center;
   justify-content: center;
   padding: 24px;
+  animation: shade-in var(--enter) ease;
 }
 .to-right {
   justify-content: flex-end;
@@ -104,6 +124,7 @@
   flex-direction: column;
   box-shadow: 0 14px 68px #06133326;
   --pad: 25px;
+  animation: dialog-open var(--enter) var(--ease-out);
 }
 .dialog.small {
   width: 445px;
@@ -113,17 +134,7 @@
   border-radius: 0;
   height: 100%;
   --pad: 28px;
-  animation: enter 0.18s ease-out;
-}
-@keyframes enter {
-  from {
-    transform: translateX(20px);
-    opacity: 0.75;
-  }
-  to {
-    transform: none;
-    opacity: 1;
-  }
+  animation: drawer-open var(--slide) var(--ease-move);
 }
 .backdrop header,
 .backdrop footer {

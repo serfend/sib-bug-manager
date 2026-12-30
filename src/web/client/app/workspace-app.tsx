@@ -542,23 +542,10 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
             </button>
             <span className="divide" />
             <IconButton icon={Share2} name="分享" title={'分享项目：' + project.name} onClick={() => showDialog('分享')} /></>}
-            <button
-              className="icon-btn bell"
-              aria-label="消息中心"
-              title="消息中心"
-              onClick={() => showDialog('消息中心')}
-            >
-              <Bell size={19} />
+            <IconButton className="icon-btn bell" name="消息中心" icon={Bell} onClick={() => showDialog('消息中心')}>
               {unread && <i />}
-            </button>
-            <button
-              className="icon-btn"
-              aria-label="帮助中心"
-              title="帮助中心"
-              onClick={() => showDialog('帮助中心')}
-            >
-              <CircleHelp size={19} />
-            </button>
+            </IconButton>
+            <IconButton name="帮助中心" icon={CircleHelp} onClick={() => showDialog('帮助中心')} />
           </header>
           <UpdateNotice />
           <BrowseMemory.Provider value={screen.memory}>

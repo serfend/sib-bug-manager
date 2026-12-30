@@ -7,6 +7,7 @@ import {
   type ReactNode,
   type CSSProperties,
   type ButtonHTMLAttributes,
+  type HTMLAttributes,
 } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, X, type LucideIcon } from 'lucide-react'
@@ -124,16 +125,85 @@ function useLayer(
   }, [ref, shown, origin, trigger])
 }
 
+// Move only the marker, never the buttons. Read both positions in the *current*
+// layout so changing fonts, wrapping and resizing cannot leave a stale offset.
+export function SelectionGroup({ className = 'switcher', ...props }: HTMLAttributes<HTMLDivElement>) {
+  const group = useRef<HTMLDivElement>(null)
+  const previous = useRef<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    const active = group.current?.querySelector<HTMLElement>(
+      ':scope > button:is([aria-pressed="true"], [aria-selected="true"])',
+    ) ?? null
+    const from = previous.current
+    if (active === from) return
+    previous.current = active
+    if (!active || !from?.isConnected || !active.offsetWidth || active.offsetTop !== from.offsetTop) return
+    active.style.setProperty('--marker-x', (from.offsetLeft - active.offsetLeft) + 'px')
+    active.style.setProperty('--marker-scale', String(from.offsetWidth / active.offsetWidth))
+  })
+  return <div ref={group} role="group" className={className + ' selection-group'} {...props}
+    onKeyDown={(event) => {
+      if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey ||
+          event.nativeEvent.isComposing || !(event.target instanceof HTMLButtonElement)) return
+      const { key } = event
+      if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') return
+      const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(
+        ':scope > button[aria-pressed]:enabled',
+      ))
+      const index = buttons.indexOf(event.target)
+      if (index === -1) return
+      event.preventDefault()
+      const step = key === 'ArrowRight' ? 1 : -1
+      const next = buttons[key === 'Home' ? 0 : key === 'End' ? buttons.length - 1 :
+        (index + step + buttons.length) % buttons.length]
+      next.focus()
+      if (next !== event.target) next.click()
+    }} />
+}
+
+function IconHint({ anchor, text, dismiss }: {
+  anchor: HTMLButtonElement; text: string; dismiss: () => void
+}) {
+  const hint = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = hint.current!
+    const { left, top, width, bottom } = anchor.getBoundingClientRect()
+    const centered = left + (width - el.offsetWidth) / 2
+    el.style.left = Math.max(8, Math.min(innerWidth - el.offsetWidth - 8, centered)) + 'px'
+    el.style.top = (top >= el.offsetHeight + 16 ? top - el.offsetHeight - 7 : bottom + 7) + 'px'
+    window.addEventListener('scroll', dismiss, true)
+    window.addEventListener('resize', dismiss)
+    window.addEventListener('keydown', dismiss, true)
+    return () => {
+      window.removeEventListener('scroll', dismiss, true)
+      window.removeEventListener('resize', dismiss)
+      window.removeEventListener('keydown', dismiss, true)
+    }
+  }, [anchor, text, dismiss])
+  return createPortal(<div ref={hint} role="tooltip" className="icon-hint">{text}</div>,
+    anchor.closest('dialog:modal') ?? document.body)
+}
+
 export function IconButton({
   name,
   icon: Icon,
+  title = name,
+  children,
   ...props
 }: { name: string; icon: LucideIcon } & ButtonHTMLAttributes<HTMLButtonElement>) {
-  return (
-    <button type="button" aria-label={name} title={name} className="icon-btn" {...props}>
+  const [anchor, showHint] = useState<HTMLButtonElement>()
+  const dismiss = () => showHint(undefined)
+  return <>
+    <button type="button" aria-label={name} title={props.disabled ? title : undefined} className="icon-btn"
+      onPointerEnter={(event) => {
+        if (event.pointerType === 'mouse' && !event.buttons && !props.disabled) showHint(event.currentTarget)
+      }}
+      onPointerLeave={dismiss} onPointerDown={dismiss} {...props}>
       <Icon size={17} />
+      {children}
     </button>
-  )
+    {anchor && !props.disabled && <IconHint anchor={anchor} text={title} dismiss={dismiss} />}
+  </>
 }
 
 type MenuProps = {
@@ -175,20 +245,30 @@ export function Popup({
       )
       const above =
         innerHeight - box.bottom < panel.current.scrollHeight + 16 && box.top > innerHeight - box.bottom
+      const center = Math.min(width, Math.max(0, box.left + box.width / 2 - left))
       position({
         left,
         width,
+        transformOrigin: center + 'px ' + (above ? 'bottom' : 'top'),
         top: above ? 'auto' : box.bottom + 6,
         bottom: above ? innerHeight - box.top + 6 : 'auto',
         maxHeight: Math.min(420, (above ? box.top : innerHeight - box.bottom) - 16),
       })
     }
     place()
+    // A keyboard user can open the next layer while its anchor is still moving.
+    function settle(e: Event) {
+      if (e.target instanceof Element && e.target.contains(button.current)) place()
+    }
     window.addEventListener('scroll', place, true)
     window.addEventListener('resize', place)
+    window.addEventListener('animationend', settle)
+    window.addEventListener('transitionend', settle)
     return () => {
       window.removeEventListener('scroll', place, true)
       window.removeEventListener('resize', place)
+      window.removeEventListener('animationend', settle)
+      window.removeEventListener('transitionend', settle)
     }
   }, [shown, align, wide])
   return (
