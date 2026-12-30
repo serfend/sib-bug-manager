@@ -14,8 +14,9 @@ import { sqliteStepEvidence } from './sqlite/step-evidence.mjs'
 import { mountRoutes } from './http/workspace-routes.mjs'
 import { loadRoutes } from './hot-routes.mjs'
 import { createEventStreams } from './http/event-streams.mjs'
+import { createResourceMonitor } from './monitor/resources.mjs'
 
-export async function mountWorkspace(app, store, transport, issueNotifications, updates, { key, send, logs }) {
+export async function mountWorkspace(app, store, transport, issueNotifications, updates, { key, send, logs, directory }) {
   const router = express.Router()
   const sync = createWorkspaceSync(store.sync ? null : sqliteSyncSource(store))
   const broadcast = (change) => {
@@ -25,6 +26,9 @@ export async function mountWorkspace(app, store, transport, issueNotifications, 
   const accounts = installAccounts(router, store, () => broadcast({ directory: true }), updates)
   router.get('/api/admin/logs', async (req, res) => {
     res.json(await logs.list(req.query))
+  })
+  router.get('/api/admin/resources', async (req, res) => {
+    res.json(await resources.snapshot(req.query))
   })
   const storage = store.mail ?? sqliteMail(store, accounts)
   const mail = createMailService({ storage, key, send })
@@ -72,9 +76,11 @@ export async function mountWorkspace(app, store, transport, issueNotifications, 
       publish: (origin) => transport.publish(origin),
     } : store.eventTransport,
   })
+  const resources = createResourceMonitor(directory)
   return {
     endStreams: streams.endStreams,
     close() {
+      resources.close()
       streams.endStreams()
       issueNotifications?.close()
       reminders?.close()

@@ -5,6 +5,7 @@ export const profilePage = '个人主页'
 export const profileHash = '#profile'
 export const toolManagement = '工具管理'
 export const systemLogs = '系统日志'
+export const operationsManagement = '运维管理'
 export const userManagement = '用户管理'
 export type JumpTarget =
   | { kind: 'issue'; id: number }
