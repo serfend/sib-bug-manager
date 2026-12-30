@@ -46,6 +46,7 @@
       "!src/api/postgres/**",
       "!src/api/{server,migrate-attachments}.mjs",
       "src/shared/*.mjs",
+      "src/deploy/server/snapshot.mjs",
       "src/web/host.mjs"
     ],
     "win": {

@@ -11,14 +11,16 @@ const root = app.getAppPath()
 const channel = app.isPackaged && JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).sibChannel
 const icon = channel ? join(process.resourcesPath, 'channel.ico') : join(import.meta.dirname, 'assets', 'sib.ico')
 const preload = join(import.meta.dirname, 'preload', 'bridge.cjs')
-let mainWindow, tray, service
+let mainWindow, tray, service, installation
 let quitting = false
 
 configureWindowsToast(channel)
 
 async function start() {
   registerInstalledShortcut()
-  service = await connectWorkspace(app.isPackaged ? app.getPath('userData') : join(root, '.data'), channel || undefined)
+  const installed = app.isPackaged && !channel && process.platform === 'win32'
+  service = await connectWorkspace(app.isPackaged ? app.getPath('userData') : join(root, '.data'), channel || undefined,
+    installed ? job => { installation = job; app.quit() } : undefined)
 
   const origin = service.url
   Menu.setApplicationMenu(null)
@@ -41,7 +43,11 @@ async function start() {
     })
     // Electron prevents unloading by default; override it only on explicit confirmation.
     if (leave === 1) event.preventDefault()
-    else quitting = false
+    else {
+      quitting = false
+      installation?.cancel()
+      installation = undefined
+    }
   })
   win.on('close', (event) => {
     if (!quitting && tray && !tray.isDestroyed()) {
@@ -64,10 +70,20 @@ if (!app.requestSingleInstanceLock()) {
   app.on('before-quit', () => {
     quitting = true
   })
-  app.on('will-quit', () => {
+  app.on('will-quit', async event => {
     closeNotifications()
     tray?.destroy()
-    service?.close?.()
+    if (!installation) return service?.close?.()
+    event.preventDefault()
+    try {
+      await service.close({ drain: true })
+      app.relaunch(await installation.prepare())
+    } catch (error) {
+      console.error(error)
+      dialog.showErrorBox('完整更新已停止', '备份或安装准备失败，未运行安装程序。请检查磁盘空间和文件权限。')
+      app.relaunch()
+    }
+    app.exit()
   })
   app
     .whenReady()

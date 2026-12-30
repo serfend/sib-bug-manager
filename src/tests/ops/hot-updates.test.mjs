@@ -4,6 +4,7 @@ import { generateKeyPairSync, sign } from 'node:crypto'
 import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Readable } from 'node:stream'
 import test from 'node:test'
 import { promisify } from 'node:util'
 import { pathToFileURL } from 'node:url'
@@ -11,6 +12,7 @@ import { gzipSync } from 'node:zlib'
 import { digest, magic, readWebPackage } from '../../api/hot-package.mjs'
 import { openUpdates } from '../../api/hot-updates.mjs'
 import { startService } from '../../api/service.mjs'
+import { canInstall, desktopInstaller } from '../../desktop/main/installer.mjs'
 import { buildHotPackage } from '../../tools/hot-release.mjs'
 import { webFrontend } from '../../web/host.mjs'
 
@@ -60,6 +62,71 @@ test('signed releases reject bad assets, downgrades, incompatible hosts, stale c
   writeFileSync(storage, 'not a directory')
   assert.throws(() => host.change({ ...form, token: review.token }, 'member'), /写入/)
   assert.equal(host.status().version, base.version)
+})
+
+test('local desktop installs only the reviewed release after shutdown, backup and a final digest check', async t => {
+  const { root, dist, storage, pack } = fixture(t)
+  const filename = join(root, 'workspace')
+  const exe = join(dist, 'SibTrack.exe')
+  assert.equal(canInstall(exe, [filename]), false)
+  writeFileSync(join(dist, 'Uninstall SibTrack.exe'), 'fixture')
+  assert.equal(canInstall(exe, [filename]), true)
+  assert.equal(canInstall(exe, [filename, join(dist, 'data')]), false)
+  assert.equal(canInstall(exe, [':memory:']), false)
+  writeFileSync(join(root, 'full-updates'), 'unusable cache')
+  assert.equal(desktopInstaller(root, filename), undefined)
+  rmSync(join(root, 'full-updates'))
+  const host = openUpdates(dist, storage, 'desktop')
+  const bytes = Buffer.from('verified test installer')
+  const desktop = { size: bytes.length, sha256: digest(bytes) }
+  const release = { desktop: 'e'.repeat(64), installers: { desktop } }
+  const review = data => host.inspect(pack(data), 'owner').fullToken
+  assert.equal(review(release), undefined)
+  let job
+  host.bindInstaller(desktopInstaller(root, filename, value => { job = value }))
+  assert.equal(review({ ...release, version: '1.0.9' }), undefined)
+  assert.equal(review({ ...release, installers: { server: desktop } }), undefined)
+  const token = review(release)
+  assert.ok(token)
+  const install = (body = bytes, session = 'owner', check = () => {}) => {
+    const stream = Readable.from([body])
+    stream.headers = { 'content-length': String(body.length) }
+    return host.install(stream, token, session, check)
+  }
+  await assert.rejects(install(bytes, 'other'), /失效/)
+  await assert.rejects(install(bytes.subarray(1)), /大小不符/)
+  await assert.rejects(install(Buffer.alloc(bytes.length)), /校验失败/)
+  await assert.rejects(install(bytes, 'owner', () => { throw Object.assign(Error('revoked'), { status: 401 }) }), { status: 401 })
+  assert.equal(job, undefined)
+  const first = await install()
+  assert.throws(() => review(release), { status: 409 })
+  assert.equal(job, undefined)
+  first.start()
+  job.cancel()
+  assert.equal(host.status().installation.state, 'cancelled')
+  await assert.rejects(install(), /失效/)
+  const stage = async () => {
+    const stream = Readable.from([bytes])
+    stream.headers = { 'content-length': String(bytes.length) }
+    const result = await host.install(stream, review(release), 'owner', () => {})
+    result.start()
+    return result.id
+  }
+  await stage()
+  await assert.rejects(job.prepare()) // Missing database must stop the handoff.
+  job.cancel()
+  const service = await startService({ filename, port: 0 })
+  await service.close({ drain: true })
+  const changed = await stage()
+  writeFileSync(join(root, 'full-updates', changed + '.part'), 'changed')
+  await assert.rejects(job.prepare(), /已变化/)
+  job.cancel()
+  const id = await stage()
+  const options = await job.prepare()
+  assert.deepEqual(options.args, ['/S', '--updated', '--force-run'])
+  assert.equal(options.execPath, join(root, 'full-updates', id + '.exe'))
+  assert.deepEqual(readFileSync(options.execPath), bytes)
+  assert.ok(readFileSync(join(filename + '.team.backups', id, 'team.sqlite')).length)
 })
 
 test('a signed API revision switches with its web assets, persists, and restores without losing the session', async t => {
@@ -177,6 +244,8 @@ test('only the founder can switch verified pages; config, loaded chunks and reco
     const endpoint = 'admin/updates'
     await request(endpoint, null, {}, 401)
     await request(endpoint + '/inspect', pack(), member, 403)
+    await request(endpoint + '/install', Buffer.from('not an installer'), member, 403)
+    await request(endpoint + '/install', Buffer.from('not an installer'), { cookie: owner.cookie }, 409)
     await request(endpoint + '/apply', { restore: true }, member, 403)
     await request(endpoint + '/inspect', pack(), { cookie: owner.cookie }, 409)
     const review = await request(endpoint + '/inspect', pack(), owner)
