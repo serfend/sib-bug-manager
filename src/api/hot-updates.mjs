@@ -63,7 +63,8 @@ export function openUpdates(dist, storage, deployment = 'server') {
       reasons.push('此服务不支持业务接口热更新，请使用完整发布包。')
     const token = reasons.length ? undefined : randomUUID()
     pending = token && { token, session, next, bytes, expires: Date.now() + 600000 }
-    return { ...status(), target: next.version, reasons, token, apiChanged: next.api !== api() }
+    return { ...status(), target: next.version, reasons, token, apiChanged: next.api !== api(),
+      installers: next.installers }
   }
 
   function change({ token, current, restore }, session) {

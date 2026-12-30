@@ -110,13 +110,32 @@
   color: var(--body);
   font-size: 13px;
 }
-.update-full div {
+.update-file {
   display: grid;
-  grid-template-columns: auto auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 4px 10px;
+  gap: 6px 10px;
+  padding: 12px;
+  background: #f4f7fc;
+  border-radius: 6px;
 }
-.update-full svg {
+.update-file span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #087555;
+}
+.update-full p {
+  line-height: 1.65;
+}
+.update-full p[role="alert"] {
+  color: #885008;
+}
+.update-full .update-actions {
+  margin: 0;
+}
+.update-full summary {
+  cursor: pointer;
   color: var(--muted);
 }
 .update-full bdi {
@@ -163,7 +182,10 @@
     padding: 12px;
     gap: 8px;
   }
-  .update-full bdi {
-    grid-column: 2 / -1;
+  .update-file {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .update-file span {
+    grid-column: 2;
   }
 }

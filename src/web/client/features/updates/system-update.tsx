@@ -1,7 +1,7 @@
 import { Component, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  ArrowRight, CircleAlert, CircleCheck, FileUp, FolderSearch, History, LoaderCircle, PackageCheck,
+  ArrowRight, CircleAlert, CircleCheck, Download, FileUp, FolderSearch, History, LoaderCircle, PackageCheck,
   Monitor, RefreshCw, RotateCcw, Server, ShieldCheck, TriangleAlert, X,
 } from 'lucide-react'
 import { apiFetch, apiPath } from '../../core/api'
@@ -9,7 +9,10 @@ import { useSubmission } from '../../core/draft-guard'
 import { Context } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
 import { incompatibleDesktop } from '../notifications/desktop'
-import { fullUpgrade, isPackage, maxSize, PackageError, scanFolder, type Review, type Selection, type Status } from './scan'
+import {
+  fullUpgrade, installerName, isPackage, matchInstaller, maxSize, PackageError, scanFolder,
+  type Review, type Selection, type Status,
+} from './scan'
 
 const supportsFolders = 'webkitdirectory' in HTMLInputElement.prototype
 const loaded = document.querySelector<HTMLMetaElement>('meta[name="sib-version"]')?.content
@@ -97,9 +100,47 @@ function failure(error: unknown) {
   return error instanceof Error && error.name === 'Error' ? error.message : '未收到服务端确认，请重新检查当前版本。'
 }
 
+function FullInstall({ full, match, pick }: { full: Review; match: Selection['match']; pick: () => void }) {
+  const desktop = full.deployment === 'desktop'
+  const file = match?.file
+  const verified = file && !match.problem
+  const name = installerName(full.target, desktop ? 'desktop' : 'server')
+  function save() {
+    if (!file || !verified) return
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(file)
+    link.download = name
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000)
+  }
+  return (
+    <section className="update-full">
+      <strong>{verified ? '已匹配完整升级包' : '需要完整升级'} · {desktop ? '本机独立版' : '共享服务端'}</strong>
+      <div className="update-file">
+        {desktop ? <Monitor size={18} /> : <Server size={18} />}
+        <bdi>{file?.webkitRelativePath || name}</bdi>
+        {verified && <span><ShieldCheck size={15} />校验通过</span>}
+      </div>
+      {match?.problem && <p role="alert">{match.problem}</p>}
+      <p>{desktop ? '从托盘退出后，备份数据和附件，再运行安装程序。'
+        : '停服并备份数据库和附件。解压到新目录，核对 server.env 和数据路径后运行 start.bat。'}</p>
+      <div className="update-actions">
+        {verified && <button className="link" onClick={save}><Download size={15} />另存已验证的完整包</button>}
+        <button className="link" onClick={pick}><FileUp size={15} />{verified ? '更换文件' : '匹配完整包'}</button>
+      </div>
+      {!verified && <details><summary>其他部署方式</summary>
+        {desktop ? '共享服务端' : '本机独立版'}：<bdi>{installerName(full.target, desktop ? 'server' : 'desktop')}</bdi>
+      </details>}
+    </section>
+  )
+}
+
 export function SystemUpdate({ actor, close }: { actor: number; close: () => void }) {
   const [status, setStatus] = useState<Status>()
-  const [{ review, folder }, setSelection] = useState<Selection>({})
+  const [{ review: hot, folder, full, match }, setSelection] = useState<Selection>({})
+  const [preferHot, setPreferHot] = useState(false)
+  const upgrade = preferHot ? undefined : full
+  const review = upgrade && folder ? undefined : hot
   const [progress, setProgress] = useState('')
   const [restore, setRestore] = useState(false)
   const [done, setDone] = useState(false)
@@ -108,6 +149,7 @@ export function SystemUpdate({ actor, close }: { actor: number; close: () => voi
   const [busy, run] = useSubmission()
   const input = useRef<HTMLInputElement>(null)
   const directory = useRef<HTMLInputElement>(null)
+  const installers = useRef<HTMLInputElement>(null)
   const checking = useRef<AbortController | null>(null)
   const guard = useContext(Context)?.canLeaveDialog
   useEffect(() => () => checking.current?.abort(), [])
@@ -130,7 +172,9 @@ export function SystemUpdate({ actor, close }: { actor: number; close: () => voi
     picker.value = ''
     if (!files.length && !picker.webkitdirectory) return
     return run(async () => {
-      setSelection({})
+      const matching = upgrade && (picker === installers.current || (picker.webkitdirectory && !files.some(isPackage)))
+      if (!matching) setSelection({})
+      setPreferHot(false)
       report('')
       const controller = new AbortController()
       checking.current = controller
@@ -142,13 +186,21 @@ export function SystemUpdate({ actor, close }: { actor: number; close: () => voi
         return result
       }
       try {
-        if (picker.webkitdirectory) {
-          setSelection(await scanFolder(files, inspect, setProgress))
+        if (matching && full) {
+          const result = await matchInstaller(files, full, setProgress, controller.signal)
+          controller.signal.throwIfAborted()
+          setSelection({ review: hot, full, folder, match: result })
+        } else if (picker.webkitdirectory) {
+          const result = await scanFolder(files, inspect, setProgress, controller.signal)
+          controller.signal.throwIfAborted()
+          setPreferHot(!!result.review && (!result.match?.file || !!result.match.problem))
+          setSelection(result)
         } else {
           const file = files[0]
           if (!isPackage(file) || !file.size || file.size > maxSize)
             throw Error('请选择不超过 16 MB 的 .sibhot 热更新包，不能使用 ZIP 或安装程序。')
-          setSelection({ review: await inspect(file) })
+          const result = await inspect(file)
+          setSelection({ review: result, full: fullUpgrade(result) })
         }
       } catch (err) {
         if (!controller.signal.aborted) report(failure(err))
@@ -168,15 +220,15 @@ export function SystemUpdate({ actor, close }: { actor: number; close: () => voi
       } catch (err) {
         report(failure(err))
         setRestore(false)
-        setSelection({})
+        setSelection(err instanceof PackageError && review ? { full: review } : {})
+        setPreferHot(false)
       }
     })
   }
   const available = local && status?.enabled
-  const fullTarget = fullUpgrade(review) ?? folder?.fullTarget
-  const target = restore ? status?.base : review?.target ?? fullTarget
+  const target = restore ? status?.base : upgrade?.target ?? review?.target
   const blocked = !!review?.reasons.length
-  const ready = restore || (!blocked && !!review?.token)
+  const ready = restore || (!upgrade && !blocked && !!review?.token)
   const pending = busy && !ready
   const cancel = () => {
     if (busy) return checking.current?.abort()
@@ -236,6 +288,8 @@ export function SystemUpdate({ actor, close }: { actor: number; close: () => voi
             </div>}
             <input hidden ref={input} type="file" accept=".sibhot" aria-label="热更新包" disabled={busy}
               onChange={event => void select(event.currentTarget)} />
+            <input hidden ref={installers} type="file" multiple accept={status.deployment === 'desktop' ? '.exe' : '.zip'}
+              aria-label="完整升级包" disabled={busy} onChange={event => void select(event.currentTarget)} />
             {supportsFolders && <input hidden ref={directory} type="file" webkitdirectory="" multiple
               aria-label="热更新文件夹" disabled={busy} onChange={event => void select(event.currentTarget)} />}
             {pending ? (
@@ -262,21 +316,21 @@ export function SystemUpdate({ actor, close }: { actor: number; close: () => voi
                   </div>
                 </div>
               </div>
-            ) : folder ? (
+            ) : folder && !hot && !match?.file ? (
               <div className="update-state attention" role="alert">
                 <CircleAlert size={20} /><strong>未找到可用的热更新包，当前版本未变</strong>
               </div>
             ) : null}
-            {fullTarget && (
-              <div className="update-full">
-                <strong>从内置版本 v{status.base} 升至 v{fullTarget} 需完整安装包</strong>
-                <div><Server size={16} />共享服务端<bdi>SibTrack-Server-{fullTarget}.zip</bdi></div>
-                <div><Monitor size={16} />本机独立版<bdi>SibTrack-Setup-{fullTarget}-x64.exe</bdi></div>
-              </div>
+            {!pending && upgrade && <FullInstall full={upgrade} match={match} pick={() => installers.current?.click()} />}
+            {!pending && full && hot?.token && (
+              <button className="link" disabled={busy} onClick={() => setPreferHot(!preferHot)}>
+                {preferHot ? '查看完整升级 v' + full.target : '改用兼容热更新 v' + hot.target}
+              </button>
             )}
-            {folder && (folder.skipped.length ? (
-              <details className="update-skipped" open={!review}>
-                <summary>共 {folder.total} 个更新包，{folder.total - folder.skipped.length} 个可用，跳过 {folder.skipped.length} 个</summary>
+            {!pending && folder && (folder.skipped.length ? (
+              <details className="update-skipped" open={!review && !match?.file}>
+                <summary>{upgrade && match?.file ? '热更新检查结果' :
+                  `共 ${folder.total} 个更新包，${folder.total - folder.skipped.length} 个可用，跳过 ${folder.skipped.length} 个`}</summary>
                 {folder.skipped.map(({ path, reason }) => (
                   <div key={path}><bdi>{path}</bdi><small>{reason}</small></div>
                 ))}
@@ -284,7 +338,7 @@ export function SystemUpdate({ actor, close }: { actor: number; close: () => voi
             ) : (
               <small>共 {folder.total} 个更新包，全部可用</small>
             ))}
-            {!pending && !review && <div className="update-pickers">
+            {!pending && !review && !match?.file && <div className="update-pickers">
               <button className="update-pick" onClick={() => input.current?.click()} disabled={busy}>
                 <FileUp size={26} />
                 <strong>选择热更新包</strong>
@@ -293,11 +347,13 @@ export function SystemUpdate({ actor, close }: { actor: number; close: () => voi
               {supportsFolders && <button className="update-pick" onClick={() => directory.current?.click()} disabled={busy}>
                 <FolderSearch size={26} />
                 <strong>选择文件夹</strong>
-                <small>含子文件夹 · 自动匹配最新版本</small>
+                <small>自动匹配热更新和完整包</small>
               </button>}
             </div>}
             <div className="update-footnote">
-              <span>仅更新网页资源，不替换服务端或桌面程序。</span>
+              {match?.file && !review ? <button className="link" disabled={busy} onClick={() => setSelection({})}>重新选择</button>
+                : <span>{upgrade ? '完整包仅在本机校验，不会自动安装。' : status.apiEnabled
+                  ? '支持网页和业务 API 热更新。' : '仅更新网页资源，不替换服务端或桌面程序。'}</span>}
               {status.version !== status.base && <button className="link" disabled={busy}
                 onClick={() => { setRestore(true); setSelection({}); report('') }}>
                 <RotateCcw size={14} />恢复内置版本

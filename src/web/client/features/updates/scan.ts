@@ -5,10 +5,14 @@ export type Status = {
 }
 export type Review = Status & {
   target: string; reasons: string[]; token?: string; apiChanged?: boolean
+  installers?: Partial<Record<Deployment, { size: number; sha256: string }>>
 }
+type Match = { file?: File; problem?: string }
 export type Selection = {
   review?: Review
-  folder?: { total: number; path?: string; fullTarget?: string; skipped: { path: string; reason: string }[] }
+  full?: Review
+  match?: Match
+  folder?: { total: number; path?: string; skipped: { path: string; reason: string }[] }
 }
 
 export const maxSize = 16 * 1024 * 1024
@@ -21,13 +25,46 @@ const newer = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true
 // can be a full upgrade; never recommend the installer for a downgrade.
 export function fullUpgrade(review?: Review) {
   if (review && !review.token && review.reasons.length && newer(review.target, review.version))
-    return review.target
+    return review
+}
+
+export const installerName = (version: string, mode: Deployment) => mode === 'desktop'
+  ? 'SibTrack-Setup-' + version + '-x64.exe' : 'SibTrack-Server-' + version + '.zip'
+
+// Never upload installers or trust a filename as proof of authenticity.
+export async function matchInstaller(files: File[], review: Review, progress: (value: string) => void,
+  signal: AbortSignal): Promise<Match> {
+  const mode = review.deployment ?? 'server'
+  const name = installerName(review.target, mode)
+  const candidates = files.filter(file => file.name.toLowerCase() === name.toLowerCase() && file.size)
+    .sort((a, b) => a.webkitRelativePath.length - b.webkitRelativePath.length)
+  if (!candidates.length) return { problem: '未找到同版' + (mode === 'desktop' ? '安装程序。' : '服务端 ZIP。') }
+  const expected = review.installers?.[mode]
+  if (!expected) return { problem: '仅文件名匹配，发布清单缺少此包的签名摘要，无法验证。', file: candidates[0] }
+  if (!crypto.subtle) return { problem: '请使用 HTTPS 或本机地址验证完整包。' }
+  if (expected.size > 512 * 1024 * 1024) return { problem: '完整包超过 512 MB，请离线核验。' }
+  progress('正在本机核验完整包…')
+  for (const file of candidates) {
+    signal.throwIfAborted()
+    if (file.size !== expected.size) continue
+    let hash: ArrayBuffer
+    try {
+      hash = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
+    } catch {
+      continue // The folder may contain another readable copy of this release.
+    }
+    signal.throwIfAborted()
+    const hex = Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('')
+    if (hex === expected.sha256) return { file }
+  }
+  return { problem: '同名文件与签名清单不符或无法读取，请重新获取完整包。' }
 }
 
 export async function scanFolder(
   files: File[],
   inspect: (file: File) => Promise<Review>,
   progress: (message: string) => void,
+  signal: AbortSignal,
 ): Promise<Selection> {
   // Standard release names put the likely winner last, often saving a second upload.
   const packages = files.filter(isPackage).sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))
@@ -35,7 +72,7 @@ export async function scanFolder(
 
   const skipped = []
   let best: { file: File; review: Review } | undefined
-  let fullTarget: string | undefined
+  let full: Review | undefined
   let last: Review | undefined
   for (const [index, file] of packages.entries()) {
     const path = file.webkitRelativePath || file.name
@@ -48,7 +85,7 @@ export async function scanFolder(
       last = await inspect(file)
       if (!last.token || last.reasons.length) {
         const target = fullUpgrade(last)
-        if (target && (!fullTarget || newer(target, fullTarget))) fullTarget = target
+        if (target && (!full || newer(target.target, full.target))) full = target
         skipped.push({ path, reason: last.reasons.join(' ') || '未通过检查。' })
       } else if (!best || newer(last.target, best.review.target)) {
         best = { file, review: last }
@@ -68,9 +105,11 @@ export async function scanFolder(
       throw Error('更新包或当前版本已变化，请重新选择文件夹。')
     best.review = review
   }
+  if (full && best && !newer(full.target, best.review.target)) full = undefined
+  const match = full && await matchInstaller(files, full, progress, signal)
   return {
-    review: best?.review,
-    folder: { total: packages.length, skipped, fullTarget: best ? undefined : fullTarget,
+    review: best?.review, full, match,
+    folder: { total: packages.length, skipped,
       path: best?.file.webkitRelativePath || best?.file.name },
   }
 }

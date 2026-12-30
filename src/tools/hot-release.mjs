@@ -63,7 +63,7 @@ function fingerprint(dirs, files, dependencies, replaced = new Set()) {
   return hash.digest('hex')
 }
 
-export function buildHotPackage(stage, version, { dist = 'dist', key = signingKey() } = {}) {
+export function prepareHotPackage(stage, version, { dist = 'dist', key = signingKey() } = {}) {
   const publicKey = createPublicKey(key).export({ type: 'spki', format: 'pem' })
   const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
   const lock = JSON.parse(readFileSync('package-lock.json', 'utf8')).packages
@@ -88,11 +88,23 @@ export function buildHotPackage(stage, version, { dist = 'dist', key = signingKe
     if (!webFile(name)) throw Error('请核对不支持热更新的网页文件：' + name)
     return [name, readFileSync(join(dist, name), 'base64')]
   })
-  const payload = gzipSync(JSON.stringify({ ...metadata, routes, files }))
-  const bytes = Buffer.concat([magic, sign(null, payload, key), payload])
-  readWebPackage(bytes, publicKey)
-  const artifact = hotPackageName(version)
-  writeFileSync(join(stage, artifact), bytes, { flag: 'wx' })
   writeFileSync(join(dist, 'version.json'), JSON.stringify({ ...metadata, publicKey }) + '\n')
-  return artifact
+  // The installers contain version.json. Sign their final bytes only after both builds finish.
+  return (paths = {}) => {
+    const installers = {}
+    for (const [kind, path] of Object.entries(paths)) {
+      const bytes = readFileSync(path)
+      installers[kind] = { size: bytes.length, sha256: digest(bytes) }
+    }
+    const payload = gzipSync(JSON.stringify({ ...metadata, routes, files, installers }))
+    const bytes = Buffer.concat([magic, sign(null, payload, key), payload])
+    readWebPackage(bytes, publicKey)
+    const artifact = hotPackageName(version)
+    writeFileSync(join(stage, artifact), bytes, { flag: 'wx' })
+    return artifact
+  }
+}
+
+export function buildHotPackage(stage, version, options) {
+  return prepareHotPackage(stage, version, options)()
 }

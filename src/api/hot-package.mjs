@@ -9,6 +9,12 @@ export const routeDependencies = new Set([
 export const digest = value => createHash('sha256').update(value).digest('hex')
 export const validDigest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
 
+function validInstallers(installers) {
+  return installers && typeof installers === 'object' && !Array.isArray(installers) &&
+    Object.entries(installers).every(([kind, file]) => ['server', 'desktop'].includes(kind) &&
+      Number.isSafeInteger(file?.size) && file.size > 0 && validDigest(file.sha256))
+}
+
 export const validVersion = value => typeof value === 'string' && /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/.test(value)
 export const webFile = name => typeof name === 'string' &&
   /^(?:index\.html|sib\.svg|assets\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,199}\.(?:js|css|woff2|svg|png|webp|jpg|ico))$/.test(name)
@@ -27,7 +33,8 @@ export function readWebPackage(bytes, publicKey) {
   const data = JSON.parse(gunzipSync(payload, { maxOutputLength: 32 * 1024 * 1024 }).toString('utf8'))
   if (data.format !== 1 || !validVersion(data.version) || !Array.isArray(data.files) ||
       data.files.length > 1024 || ![data.desktop, data.server].every(validDigest) ||
-      (data.api !== undefined && !validDigest(data.api)))
+      (data.api !== undefined && !validDigest(data.api)) ||
+      (data.installers !== undefined && !validInstallers(data.installers)))
     throw Error('更新清单无效，请使用完整发布包。')
   if (data.routes !== undefined && (typeof data.routes !== 'string' || !data.routes ||
       Buffer.byteLength(data.routes) > 2 * 1024 * 1024 || digest(data.routes) !== data.api))
@@ -45,7 +52,7 @@ export function readWebPackage(bytes, publicKey) {
   if (!assets.some(name => name.endsWith('.js')) || assets.some(name => !files.has(name)))
     throw Error('更新包缺少网页入口或依赖资源。')
   return { version: data.version, server: data.server, desktop: data.desktop, files,
-    api: data.api, routes: data.routes }
+    api: data.api, routes: data.routes, installers: data.installers }
 }
 
 export function incompatibilities(next, base, current) {

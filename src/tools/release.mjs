@@ -7,7 +7,7 @@ import { path7za } from '7zip-bin'
 import { buildSync } from 'esbuild'
 import { localOrigin, runningVersion } from '../deploy/server/running.mjs'
 import { archiveReleases } from './release-archive.mjs'
-import { buildHotPackage, hotPackageName, reportHotUpgrade } from './hot-release.mjs'
+import { prepareHotPackage, hotPackageName, reportHotUpgrade } from './hot-release.mjs'
 import { stageVersion } from './version.mjs'
 
 function packageServer(stage, name, npm) {
@@ -62,21 +62,25 @@ export async function release(target, npm) {
     }
     console.log('正在打包 SibTrack ' + version)
     npm('build:frontend', { VITE_API_HOST: '' })
-    const hot = buildHotPackage(stage, version)
+    const signPackage = prepareHotPackage(stage, version)
     pendingWebVersion = true
     const installer = `SibTrack-Setup-${version}-x64.exe`
-    const artifacts = [hot]
+    const artifacts = [hotPackageName(version)]
+    const installers = {}
     if (server) {
       npm('build:backend')
       packageServer(stage, server, npm)
+      installers.server = join(stage, server + '.zip')
       artifacts.push(server + '.zip')
     }
     if (target !== 'backend') {
       npm(['run', 'desktop:installer', '--', '--config.extraMetadata.version=' + version])
       if (!statSync(join('release', installer)).size) throw Error('Windows 安装包为空。')
       artifacts.push(installer)
+      installers.desktop = join('release', installer)
     }
 
+    const hot = signPackage(installers)
     commit('release', server ? [hot, server + '.zip'] : [hot], server)
     pendingWebVersion = false
     console.log(`SibTrack ${version} 发布完成：`)
