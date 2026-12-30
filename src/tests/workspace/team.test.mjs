@@ -57,6 +57,8 @@ async function verifyLogs(options) {
     await admin(audit + '&actor=123&actor=100001', undefined, 400)
     await admin(audit + '&since=2&until=1', undefined, 400)
     await admin(runtime + '&until=invalid', undefined, 400)
+    await admin(audit + '&batch=1', undefined, 400)
+    await dev(audit + '&batch=1&anchor=1', undefined, 403)
     const { result: id } = await dev('changes', { kind: 'create', project: 1, fields: { title: 'private-text' } })
     await dev('changes', { kind: 'comment', targets: [{ id }], text: 'private-message' })
     await dev('changes', { kind: 'project', name: 'denied' }, 403)
@@ -82,6 +84,7 @@ async function verifyLogs(options) {
       const time = rows[1].time
       const range = path + '&anchor=' + anchor + '&since=' + time + '&until=' + time
       assert.deepEqual((await admin(range)).rows, rows.filter(row => row.time === time))
+      assert.deepEqual((await admin(range + '&batch=1')).rows, rows.filter(row => row.time === time))
       assert.equal((await admin(path + '&until=' + (rows.at(-1).time - 1))).total, 0)
     }
     for (const secret of [password, code, 'private-text', 'private-message', 'forged', 'denied']) {
@@ -93,6 +96,9 @@ async function verifyLogs(options) {
     const second = await admin(audit + '&page=2&anchor=' + first.anchor)
     assert.equal(first.total, second.total)
     assert.deepEqual(second.rows.map(r => r.id), records.rows.slice(-2).map(r => r.id))
+    const batch = audit + '&batch=1&anchor=' + first.anchor
+    assert.deepEqual((await admin(batch)).rows, [...first.rows, ...second.rows])
+    assert.deepEqual((await admin(batch + '&level=failed')).rows, failed.rows)
   } finally {
     await service.close()
   }

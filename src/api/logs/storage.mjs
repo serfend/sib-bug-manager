@@ -20,7 +20,7 @@ const values = row => columns.map(key => row[key] ?? null)
 const prune = `DELETE FROM system_logs WHERE stream=? AND
   (time<? OR id <= (SELECT id FROM system_logs WHERE stream=? ORDER BY id DESC LIMIT 1 OFFSET 50000))`
 
-function filters({ stream, q = '', level, source, actor, since, until, anchor, page = '1' }) {
+function filters({ stream, q = '', level, source, actor, since, until, anchor, page = '1', batch }) {
   const levels = stream === 'business' ? ['success', 'failed'] : ['info', 'warn', 'error', 'debug']
   check(stream === 'business' || stream === 'operations', '日志类型无效')
   check(typeof q === 'string' && q.length <= 100 && !q.includes('\0'), '搜索条件无效')
@@ -32,6 +32,7 @@ function filters({ stream, q = '', level, source, actor, since, until, anchor, p
   }
   check(Number(page) <= 10000 && (!actor || Number(actor) <= 2147483647), '日志查询超出范围')
   check(!since || !until || Number(since) <= Number(until), '开始时间不能晚于结束时间')
+  check(batch === undefined || (batch === '1' && anchor && page === '1'), '日志批次参数无效')
   const where = ['stream=?', 'time>=?']
   const params = [stream, Math.max(Date.now() - retention, Number(since ?? 0))]
   for (const [test, value] of [['time<=?', until], ['level=?', level], ['source=?', source], ['actor=?', actor], ['id<=?', anchor]]) {
@@ -43,11 +44,13 @@ function filters({ stream, q = '', level, source, actor, since, until, anchor, p
     where.push('(' + fields.map(key => `lower(${key}) LIKE ? ESCAPE '!'`).join(' OR ') + ')')
     params.push(...fields.map(() => pattern))
   }
-  return { clause: ' FROM system_logs WHERE ' + where.join(' AND '), params, page: Number(page) }
+  return { clause: ' FROM system_logs WHERE ' + where.join(' AND '), params, page: Number(page), batch }
 }
 
-// Keep new arrivals out of the current and subsequent pages, including between the two SQLite reads.
-async function list({ clause, params, page }, all) {
+async function list({ clause, params, page, batch }, all) {
+  // Exports walk the existing snapshot by descending ID, without recounting or skipping earlier batches.
+  if (batch) return { rows: await all('SELECT *' + clause + ' ORDER BY id DESC LIMIT 500', params) }
+  // Keep new arrivals out of the current and subsequent pages, including between the two SQLite reads.
   const [{ total, anchor }] = await all('SELECT count(*) AS total, max(id) AS anchor' + clause, params)
   const current = Math.min(page, Math.ceil(total / pageSize) || 1)
   const rows = total ? await all('SELECT *' + clause + ' AND id<=? ORDER BY id DESC LIMIT ? OFFSET ?',

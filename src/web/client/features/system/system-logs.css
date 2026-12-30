@@ -6,9 +6,11 @@
   flex-direction: column;
 }
 .system-logs .heading { flex: none; margin-bottom: 12px; }
-.log-navigation { display: flex; align-items: center; gap: 10px; }
+.log-actions, .log-navigation { display: flex; align-items: center; gap: 10px; }
 .log-navigation { border-bottom: 1px solid var(--edge); flex: none; gap: 12px; }
 .log-navigation small, .log-pages, .log-row time, .log-range { font-variant-numeric: tabular-nums; }
+.log-actions > .btn { gap: 8px; padding-inline: 13px; }
+.log-actions .lucide-chevron-down { opacity: .8; }
 .log-live {
   display: inline-flex;
   align-items: center;
@@ -69,7 +71,7 @@
 .log-range { padding-inline: 10px; min-width: 132px; font-weight: 400; gap: 7px; }
 .log-range span { flex: 1; text-align: left; }
 .log-range:not(.chosen) svg { color: var(--muted); }
-.log-range-editor {
+.log-range-editor, .log-export-menu {
   display: grid;
   padding: 11px;
   gap: 12px;
@@ -83,13 +85,13 @@
   background: var(--subtle);
   border: 1px solid transparent;
 }
-.log-presets button:hover { background: #f2f6ff; color: var(--blue); }
+.log-presets button:hover, .log-format:hover { background: #f2f6ff; color: var(--blue); }
 .log-presets button[aria-pressed=true] { color: var(--blue); background: var(--soft); border-color: #bdd2ff; }
 .log-range-title { display: flex; justify-content: space-between; align-items: center; }
 .log-range-title .active { color: var(--blue); }
 .log-range-editor .log-range-title { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 2px; }
 .log-range-editor label { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
-.log-range-editor input {
+.log-range-editor input, .log-manual {
   flex: 1;
   min-width: 0;
   border: 1px solid var(--edge);
@@ -100,9 +102,38 @@
   height: 36px;
   font-variant-numeric: tabular-nums;
 }
-.log-range-editor input:focus { border-color: #85a9f9; box-shadow: 0 0 0 3px var(--soft); }
+.log-range-editor input:focus, .log-manual:focus { border-color: #85a9f9; box-shadow: 0 0 0 3px var(--soft); }
 .log-range-editor [role=alert] { color: #b82d35; font-size: 12px; }
 .log-range-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.log-export-menu { gap: 5px; padding-bottom: 6px; }
+.log-scope {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #f0f3f8;
+  border-radius: 7px;
+  padding: 3px;
+  margin: 5px 0 11px;
+}
+.log-scope button { height: 30px; border-radius: 5px; color: var(--body); }
+.log-scope button[aria-pressed=true] { background: white; box-shadow: 0 1px 4px #1327471a; color: var(--blue); font-weight: 500; }
+.log-format {
+  height: 41px;
+  padding: 0 9px;
+  gap: 10px;
+  margin-inline: -8px;
+  border-radius: 6px;
+  justify-content: flex-start;
+}
+.log-format b { min-width: 40px; font-weight: 600; text-align: left; }
+.log-format span { color: #67758b; }
+.log-format svg:first-child { color: var(--blue); }
+.log-format[data-format=csv] svg:first-child { color: #09835a; }
+.log-format[data-format=json] svg:first-child { color: #bc700b; }
+.log-format svg:last-child { margin-left: auto; color: var(--muted); }
+.log-format:hover svg:last-child { color: var(--blue); }
+.log-progress { display: flex; align-items: center; gap: 14px; font-variant-numeric: tabular-nums; }
+.log-progress progress { accent-color: var(--blue); flex: 1; min-width: 0; }
+.log-manual { width: 100%; height: 260px; padding-block: 8px; resize: vertical; }
 .log-body { min-height: 128px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
 .log-grid {
   display: grid;
@@ -239,6 +270,8 @@
   .system-logs .heading { margin-bottom: 4px; gap: 6px; }
   .log-navigation { gap: 8px; }
   .log-navigation small { display: none; }
+  .log-actions { gap: 7px; }
+  .log-actions > .btn { padding-inline: 9px; gap: 5px; }
   .log-filters:not(:has(.custom)), [data-stream=operations] .log-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   [data-stream=operations] .log-range { grid-column: 1/-1; }
   .log-tabs { gap: 24px; }
@@ -249,7 +282,8 @@
 @container logs (width < 355px) {
   .log-navigation { gap: 4px; }
   .log-tabs { gap: 14px; }
-  .log-tabs svg { display: none; }
+  .log-tabs svg, .log-actions .lucide-chevron-down { display: none; }
+  .log-actions > .btn { padding-inline: 7px; }
   .log-live { gap: 4px; }
   .log-range { padding-inline: 7px; gap: 4px; }
 }

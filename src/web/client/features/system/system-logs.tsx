@@ -11,6 +11,7 @@ import { MemberPicker } from '../../ui/member-picker'
 import { Avatar } from '../../ui/people'
 import { clock, date, defaults, fetchPage, levels, LogQueryError, type Entry, type Filters, type Level, type Result, type Stream } from './log-query'
 import { LogTimeRange } from './log-time-range'
+import { logLine, LogActions, useLogCopy } from './log-output'
 import './system-logs.css'
 
 const tabs = [
@@ -73,21 +74,17 @@ function Badge({ level }: { level: Level }) {
 function LogDetails({ row, target, close, trace }: {
   row: Entry; target: string; close: () => void; trace: (id: string) => void
 }) {
-  const [copied, setCopied] = useState('')
+  const [copied, setCopied] = useState(false)
+  const { copy, fallback } = useLogCopy()
   const business = row.stream === 'business'
   const request = row.request
   const related = business ? row.level === 'failed' || row.route?.includes('/admin/') || (row.duration ?? 0) >= 2000
     : row.source === 'HTTP' && row.target
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText([stamp(row.time), levels[row.level], row.name, row.source, row.message,
-        target, row.route, row.status, request].filter(Boolean).join(' · '))
-      setCopied('已复制')
-    } catch { setCopied('无法访问剪贴板，请手动选择文本') }
-  }
-  return <Modal drawer title={business ? '业务日志详情' : '运维日志详情'} close={close} footer={<>
-    <span className="grow" role="status">{copied}</span>
-    <button className="btn" onClick={copy}><Copy size={15} />复制日志</button>
+  return <><Modal drawer title={business ? '业务日志详情' : '运维日志详情'} close={close} footer={<>
+    <span className="grow" role="status">{copied && '已复制'}</span>
+    <button className="btn" onClick={async () => setCopied(await copy(logLine(row, target)))}>
+      <Copy size={15} />复制日志
+    </button>
   </>}>
     <div className="log-details">
       <div><Badge level={row.level} /><small>日志 #{row.id}</small></div>
@@ -106,7 +103,7 @@ function LogDetails({ row, target, close, trace }: {
         查看关联{business ? '运维' : '业务'}日志<ArrowRight size={15} />
       </button>}
     </div>
-  </Modal>
+  </Modal>{fallback}</>
 }
 
 export default function LogPage({ data, embedded }: { data: Workspace; embedded?: boolean }) {
@@ -146,6 +143,8 @@ export default function LogPage({ data, embedded }: { data: Workspace; embedded?
     <div className="heading">
       {!embedded && <h1>{systemLogs}</h1>}
       <span className="grow" />
+      <LogActions key={stream} stream={stream} filters={current} actor={data.actor} result={result}
+        disabled={loading || !!error} target={target} />
     </div>
     <div className="log-navigation">
       <SelectionGroup className="tabs log-tabs" role="tablist" aria-label={systemLogs}>

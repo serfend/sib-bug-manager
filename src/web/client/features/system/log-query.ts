@@ -32,12 +32,13 @@ export function bounds(range: TimeRange, now: number) {
   return { since: now - hours[range] * 3600000 }
 }
 
-async function request(actor: number, stream: Stream, filters: Filters, signal: AbortSignal) {
+async function request(actor: number, stream: Stream, filters: Filters, signal: AbortSignal, batch = false) {
   const { range, at, ...values } = filters
   const query = new URLSearchParams({ stream })
   for (const [key, value] of Object.entries({ ...values, ...bounds(range, at) })) {
     if (value) query.set(key, String(value))
   }
+  if (batch) query.set('batch', '1')
   const response = await apiFetch('admin/logs?' + query, {
     headers: { 'X-Sib-Actor': String(actor) },
     signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
@@ -48,8 +49,20 @@ async function request(actor: number, stream: Stream, filters: Filters, signal: 
 }
 
 export async function fetchPage(actor: number, stream: Stream, filters: Filters, signal: AbortSignal): Promise<Result> {
-  // Freeze rolling presets when paging through a snapshot.
+  // Freeze rolling presets when paging through or exporting a snapshot.
   const at = filters.at || Date.now()
   const data = await request(actor, stream, { ...filters, at }, signal)
   return { ...data, at }
+}
+
+export async function* fetchBatches(actor: number, stream: Stream, filters: Filters, result: Result, signal: AbortSignal) {
+  let { anchor, total } = result
+  while (total > 0) {
+    const query = { ...filters, anchor, page: 1, at: result.at }
+    const { rows }: { rows: Entry[] } = await request(actor, stream, query, signal, true)
+    if (!rows.length || rows.length > total || rows[0].id > anchor) throw new LogQueryError('日志已变化，请刷新后重试')
+    yield rows
+    total -= rows.length
+    anchor = rows[rows.length - 1].id - 1
+  }
 }
