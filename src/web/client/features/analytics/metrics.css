@@ -121,6 +121,7 @@
   background: var(--tint);
 }
 .metric b {
+  animation: reveal var(--enter) var(--ease-out);
   font:
     650 30px/36px 'Inter Variable',
     'Segoe UI',
@@ -144,4 +145,19 @@
 }
 .metric.active {
   box-shadow: 0 0 0 2px var(--tint);
+}
+@media (min-width: 701px) {
+  .metric.active {
+    background: color-mix(in srgb, var(--tint) 50%, white);
+  }
+  .metric:is(:hover, :focus-visible):not(.active) {
+    box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+  .metric.active > span i {
+    color: white;
+    background: var(--accent);
+  }
+  .metric > span i {
+    transition: background-color var(--quick), color var(--quick);
+  }
 }

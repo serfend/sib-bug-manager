@@ -5,6 +5,7 @@ import { issueKey, modules, prioritiesFor, statesFor } from '../../../../shared/
 import { useApp } from '../../core/workspace'
 import { Priority, Status } from '../../ui/issue-fields'
 import { Person } from '../../ui/people'
+import { SelectionGroup } from '../../ui/controls'
 import { QualityCheck, ReleaseCriteria, type ReleaseNavigation } from '../release/quality-check'
 import { releaseChecks } from '../release/release-check.mjs'
 import { analyze, dayStart, releaseRisk } from './analytics.mjs'
@@ -37,6 +38,9 @@ function Trend({ days }: { days: TrendDays }) {
   const legacy = workflow === 'legacy'
   const [stock, setStock] = useBrowse('trend', false)
   const [point, select] = useState<number>()
+  const [pinned, pin] = useState<string>()
+  const [preview, highlight] = useState<string>()
+  const focus = preview ?? pinned
   const last = days.length - 1
   const index = Math.min(point ?? last, last)
   const x = (i: number) => (i * 100) / last
@@ -55,28 +59,50 @@ function Trend({ days }: { days: TrendDays }) {
   const selected = dateLabel(days[index].time)
   const reading = series.map((line) => line.label + ' ' + line.values[index]).join('，')
   return (
-    <section className={series.length > 4 ? 'sa-trend sa-expanded' : 'sa-trend'}>
+    <section className={series.length > 4 ? 'sa-trend sa-expanded' : 'sa-trend'}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return
+        pin(undefined)
+        highlight(undefined)
+        select(undefined)
+      }}>
       <div className="sa-row">
         <h3>缺陷趋势</h3>
-        <div className="switcher" role="group" aria-label="趋势指标">
+        <SelectionGroup aria-label="趋势指标">
           {['每日流转', '日末存量'].map((name, i) => (
             <button
               key={name}
               className={stock === !!i ? 'selected' : ''}
               aria-pressed={stock === !!i}
-              onClick={() => setStock(!!i)}
+              onClick={() => {
+                if (stock === !!i) return
+                setStock(!!i)
+                pin(undefined)
+                highlight(undefined)
+              }}
             >
               {name}
             </button>
           ))}
-        </div>
+        </SelectionGroup>
       </div>
-      <div className="sa-legend">
+      <div className="sa-legend" role="group" aria-label="趋势图例">
         {series.map((line) => (
-          <span key={line.label}>
+          <button key={line.label} className={line.color}
+            aria-label={'突出显示' + line.label} aria-pressed={pinned === line.label}
+            title={pinned === line.label ? '恢复全部曲线' : '突出显示' + line.label}
+            data-highlight={focus === line.label || undefined}
+            onPointerEnter={(event) => {
+              if (event.pointerType === 'mouse') highlight(line.label)
+            }}
+            onPointerLeave={() => highlight(undefined)}
+            onClick={() => {
+              highlight(undefined)
+              pin(pinned === line.label ? undefined : line.label)
+            }}>
             <i className={line.color} />
-            {line.label}
-          </span>
+            <span>{line.label}</span>
+          </button>
         ))}
       </div>
       <div className="sa-plot" style={{ marginLeft: 18 + String(step * 4).length * 8 }}>
@@ -85,11 +111,12 @@ function Trend({ days }: { days: TrendDays }) {
             <span>{tick * step}</span>
           </div>
         ))}
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
-          {series.map((line) => (
+        <svg key={String(stock) + days.length} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+          {[...series].sort((a, b) => Number(a.label === focus) - Number(b.label === focus)).map((line) => (
             <polyline
               key={line.label}
               className={line.color}
+              data-highlight={focus ? line.label === focus : undefined}
               points={line.values.map((value, i) => x(i) + ',' + y(value)).join(' ')}
               vectorEffect="non-scaling-stroke"
               strokeLinecap="round"
@@ -123,7 +150,7 @@ function Trend({ days }: { days: TrendDays }) {
             >
               <strong>{selected}</strong>
               {series.map((line) => (
-                <span key={line.label}>
+                <span key={line.label} data-highlight={focus === line.label || undefined}>
                   <i className={line.color} />
                   {line.label}
                   <b>{line.values[index]}</b>
@@ -236,7 +263,7 @@ export function Analytics() {
           <CalendarDays size={16} />
           {dateLabel(days[0].time)} 至 {dateLabel(days[range - 1].time)}
         </span>
-        <div className="switcher" role="group" aria-label="时间范围">
+        <SelectionGroup aria-label="时间范围">
           {[7, 14, 30, 90].map((n) => (
             <button
               key={n}
@@ -247,7 +274,7 @@ export function Analytics() {
               近 {n} 天
             </button>
           ))}
-        </div>
+        </SelectionGroup>
       </div>
       <dl className="sa-summary">
         {[

@@ -56,7 +56,11 @@ function Spark({ index, days }: { index: number; days: Day[] }) {
           fill="none"
         />
         {point !== undefined && (
-          <circle cx={point * 8} cy={p[point]} r="4" fill="currentColor" stroke="white" />
+          <g>
+            <line x1={point * 8} x2={point * 8} y1={0} y2={44} stroke="currentColor"
+              strokeDasharray="2 3" opacity=".5" />
+            <circle cx={point * 8} cy={p[point]} r="4" fill="currentColor" stroke="white" />
+          </g>
         )}
       </svg>
       {point !== undefined && (
@@ -107,6 +111,7 @@ export function Metrics({
               {name}
             </span>
             <b
+              key={count}
               className={large ? 'sib-large-count' : undefined}
               style={large ? ({ '--digits': String(count).length } as CSSProperties) : undefined}
             >
