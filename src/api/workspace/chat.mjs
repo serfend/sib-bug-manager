@@ -1,7 +1,8 @@
 // @ts-check
 /** @import { Member } from '../../shared/workspace-types.js' */
-/** @import { ChatMessage, ChatPage, ChatRoom } from '../../shared/chat-types.js' */
+/** @import { ChatAttachment, ChatMessage, ChatPage, ChatRoom } from '../../shared/chat-types.js' */
 import { randomUUID } from 'node:crypto'
+import { chatPreview } from '../../shared/chat-content.mjs'
 import { canChat, hasAccess } from '../../shared/permissions.mjs'
 import { check } from './workspace-rules.mjs'
 
@@ -39,14 +40,16 @@ export const chatAttachmentTable = `
     PRIMARY KEY(message,position)
   );`
 
+/** @typedef {{name: string, type: string, data: Buffer}} Upload */
 /** @typedef {{actor: number, project: number} & (
  *   {action: 'list'} |
  *   {action: 'create', name: string, members: number[]} |
  *   {action: 'members', room: string, members: number[]} |
  *   {action: 'history', room: string, before?: number, after?: number, around?: number, q: string} |
- *   {action: 'read'|'recall'|'file', room: string, id: number} |
+ *   {action: 'read'|'recall', room: string, id: number} |
+ *   {action: 'file', room: string, id: number, position?: number} |
  *   {action: 'send', room: string, text: string, clientId: string, issue?: number, replyTo?: number,
- *      file?: {name: string, type: string, data: Buffer}}
+ *      file?: Upload, page?: string, markdown?: boolean, attachments?: (Upload & {offset: number, width: number, height: number})[]}
  * )} ChatInput */
 /** @typedef {{project: number, actor: number, active: Set<number>, projectOwner?: number}} Context */
 /** @typedef {string|number|Buffer|null} Param */
@@ -55,7 +58,8 @@ export const chatAttachmentTable = `
 /** @typedef {{
  *   id: number, sender: number, client_id: string, created: number, text: string, recalled: number,
  *   issue?: number, filename?: string, type: string, size: number, reply?: number, author: number,
- *   quote: string, removed: number, quoted_file?: string, quoted_issue?: number
+ *   quote: string, removed: number, quoted_file?: string, quoted_issue?: number, quoted_page?: string,
+ *   page_key?: string, markdown: number, attachments?: ChatAttachment[]
  * }} MessageRow */
 
 // Both drivers execute these statements in one transaction. Yielding keeps SQLite
@@ -75,17 +79,50 @@ export function checkChatAccess(actor, input, exists = true) {
   }
 }
 
-const fields = `m.id,m.sender,m.client_id,m.created,m.text,m.issue,m.recalled,m.filename,m.size,m.type,
-  p.id AS reply,p.sender AS author,p.text AS quote,p.recalled AS removed,p.filename AS quoted_file,p.issue AS quoted_issue`
+const fields = `m.id,m.sender,m.client_id,m.created,m.text,m.issue,m.page_key,m.markdown,m.recalled,m.filename,m.size,m.type,
+  p.id AS reply,p.sender AS author,p.text AS quote,p.page_key AS quoted_page,p.recalled AS removed,p.filename AS quoted_file,p.issue AS quoted_issue`
 const replies = 'LEFT JOIN chat_messages p ON p.id=m.reply AND p.project=m.project AND p.room=m.room'
+
+// Fetch only the metadata for the already authorized rows and their quotes.
+// Keep the one-to-many join out of the history cursor and page limit.
+/** @param {MessageRow[]} rows @returns {Operation<void>} */
+function* loadAttachments(rows) {
+  /** @type {Set<number>} */
+  const ids = new Set()
+  for (const row of rows) {
+    if (row.id && !row.recalled) ids.add(row.id)
+    if (row.reply && !row.removed) ids.add(row.reply)
+  }
+  if (!ids.size) return
+  /** @type {Map<number, ChatAttachment[]>} */
+  const byId = new Map()
+  const keys = [...ids]
+  /** @type {(ChatAttachment & {message: number})[]} */
+  const attachments = yield* query(`SELECT message,position,text_offset AS "offset",filename AS name,size,type,width,height
+    FROM chat_attachments WHERE message IN (${keys.map((_, i) => '$' + (i + 1))}) ORDER BY message,position`, ...keys)
+  for (const { message, ...item } of attachments) {
+    if (!byId.has(message)) byId.set(message, [])
+    byId.get(message)?.push(item)
+  }
+  for (const row of rows) {
+    row.attachments = byId.get(row.id)
+    if (row.reply && !row.removed) row.quote = chatPreview(row.quote, byId.get(row.reply), row.quoted_page)
+  }
+}
 
 /** @param {MessageRow} row @returns {ChatMessage} */
 function message(row) {
   const base = { id: row.id, sender: row.sender, clientId: row.client_id, created: row.created }
   if (row.recalled) return { ...base, text: '', recalled: true }
   const quote = row.quote || (row.quoted_file ? '[文件] ' + row.quoted_file : '缺陷 #' + row.quoted_issue)
+  const images = row.attachments?.filter((item) => item.width)
+  const files = row.attachments?.filter((item) => !item.width)
   return {
     ...base, text: row.text,
+    ...(images?.length && { images }),
+    ...(files?.length && { files }),
+    ...(row.page_key && { page: row.page_key }),
+    ...(row.markdown && { markdown: true }),
     ...(row.issue && { issue: row.issue }),
     ...(row.filename && { file: { name: row.filename, size: row.size, type: row.type } }),
     ...(row.reply && { reply: { id: row.reply, sender: row.author,
@@ -109,6 +146,7 @@ function* roomList({ project, actor, active, projectOwner }, id) {
     LEFT JOIN chat_messages m ON m.id=(SELECT id FROM chat_messages s
       WHERE s.project=r.project AND s.room=r.id ORDER BY id DESC LIMIT 1)
     ${replies} WHERE ${where} ORDER BY coalesce(m.id,0) DESC,r.id`, ...params)
+  yield* loadAttachments(rows)
   /** @type {Map<string, ChatRoom>} */
   const result = new Map()
   for (const row of rows) {
@@ -142,17 +180,23 @@ function* history({ project, room, before, after, around, q }) {
     check(older[0]?.id === around, '消息不存在', 404)
     /** @type {MessageRow[]} */
     const newer = yield* query(sql + ' AND m.id>$3 ORDER BY m.id LIMIT 26', project, room, around)
-    return { messages: [...older.slice(0, 26).reverse(), ...newer.slice(0, 25)].map(message),
+    const page = [...older.slice(0, 26).reverse(), ...newer.slice(0, 25)]
+    yield* loadAttachments(page)
+    return { messages: page.map(message),
       more: older.length > 26, newer: newer.length > 25 }
   }
   const cursor = after ? ' AND m.id>$3' : ' AND m.id<$3'
-  const search = q ? ` AND m.recalled=0 AND lower(m.text || ' ' || coalesce(m.filename,'') ||
-    ' ' || coalesce('SIB-' || CAST(m.issue AS text),'')) LIKE lower($4) ESCAPE '!'` : ''
+  const search = q ? ` AND m.recalled=0 AND (lower(m.text || ' ' || coalesce(m.filename,'') ||
+    ' ' || coalesce(m.page_key,'') ||
+    ' ' || coalesce('SIB-' || CAST(m.issue AS text),'')) LIKE lower($4) ESCAPE '!' OR EXISTS (
+      SELECT 1 FROM chat_attachments i WHERE i.message=m.id AND lower(i.filename) LIKE lower($4) ESCAPE '!'))` : ''
   const order = after ? ' ORDER BY m.id LIMIT 51' : ' ORDER BY m.id DESC LIMIT 51'
   /** @type {MessageRow[]} */
   const rows = yield* query(sql + cursor + search + order, project, room, after ?? before ?? Number.MAX_SAFE_INTEGER,
     ...(q ? ['%' + q.replace(/[!%_]/g, '!$&') + '%'] : []))
-  const messages = rows.slice(0, 50).map(message)
+  const page = rows.slice(0, 50)
+  yield* loadAttachments(page)
+  const messages = page.map(message)
   return after ? { messages, more: true, newer: rows.length > 50 }
     : { messages: messages.reverse(), more: rows.length > 50 }
 }
@@ -205,8 +249,11 @@ export function* chatTransaction(input, activeIds, projectOwner) {
   }
   if (action === 'history') return { value: yield* history(input) }
   if (action === 'file') {
-    const [value] = yield* query(`SELECT filename,type,data FROM chat_messages
-      WHERE project=$1 AND room=$2 AND id=$3 AND recalled=0 AND data IS NOT NULL`, project, room, input.id)
+    const where = 'WHERE m.project=$1 AND m.room=$2 AND m.id=$3 AND m.recalled=0'
+    const [value] = input.position
+      ? yield* query(`SELECT i.filename,i.type,i.data FROM chat_messages m JOIN chat_attachments i ON i.message=m.id
+          ${where} AND i.position=$4`, project, room, input.id, input.position)
+      : yield* query(`SELECT filename,type,data FROM chat_messages m ${where} AND data IS NOT NULL`, project, room, input.id)
     check(value, '文件不存在或已撤回', 404)
     return { value }
   }
@@ -223,14 +270,15 @@ export function* chatTransaction(input, activeIds, projectOwner) {
   if (action === 'recall') {
     /** @type {MessageRow[]} */
     const updated = yield* query(`UPDATE chat_messages SET recalled=1,text='',issue=NULL,reply=NULL,
-        filename=NULL,size=NULL,type=NULL,data=NULL
+        filename=NULL,size=NULL,type=NULL,data=NULL,page_key=NULL,markdown=0
       WHERE project=$1 AND room=$2 AND id=$3 AND sender=$4 AND created>=$5 AND recalled=0
       RETURNING id,sender,client_id,created,recalled`, project, room, input.id, actor, Date.now() - 120000)
     check(updated.length, '仅可撤回自己在两分钟内发送的消息', 403)
+    yield* query('DELETE FROM chat_attachments WHERE message=$1', input.id)
     return { value: message(updated[0]), notify }
   }
   check(action === 'send', '仅可向群聊添加成员')
-  const { clientId, text, issue, replyTo, file } = input
+  const { clientId, text, issue, replyTo, file, page, markdown, attachments = [] } = input
   if (room === 'project') {
     yield* query(`INSERT INTO chat_rooms(project,id,kind,name) VALUES ($1,'project','project','项目群')
       ON CONFLICT DO NOTHING`, project)
@@ -239,7 +287,10 @@ export function* chatTransaction(input, activeIds, projectOwner) {
     WHERE m.project=$1 AND m.room=$2 AND m.sender=$3 AND m.client_id=$4`
   /** @type {MessageRow[]} */
   const existing = yield* query(sent, project, room, actor, clientId)
-  if (existing.length) return { value: message(existing[0]) }
+  if (existing.length) {
+    yield* loadAttachments(existing)
+    return { value: message(existing[0]) }
+  }
   if (issue) {
     const [target] = yield* query('SELECT id FROM issues WHERE project=$1 AND id=$2', project, issue)
     check(target, '关联的缺陷不在当前项目', 404)
@@ -249,11 +300,17 @@ export function* chatTransaction(input, activeIds, projectOwner) {
       AND room=$2 AND id=$3 AND recalled=0`, project, room, replyTo)
     check(target, '引用的消息不存在或已撤回', 404)
   }
-  yield* query(`INSERT INTO chat_messages(project,room,sender,client_id,created,text,issue,reply,filename,size,type,data)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+  yield* query(`INSERT INTO chat_messages(project,room,sender,client_id,created,text,issue,reply,filename,size,type,data,page_key,markdown)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
     project, room, actor, clientId, Date.now(), text, issue ?? null, replyTo ?? null,
-    file?.name ?? null, file?.data.length ?? null, file?.type ?? null, file?.data ?? null)
+    file?.name ?? null, file?.data.length ?? null, file?.type ?? null, file?.data ?? null, page ?? null, markdown ? 1 : 0)
   /** @type {MessageRow[]} */
   const rows = yield* query(sent, project, room, actor, clientId)
+  for (const [i, item] of attachments.entries()) {
+    yield* query(`INSERT INTO chat_attachments(message,position,text_offset,filename,size,type,width,height,data)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, rows[0].id, i + 1, item.offset,
+      item.name, item.data.length, item.type, item.width, item.height, item.data)
+  }
+  if (attachments.length || replyTo) yield* loadAttachments(rows)
   return { value: message(rows[0]), notify }
 }

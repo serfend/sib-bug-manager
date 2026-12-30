@@ -119,6 +119,68 @@ async function checkAccess(t, app) {
   assert.equal((await tester.call(messages + '?q=private')).messages.length, 0)
   await tester.call(file, undefined, 404)
   await tester.call(messages, form('quote', { text, replyTo: first.id }), 404)
+  const layout = '  开始\n\n\u{1f44d}完成\t  \n'
+  const inline = (offsets) => {
+    const body = form('inline', { text: layout, file: new File(['log'], '排查.log') })
+    offsets.forEach((offset, i) => {
+      body.append('image', new File([png], '截图-' + i + '.png'))
+      body.append('offset', offset)
+    })
+    return body
+  }
+  for (const invalid of [[-1], [layout.length + 1], [7], [4, 1], Array(10).fill(0)]) {
+    await developer.call(messages, inline(invalid), 400)
+  }
+  await developer.call(messages, form('bad', { image: new File([png], 'x.png') }), 400)
+  await developer.call(messages, form('bad', { image: new File([png], 'x.log'), offset: 0 }), 415)
+  const offsets = [0, 6, 6, 8, layout.length]
+  const mixed = await developer.call(messages, inline(offsets))
+  assert.equal(mixed.text, layout)
+  assert.deepEqual(mixed.images, offsets.map((offset, i) => ({
+    offset, name: '截图-' + i + '.png', type: 'image/png', size: png.length, width: 3, height: 2, position: i + 1,
+  })))
+  assert.deepEqual(await developer.call(messages, inline(offsets)), mixed)
+  assert.deepEqual((await listed()).last, mixed)
+  assert.deepEqual((await tester.call(messages + '?q=-2.png')).messages, [mixed])
+  const pathToFile = privateRoom + '/files/' + mixed.id
+  assert.equal(await (await tester.call(pathToFile)).text(), 'log')
+  assert.deepEqual(Buffer.from(await (await tester.call(pathToFile + '/2')).arrayBuffer()), png)
+  await tester.call(pathToFile + '/6', undefined, 404)
+  await tester.call(project + '/files/' + mixed.id + '/1', undefined, 404)
+  await admin.call(pathToFile + '/1', undefined, 404)
+  const quoted = await tester.call(messages, form('mixed-reply', { text: '收到', replyTo: mixed.id }))
+  assert.equal(quoted.reply.text, '[图片]  开始\n\n[图片][图片]\u{1f44d}[图片]完成\t  \n[图片]')
+  await developer.call(privateRoom + '/recall', { id: mixed.id })
+  await tester.call(pathToFile + '/2', undefined, 404)
+  assert.ok(!(await developer.call(messages, inline(offsets))).images)
+  assert.ok((await listed()).last.reply.recalled)
+  for (const page of ['https://example.com', '系统管理', '不存在']) {
+    await developer.call(messages, form('invalid-share', { page }), 400)
+  }
+  const card = await tester.call(messages, form('page', { page: '测试计划' }))
+  assert.equal(card.page, '测试计划')
+  const report = form('report', { text: '**日志**：见图', markdown: true, page: '项目概览', replyTo: card.id })
+  for (const [offset, item] of [[7, new File(['trace'], 'trace.log')], [7, new File([png], 'issue.png')],
+    [9, new File(['report'], 'report.md')]]) {
+    report.append('attachment', item)
+    report.append('offset', offset)
+  }
+  const rich = await developer.call(messages, report)
+  assert.equal(rich.markdown, true)
+  assert.equal(rich.page, '项目概览')
+  assert.equal(rich.reply.text, '[界面] 测试计划')
+  assert.deepEqual(rich.files.map(({ position, offset }) => [position, offset]), [[1, 7], [3, 9]])
+  assert.equal(rich.images[0].position, 2)
+  assert.deepEqual((await tester.call(messages + '?q=report.md')).messages, [rich])
+  assert.deepEqual((await tester.call(messages + '?q=' + encodeURIComponent('项目概览'))).messages, [rich])
+  const url = privateRoom + '/files/' + rich.id + '/3'
+  assert.equal(await (await tester.call(url)).text(), 'report')
+  await admin.call(url, undefined, 404)
+  const summary = await tester.call(messages, form('summary', { text: '确认', replyTo: rich.id }))
+  assert.equal(summary.reply.text, '[界面] 项目概览 **日志**：[文件] trace.log[图片]见图[文件] report.md')
+  await developer.call(privateRoom + '/recall', { id: rich.id })
+  await tester.call(url, undefined, 404)
+  assert.ok((await listed()).last.reply.recalled)
   const group = await developer.call(root, { members: [owner, qa], name: '  验证群  ', owner })
   assert.equal(group.name, '验证群')
   assert.equal(group.owner, dev)
@@ -256,6 +318,8 @@ async function saved(t) {
     const items = []
     for (let i = 0; i < 56; i++) {
       const body = i ? { text: '列表 ' + i } : { file: new File(['记录'], '调试.log') }
+      if (i === 27) Object.assign(body, { image: new File([png], '位置.png'), offset: 2 })
+      if (i === 28) Object.assign(body, { page: '统计分析', markdown: true, attachment: new File(['abc'], 'abc.log'), offset: 3 })
       items.push(await admin.call(messages, form('msg-' + i, body)))
     }
     const page = await admin.call(messages)
@@ -321,6 +385,7 @@ test('SQLite chat migration verifies the full PostgreSQL history and receipts', 
   assert.equal(counts.chat_rooms, 2)
   assert.equal(counts.chat_members, 4)
   assert.equal(counts.chat_messages, 56)
+  assert.equal(counts.chat_attachments, 2)
   assert.deepEqual(await migrateTeam(source), counts)
   const app = await startService({ port: 0, filename: ':memory:', teamPostgresUrl: url })
   try {

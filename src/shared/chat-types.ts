@@ -1,3 +1,6 @@
+type ChatFile = { name: string; size: number; type: string }
+export type ChatAttachment = ChatFile & { position: number; offset: number; width: number; height: number }
+
 export type ChatMessage = {
   id: number
   sender: number
@@ -6,7 +9,11 @@ export type ChatMessage = {
   text: string
   recalled?: boolean
   issue?: number
-  file?: { name: string; size: number; type: string }
+  file?: ChatFile
+  images?: ChatAttachment[]
+  files?: ChatAttachment[]
+  page?: string
+  markdown?: boolean
   reply?: { id: number; sender: number; text: string; recalled?: boolean }
 }
 

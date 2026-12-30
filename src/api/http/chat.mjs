@@ -1,9 +1,10 @@
 import express from 'express'
+import { chatLimits, chatPageKeys, inlineImage } from '../../shared/chat-content.mjs'
 import { inspect } from '../attachments/attachment-validation.mjs'
 import { checkChatAccess } from '../workspace/chat.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 
-const fileLimit = 10 * 1024 * 1024
+const fileLimit = chatLimits.bytes
 const validId = (id) => Number.isSafeInteger(id) && id > 0
 
 function parseId(value) {
@@ -36,8 +37,8 @@ async function attachment(item) {
     '仅支持图片、文档、日志、数据文件、压缩包及常见音视频格式', 415)
   const data = Buffer.from(await item.arrayBuffer())
   // Only validated, bounded raster images may be rendered by the client.
-  const type = /\.(?:png|jpe?g)$/i.test(name) ? (await inspect(name, data)).type : 'application/octet-stream'
-  return { name, type, data }
+  const info = inlineImage(name) ? await inspect(name, data) : { type: 'application/octet-stream', width: 0, height: 0 }
+  return { name, data, ...info }
 }
 
 async function outgoing(req) {
@@ -48,20 +49,42 @@ async function outgoing(req) {
   } catch {
     check(false, '消息格式不正确')
   }
-  for (const key of ['clientId', 'text', 'issue', 'replyTo', 'file']) {
+  for (const key of ['clientId', 'text', 'issue', 'replyTo', 'file', 'page', 'markdown']) {
     check(form.getAll(key).length <= 1, '请勿重复提交同一字段')
   }
   const clientId = form.get('clientId')
   check(typeof clientId === 'string' && /^[a-z0-9._:-]{1,100}$/i.test(clientId), '消息标识不正确')
   const raw = form.get('text') ?? ''
   check(typeof raw === 'string' && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(raw), '消息格式不正确')
-  const text = raw.replace(/\r\n?/g, '\n').trim()
-  check(text.length <= 4000, '消息内容不能超过 4000 个字符')
+  const text = raw.replace(/\r\n?/g, '\n')
+  check(text.length <= chatLimits.text, '消息内容不能超过 4000 个字符')
   const issue = form.has('issue') ? parseId(form.get('issue')) : undefined
   const replyTo = form.has('replyTo') ? parseId(form.get('replyTo')) : undefined
+  const page = form.get('page') ?? undefined
+  check(page === undefined || chatPageKeys.includes(page), '不支持分享此界面')
+  const markdown = form.get('markdown') === 'true'
+  const legacy = form.has('image')
+  check(!legacy || !form.has('attachment'), '附件格式不正确')
+  const items = form.getAll(legacy ? 'image' : 'attachment'), offsets = form.getAll('offset')
+  check(items.length === offsets.length && items.length + Number(form.has('file')) <= chatLimits.attachments,
+    '附件数量或位置不正确')
+  const size = [...items, ...form.getAll('file')].reduce((n, item) => n + (item.size || 0), 0)
+  check(size <= fileLimit, '图片和附件合计不能超过 10 MB', 413)
+  const attachments = []
+  let imageCount = 0
+  for (const [i, item] of items.entries()) {
+    const offset = Number(offsets[i])
+    check(Number.isInteger(offset) && String(offset) === offsets[i] && offset >= (attachments.at(-1)?.offset ?? 0) &&
+      offset <= text.length && !/[\uDC00-\uDFFF]/.test(text.charAt(offset)), '附件位置不正确')
+    const upload = await attachment(item)
+    check(!legacy || upload.width, '正文图片仅支持 PNG 和 JPEG', 415)
+    if (upload.width) imageCount++
+    check(imageCount <= chatLimits.images, '一条消息最多插入 9 张图片')
+    attachments.push({ ...upload, offset })
+  }
   const file = form.has('file') ? await attachment(form.get('file')) : undefined
-  check(text || issue || file, '不能发送空消息')
-  return { clientId, text, issue, replyTo, file }
+  check(text.trim() || issue || file || attachments.length || page, '不能发送空消息')
+  return { clientId, text, issue, replyTo, file, attachments, page, markdown }
 }
 
 export function mountChat(router, run, notifyChat) {
@@ -111,6 +134,9 @@ export function mountChat(router, run, notifyChat) {
   }, express.raw({ type: 'multipart/form-data', limit: fileLimit + 32768, inflate: false }),
     async (req, res) => respond(req, res, 'send', await outgoing(req)))
   router.get(room + '/files/:id', (req, res) => respond(req, res, 'file', { id: parseId(req.params.id) }))
+  router.get(room + '/files/:id/:position', (req, res) => respond(req, res, 'file', {
+    id: parseId(req.params.id), position: parseId(req.params.position),
+  }))
   for (const action of ['read', 'recall']) {
     router.post(room + '/' + action, (req, res) => {
       check(validId(req.body?.id), '消息编号不正确')

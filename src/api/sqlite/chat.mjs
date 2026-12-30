@@ -11,6 +11,9 @@ export function sqliteChat(store, accounts) {
     if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='chat_images'").get())
       db.exec('ALTER TABLE chat_images RENAME TO chat_attachments')
     db.exec(chatTables('sqlite') + chatAttachmentTable)
+    if (!db.prepare('PRAGMA table_info(chat_messages)').all().some((c) => c.name === 'page_key')) {
+      db.exec('ALTER TABLE chat_messages ADD COLUMN page_key text; ALTER TABLE chat_messages ADD COLUMN markdown integer NOT NULL DEFAULT 0;')
+    }
     if (!db.prepare('PRAGMA table_info(chat_rooms)').all().some((c) => c.name === 'owner')) {
       db.exec('ALTER TABLE chat_rooms ADD COLUMN owner integer')
     }

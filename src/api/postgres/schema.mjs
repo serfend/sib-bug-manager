@@ -159,6 +159,8 @@ const migrations = [
   'ALTER TABLE projects ADD COLUMN "defectSources" text;',
   chatAttachmentTable,
   'ALTER TABLE chat_rooms ADD COLUMN IF NOT EXISTS owner integer;',
+  `ALTER TABLE IF EXISTS chat_images RENAME TO chat_attachments;
+   ALTER TABLE chat_messages ADD COLUMN page_key text, ADD COLUMN markdown integer NOT NULL DEFAULT 0;`,
 ]
 
 /** @param {import('./transaction.js').Transaction} tx */
