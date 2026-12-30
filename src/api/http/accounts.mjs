@@ -252,6 +252,15 @@ export function installAccounts(router, store, broadcast, updates) {
     res.set('Cache-Control', 'no-store')
     res.json(await accounts.users(req.sibSession))
   })
+  router.post('/api/admin/project-members', async (req, res) => {
+    const { actor, project, ids } = req.body
+    const validId = (id) => Number.isSafeInteger(id) && id > 0 && id <= 2_147_483_647
+    check(actor === req.sibActor.id && validId(project) && Array.isArray(ids) && ids.length &&
+      ids.every(validId) && new Set(ids).size === ids.length, '请选择有效的项目和用户')
+    await accounts.addProjectMembers(req.sibSession, project, ids)
+    res.json({ ok: true })
+    broadcast()
+  })
   router.post('/api/admin/user-status', async (req, res) => {
     const { actor, id, disabled } = req.body
     check(actor === req.sibActor.id && Number.isSafeInteger(id) && typeof disabled === 'boolean', '账号或状态无效')

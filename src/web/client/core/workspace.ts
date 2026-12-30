@@ -18,6 +18,7 @@ export const Context = createContext<{
   project: Project
   issues: Issue[]
   canLeaveDialog: React.RefObject<(() => boolean) | null>
+  refresh: () => Promise<void>
   change: (input: Change, success?: string, onConflict?: () => void) => Promise<number | undefined>
   toast: (text: string) => void
   open: (id: number, review?: Review) => void

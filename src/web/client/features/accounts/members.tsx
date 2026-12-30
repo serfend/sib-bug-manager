@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  ArrowUpRight, Check, CircleCheck, Clock3, Copy, FolderKanban, KeyRound, Layers,
+  ArrowUpRight, Check, CircleCheck, Clock3, ContactRound, Copy, FolderKanban, KeyRound, Layers, Link2,
   RotateCw, ShieldCheck, SlidersHorizontal, UserPlus, UserRound, UserRoundCog, X,
 } from 'lucide-react'
 import { loginHint, loginId, nameHint, validLogin, validName } from '../../../../shared/account-identity.mjs'
@@ -13,11 +13,12 @@ import { userManagement } from '../../core/navigation'
 import { issueKey } from '../../../../shared/workspace.mjs'
 import { ownerIds } from '../../../../shared/issue-owners.mjs'
 import { projectTree } from '../../../../shared/project-tree.mjs'
-import { IconButton, Modal } from '../../ui/controls'
+import { IconButton, Modal, SelectionGroup } from '../../ui/controls'
 import { MemberAvatar } from '../../ui/people'
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
 import { request } from './session'
 import { AccessGuide, Level, RolePicker } from './role-picker'
+import { useProjectPicker } from './project-picker'
 
 export type InvitePreset = { name?: string; login?: string }
 export type Invite = { id: number; role: string; project: number | null; expires: number; preset?: InvitePreset }
@@ -90,7 +91,7 @@ function ShareLink({ label, link, busy }: { label: string; link: string; busy: b
 export function InviteDialog({ close, share = false, chooseProject = false, forOwner = false }: {
   close: () => void; share?: boolean; chooseProject?: boolean; forOwner?: boolean
 }) {
-  const { project, projects, user, toast } = useApp()
+  const { project, projects, user, toast, directory } = useApp()
   const [projectId, setProject] = useState(project.id)
   const admin = isAdmin(user)
   const [authorizing, authorize] = useState(!share)
@@ -100,10 +101,13 @@ export function InviteDialog({ close, share = false, chooseProject = false, forO
   const [identity, setIdentity] = useState({ name: '', login: '' })
   const [formError, setFormError] = useState<InviteError>()
   const showList = !chooseProject && !forOwner
+  const canPick = admin && showList && !share
+  const [picking, pick] = useState(() => canPick && directory.some((m) => !hasAccess(m, project.id)))
   const [pending, setPending] = useState<(Invite & { code?: string })[] | undefined>(showList ? undefined : [])
-  const [loading, setLoading] = useState(grant && showList)
+  const [loading, setLoading] = useState(grant && showList && !picking)
   const [loadError, report] = useState('')
   const [busy, run] = useSubmission()
+  const picker = useProjectPicker(canPick && picking, busy)
   const locked = loading || busy
   const target = workspace ? null : projectId
   const invitations = pending?.filter((i) => i.project === target) ?? []
@@ -179,6 +183,27 @@ export function InviteDialog({ close, share = false, chooseProject = false, forO
   }
   const local = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)
   const title = forOwner ? '新增负责人' : chooseProject ? '邀请用户' : !share ? '邀请成员' : grant ? '邀请并授权' : '分享'
+  const methods = canPick && <SelectionGroup className="tabs invite-methods" aria-label="邀请方式">
+    <button disabled={busy} aria-pressed={picking} className={picking ? 'active' : ''} onClick={() => pick(true)}>
+      <ContactRound size={16} />从用户管理选择
+    </button>
+    <button disabled={busy} aria-pressed={!picking} className={!picking ? 'active' : ''} onClick={() => {
+      pick(false)
+      if (!pending && !loadError) setLoading(true)
+    }}>
+      <Link2 size={16} />链接邀请
+    </button>
+  </SelectionGroup>
+  if (picker) return <Modal title={title} close={dismiss} footer={<>
+    <button className="btn" disabled={busy} onClick={dismiss}>取消</button>
+    <button className="btn primary" disabled={!picker.ready || busy}
+      onClick={() => run(async () => { if (await picker.add()) close() })}>
+      <UserPlus size={16} />{busy ? '正在添加…' : '添加到项目' + (picker.count ? ' (' + picker.count + ')' : '')}
+    </button>
+  </>}>
+    {methods}
+    {picker.content}
+  </Modal>
   if (!showList && created) {
     return <Modal title={title} close={dismiss} footer={<>
       <button className="btn" onClick={() => setPending([])}><UserPlus size={16} />继续邀请</button>
@@ -222,6 +247,7 @@ export function InviteDialog({ close, share = false, chooseProject = false, forO
         </>
       }
     >
+      {methods}
       {grant && !created && <>
         <form id="invite-details" onSubmit={(e) => { e.preventDefault(); void submit() }}>
           <InviteFields {...identity} disabled={busy} error={formError} change={change} />

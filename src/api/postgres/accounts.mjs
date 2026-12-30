@@ -1,9 +1,10 @@
 import { roles } from '../../shared/workspace.mjs'
-import { checkIdentityAvailable, inviteAccess } from '../workspace/invites.mjs'
+import { checkIdentityAvailable, inviteAccess, projectInvitees } from '../workspace/invites.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 import { current, founder, members, projects, requireSession, teamWriter } from './team.mjs'
 
 const initialized = async (tx) => !!await tx.one('SELECT 1 FROM accounts LIMIT 1')
+const users = (tx) => tx.all('SELECT member AS id,login,disabled FROM accounts ORDER BY member')
 const invite = (tx, digest) =>
   tx.one('SELECT * FROM invites WHERE digest=$1 AND expires>$2', [digest, Date.now()])
 
@@ -101,8 +102,18 @@ export function postgresAccounts(db) {
     users(digest) {
       return db.read(async (tx) => {
         check((await requireSession(tx, digest)).role === roles[0], '需要管理员权限', 403)
-        return tx.all('SELECT member AS id,login,disabled FROM accounts ORDER BY member')
+        return users(tx)
       })
+    },
+    addProjectMembers(digest, project, ids) {
+      return admin(digest, async (tx) => {
+        check(await tx.one('SELECT 1 FROM projects WHERE id=$1', [project]), '项目不存在', 404)
+        projectInvitees(project, ids, await members(tx), await users(tx))
+        await tx.query(`INSERT INTO member_projects(member,project,position)
+          SELECT m.id, $1, coalesce(max(p.position) + 1, 0)
+          FROM unnest($2::int[]) AS m(id) LEFT JOIN member_projects p ON p.member=m.id
+          GROUP BY m.id`, [project, ids])
+      }, true)
     },
     setDisabled(digest, id, disabled) {
       return admin(digest, async (tx) => {

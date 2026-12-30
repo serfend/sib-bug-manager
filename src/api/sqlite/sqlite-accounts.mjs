@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { roles } from '../../shared/workspace.mjs'
 import { isAdmin } from '../../shared/permissions.mjs'
 import { ownerIds } from '../../shared/issue-owners.mjs'
-import { checkIdentityAvailable, inviteAccess } from '../workspace/invites.mjs'
+import { checkIdentityAvailable, inviteAccess, projectInvitees } from '../workspace/invites.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 
 // All callbacks passed to the SQLite transaction must finish synchronously.
@@ -57,6 +57,11 @@ export function sqliteAccounts({ db, getMembers, getFounder, transaction, get, s
   function current(digest) {
     const session = db.prepare('SELECT member FROM sessions WHERE digest=? AND expires>?').get(digest, Date.now())
     if (session) return getMembers().find((m) => m.id === session.member)
+  }
+  function users(digest) {
+    check(current(digest)?.role === roles[0], '需要管理员权限', 403)
+    return db.prepare('SELECT member AS id,login,disabled FROM accounts ORDER BY member').all()
+      .map(({ id, login, disabled }) => ({ id, login, disabled: !!disabled }))
   }
   function replaceSession(id, { previous, digest, expires }) {
     db.prepare('DELETE FROM sessions WHERE expires<=? OR digest=?').run(Date.now(), previous)
@@ -126,10 +131,17 @@ export function sqliteAccounts({ db, getMembers, getFounder, transaction, get, s
         replaceSession(id, session)
       })
     },
-    users(digest) {
-      check(current(digest)?.role === roles[0], '需要管理员权限', 403)
-      return db.prepare('SELECT member AS id,login,disabled FROM accounts ORDER BY member').all()
-        .map(({ id, login, disabled }) => ({ id, login, disabled: !!disabled }))
+    users,
+    addProjectMembers(digest, project, ids) {
+      transaction(() => {
+        const accounts = users(digest)
+        check(get('projects').some((p) => p.id === project), '项目不存在', 404)
+        const members = getMembers()
+        for (const member of projectInvitees(project, ids, members, accounts)) {
+          member.projects = [...(member.projects ?? []), project]
+        }
+        set('members', members)
+      })
     },
     setDisabled(digest, id, disabled) {
       transaction(() => {

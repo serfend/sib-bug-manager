@@ -371,7 +371,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   }
   const context = { user, project, issues, members, directory: data.members, projects: data.projects,
     faultCatalog: data.faultCatalog ?? initialFaultCatalog,
-    canLeaveDialog, change: changeFor(project), toast, open, go, visitPlan, changePlanTab }
+    canLeaveDialog, refresh, change: changeFor(project), toast, open, go, visitPlan, changePlanTab }
   const detailProject = current && visibleProject(current.project)
   const detailContext = !detailProject || detailProject.id === project.id ? context : { ...context,
     project: detailProject, issues: rows.filter((i) => i.project === detailProject.id),

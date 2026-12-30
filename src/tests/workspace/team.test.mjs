@@ -376,6 +376,54 @@ test('PostgreSQL: invite presets reserve new identities and cannot be overridden
   }
 })
 
+async function addProjectMembers(client) {
+  const admin = client(), dev = client(), reader = client()
+  const { member: actor } = await admin('auth/register', owner)
+  const role = '开发工程师'
+  const { code } = await admin('admin/invites', { project: 1, role })
+  const { member: id } = await dev('auth/register', { login: 'dev', name: '方杰', password, code })
+  const invite = await admin('admin/invites', { project: 1, role: '观察员' })
+  const { member: other } = await reader('auth/register', { login: 'reader', name: '田青', password, code: invite.code })
+  await admin('changes', { kind: 'project', name: '新项目' })
+  const limits = { readOnly: { 1: 'tests' }, issueRules: { 1: { edit: 'reported' } } }
+  await admin('admin/member', { id, projects: [1], role, ...limits })
+  await admin('admin/member', { id: other, role: '观察员', projects: [] })
+  const path = 'admin/project-members'
+  const batch = { actor, project: 2, ids: [id, other] }
+  await dev(path, { ...batch, actor: id }, 403)
+  await admin(path, { ...batch, actor: id }, 409)
+  await admin(path, { ...batch, project: null }, 400)
+  await admin(path, { ...batch, project: 909 }, 404)
+  for (const ids of [[], [id, id], [String(id)]]) await admin(path, { ...batch, ids }, 400)
+  for (const ids of [[id, actor], [id, 999999]]) await admin(path, { ...batch, ids }, 409)
+  await admin('admin/user-status', { actor, id: other, disabled: true })
+  await admin(path, batch, 409)
+  const before = await dev('sync')
+  assert.deepEqual(before.projects.map((p) => p.id), [1])
+  await admin('admin/user-status', { actor, id: other, disabled: false })
+  const responses = await Promise.all([admin(path, batch, null), admin(path, batch, null)])
+  assert.deepEqual(responses.map((r) => r.status).sort(), [200, 409])
+  const after = await dev('sync?cursor=' + before.cursor)
+  assert.deepEqual(after.projects.map((p) => p.id), [1, 2])
+  const actorGrants = after.members.find((m) => m.id === id)
+  assert.deepEqual(actorGrants, { ...before.members.find((m) => m.id === id), projects: [1, 2], ...limits })
+  const added = after.members.find((m) => m.id === other)
+  assert.equal(added.role, '观察员')
+  assert.deepEqual(added.projects, [2])
+  assert.deepEqual(await admin('admin/invites'), [])
+}
+
+test('SQLite: directly adding project members is atomic and preserves existing grants', async (t) => {
+  await addProjectMembers(await fixture(t))
+})
+
+test('PostgreSQL: directly adding project members is atomic and preserves existing grants', isolated, async (t) => {
+  const { url } = await temporaryCluster(t)
+  const service = await startService({ teamPostgresUrl: url, port: 0 })
+  t.after(() => service.close())
+  await addProjectMembers(clients(service))
+})
+
 async function manageUsers(client) {
   const admin = client(), dev = client(), other = client()
   const { member: actor } = await admin('auth/register', owner)
