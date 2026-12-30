@@ -99,6 +99,10 @@ export const chatAttachmentTable = `
  *   {action: 'create', name: string, members: number[]} |
  *   {action: 'members', room: string, members: number[]} |
  *   {action: 'inbox', room: string, change: import('../../shared/chat-types.js').InboxChange} |
+ *   {action: 'announcement', room: string, change: import('../../shared/chat-types.js').AnnouncementChange} |
+ *   ({action: 'profile', room: string} & import('../../shared/chat-types.js').ChatProfile) |
+ *   {action: 'groupPolicies', changes: import('../../shared/chat-types.js').GroupPolicyChange[]} |
+ *   {action: 'manage', room: string, members: number[], change: import('../../shared/chat-types.js').MemberChange} |
  *   {action: 'history', room: string, before?: number, after?: number, around?: number, sender?: number, q: string,
  *      filter?: import('../../shared/chat-types.js').MessageFilter} |
  *   {action: 'changes', room: string, since: number} |
@@ -137,7 +141,7 @@ export function checkChatAccess(actor, input, exists = true) {
   check(actor, '登录已失效，请重新登录', 401)
   check(actor.id === input.actor, '请确认当前账号', 409)
   check(exists && hasAccess(actor, input.project), '项目不存在或无权访问', 404)
-  if (['create', 'send', 'mark', 'members'].includes(input.action)) {
+  if (['create', 'send', 'mark', 'members', 'manage'].includes(input.action)) {
     check(canChat(actor, input.project), '当前项目仅可查看消息', 403)
   }
 }
@@ -395,6 +399,148 @@ function* addMembers({ project, active }, room, members) {
     VALUES ${values.join(',')} ON CONFLICT DO NOTHING RETURNING member`, project, room, ...members)
 }
 
+/** @param {ChatRoom} current @param {Member} operator @param {Extract<ChatInput,{action:'announcement'}>} input */
+function* changeAnnouncement(current, operator, { project, room, actor, change }) {
+  const notice = current.announcement
+  if (change.kind !== 'confirm') {
+    check(canChat(operator, project) && groupManager(current, operator) && !current.silenced?.includes(actor),
+      '仅有发言权限的群主或管理员可管理群公告', 403)
+  }
+  // Room writes are serialized. An edit or receipt must target exactly the version displayed.
+  check(change.id === (notice?.id ?? null), '群公告已变更，请查看最新公告', 409)
+  if (change.kind === 'withdraw') {
+    yield* query('DELETE FROM chat_announcements WHERE project=$1 AND room=$2', project, room)
+    delete current.announcement
+    return { value: current, notify: current.members }
+  }
+  if (change.kind === 'publish') {
+    const { title, text } = change
+    if (notice?.title === title && notice.text === text) return { value: current }
+    const id = randomUUID(), created = Date.now()
+    yield* query(`INSERT INTO chat_announcements(project,room,id,author,created,title,text)
+      VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(project,room) DO UPDATE SET
+      id=excluded.id,author=excluded.author,created=excluded.created,title=excluded.title,text=excluded.text`,
+      project, room, id, actor, created, title, text)
+    current.announcement = { id, author: actor, created, title, text, confirmed: [] }
+  }
+  const active = current.announcement
+  check(active, '群公告已撤下', 409)
+  if (active.confirmed.includes(actor)) return { value: current }
+  yield* query(`INSERT INTO chat_members(project,room,member,confirmed_announcement) VALUES ($1,$2,$3,$4)
+    ON CONFLICT(project,room,member) DO UPDATE SET confirmed_announcement=excluded.confirmed_announcement`,
+    project, room, actor, active.id)
+  active.confirmed.push(actor)
+  return { value: current, notify: current.members }
+}
+
+/** @param {Context} ctx @param {import('../../shared/chat-types.js').GroupPolicyChange[]} changes */
+function* groupPolicies(ctx, changes) {
+  const { project, actor } = ctx
+  if (changes.some(change => change.id === 'project')) {
+    yield* query(`INSERT INTO chat_rooms(project,id,kind,name) VALUES ($1,'project','project','项目群')
+      ON CONFLICT DO NOTHING`, project)
+  }
+  // Validate the whole selection before writing. Never restore a dismissed room or advance its receipts.
+  /** @type {{id:string,delivery:string|null,folded:number|null,notifications:string|null}[]} */
+  const rows = yield* query(`SELECT r.id,c.delivery,c.folded,c.notifications FROM chat_rooms r
+    LEFT JOIN chat_members c ON c.project=r.project AND c.room=r.id AND c.member=$2
+    WHERE ${visible} AND r.kind<>'direct' AND NOT EXISTS (SELECT 1 FROM chat_member_settings s
+      WHERE s.project=r.project AND s.room=r.id AND s.member=$2 AND s.removed=1)`, project, actor)
+  const current = new Map(rows.map(row => [row.id, row]))
+  /** @type {Param[]} */
+  const params = [project, actor]
+  const values = changes.map(({ id, delivery, notifications }) => {
+    const room = current.get(id)
+    check(room, '群聊列表已变更，请重新选择', 409)
+    const flags = notifications ? JSON.stringify({
+      ...(room.notifications ? JSON.parse(room.notifications) : defaultNotifications), ...notifications,
+    }) : room.notifications
+    const start = params.length + 1
+    params.push(id, delivery?.mode ?? room.delivery, delivery ? Number(delivery.folded) : room.folded ?? 0, flags)
+    return `($1,$2,$${start},$${start + 1},$${start + 2},$${start + 3})`
+  })
+  yield* query(`INSERT INTO chat_members(project,member,room,delivery,folded,notifications) VALUES ${values.join(',')}
+    ON CONFLICT(project,room,member) DO UPDATE SET
+      delivery=excluded.delivery,folded=excluded.folded,notifications=excluded.notifications`, ...params)
+  return { value: yield* roomList(ctx), notify: [actor] }
+}
+
+/** @param {Context} ctx @param {Extract<ChatInput,{action:'manage'|'members'|'profile'|'announcement'}>} input
+ * @param {Member[]} directory @returns {Operation<{value:ChatRoom,notify?:number[]}>} */
+function* manageRoom(ctx, input, directory) {
+  const { project, room, actor } = input
+  const [current] = yield* roomList(ctx, room)
+  const { operator } = ctx
+  check(operator && current?.members.includes(actor), '会话不存在或无权访问', 404)
+  check(current.kind !== 'direct', '仅可在群聊中执行此操作')
+  if (input.action === 'announcement') return yield* changeAnnouncement(current, operator, input)
+  if (input.action === 'profile') {
+    // Update only the requester's private fields, never their read/announcement receipts.
+    if (input.remark !== undefined || input.delivery || input.notifications) {
+      const delivery = input.delivery ?? current.delivery
+      const flags = input.notifications ?? current.notifications
+      yield* query(`INSERT INTO chat_members(project,room,member,remark,delivery,folded,notifications)
+        VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(project,room,member) DO UPDATE SET
+        remark=excluded.remark,delivery=excluded.delivery,folded=excluded.folded,notifications=excluded.notifications`,
+      project, room, actor, input.remark ?? current.remark ?? '', delivery?.mode ?? null,
+      Number(!!delivery?.folded), flags ? JSON.stringify(flags) : null)
+    }
+    if (input.nickname === undefined) {
+      const [value] = yield* roomList(ctx, room)
+      return { value, notify: [actor] }
+    }
+    check(canChat(operator, project), '当前项目仅可查看消息', 403)
+    input = { action: 'manage', project, room, actor, members: [actor],
+      change: { kind: 'card', names: { [actor]: input.nickname } } }
+  }
+  check(!current.silenced?.includes(actor), '你已被禁言', 403)
+  if (input.action === 'members') {
+    const restore = input.members.filter((id) => current.removed?.includes(id))
+    check(!restore.length || groupManager(current, operator), '仅群主或管理员可以重新邀请已移出的成员', 403)
+    if (current.kind === 'project') {
+      check(restore.length === input.members.length, '该成员已在项目群中')
+    } else {
+      /** @type {{member:number}[]} */
+      const roster = yield* query('SELECT member FROM chat_members WHERE project=$1 AND room=$2', project, room)
+      check(new Set([...roster.map((r) => r.member), ...input.members]).size <= groupLimit, '群聊最多 200 人')
+      yield* addMembers(ctx, room, input.members)
+    }
+    if (restore.length) {
+      yield* query(`DELETE FROM chat_member_settings WHERE project=$1 AND room=$2 AND removed=1
+        AND member IN (${restore.map((_, i) => '$' + (i + 3))})`, project, room, ...restore)
+    }
+  } else {
+    const { members, change } = input
+    // Check every target against the same roster before changing any permissions.
+    const byId = new Map(directory.map((m) => [m.id, m]))
+    for (const member of members) {
+      const target = byId.get(member)
+      check(target && current.members.includes(member), '该成员已不在群中', 404)
+      check(memberRights(current, operator, target)[change.kind], '无权执行此成员操作', 403)
+      if (change.kind === 'admin' && change.enabled) {
+        check(canChat(target, project), '只读成员不能设为管理员')
+        check(!current.silenced?.includes(member), '请先解除该成员的禁言')
+      }
+    }
+    if (change.kind === 'remove') {
+      const ids = members.map((_, i) => '$' + (i + 3))
+      yield* query(`DELETE FROM chat_members WHERE project=$1 AND room=$2 AND member IN (${ids})`, project, room, ...members)
+      yield* query(`INSERT INTO chat_member_settings(project,room,member,removed)
+        VALUES ${ids.map(id => '($1,$2,' + id + ',1)')}
+        ON CONFLICT(project,room,member) DO UPDATE SET manager=0,silenced=0,card='',removed=1`, project, room, ...members)
+    } else {
+      const field = change.kind === 'card' ? 'card' : change.kind === 'admin' ? 'manager' : 'silenced'
+      const params = members.flatMap(id => [id, change.kind === 'card' ? change.names[id] : Number(change.enabled)])
+      const values = members.map((_, i) => '($1,$2,$' + (2 * i + 3) + ',$' + (2 * i + 4) + ')')
+      yield* query(`INSERT INTO chat_member_settings(project,room,member,${field}) VALUES ${values}
+        ON CONFLICT(project,room,member) DO UPDATE SET ${field}=excluded.${field}`, project, room, ...params)
+    }
+  }
+  const [value] = yield* roomList(ctx, room)
+  // Removed clients also need a refresh so that open history and the composer disappear.
+  return { value, notify: [...new Set([...current.members, ...value.members])] }
+}
+
 /** @param {Pick<Extract<ChatInput,{action:'mark'|'delete'|'recall'|'assist'}>, 'project'|'room'|'actor'|'id'|'action'>} input
  * @param {import('../../shared/chat-types.js').MessageState} state */
 function* saveState({ project, room, actor, id, action }, state) {
@@ -474,6 +620,7 @@ export function* chatTransaction(input, activeIds, projectOwner, directory, engi
   const { actor, project, action } = input
   const active = new Set(activeIds)
   const ctx = { actor, project, active, projectOwner, operator: directory.find((m) => m.id === actor) }
+  if (action === 'groupPolicies') return yield* groupPolicies(ctx, input.changes)
   if (action === 'list') return { value: { rooms: yield* roomList(ctx), enabled: activeIds } }
   if (action === 'create') {
     const { members, name } = input
@@ -495,6 +642,9 @@ export function* chatTransaction(input, activeIds, projectOwner, directory, engi
     yield* query(`INSERT INTO chat_rooms(project,id,kind,name) VALUES ($1,'project','project','项目群')
       ON CONFLICT DO NOTHING`, project)
   }
+  if (action === 'manage' || action === 'members' || action === 'profile' || action === 'announcement') {
+    return yield* manageRoom(ctx, input, directory)
+  }
   /** @type {number[] | null} */
   let notify = null
   let recipient
@@ -513,13 +663,6 @@ export function* chatTransaction(input, activeIds, projectOwner, directory, engi
     const participants = roster.map((r) => r.member).filter((id) => active.has(id))
     check(participants.includes(actor) && (roster[0].kind !== 'direct' || participants.length === 2),
       '会话不存在或无权访问', 404)
-    if (action === 'members') {
-      check(roster[0].kind === 'group', '仅可向群聊添加成员')
-      check(new Set([...roster.map((r) => r.member), ...input.members]).size <= 200, '群聊最多 200 人')
-      const added = yield* addMembers(ctx, room, input.members)
-      const [value] = yield* roomList(ctx, room)
-      return { value, ...(added.length && { notify: value.members }) }
-    }
     if (roster[0].kind === 'direct') {
       recipient = participants.find(id => id !== actor)
       check(action !== 'mark' && !(action === 'history' && input.filter), '仅群聊支持精华和待办消息')

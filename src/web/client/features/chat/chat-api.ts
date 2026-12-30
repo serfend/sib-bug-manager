@@ -1,6 +1,7 @@
 import { apiFetch } from '../../core/api'
 import type { Assistance, AssistCandidate, AssistCommand } from '../../../../shared/chat-types'
 import type { ChatPresence, PresenceMode } from '../../../../shared/chat-types'
+import type { AnnouncementChange } from '../../../../shared/chat-types'
 import type { MessageChange, MessageFilter, MessageMark } from '../../../../shared/chat-types'
 import type { ChatProfile, FriendAction, Friendship, GroupPolicyChange, InboxChange, MemberChange } from '../../../../shared/chat-types'
 import type { ChatMessage, ChatPage, ChatRoom, Outgoing } from './chat-model'
@@ -45,6 +46,13 @@ export function chatApi(project: number, actor: number) {
         room(key) + '/assist/' + id, undefined, signal),
     inbox: (id: string, change: InboxChange) => json<ChatRoom>(room(id) + '/inbox', change),
     add: (id: string, members: number[]) => json<ChatRoom>(room(id) + '/members', { members }),
+    profile: (id: string, changes: ChatProfile) => json<ChatRoom>(room(id) + '/profile', changes),
+    groupPolicies: (changes: GroupPolicyChange[]) => json<ChatRoom[]>('/group-policies', { changes }),
+    announcement: (id: string, change: AnnouncementChange) => json<ChatRoom>(room(id) + '/announcement', change),
+    manage: (id: string, members: number[], change: MemberChange) => members.length === 1
+      ? json<ChatRoom>(room(id) + '/members/' + members[0],
+          change.kind === 'card' ? { kind: 'card', name: change.names[members[0]] } : change)
+      : json<ChatRoom>(room(id) + '/members/manage', { ...change, members }),
     history(id: string, params: {
       before?: number; around?: number; q?: string; sender?: number; filter?: MessageFilter
     }, signal: AbortSignal) {

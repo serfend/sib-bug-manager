@@ -3,7 +3,7 @@
 /** @import { Transaction } from './transaction.js' */
 import { chatTransaction, checkChatAccess } from '../workspace/chat.mjs'
 import { roles } from '../../shared/permissions.mjs'
-import { founder, requireSession, teamWriter } from './team.mjs'
+import { founder, members, requireSession, teamWriter } from './team.mjs'
 
 /** @param {Awaited<ReturnType<typeof import('./connection.mjs').openPostgres>>} db */
 export function postgresChat(db) {
@@ -16,7 +16,11 @@ export function postgresChat(db) {
       const actor = await requireSession(tx, req.sibSession)
       checkChatAccess(actor, input, !!await tx.one('SELECT 1 FROM projects WHERE id=$1', [input.project]))
       // Ensure IDs in a room also follow commit order, including concurrent retries.
-      if (writing && 'room' in input && input.room) {
+      if (input.action === 'groupPolicies') {
+        // Take the same locks and order as sends and forwards, in one round trip.
+        const rooms = input.changes.map(change => change.id).sort().map(id => input.project + ':' + id)
+        await tx.query('SELECT pg_advisory_xact_lock(hashtextextended(room,0)) FROM unnest($1::text[]) AS t(room)', [rooms])
+      } else if (writing && 'room' in input && input.room) {
         await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [input.project + ':' + input.room])
       }
       /** @type {{id:number}[]} */
@@ -24,8 +28,10 @@ export function postgresChat(db) {
         WHERE NOT a.disabled AND (m.workspace OR m.role=$1 OR EXISTS (
           SELECT 1 FROM member_projects p WHERE p.member=m.id AND p.project=$2)) ORDER BY m.id`,
       [roles[0], input.project])
-      const projectOwner = ['list', 'inbox'].includes(input.action) ? await founder(tx) : undefined
-      const operation = chatTransaction(input, active.map((m) => m.id), projectOwner, [actor], 'postgres')
+      const managing = ['manage', 'members', 'profile'].includes(input.action)
+      const projectOwner = managing || ['list', 'inbox', 'announcement', 'groupPolicies'].includes(input.action) ? await founder(tx) : undefined
+      const directory = managing ? await members(tx) : [actor]
+      const operation = chatTransaction(input, active.map((m) => m.id), projectOwner, directory, 'postgres')
       let step = operation.next()
       while (!step.done) {
         const { sql, params } = step.value

@@ -1,4 +1,5 @@
 import express from 'express'
+import { announcementLimits, cardLimit, defaultNotifications, groupLimit, policyBatchLimit, remarkLimit } from '../../shared/chat-members.mjs'
 import { chatLimits, chatPageKeys, inlineImage, messageSelectionLimit } from '../../shared/chat-content.mjs'
 import { inspect } from '../attachments/attachment-validation.mjs'
 import { checkChatAccess } from '../workspace/chat.mjs'
@@ -21,7 +22,7 @@ function selection(ids) {
 
 function members(req) {
   const ids = req.body?.members
-  check(Array.isArray(ids) && ids.length && ids.length < 200 && ids.every(validId) &&
+  check(Array.isArray(ids) && ids.length && ids.length < groupLimit && ids.every(validId) &&
     !ids.includes(req.sibActor.id) && ids.length === new Set(ids).size, '请选择有效的会话成员，群聊最多 200 人')
   return ids
 }
@@ -96,6 +97,25 @@ async function outgoing(req) {
   return { clientId, text, issue, replyTo, file, attachments, page, markdown }
 }
 
+function cardName(name) {
+  check(typeof name === 'string' && name.isWellFormed() && name.trim().length <= cardLimit &&
+    !/[@\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(name), '群昵称最多 24 个字符，不能包含 @ 或控制字符')
+  return name.trim()
+}
+
+function checkPolicy(delivery, notifications, partial = false) {
+  if (delivery !== undefined) {
+    check(['notify', 'silent', 'blocked'].includes(delivery?.mode) && typeof delivery.folded === 'boolean' &&
+      !(delivery.mode === 'blocked' && delivery.folded), '消息免打扰选项无效')
+  }
+  if (notifications !== undefined) {
+    const keys = Object.keys(notifications ?? {})
+    check(keys.length && (partial || keys.length === Object.keys(defaultNotifications).length) &&
+      keys.every(key => Object.hasOwn(defaultNotifications, key) && typeof notifications[key] === 'boolean'),
+    '群通知设置无效')
+  }
+}
+
 export function mountChat(router, run, notifyChat) {
   const root = '/api/chat/:project'
   const room = root + '/:room'
@@ -135,12 +155,61 @@ export function mountChat(router, run, notifyChat) {
     return respond(req, res, 'create', { name: name.trim(), members: ids })
   })
   router.post(room + '/members', (req, res) => respond(req, res, 'members', { members: members(req) }))
+  router.post(room + '/announcement', (req, res) => {
+    const { kind, id, title = '', text } = req.body ?? {}
+    check(['publish', 'withdraw', 'confirm'].includes(kind), '群公告操作无效')
+    check((kind === 'publish' && id === null) || (typeof id === 'string' && /^[a-f0-9-]{36}$/.test(id)),
+      '群公告版本不正确')
+    if (kind !== 'publish') return respond(req, res, 'announcement', { change: { kind, id } })
+    check(typeof title === 'string' && title.isWellFormed() && title.length <= announcementLimits.title &&
+      !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(title), '公告标题最多 60 个字符，不能包含换行或控制字符')
+    check(typeof text === 'string' && text.isWellFormed() && /[^\s\p{Cf}]/u.test(text) &&
+      !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(text), '请填写有效的公告内容')
+    const content = text.replace(/\r\n?/g, '\n')
+    check(content.length <= announcementLimits.text, '公告内容最多 2000 个字符')
+    return respond(req, res, 'announcement', { change: { kind, id, title: title.trim(), text: content.trim() } })
+  })
   router.post(room + '/inbox', (req, res) => {
     const { kind, through, clearHistory } = req.body ?? {}
     check(['hide', 'delete', 'restore'].includes(kind), '会话操作无效')
     if (kind !== 'restore') check(through === 0 || validId(through), '消息编号不正确')
     if (kind === 'delete') check(typeof clearHistory === 'boolean', '请选择是否删除聊天记录')
     return respond(req, res, 'inbox', { change: { kind, through, clearHistory } })
+  })
+  router.post(root + '/group-policies', (req, res) => {
+    const { changes } = req.body ?? {}
+    check(Array.isArray(changes) && changes.length && changes.length <= policyBatchLimit, '请选择有效数量的群聊')
+    const ids = new Set()
+    for (const change of changes) {
+      check(typeof change?.id === 'string' && /^[a-z0-9-]{1,64}$/.test(change.id) && !ids.has(change.id), '群聊编号无效或重复')
+      ids.add(change.id)
+      check(change.delivery !== undefined || change.notifications !== undefined, '请设置群消息策略')
+      checkPolicy(change.delivery, change.notifications, true)
+    }
+    return respond(req, res, 'groupPolicies', { changes })
+  })
+  router.post(room + '/profile', (req, res) => {
+    const { remark, nickname, delivery, notifications } = req.body ?? {}
+    check([remark, nickname, delivery, notifications].some(value => value !== undefined), '请填写群聊设置')
+    checkPolicy(delivery, notifications)
+    if (remark !== undefined) {
+      check(typeof remark === 'string' && remark.isWellFormed() && remark.trim().length <= remarkLimit &&
+        !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(remark), '群聊备注最多 40 个字符，不能包含控制字符')
+    }
+    return respond(req, res, 'profile', {
+      remark: remark?.trim(), nickname: nickname === undefined ? undefined : cardName(nickname), delivery, notifications,
+    })
+  })
+  router.post([room + '/members/manage', room + '/members/:member'], (req, res) => {
+    const targets = req.params.member ? [parseId(req.params.member)] : members(req)
+    const { kind, enabled, name, names } = req.body ?? {}
+    if (kind === 'card') {
+      if (!req.params.member) check(names && typeof names === 'object' && !Array.isArray(names), '请分别设置群名片')
+      const cards = Object.fromEntries(targets.map(id => [id, cardName(req.params.member ? name : names[id])]))
+      return respond(req, res, 'manage', { members: targets, change: { kind, names: cards } })
+    }
+    check(kind === 'remove' || (['admin', 'silence'].includes(kind) && typeof enabled === 'boolean'), '成员操作无效')
+    return respond(req, res, 'manage', { members: targets, change: { kind, enabled } })
   })
   router.get(room + '/messages', (req, res) => respond(req, res, 'history', history(req.query)))
   router.post(room + '/batch', (req, res) => {
