@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import express from 'express'
-import { toolChunkSize, toolLimits } from '../../shared/team-tools.mjs'
+import { toolChunkSize, toolDirectLimit, toolFormOverhead, toolLimits, toolLinkError } from '../../shared/team-tools.mjs'
 import { sqliteTools } from '../sqlite/team-tools.mjs'
 import { checkToolAccess, checkToolFile } from '../workspace/team-tools.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
@@ -23,7 +23,7 @@ function stagedUploads() {
   function append(req, res) {
     const size = Number(req.query.size)
     const offset = Number(req.params.offset)
-    check(Number.isSafeInteger(size) && size > toolChunkSize && size <= toolLimits.file, '工具大小不正确')
+    check(Number.isSafeInteger(size) && size > toolDirectLimit && size <= toolLimits.file, '工具大小不正确')
     check(Buffer.isBuffer(req.body) && req.body.length === Math.min(toolChunkSize, size - offset), '分片大小不正确')
     let id = req.query.upload
     if (!id && offset === 0) {
@@ -74,6 +74,14 @@ async function upload(req, staged) {
     rev: req.params.id ? version(form.get('rev')) : 0,
   }
   const file = form.get('file')
+  if (form.has('url')) {
+    check(form.getAll('url').length === 1 && !form.has('file') && !form.has('upload') && !form.has('filename'),
+      '工具文件和链接只能选择一种')
+    const url = field('url', '工具链接')
+    const error = toolLinkError(url)
+    check(!error, error)
+    return { ...details, url }
+  }
   if (form.has('upload')) {
     const filename = form.get('filename')
     check(!file && typeof filename === 'string', '工具上传格式不正确')
@@ -103,6 +111,7 @@ export function mountTeamTools(router, store, accounts) {
   router.get(path, async (req, res) => res.json(await run(req.toolContext, req)))
   router.get(item, async (req, res) => {
     const file = await run({ ...req.toolContext, id: req.params.id, rev: version(req.query.rev) }, req)
+    check(file.filename, '此工具为链接，没有可下载的文件', 404)
     const name = encodeURIComponent(file.filename).replace(/['()*]/g, (s) => '%' + s.charCodeAt(0).toString(16))
     res.set({
       'Content-Type': 'application/octet-stream',
@@ -117,7 +126,7 @@ export function mountTeamTools(router, store, accounts) {
     type: 'application/octet-stream', limit: toolChunkSize, inflate: false,
   }), staged.append)
   router.post([path, item], express.raw({
-    type: 'multipart/form-data', limit: toolLimits.file + 16384, inflate: false,
+    type: 'multipart/form-data', limit: toolLimits.file + toolFormOverhead, inflate: false,
   }), async (req, res) => {
     const input = { ...req.toolContext, id: req.params.id, ...await upload(req, staged) }
     const tool = await run(input, req)

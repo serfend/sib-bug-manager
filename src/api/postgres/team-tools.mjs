@@ -19,9 +19,9 @@ export function postgresTools(db) {
         return
       }
       if (input.id) await tx.query(
-        'UPDATE team_tools SET title=$1,version=$2,description=$3,filename=$4,size=$5,publisher=$6,updated=$7,data=coalesce($8,data),rev=$9 WHERE id=$10',
+        'UPDATE team_tools SET title=$1,version=$2,description=$3,filename=$4,size=$5,publisher=$6,updated=$7,data=coalesce($8,data),url=$9,rev=$10 WHERE id=$11',
         change.values)
-      else await tx.query(toolInsert + ' VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', change.values)
+      else await tx.query(toolInsert + ' VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)', change.values)
       return change.tool
     }
     return input.writing ? write(perform, { changed: false }) : db.read(perform)

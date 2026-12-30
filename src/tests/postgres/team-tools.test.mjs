@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { startService } from '../../api/service.mjs'
 import { migrateTeam } from '../../api/postgres/import.mjs'
@@ -87,6 +88,43 @@ async function exercise(t, teamPostgresUrl) {
   await viewer.call(path + '?rev=3', 404)
   assert.deepEqual(await (await viewer.call('tools')).json(), [])
 
+  function link(address, rev, file) {
+    const body = form(file, rev, '在线调试')
+    body.set('url', address)
+    return body
+  }
+  const address = 'https://tools.example.org/debug?mode=light#test'
+  await viewer.call('tools', 403, link(address))
+  for (const invalid of ['', '/relative', 'javascript:alert(1)', 'file:///C:/test', 'https://user:pass@example.org',
+    'https://', 'https://bad host', address + 'a'.repeat(toolLimits.url)]) {
+    await admin.call('tools', 400, link(invalid))
+  }
+  await admin.call('tools', 400, link(address, undefined, original))
+  const mixed = link(address)
+  mixed.set('upload', 'staged')
+  await admin.call('tools', 400, mixed)
+  const online = await (await admin.call('tools', 201, link('  ' + address + '  '))).json()
+  assert.equal(online.url, address)
+  assert.equal(online.filename, '')
+  assert.equal(online.size, 0)
+  assert.deepEqual(await (await viewer.call('tools')).json(), [online])
+  const entry = 'tools/' + online.id
+  await viewer.call(entry + '?rev=1', 404)
+  const renamed = await (await admin.call(entry, 200, form(undefined, 1))).json()
+  assert.equal(renamed.url, address)
+  await admin.call(entry, 409, link(address, 1))
+  const changed = await (await admin.call(entry, 200, link('http://intranet:8800/tool', 2))).json()
+  assert.equal(changed.url, 'http://intranet:8800/tool')
+  const local = await (await admin.call(entry, 200, form(original, 3))).json()
+  assert.equal(local.url, '')
+  assert.equal(await (await viewer.call(entry + '?rev=4')).text(), await original.text())
+  const external = await (await admin.call(entry, 200, link(address, 4))).json()
+  assert.equal(external.size, 0)
+  assert.equal(external.filename, '')
+  await viewer.call(entry + '?rev=4', 409)
+  await viewer.call(entry + '?rev=5', 404)
+  await admin.call(entry + '?rev=5', 204, undefined, 'DELETE')
+
   // Never expose partial bytes or accept another session's parts, even for the same admin.
   const part = async (client, offset, data, status, id = '') => {
     const response = await fetch(url + 'tools/uploads/' + offset + '?size=' + (toolChunkSize + 3) + '&upload=' + id, {
@@ -128,7 +166,7 @@ test('tool publishing, version conflicts, member downloads and access checks (SQ
 test('tool publishing, version conflicts, member downloads and access checks (PostgreSQL)', isolated, async (t) =>
   exercise(t, (await temporaryCluster(t)).url))
 
-async function savedTools(t) {
+async function savedTools(t, withLink = false) {
   const folder = await mkdtemp(join(tmpdir(), 'sib-tools-test-'))
   t.after(() => rm(folder, { recursive: true, force: true, maxRetries: 3 }))
   const filename = join(folder, 'team.sqlite')
@@ -146,14 +184,34 @@ async function savedTools(t) {
     body.set('file', new File(['sample'], 'example.txt'))
     const result = await fetch(root + 'tools', { method: 'POST', headers, body })
     assert.equal(result.status, 201)
+    if (withLink) {
+      body.delete('file')
+      body.set('title', '在线工具')
+      body.set('url', 'https://example.org/tool')
+      assert.equal((await fetch(root + 'tools', { method: 'POST', headers, body })).status, 201)
+    }
     return { filename, headers, tool: await result.json() }
   } finally {
     await app.close()
   }
 }
 
-test('tool metadata and payload survive SQLite service restarts', async (t) => {
+test('existing SQLite tool files survive migration to link support and restart', async (t) => {
   const { filename, headers, tool } = await savedTools(t)
+  const db = new DatabaseSync(filename + '.team')
+  try {
+    db.exec(`ALTER TABLE team_tools RENAME TO tools_with_url;
+      CREATE TABLE team_tools (
+        id text PRIMARY KEY, rev integer NOT NULL, title text NOT NULL,
+        version text NOT NULL, description text NOT NULL, filename text NOT NULL,
+        size integer NOT NULL, publisher text NOT NULL, updated bigint NOT NULL,
+        data bytea NOT NULL, CHECK (size > 0 AND length(data) = size)
+      );
+      INSERT INTO team_tools SELECT id,rev,title,version,description,filename,size,publisher,updated,data FROM tools_with_url;
+      DROP TABLE tools_with_url;`)
+  } finally {
+    db.close()
+  }
   const app = await startService({ filename, port: 0 })
   try {
     const url = app.url + '/team/api/tools'
@@ -165,11 +223,11 @@ test('tool metadata and payload survive SQLite service restarts', async (t) => {
 })
 
 test('SQLite to PostgreSQL transfer verifies tool metadata and payloads', isolated, async (t) => {
-  const { filename } = await savedTools(t)
+  const { filename } = await savedTools(t, true)
   const { url } = await temporaryCluster(t)
   const source = { filename: filename + '.team', url }
   const counts = await migrateTeam({ ...source, importing: true })
-  assert.equal(counts.team_tools, 1)
+  assert.equal(counts.team_tools, 2)
   assert.deepEqual(await migrateTeam(source), counts)
 })
 
@@ -182,6 +240,7 @@ test('tool name, file size and total quota checks account for file replacements'
   const input = { title: '工具', filename: 'test.zip', data: { length: 1000 } }
   const rows = [{ id: 'a', size: toolLimits.total, rev: 1, title: '旧工具' }]
   assert.throws(() => toolChange(actor, input, rows), /总容量/)
+  assert.equal(toolChange(actor, { title: '在线工具', url: 'https://example.org/' }, rows).tool.size, 0)
   const { tool } = toolChange(actor, { ...input, id: 'a', rev: 1 }, rows)
   assert.equal(tool.size, 1000)
 })

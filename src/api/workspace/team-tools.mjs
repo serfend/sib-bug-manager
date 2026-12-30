@@ -3,15 +3,11 @@ import { isAdmin } from '../../shared/permissions.mjs'
 import { toolLimits, toolFileError } from '../../shared/team-tools.mjs'
 import { check } from './workspace-rules.mjs'
 
-export const toolsTable = `
-  CREATE TABLE IF NOT EXISTS team_tools (
-    id text PRIMARY KEY, rev integer NOT NULL, title text NOT NULL,
-    version text NOT NULL, description text NOT NULL, filename text NOT NULL,
-    size integer NOT NULL, publisher text NOT NULL, updated bigint NOT NULL,
-    data bytea NOT NULL, CHECK (size > 0 AND length(data) = size)
-  )`
-export const toolList = 'SELECT id,rev,title,version,description,filename,size,publisher,updated FROM team_tools ORDER BY updated DESC,id'
-export const toolInsert = 'INSERT INTO team_tools(title,version,description,filename,size,publisher,updated,data,rev,id)'
+export const toolSourceCheck = `CHECK (length(data) = size AND (
+  (url = '' AND filename <> '' AND size > 0) OR (url <> '' AND filename = '' AND size = 0)
+))`
+export const toolList = 'SELECT id,rev,title,version,description,filename,size,publisher,updated,url FROM team_tools ORDER BY updated DESC,id'
+export const toolInsert = 'INSERT INTO team_tools(title,version,description,filename,size,publisher,updated,data,url,rev,id)'
 
 const signatures = {
   zip: '504b0304', xlsx: '504b0304', '7z': '377abcaf271c', rar: '526172211a07',
@@ -43,17 +39,20 @@ export function toolChange(actor, input, rows) {
   const previous = input.id && checkToolVersion(rows.find((row) => row.id === input.id), input)
   if (input.remove) return
   const { title, version, description, data } = input
-  const filename = input.filename ?? previous?.filename
-  const size = data?.length ?? previous?.size
-  check(size && filename, '请选择工具文件')
+  const url = data ? '' : input.url ?? previous?.url ?? ''
+  const filename = url ? '' : input.filename ?? previous?.filename
+  const size = url ? 0 : data?.length ?? previous?.size
+  check(url || (size && filename), '请选择工具文件或填写链接')
   const other = rows.filter((row) => row.id !== input.id)
   check(!other.some((row) => row.title.toLowerCase() === title.toLowerCase()), '同名工具已存在，请编辑已有工具', 409)
   check(other.length < toolLimits.count, '团队工具已达 100 个上限', 409)
   check(other.reduce((sum, row) => sum + row.size, size) <= toolLimits.total, '团队工具总容量不能超过 256 MB', 413)
   const tool = {
     id: previous?.id ?? randomUUID(), rev: (previous?.rev || 0) + 1,
-    title, version, description, filename, size, publisher: actor.name, updated: Date.now(),
+    title, version, description, filename, size, url, publisher: actor.name, updated: Date.now(),
   }
-  const values = [title, version, description, filename, size, tool.publisher, tool.updated, data ?? null, tool.rev, tool.id]
+  // An empty blob clears a previous file; NULL keeps the stored bytes on metadata edits.
+  const payload = url ? Buffer.alloc(0) : data ?? null
+  const values = [title, version, description, filename, size, tool.publisher, tool.updated, payload, url, tool.rev, tool.id]
   return { tool, values }
 }

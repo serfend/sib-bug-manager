@@ -1,4 +1,5 @@
 import { BrowserWindow, shell } from 'electron'
+import { toolLinkError } from '../../shared/team-tools.mjs'
 
 export function createMainWindow({ origin, icon, preload, desktop }) {
   const win = new BrowserWindow({
@@ -32,10 +33,10 @@ export function createMainWindow({ origin, icon, preload, desktop }) {
     if (!allowed(new URL(url))) e.preventDefault()
   })
   contents.on('will-redirect', (e) => e.preventDefault())
-  contents.setWindowOpenHandler(({ url }) => {
+  contents.setWindowOpenHandler(({ url, frameName }) => {
     const next = new URL(url)
-    if (allowed(next) && /^#\d+$/.test(next.hash)) {
-      // Related issue links open separately so an unfinished draft survives.
+    if ((allowed(next) && /^#\d+$/.test(next.hash)) ||
+        (frameName === 'sib-team-tool' && !toolLinkError(url))) {
       void shell.openExternal(next.href)
     }
     return { action: 'deny' }

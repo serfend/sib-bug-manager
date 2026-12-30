@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { mailPreferencesTable } from '../notifications/mail-storage.mjs'
 import { stepEvidenceSchema } from './step-evidence.mjs'
 import { sharedViewsSchema } from './shared-views.mjs'
-import { toolsTable } from '../workspace/team-tools.mjs'
+import { toolSourceCheck } from '../workspace/team-tools.mjs'
 import { chatTables } from '../workspace/chat.mjs'
 import { momentTables } from '../workspace/moments.mjs'
 import { postgresLogsSchema } from '../logs/storage.mjs'
@@ -130,7 +130,12 @@ const migrations = [
   `ALTER TABLE invites ADD COLUMN invitee text, ADD COLUMN login text;`,
   `ALTER TABLE projects ADD COLUMN "tagCatalog" text;`,
   migrateProductModels,
-  toolsTable,
+  `CREATE TABLE IF NOT EXISTS team_tools (
+    id text PRIMARY KEY, rev integer NOT NULL, title text NOT NULL,
+    version text NOT NULL, description text NOT NULL, filename text NOT NULL,
+    size integer NOT NULL, publisher text NOT NULL, updated bigint NOT NULL,
+    data bytea NOT NULL, CHECK (size > 0 AND length(data) = size)
+  )`,
   `ALTER TABLE members ADD COLUMN "readOnly" jsonb;`,
   postgresLogsSchema,
   'ALTER TABLE projects ADD COLUMN "versionCatalog" text;',
@@ -143,6 +148,8 @@ const migrations = [
   postgresLoginSchema,
   chatTables('postgres'),
   momentTables('postgres'),
+  `ALTER TABLE team_tools DROP CONSTRAINT team_tools_check,
+    ADD COLUMN url text NOT NULL DEFAULT '', ADD CONSTRAINT team_tools_source ${toolSourceCheck}`,
 ]
 
 /** @param {import('./transaction.js').Transaction} tx */
