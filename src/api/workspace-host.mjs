@@ -9,6 +9,7 @@ import { createMailService } from './notifications/mail.mjs'
 import { createMailNotifier } from './notifications/mail-notifier.mjs'
 import { sqliteViews } from './sqlite/shared-views.mjs'
 import { sqliteTools } from './sqlite/team-tools.mjs'
+import { sqliteChat } from './sqlite/chat.mjs'
 import { sqliteAttachments } from './sqlite/sqlite-attachments.mjs'
 import { sqliteStepEvidence } from './sqlite/step-evidence.mjs'
 import { mountRoutes } from './http/workspace-routes.mjs'
@@ -51,9 +52,11 @@ export async function mountWorkspace(app, store, transport, issueNotifications, 
 
   // Own database adapters, authorization, live sessions and streams across route swaps.
   const context = {
+    notifyChat: (...args) => events.chat(...args),
     store: {
       ...store,
       teamTools: store.teamTools ?? sqliteTools(store, accounts),
+      chat: store.chat ?? sqliteChat(store, accounts),
       attachments: store.attachments ?? sqliteAttachments(store),
       stepEvidence: store.stepEvidence ?? sqliteStepEvidence(store),
     },
@@ -70,6 +73,8 @@ export async function mountWorkspace(app, store, transport, issueNotifications, 
   app.use('/team', router)
   const events = await openWorkspaceEvents({
     notify: streams.notify,
+    notifyChat: streams.chat,
+    waitForListen: !transport,
     transport: transport ? {
       version: store.eventTransport.version,
       listen: (...args) => transport.listen(...args),

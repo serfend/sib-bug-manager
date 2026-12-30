@@ -1,3 +1,5 @@
+import { hasAccess } from '../../shared/permissions.mjs'
+
 // Only send invalidations. The sync endpoint authenticates and projects the
 // actual data, including the initial refresh after an EventSource reconnect.
 const sync = 'data: sync\n\n'
@@ -15,8 +17,9 @@ export function createEventStreams(accounts, audience) {
     else if (!res.write(frame)) res.destroy()
   }
 
-  function deliver(frame, before, through) {
+  function deliver(frame, before, through, project, members) {
     if (!clients.size) return
+    const allowed = (actor) => (!project || hasAccess(actor, project)) && (!members || members.has(actor.id))
     if (audience) {
       const group = [...clients]
       const sessions = [...new Set(group.map((res) => res.req.sibSession))]
@@ -25,14 +28,15 @@ export function createEventStreams(accounts, audience) {
           if (!clients.has(res)) continue
           const actor = active.get(res.req.sibSession)
           if (actor?.id !== res.req.sibActor.id) send(res, expired)
-          else if (frame === ping || actor.notify) send(res, frame)
+          else if ((frame === ping || actor.notify) && allowed(actor)) send(res, frame)
         }
       })
     }
     // SQLite's session lookup is synchronous, as is embedded service shutdown.
     for (const res of clients) {
-      const valid = accounts.current(res.req)?.id === res.req.sibActor.id
-      send(res, valid ? frame : expired)
+      const actor = accounts.current(res.req)
+      if (actor?.id !== res.req.sibActor.id) send(res, expired)
+      else if (allowed(actor)) send(res, frame)
     }
   }
 
@@ -65,5 +69,9 @@ export function createEventStreams(accounts, audience) {
     for (const client of clients) client.end()
     clients.clear()
   }
-  return { connect, endStreams, notify: (before, through) => deliver(sync, before, through) }
+  async function chat(project, members, recalled) {
+    const frame = 'event: chat\ndata: ' + JSON.stringify({ project, recalled }) + '\n\n'
+    await deliver(frame, undefined, undefined, project, members && new Set(members))
+  }
+  return { connect, endStreams, chat, notify: (before, through) => deliver(sync, before, through) }
 }

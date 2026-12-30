@@ -4,15 +4,17 @@ import { mountAdminMail } from './mail.mjs'
 import { mountMailPreferences } from './mail-preferences.mjs'
 import { mountSharedViews } from './shared-views.mjs'
 import { mountTeamTools } from './team-tools.mjs'
+import { mountChat } from './chat.mjs'
 import { mountAttachments } from './attachments.mjs'
 import { mountStepEvidence } from './step-evidence.mjs'
 
 // Registration runs synchronously before publishing a new router. Keep storage setup in the host.
-export function mountRoutes(router, { store, accounts, storage, mail, key, sync, broadcast, issueNotifications, reminders, views }) {
+export function mountRoutes(router, { store, accounts, storage, mail, key, sync, broadcast, notifyChat, issueNotifications, reminders, views }) {
   mountAdminMail(router, mail, accounts)
   mountMailPreferences(router, { storage, mail, key })
   mountSharedViews(router, views)
   mountTeamTools(router, store, accounts)
+  mountChat(router, store.chat, notifyChat)
   router.get('/api/sync', async (req, res) => {
     res.json(store.sync
       ? await store.sync(sync, req.query, req.sibSession)

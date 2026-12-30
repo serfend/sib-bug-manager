@@ -82,7 +82,8 @@ async function eventAudience(tx, sessions, before, through) {
   const actors = await tx.all(`SELECT s.digest, ${memberFields}
     FROM members m JOIN sessions s ON m.id=s.member
     WHERE s.digest=ANY($1::text[]) AND s.expires>$2`, [sessions, Date.now()])
-  const active = new Map(actors.map((actor) => [actor.digest, { id: actor.id, notify: true }]))
+  const active = new Map(actors.map(({ digest, id, role, workspace, projects }) =>
+    [digest, { id, role, workspace, projects, notify: true }]))
   if (!active.size || before === undefined) return active
   const changes = await tx.all(
     'SELECT change FROM workspace_changes WHERE revision>$1 AND revision<=$2', [before, through])

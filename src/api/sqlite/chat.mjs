@@ -1,0 +1,27 @@
+// @ts-check
+/** @import { ChatInput } from '../workspace/chat.mjs' */
+import { chatTables, chatTransaction, checkChatAccess } from '../workspace/chat.mjs'
+import { hasAccess } from '../workspace/workspace-rules.mjs'
+
+/** @param {ReturnType<typeof import('../store.mjs').openStore>} store
+ * @param {{current: (req: unknown) => import('../../shared/workspace-types.js').Member|undefined}} accounts */
+export function sqliteChat(store, accounts) {
+  const { db } = store
+  store.transaction(() => db.exec(chatTables('sqlite')))
+  const enabled = db.prepare('SELECT member FROM accounts WHERE disabled=0')
+  /** @param {ChatInput} input @param {unknown} req */
+  return (input, req) => store.transaction(() => {
+    const actor = accounts.current(req)
+    checkChatAccess(actor, input, store.getProjects().some((p) => p.id === input.project))
+    const ids = new Set(enabled.all().map((r) => r.member))
+    const active = store.getMembers().filter((m) => ids.has(m.id) && hasAccess(m, input.project))
+    const operation = chatTransaction(input, active.map((m) => m.id))
+    let step = operation.next()
+    while (!step.done) {
+      const { sql, params } = step.value
+      const named = Object.fromEntries(params.map((value, i) => ['$' + (i + 1), value]))
+      step = operation.next(db.prepare(sql).all(named))
+    }
+    return step.value
+  })
+}

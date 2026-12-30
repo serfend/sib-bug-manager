@@ -15,6 +15,7 @@ import { postgresMail } from './mail.mjs'
 import { postgresLogs } from '../logs/storage.mjs'
 import { postgresSharedViews } from './shared-views.mjs'
 import { postgresTools } from './team-tools.mjs'
+import { postgresChat } from './chat.mjs'
 import { postgresAttachments } from './attachments.mjs'
 import { postgresStepEvidence } from './step-evidence.mjs'
 import { loadIssues, saveChanges } from './issues.mjs'
@@ -197,6 +198,7 @@ export async function openTeamPostgres(url) {
       logs: postgresLogs(db),
       sharedViews: postgresSharedViews(db),
       teamTools: postgresTools(db),
+      chat: postgresChat(db),
       attachments: await postgresAttachments(db),
       stepEvidence: postgresStepEvidence(db),
       eventTransport: eventTransport(db),

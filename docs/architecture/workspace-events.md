@@ -2,6 +2,8 @@
 
 默认 SQLite（包括一体化 Web、Electron 本地模式）继续使用进程内 SSE，无需配置。不要用多进程共享 SQLite 做水平扩容。
 
+[即时沟通](../operations/chat.md) 复用同一 SSE 连接的命名事件 `chat`，使用独立的已读位置和历史分页，不改变下述工作空间同步版本。
+
 ## 启用
 
 1. 按 [PostgreSQL 说明](../operations/postgresql.md) 初始化或离线导入团队库。用服务管理器给独立 API 进程注入**同一库**的 `SIB_TEAM_POSTGRES_URL`，分别设置不同的 `PORT`，运行 `node release/backend/server.cjs`。每个实例除连接池外还需要一条支持会话级 `LISTEN` 的连接；不要用事务池代理这条连接。文件附件必须使用相同的共享存储，默认内置附件不需要。

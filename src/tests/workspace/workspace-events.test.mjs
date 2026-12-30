@@ -20,6 +20,30 @@ test('local transport needs no database or broker and passes no business payload
   assert.deepEqual(events, [[]])
 })
 
+test('chat hints stay separate from workspace sync and only expose the instance to peers', async (t) => {
+  const hints = [], local = [], remote = [], subscriptions = new Set()
+  const transport = {
+    version: () => 1,
+    listen(fn) {
+      subscriptions.add(fn)
+      return () => subscriptions.delete(fn)
+    },
+    publish(hint) {
+      hints.push(hint)
+      for (const receive of subscriptions) receive(hint)
+    },
+  }
+  const buses = await Promise.all([local, remote].map((results) =>
+    openWorkspaceEvents({ transport, notify: assert.fail, notifyChat: (...args) => results.push(args) })))
+  t.after(() => Promise.all(buses.map((bus) => bus.close())))
+  buses[0].chat(17, [23, 41], 151)
+  await flush()
+  assert.match(hints[0], /^chat:[a-f0-9-]{36}$/)
+  assert.equal(hints.length, 1)
+  assert.deepEqual(local, [[17, [23, 41], 151]])
+  assert.deepEqual(remote, [[]])
+})
+
 test('two subscribers: echoes, duplicate and stale hints do not cause extra fanout or publish loops', async (t) => {
   const subscriptions = new Set()
   const payloads = []
@@ -63,6 +87,7 @@ test('two subscribers: echoes, duplicate and stale hints do not cause extra fano
 
 test('reconnect checks the gap after LISTEN, even on initial failure and without a new write', async (t) => {
   let version = 0, calls = 0, disconnect, stopped = 0, notices = 0
+  let chatRefreshes = 0
   const bus = await openWorkspaceEvents({
     retryMs: 10,
     pollMs: 60000,
@@ -76,6 +101,7 @@ test('reconnect checks the gap after LISTEN, even on initial failure and without
       },
     },
     notify: () => notices++,
+    notifyChat: () => { chatRefreshes++ },
   })
   t.after(() => bus.close())
   version++
@@ -84,6 +110,7 @@ test('reconnect checks the gap after LISTEN, even on initial failure and without
   disconnect()
   version += 3
   await until(() => notices === 2)
+  assert.equal(chatRefreshes, 2)
   assert.equal(calls, 3)
   await bus.close()
   disconnect()

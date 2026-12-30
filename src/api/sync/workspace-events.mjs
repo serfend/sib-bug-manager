@@ -5,6 +5,8 @@ import { randomUUID } from 'node:crypto'
 export async function openWorkspaceEvents({
   transport,
   notify,
+  notifyChat,
+  waitForListen = false,
   pollMs = 5000,
   retryMs = 500,
   warn = (message) => console.warn(message),
@@ -13,6 +15,9 @@ export async function openWorkspaceEvents({
   if (!transport) {
     return {
       broadcast() { if (!closed) notify() },
+      chat(...args) {
+        if (!closed) notifyChat?.(...args)?.catch(() => warn('SibTrack: 会话提示发送失败，将由客户端刷新'))
+      },
       close() { closed = true },
     }
   }
@@ -60,10 +65,15 @@ export async function openWorkspaceEvents({
     connecting = (async () => {
       try {
         const stop = await transport.listen((origin) => {
-          if (!lost && origin !== instance) reconcile()
+          if (lost || closed) return
+          if (typeof origin === 'string' && origin.startsWith('chat:')) {
+            if (origin !== 'chat:' + instance) chatHint()
+          } else if (origin !== instance) reconcile()
         }, disconnected)
         if (closed || lost) return await stop()
         unsubscribe = stop
+        // Chat writes deliberately do not move the workspace revision.
+        if (attempt > 0 && notifyChat) chatHint()
         attempt = 0
         // LISTEN must be active *before* checking the gap, including first startup.
         reconcile()
@@ -72,20 +82,38 @@ export async function openWorkspaceEvents({
       }
     })()
   }
+  const publications = new Set()
   connect()
+  // The native PostgreSQL driver bounds connection time. Custom transports
+  // can subscribe later without holding HTTP startup indefinitely.
+  if (waitForListen) await connecting
   const poll = setInterval(reconcile, pollMs)
   poll.unref()
 
-  const publications = new Set()
-  function broadcast() {
-    if (closed) return
-    reconcile()
+  function publish(hint) {
     if (!transport.publish) return
     const job = Promise.resolve()
-      .then(() => transport.publish(instance))
+      .then(() => transport.publish(hint))
       .catch(() => warn('SibTrack: 事件发送失败，将由轮询追平'))
       .finally(() => publications.delete(job))
     publications.add(job)
+  }
+  function broadcast() {
+    if (closed) return
+    reconcile()
+    publish(instance)
+  }
+  function chatHint(...args) {
+    const job = Promise.resolve().then(() => notifyChat?.(...args))
+      .catch(() => warn('SibTrack: 会话提示发送失败，将由客户端刷新'))
+      .finally(() => publications.delete(job))
+    publications.add(job)
+  }
+  function chat(...args) {
+    if (closed) return
+    chatHint(...args)
+    // Never send project, participant or message identifiers over LISTEN/NOTIFY.
+    publish('chat:' + instance)
   }
   let closing
   function close() {
@@ -95,5 +123,5 @@ export async function openWorkspaceEvents({
     clearTimeout(retry)
     return closing = Promise.all([connecting, unsubscribe?.(), checking, ...publications])
   }
-  return { broadcast, close }
+  return { broadcast, chat, close }
 }

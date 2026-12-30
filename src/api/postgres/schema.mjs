@@ -4,6 +4,7 @@ import { mailPreferencesTable } from '../notifications/mail-storage.mjs'
 import { stepEvidenceSchema } from './step-evidence.mjs'
 import { sharedViewsSchema } from './shared-views.mjs'
 import { toolsTable } from '../workspace/team-tools.mjs'
+import { chatTables } from '../workspace/chat.mjs'
 import { postgresLogsSchema } from '../logs/storage.mjs'
 import { postgresLoginSchema } from '../workspace/login-activity.mjs'
 import { collectLegacyModel } from '../workspace/product-models.mjs'
@@ -139,6 +140,7 @@ const migrations = [
   'ALTER TABLE members ADD COLUMN avatar text; ALTER TABLE accounts ADD COLUMN avatar_png bytea;',
   'ALTER TABLE system_logs ADD COLUMN ip text, ADD COLUMN login text;',
   postgresLoginSchema,
+  chatTables('postgres'),
 ]
 
 /** @param {import('./transaction.js').Transaction} tx */

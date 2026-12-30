@@ -21,6 +21,20 @@ function toolSource(sqlite) {
   return table('team_tools', 'id rev title version description filename size publisher updated data', rows, 'id COLLATE "C"')
 }
 
+function chatSources(sqlite) {
+  const exists = sqlite.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='chat_rooms'").get()
+  function source(name, columns, order, pgOrder, start) {
+    const rows = () => exists ? sqlite.prepare('SELECT * FROM ' + name + ' ORDER BY ' + order).iterate() : []
+    return table(name, columns, rows, pgOrder, start)
+  }
+  return [
+    source('chat_rooms', 'project id kind name', 'project,id', 'project,id COLLATE "C"'),
+    source('chat_members', 'project room member seen', 'project,room,member', 'project,room COLLATE "C",member'),
+    source('chat_messages', 'id project room sender client_id created text issue reply recalled filename size type data',
+      'id', 'id', 1),
+  ]
+}
+
 function sources(sqlite) {
   const sql = (name, columns, order = 'issue_id,position', start) =>
     table(name, columns, () => sqlite.prepare('SELECT * FROM ' + name + ' ORDER BY ' + order).iterate(), order, start)
@@ -33,6 +47,7 @@ function sources(sqlite) {
     attachmentSource(sqlite),
     stepEvidenceSource(sqlite),
     toolSource(sqlite),
+    ...chatSources(sqlite),
   ]
 }
 

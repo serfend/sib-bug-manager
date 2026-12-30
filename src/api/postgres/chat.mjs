@@ -1,0 +1,37 @@
+// @ts-check
+/** @import { ChatInput } from '../workspace/chat.mjs' */
+/** @import { Transaction } from './transaction.js' */
+import { chatTransaction, checkChatAccess } from '../workspace/chat.mjs'
+import { roles } from '../../shared/permissions.mjs'
+import { requireSession, teamWriter } from './team.mjs'
+
+/** @param {Awaited<ReturnType<typeof import('./connection.mjs').openPostgres>>} db */
+export function postgresChat(db) {
+  const write = teamWriter(db)
+  /** @param {ChatInput} input @param {{sibSession:string}} req */
+  return (input, req) => {
+    const writing = !['history', 'file', 'list'].includes(input.action)
+    /** @param {Transaction} tx */
+    async function run(tx) {
+      const actor = await requireSession(tx, req.sibSession)
+      checkChatAccess(actor, input, !!await tx.one('SELECT 1 FROM projects WHERE id=$1', [input.project]))
+      // Ensure IDs in a room also follow commit order, including concurrent retries.
+      if (writing && 'room' in input && input.room) {
+        await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [input.project + ':' + input.room])
+      }
+      /** @type {{id:number}[]} */
+      const active = await tx.all(`SELECT m.id FROM members m JOIN accounts a ON a.member=m.id
+        WHERE NOT a.disabled AND (m.workspace OR m.role=$1 OR EXISTS (
+          SELECT 1 FROM member_projects p WHERE p.member=m.id AND p.project=$2)) ORDER BY m.id`,
+      [roles[0], input.project])
+      const operation = chatTransaction(input, active.map((m) => m.id))
+      let step = operation.next()
+      while (!step.done) {
+        const { sql, params } = step.value
+        step = operation.next(await tx.all(sql, params))
+      }
+      return step.value
+    }
+    return writing ? write(run, { changed: false }) : db.read(run)
+  }
+}
