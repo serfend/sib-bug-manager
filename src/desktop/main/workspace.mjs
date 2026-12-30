@@ -9,7 +9,7 @@ export async function connectWorkspace(localDir, channel) {
   const startLocal = () => startService({
     filename: process.env.SIB_DB || join(localDir, 'sib.sqlite'),
     port,
-    frontend: webFrontend(undefined, { storage: join(localDir, 'hot-updates') }),
+    frontend: webFrontend(undefined, { storage: join(localDir, 'hot-updates'), deployment: 'desktop' }),
   })
   // An ephemeral port requests a private service, never an existing workspace.
   if (!remote && port === 0) return startLocal()

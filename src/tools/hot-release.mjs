@@ -2,7 +2,8 @@ import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sig
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
-import { incompatibilities, magic, readWebPackage, validVersion, webFile } from '../api/hot-package.mjs'
+import { buildSync } from 'esbuild'
+import { digest, incompatibilities, magic, readWebPackage, routeDependencies, validVersion, webFile } from '../api/hot-package.mjs'
 
 export const hotPackageName = version => 'SibTrack-HotUpdate-' + version + '.sibhot'
 
@@ -18,7 +19,7 @@ export function reportHotUpgrade(previous, version, output) {
     if (next.version !== version) throw Error()
     const reasons = incompatibilities(next, base, previous)
     if (reasons.length) console.warn(`${label} 无法热更新。${reasons.join(' ')}`)
-    else console.log(`${label} 可热更新，实际应用前仍需在目标服务上检查。`)
+    else console.log(`${label} 可热更新（${next.api === base.api ? '网页' : '网页和业务 API'}），实际应用前仍需在目标服务上检查。`)
   } catch (error) {
     if (error.message.startsWith('签名')) console.warn(`${label} 无法热更新。${error.message}`)
     else console.warn(`${label} 未能验证热更新兼容性，请核对旧版发布清单，或使用完整版本。`)
@@ -47,13 +48,14 @@ function filesIn(dir) {
 }
 
 // Fingerprint non-replaceable code, not the release number or the React bundle.
-function fingerprint(dirs, files, dependencies) {
-  const src = join(import.meta.dirname, '..')
+const src = join(import.meta.dirname, '..')
+function fingerprint(dirs, files, dependencies, replaced = new Set()) {
   const hash = createHash('sha256').update(JSON.stringify(dependencies))
   for (const dir of dirs) {
     for (const name of filesIn(join(src, dir))) files.push(dir + '/' + name)
   }
   for (const name of files) {
+    if (replaced.has(name)) continue
     const bytes = readFileSync(join(src, name))
     hash.update(name + '\0').update(/\.(?:mjs|cjs|ts|js)$/.test(name)
       ? bytes.toString().replaceAll('\r\n', '\n') : bytes).update('\0')
@@ -65,17 +67,28 @@ export function buildHotPackage(stage, version, { dist = 'dist', key = signingKe
   const publicKey = createPublicKey(key).export({ type: 'spki', format: 'pem' })
   const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
   const lock = JSON.parse(readFileSync('package-lock.json', 'utf8')).packages
+  const bundle = buildSync({
+    absWorkingDir: src, entryPoints: ['api/http/workspace-routes.mjs'], platform: 'node', target: 'node22',
+    format: 'cjs', packages: 'external', bundle: true, minify: true, write: false, metafile: true,
+  })
+  const routes = bundle.outputFiles[0].text
+  for (const { path } of Object.values(bundle.metafile.outputs)[0].imports) {
+    if (!routeDependencies.has(path)) throw Error('请核对业务 API 的宿主依赖：' + path)
+  }
+  // Only bundled business handlers are replaceable. Never exclude the entire HTTP tree.
+  const replaced = new Set(Object.keys(bundle.metafile.inputs).filter(name =>
+    name.startsWith('api/http/') && !['api/http/accounts.mjs', 'api/http/event-streams.mjs'].includes(name)))
   const metadata = {
-    format: 1, version,
+    format: 1, version, api: digest(routes),
     server: fingerprint(['api', 'shared', 'deploy/server'], ['web/host.mjs', 'web/packaged.mjs'],
-      [pkg.engines, lock['node_modules/express']?.version, lock['node_modules/pg']?.version]),
+      [pkg.engines, ...['express', 'pg', 'nodemailer'].map(name => lock['node_modules/' + name]?.version)], replaced),
     desktop: fingerprint(['desktop'], [], [pkg.main, pkg.build, lock['node_modules/electron']?.version]),
   }
   const files = filesIn(dist).filter(name => !['config.js', 'version.json'].includes(name)).map(name => {
     if (!webFile(name)) throw Error('请核对不支持热更新的网页文件：' + name)
     return [name, readFileSync(join(dist, name), 'base64')]
   })
-  const payload = gzipSync(JSON.stringify({ ...metadata, files }))
+  const payload = gzipSync(JSON.stringify({ ...metadata, routes, files }))
   const bytes = Buffer.concat([magic, sign(null, payload, key), payload])
   readWebPackage(bytes, publicKey)
   const artifact = hotPackageName(version)

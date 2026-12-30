@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { generateKeyPairSync, sign } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { promisify } from 'node:util'
+import { pathToFileURL } from 'node:url'
 import { gzipSync } from 'node:zlib'
-import { magic, readWebPackage } from '../../api/hot-package.mjs'
+import { digest, magic, readWebPackage } from '../../api/hot-package.mjs'
 import { openUpdates } from '../../api/hot-updates.mjs'
 import { startService } from '../../api/service.mjs'
 import { buildHotPackage } from '../../tools/hot-release.mjs'
@@ -32,7 +33,7 @@ function fixture(t) {
     const payload = gzipSync(JSON.stringify({ ...base, files, version: '1.0.10', ...overrides }))
     return Buffer.concat([magic, sign(null, payload, key), payload])
   }
-  return { dist, storage, base, pack, root }
+  return { dist, storage, base, pack, root, key }
 }
 
 test('signed releases reject bad assets, downgrades, incompatible hosts, stale confirmations and failed writes', t => {
@@ -59,6 +60,91 @@ test('signed releases reject bad assets, downgrades, incompatible hosts, stale c
   writeFileSync(storage, 'not a directory')
   assert.throws(() => host.change({ ...form, token: review.token }, 'member'), /写入/)
   assert.equal(host.status().version, base.version)
+})
+
+test('a signed API revision switches with its web assets, persists, and restores without losing the session', async t => {
+  let service
+  t.after(() => service?.close())
+  const { root, dist, storage, base, pack, key } = fixture(t)
+  const issued = readWebPackage(readFileSync(join(root, 'SibTrack-HotUpdate-1.0.9.sibhot')), base.publicKey)
+  assert.equal(digest(issued.routes), base.api)
+  // Build a second release from a copy with a real source edit, not a forged matching manifest.
+  const results = join(import.meta.dirname, '../.results')
+  mkdirSync(results, { recursive: true })
+  const src = mkdtempSync(join(results, 'api-source-'))
+  t.after(() => rmSync(src, { recursive: true, force: true, maxRetries: 3 }))
+  for (const path of ['api', 'shared', 'desktop', 'deploy/server', 'web/host.mjs', 'web/packaged.mjs', 'tools/hot-release.mjs'])
+    cpSync(join(import.meta.dirname, '../..', path), join(src, path), { recursive: true })
+  const { buildHotPackage: build } = await import(pathToFileURL(join(src, 'tools/hot-release.mjs')).href)
+  const candidate = join(root, 'candidate')
+  cpSync(dist, candidate, { recursive: true })
+  const entry = join(src, 'api/http/workspace-routes.mjs')
+  writeFileSync(entry, readFileSync(entry, 'utf8').replace('  mountAdminMail(router', `
+    router.get('/api/revision', (req, res) => res.json({ actor: req.sibActor.id }))
+    mountAdminMail(router`))
+  writeFileSync(join(candidate, 'index.html'), '<script src="/assets/new.js"></script>')
+  writeFileSync(join(candidate, 'assets/new.js'), '/* updated */')
+  const next = readFileSync(join(root, build(root, '1.0.10', { dist: candidate, key })))
+  const { routes, api, server } = readWebPackage(next, base.publicKey)
+  assert.equal(server, base.server)
+  assert.notEqual(api, base.api)
+  appendFileSync(join(src, 'api/http/accounts.mjs'), '\n// auth changed\n')
+  const cold = readFileSync(join(root, build(root, '1.0.11', { dist: candidate, key })))
+  assert.notEqual(readWebPackage(cold, base.publicKey).server, base.server)
+  const start = () => startService({
+    filename: join(root, 'db'), port: 0, frontend: webFrontend(undefined, { dist, storage }),
+  })
+  service = await start()
+  const auth = {}
+  const call = (path, data, headers = auth) => fetch(service.url + '/team/api/' + path, {
+    method: data ? 'POST' : 'GET',
+    headers: { ...headers, 'content-type': Buffer.isBuffer(data) ? 'application/octet-stream' : 'application/json' },
+    body: Buffer.isBuffer(data) ? data : JSON.stringify(data),
+  })
+  const registration = await call('auth/register', {
+    name: 'Founder', login: 'owner', password: 'Test-only-passphrase', project: 'Demo',
+  })
+  const { member } = await registration.json()
+  auth.cookie = registration.headers.get('set-cookie').split(';')[0]
+  auth['x-sib-actor'] = String(member)
+  const inspect = data => call('admin/updates/inspect', Buffer.isBuffer(data) ? data : pack(data))
+  const apply = form => call('admin/updates/apply', form)
+  const page = async () => (await fetch(service.url + '/team')).text()
+  const endpoint = () => call('revision')
+  assert.equal((await inspect({ routes })).status, 422)
+  assert.equal((await (await inspect({ api })).json()).token, undefined)
+  assert.equal((await (await inspect(cold)).json()).token, undefined)
+  const review = await (await inspect(next)).json()
+  assert.equal(review.apiChanged, true)
+  assert.equal(review.deployment, 'server')
+  assert.ok(review.token && !review.routes)
+  assert.equal((await endpoint()).status, 404)
+  assert.match(await page(), /base\.js/)
+  const result = await apply({ current: base.version, token: review.token })
+  assert.equal(result.status, 200, await result.text())
+  assert.deepEqual(await (await endpoint()).json(), { actor: member })
+  assert.equal((await call('revision', undefined, {})).status, 401)
+  assert.match(await page(), /new\.js/)
+  await service.close()
+  service = await start()
+  assert.deepEqual(await (await endpoint()).json(), { actor: member })
+  assert.equal((await call('workspace')).status, 200)
+  assert.equal((await call('changes', { kind: 'create', project: 1, fields: { title: 'After update' } })).status, 200)
+  const invalid = { version: '1.0.11', routes: 'module.exports = {}', api: digest('module.exports = {}') }
+  const broken = await (await inspect(invalid)).json()
+  assert.equal((await apply({ current: review.target, token: broken.token })).status, 422)
+  assert.equal((await endpoint()).status, 200)
+  assert.deepEqual(readFileSync(join(storage, 'active.sibhot')), next)
+  assert.equal((await apply({ current: review.target, restore: true })).status, 200)
+  assert.equal((await endpoint()).status, 404)
+  assert.match(await page(), /base\.js/)
+  assert.equal((await (await call('workspace')).json()).issues[0].title, 'After update')
+  await service.close()
+  writeFileSync(join(storage, 'active.sibhot'), pack(invalid))
+  service = await start()
+  const status = await (await call('admin/updates')).json()
+  assert.equal(status.version, base.version)
+  assert.match(status.warning, /接口无法加载/)
 })
 
 test('only the founder can switch verified pages; config, loaded chunks and recovery survive switching', async t => {

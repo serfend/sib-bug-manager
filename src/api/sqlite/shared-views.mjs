@@ -1,0 +1,22 @@
+import { checkRevision, checkViewAccess, viewResult, viewsTable } from '../workspace/shared-views.mjs'
+
+export function sqliteViews(store, accounts) {
+  const { db } = store
+  db.exec(viewsTable)
+  const read = db.prepare('SELECT member,rev,payload FROM shared_views WHERE project=? AND member IN (0,?)')
+  const insert = db.prepare('INSERT INTO shared_views(project,member,rev,payload) VALUES (?,?,1,?)')
+  const update = db.prepare('UPDATE shared_views SET rev=rev+1,payload=? WHERE project=? AND member=? AND rev=?')
+  return (input, req) => store.transaction(() => {
+    const actor = accounts.current(req)
+    const project = input.project ? store.getProjects().find((p) => p.id === input.project) : undefined
+    checkViewAccess(actor, input, project)
+    const rows = read.all(input.project, actor.id)
+    const { result, write } = viewResult(rows, input, project, input.view ? store.getMembers() : [])
+    if (write) {
+      const { project, member, rev, payload } = write
+      if (rev === 0) insert.run(project, member, payload)
+      else checkRevision(update.run(payload, project, member, rev).changes === 1)
+    }
+    return result
+  })
+}

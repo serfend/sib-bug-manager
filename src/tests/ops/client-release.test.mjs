@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
+import { stop } from 'esbuild'
 import { releaseClients, selectChannels, serverOrigin } from '../../../app-builder/build.mjs'
 import { prepareJob } from '../../../app-builder/ipa/build.mjs'
 import { connectWorkspace } from '../../desktop/main/workspace.mjs'
@@ -57,13 +59,15 @@ test('all six clients commit one minor version only after the last artifact succ
   const product = 'app-builder/common/product.json'
   const env = ['SIB_DEV_SERVER_URL', 'SIB_PROD_SERVER_URL', 'SIB_HOT_SIGNING_KEY']
   const old = env.map(key => process.env[key])
-  t.after(() => {
+  t.after(async () => {
     process.chdir(previous)
+    // The route bundler's worker inherits the temporary cwd on Windows.
+    await stop()
     env.forEach((key, i) => {
       if (old[i] === undefined) delete process.env[key]
       else process.env[key] = old[i]
     })
-    rmSync(root, { recursive: true, force: true })
+    await rm(root, { recursive: true, force: true, maxRetries: 5 })
   })
   process.chdir(root)
   process.env.SIB_DEV_SERVER_URL = 'https://dev.test'

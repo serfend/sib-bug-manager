@@ -6,10 +6,11 @@ import { openUpdates } from '../api/hot-updates.mjs'
 export function webFrontend(assets, {
   dist = join(import.meta.dirname, '../../dist'),
   storage = join(dist, '../.data/hot-updates'),
+  deployment = 'server',
 } = {}) {
   const router = express.Router()
   if (!assets && storage) {
-    router.updates = openUpdates(dist, storage)
+    router.updates = openUpdates(dist, storage, deployment)
     if (router.updates) router.use(router.updates.serve)
   }
   // Serve the SPA directly: the desktop shell intentionally rejects redirects.

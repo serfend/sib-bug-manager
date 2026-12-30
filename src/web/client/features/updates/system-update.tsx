@@ -221,12 +221,12 @@ export function SystemUpdate({ actor, close }: { actor: number; close: () => voi
         ) : !status && !error ? <span role="status">正在读取版本…</span> : null}
         {available && status && (done ? (
           <div className="update-state success" role="status">
-            <CircleCheck size={21} /><div><strong>网页已切换至 v{status.version}</strong>
+            <CircleCheck size={21} /><div><strong>{review?.apiChanged ? '网页和业务 API ' : '网页'}已切换至 v{status.version}</strong>
               <p>刷新后使用该版本。其他已打开的窗口将收到提醒，不会自动刷新。</p></div>
           </div>
         ) : restore ? (
           <div className="update-state attention">
-            <History size={20} /><div><strong>恢复内置网页？</strong>
+            <History size={20} /><div><strong>{status.apiActive ? '恢复内置网页和业务 API？' : '恢复内置网页？'}</strong>
               <p>此服务上的所有成员将回到 v{status.base}。项目、账号和附件不会回退。</p></div>
           </div>
         ) : (
@@ -250,6 +250,7 @@ export function SystemUpdate({ actor, close }: { actor: number; close: () => voi
                   <strong>{blocked ? '无法热更新，当前版本未变' : '签名和兼容性检查通过'}</strong>
                   {folder && <p>已选最新可用版本：<bdi>{folder.path}</bdi></p>}
                   {blocked ? review.reasons.map(reason => <p key={reason}>{reason}</p>)
+                    : review.apiChanged ? <p>将同时切换网页和业务 API。新请求立即使用新版接口，已打开的网页会提示刷新。</p>
                     : <p>将替换此服务的网页资源，所有成员刷新后生效。数据和本机配置保持不变。</p>}
                   <div className="update-actions">
                     {blocked && supportsFolders && (

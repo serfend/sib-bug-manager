@@ -4,7 +4,7 @@ import express from 'express'
 import { attachmentKindHeader } from '../shared/attachments.mjs'
 import { httpOrigin } from '../shared/http.mjs'
 import { openStore } from './store.mjs'
-import { mountWorkspace } from './http/workspace-routes.mjs'
+import { mountWorkspace } from './workspace-host.mjs'
 import { mailKey } from './notifications/mail-key.mjs'
 
 export async function startService({

@@ -30,7 +30,7 @@ docker compose up -d --no-build --pull never --wait --wait-timeout 90
 node scripts/check.mjs http://127.0.0.1:18080 --signed
 ```
 
-已建队时检查加 `--initialized`。已应用的网页包保存在卷内 `db/hot-updates/`，容器重建时重新验签。SQLite 快照不含热更新包和邮箱密钥，请另行保管。后续只接受版本更高、发布密钥相同且服务端和桌面指纹匹配的网页包。
+已建队时检查加 `--initialized`。已应用的签名包保存在卷内 `db/hot-updates/`，容器重建时重新验签。SQLite 快照不含热更新包和邮箱密钥，请另行保管。只接受版本更高、发布密钥相同且宿主和桌面指纹匹配的更新包。业务 API 可以随网页切换，发布密钥须按服务端代码签名密钥保管。容器完整升级时请重建对应版本镜像，勿直接运行 Windows 安装程序。参见[更新范围与恢复](../../README.md#网页热更新)。
 
 ## 首次部署
 

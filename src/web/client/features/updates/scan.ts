@@ -1,5 +1,11 @@
-export type Status = { enabled: boolean; version: string; base: string; warning?: string }
-export type Review = Status & { target: string; reasons: string[]; token?: string }
+type Deployment = 'server' | 'desktop'
+export type Status = {
+  enabled: boolean; version: string; base: string; warning?: string
+  deployment?: Deployment; apiEnabled?: boolean; apiActive?: boolean
+}
+export type Review = Status & {
+  target: string; reasons: string[]; token?: string; apiChanged?: boolean
+}
 export type Selection = {
   review?: Review
   folder?: { total: number; path?: string; fullTarget?: string; skipped: { path: string; reason: string }[] }

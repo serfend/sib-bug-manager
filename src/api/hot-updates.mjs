@@ -2,7 +2,7 @@ import { createPublicKey, randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { check } from './workspace/workspace-rules.mjs'
-import { incompatibilities, maxUpload, readWebPackage, validVersion } from './hot-package.mjs'
+import { incompatibilities, maxUpload, readWebPackage, validDigest, validVersion } from './hot-package.mjs'
 
 // This lives in the host, not in the replaceable bundle. It survives a broken JS entry point.
 const recovery = `<div style="font:15px/1.7 system-ui;color:#34445e;text-align:center;margin:20vh auto;padding:24px">
@@ -10,20 +10,22 @@ const recovery = `<div style="font:15px/1.7 system-ui;color:#34445e;text-align:c
   如果页面一直没有响应，<a style="color:#2456cd" href="/team?recovery=1">使用内置版本打开</a>。
 </div>`
 
-export function openUpdates(dist, storage) {
+export function openUpdates(dist, storage, deployment = 'server') {
   let base, html
   try {
     base = JSON.parse(readFileSync(join(dist, 'version.json'), 'utf8'))
     if (base.format !== 1 || !validVersion(base.version) || createPublicKey(base.publicKey).asymmetricKeyType !== 'ed25519' ||
-        ![base.desktop, base.server].every(value => /^[0-9a-f]{64}$/.test(value))) return
+        ![base.desktop, base.server].every(validDigest) || (base.api !== undefined && !validDigest(base.api))) return
     html = readFileSync(join(dist, 'index.html'), 'utf8')
   } catch {
     return // Development builds and legacy releases have no pinned publisher.
   }
   const file = join(storage, 'active.sibhot')
-  let active, previous, pending, warning
+  let active, previous, pending, warning, prepareRoutes
   const version = () => active?.version ?? base.version
-  const status = () => ({ enabled: true, version: version(), base: base.version, warning })
+  const api = () => active?.api ?? base.api
+  const status = () => ({ enabled: true, version: version(), base: base.version, warning,
+    deployment, apiEnabled: !!base.api && !!prepareRoutes, apiActive: api() !== base.api })
   try {
     const info = statSync(file, { throwIfNoEntry: false })
     if (info) {
@@ -36,6 +38,18 @@ export function openUpdates(dist, storage) {
     warning = '上次的热更新无法通过校验，已恢复内置页面。请重新检查更新包。'
   }
 
+  function bindRoutes(prepare) {
+    prepareRoutes = prepare
+    if (active && active.api !== base.api) {
+      try {
+        active.router = prepareRoutes(active.routes)
+      } catch {
+        active = undefined
+        warning = '上次更新的业务接口无法加载，已恢复内置网页和接口。'
+      }
+    }
+  }
+
   function inspect(bytes, session) {
     let next
     try {
@@ -45,9 +59,11 @@ export function openUpdates(dist, storage) {
         ? error.message : '更新包损坏或格式不兼容，请重新获取完整的热更新包。', 422)
     }
     const reasons = incompatibilities(next, base, version())
+    if (!reasons.length && next.api !== base.api && !prepareRoutes)
+      reasons.push('此服务不支持业务接口热更新，请使用完整发布包。')
     const token = reasons.length ? undefined : randomUUID()
     pending = token && { token, session, next, bytes, expires: Date.now() + 600000 }
-    return { ...status(), target: next.version, reasons, token }
+    return { ...status(), target: next.version, reasons, token, apiChanged: next.api !== api() }
   }
 
   function change({ token, current, restore }, session) {
@@ -55,6 +71,15 @@ export function openUpdates(dist, storage) {
     if (restore === true) check(active, '当前已是内置版本。', 409)
     else check(pending && pending.token === token && pending.session === session && pending.expires > Date.now(),
       '检查结果已失效，请重新选择更新包。', 409)
+    const next = restore === true ? undefined : pending.next
+    if (next && next.api !== base.api) {
+      try {
+        next.router = next.api === api() ? active.router : prepareRoutes(next.routes)
+      } catch {
+        pending = undefined
+        check(false, '业务接口加载失败，网页和接口均未切换。请使用完整发布包。', 422)
+      }
+    }
     // A single rename commits the exact verified bytes. Never overwrite installed assets.
     const temp = file + '.' + randomUUID()
     try {
@@ -68,8 +93,8 @@ export function openUpdates(dist, storage) {
       try { rmSync(temp, { force: true }) } catch { /* an orphan is never loaded */ }
       check(false, '未能写入更新目录。请检查可用空间和写入权限，当前版本未变。', 503)
     }
-    previous = active
-    active = restore === true ? undefined : pending.next
+    previous = active?.files
+    active = next
     pending = warning = undefined
     return status()
   }
@@ -77,7 +102,9 @@ export function openUpdates(dist, storage) {
   function serve(req, res, next) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next()
     if (req.path === '/version.json')
-      return res.set('Cache-Control', 'no-store').json({ version: version(), baseVersion: base.version, desktop: base.desktop })
+      return res.set('Cache-Control', 'no-store').json({
+        version: version(), baseVersion: base.version, desktop: base.desktop, api: api(),
+      })
     if (['/', '/team', '/team/', '/index.html'].includes(req.path)) {
       const useHot = active && req.query.recovery !== '1'
       const source = useHot ? active.files.get('/index.html').toString('utf8')
@@ -87,9 +114,9 @@ export function openUpdates(dist, storage) {
       return res.set('Cache-Control', 'no-store').type('html').send(source.replace('</head>', meta + '</head>'))
     }
     // Keep the previous hashed chunks available to windows opened before the switch.
-    const body = active?.files.get(req.path) ?? (req.path.startsWith('/assets/') && previous?.files.get(req.path))
+    const body = active?.files.get(req.path) ?? (req.path.startsWith('/assets/') && previous?.get(req.path))
     if (!body) return next()
     res.set('Cache-Control', 'no-cache').type(extname(req.path)).send(body)
   }
-  return { status, inspect, change, serve }
+  return { status, inspect, change, serve, bindRoutes, routes: () => active?.router }
 }
