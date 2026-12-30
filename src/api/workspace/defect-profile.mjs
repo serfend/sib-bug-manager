@@ -4,6 +4,7 @@ import {
   dateError, defectKeys, defectLimit, defectOptionsFor, gsxError, gsxFields, isDateField, validDate,
 } from '../../shared/defect-fields.mjs'
 import { environmentsFor } from '../../shared/workspace.mjs'
+import { validTransferDepartment } from '../../shared/transfer-presets.mjs'
 
 /**
  * @param {DefectKey | 'department' | 'affiliation'} field
@@ -25,6 +26,8 @@ export function validDefectText(field, value, profile) {
 /** @param {Issue} issue @param {Issue['defectProfile']} profile */
 export function validStoredProfile(issue, profile) {
   if (issue.defectProfile !== profile) return false
+  if (issue.transferDepartment !== undefined &&
+      (profile || !issue.owner || !validTransferDepartment(issue.transferDepartment))) return false
   if (profile === undefined) return !Object.keys(gsxFields).some((key) => Object.hasOwn(issue, key))
   if (profile !== 'gsx' || gsxError(issue) || issue.title.length > 255 || issue.description.length > 5000 ||
       !Number.isInteger(issue.environment) || !environmentsFor(profile)[issue.environment]) return false

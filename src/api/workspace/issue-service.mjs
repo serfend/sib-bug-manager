@@ -9,6 +9,7 @@ import { versionsFor } from '../../shared/project-versions.mjs'
 import { canSelectModel, productModelError, productModelText } from '../../shared/product-model.mjs'
 import { canAssignOwners, canIssue, canWriteIssues, issueActions, issueFieldAction } from '../../shared/permissions.mjs'
 import { ownerIds, sameOwners, validOwnerIds } from '../../shared/issue-owners.mjs'
+import { validTransferDepartment } from '../../shared/transfer-presets.mjs'
 import { mentions } from '../../shared/mentions.mjs'
 import {
   isTraceKey, productionChoice, productionError, productionSummary, sameProduction, traceError, traceLabels,
@@ -38,6 +39,7 @@ const labels = {
   sampleChange: '样品变更与验证',
   owner: '负责人',
   owners: '负责人',
+  transferDepartment: '转接部门',
   state: '状态',
   priority: '优先级',
   module: '模块',
@@ -102,6 +104,10 @@ function applyFields(issue, fields, members, actor, repository, creating = false
       const initial = creating && (action === 'edit' || (field === 'priority' && value === original.priority) ||
         (field === 'tags' && Array.isArray(value) && !value.length))
       check(initial || canIssue(actor, action, original), '当前无权' + issueActions[action][0], 403)
+    }
+    if (field === 'transferDepartment') {
+      check(!gsx && (value === '' || validTransferDepartment(value)), '转接部门无效')
+      continue // Applied with the final owner list, regardless of patch key order.
     }
     if (field === 'owner' || field === 'owners') {
       // New clients may send both representations. Validate and apply them as one change.
@@ -243,6 +249,19 @@ function applyFields(issue, fields, members, actor, repository, creating = false
     issue.owner = actor.id
     changes.push('领取了缺陷')
   }
+  if (!gsx) {
+    const reassigned = !sameOwners(ownerIds(original), ownerIds(issue))
+    const previous = original.transferDepartment ?? ''
+    const department = fields.transferDepartment ?? (reassigned ? '' : previous)
+    if (department !== previous) {
+      if (department) {
+        check(issue.owner, '转接部门需要接收人')
+        if (!reassigned) ownerNames(ownerIds(issue), members, issue.project)
+        issue.transferDepartment = department
+      } else delete issue.transferDepartment
+      changes.push(department ? '转接到 ' + department.replaceAll('，', ',') : '清空了转接部门')
+    }
+  }
   if (gsx) {
     const missing = gsxError(issue)
     check(!missing, missing)
@@ -283,6 +302,7 @@ function createIssue(repository, { project, fields }, { user, members, time, eve
     history: [{ user: user.id, time, action: '创建了缺陷' }],
   }
   const { linkAction } = applyFields(issue, fields, members, user, repository, true)
+  if (issue.transferDepartment) issue.history[0].action += '，转接到 ' + issue.transferDepartment.replaceAll('，', ',')
   if (linkAction) issue.history[0].action += '，' + linkAction
   if (issue.sampleChange) issue.history[0].action += '，' + sampleChangeAction(undefined, issue.sampleChange)
   const owners = ownerIds(issue)

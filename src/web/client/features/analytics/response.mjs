@@ -32,7 +32,8 @@ export function responseRows(issues, departments, now) {
     const last = history.at(-1)
     const completion = state === acceptanceState && last?.to === acceptanceState ? last.time - created : null
     // Count each issue once, using the first mapped owner in assignment order.
-    const department = issue.department?.trim() || ownerIds(issue).map((id) => departments[id]).find(Boolean) || ''
+    const department = issue.department?.trim() || issue.transferDepartment ||
+      ownerIds(issue).map((id) => departments[id]).find(Boolean) || ''
     rows.push({ issue, department, response, completion, wait: pending ? now - created : null,
       band: response === null ? -1 : bands.findIndex(({ max }) => response <= max) })
   }

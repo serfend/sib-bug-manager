@@ -38,7 +38,8 @@ export function readableDraft({ draft, pending, selected, link, evidence }) {
   return typeof draft?.title === 'string' && typeof draft.description === 'string' &&
     [draft.owner, draft.priority, draft.module, draft.version, draft.environment].every(Number.isSafeInteger) &&
     (draft.owners === undefined || (validOwnerIds(draft.owners) && draft.owners[0] === draft.owner)) &&
-    [draft.productModel, draft.department, draft.affiliation, ...[...defectKeys, ...traceKeys].map((key) => draft[key])]
+    [draft.productModel, draft.department, draft.transferDepartment, draft.affiliation,
+      ...[...defectKeys, ...traceKeys].map((key) => draft[key])]
       .every((value) => value === undefined || typeof value === 'string') &&
     (!draft.production || !productionError(draft.production)) &&
     Array.isArray(draft.tags) && draft.tags.every(Number.isSafeInteger) &&

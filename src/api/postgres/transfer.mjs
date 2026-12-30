@@ -3,6 +3,7 @@ import { isAdmin } from '../../shared/permissions.mjs'
 import { validTagCatalog } from '../../shared/issue-tags.mjs'
 import { validSourceFields } from '../../shared/defect-sources.mjs'
 import { validFavorites } from '../../shared/menu-favorites.mjs'
+import { transferError } from '../../shared/transfer-presets.mjs'
 import { faultCatalogError } from '../../shared/fault-catalog.mjs'
 import { productModelError, productModelsFor } from '../../shared/product-model.mjs'
 import { storedProfileError } from '../workspace/product-models.mjs'
@@ -180,6 +181,8 @@ function viewSource(sqlite, projects, members) {
       (data.favorites === undefined || validFavorites(data.favorites))
     const project = projects.get(row.project)
     if (!project || !Array.isArray(data.views) || data.views.length > 50) return false
+    if (data.transfers !== undefined && (!row.member || transferError(data.transfers, project) ||
+        data.transfers.some(item => item.id > row.rev))) return false
     const seen = new Set()
     for (const entry of data.views) {
       if (!entry.id || typeof entry.id !== 'string' || seen.has(entry.id) ||

@@ -6,8 +6,8 @@ import {
 import { ArrowRight, AtSign, BellRing, ChevronLeft, ChevronRight, Link, MessagesSquare, Pencil, RotateCcw, Send, Star } from 'lucide-react'
 import { sourceKey, sourceTypes } from '../../../../shared/defect-sources.mjs'
 import { productModelText } from '../../../../shared/product-model.mjs'
-import { ownerFields } from '../../../../shared/issue-owners.mjs'
 import { canChat, canEditIssueForm, canIssue, canWriteIssues, issueFieldAction } from '../../../../shared/permissions.mjs'
+import { assignmentFields } from '../../../../shared/transfer-presets.mjs'
 import { OwnerPicker } from '../../ui/owner-picker'
 import { relative, stamp } from '../../core/time'
 import { targets, useApp, type Issue, type Review } from '../../core/workspace'
@@ -262,12 +262,13 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
       <PlanArchive issue={i} draft={plan} setDraft={setPlan} background={status} canEdit={canIssue(user, 'archivePlan', i)}
         attachments={attachments} />
       <div className="properties">
+        {i.transferDepartment && <div className="owner-department">转接部门<span>{i.transferDepartment}</span></div>}
         {(['priority', 'owner', 'module', 'version', 'environment'] as const).map((k) => (
           <div key={k}>
             {fields[k]}
             {k === 'owner' ? (
-              <OwnerPicker issue={i} onChange={(ids) =>
-                change({ kind: 'edit', targets: targets([i]), fields: ownerFields(ids) }, '已更新负责人')} />
+              <OwnerPicker issue={i} onChange={(ids, team) =>
+                change({ kind: 'edit', targets: targets([i]), fields: assignmentFields(ids, project, team) }, '已更新负责人')} />
             ) : (
               <Picker field={k} value={i[k]} className="quick"
                 readOnly={!canIssue(user, issueFieldAction(k), i)}

@@ -110,6 +110,30 @@ async function exercise(teamPostgresUrl) {
     const race = await Promise.all([admin.save(create, [200, 409]), admin.save(create, [200, 409])])
     assert.equal(race.filter((r) => r.personal?.rev === 1).length, 1)
     assert.equal(race.filter((r) => r.code === 'VIEWS_CHANGED').length, 1)
+    const fields = { name: '支付缺陷', department: '研发', recipients: [owner], match: { module: 2 }, enabled: true }
+    const transfer = { action: 'transfer', operation: 'save', rev: 1, fields }
+    await person.save({ ...transfer, rev: 3 }, 403)
+    await admin.save({ ...transfer, scope: 'team', rev: 5 }, 400)
+    await admin.save({ ...transfer, fields: { ...fields, recipients: [member] } }, 400)
+    await admin.call('admin/departments', { actor: owner, action: 'create', rev: 0, name: '研发', managerId: owner })
+    assert.deepEqual((await admin.call('shared-views?project=1&departments=1')).departments,
+      [{ name: '研发', managerId: owner }])
+    const saved = (await admin.save(transfer)).personal
+    assert.deepEqual(saved.transfers, [{ ...fields, id: 2 }])
+    assert.equal(saved.views.length, 1)
+    assert.deepEqual(await admin.call('shared-views?project=1&transfers=1'),
+      { actor: owner, project: 1, personal: { rev: 2, transfers: saved.transfers } })
+    await admin.save(transfer, 409)
+    assert.equal((await person.get()).personal.transfers, undefined)
+    assert.equal((await admin.get(2)).personal.transfers, undefined)
+    const changed = await admin.save({ action: 'rename', id: saved.views[0].id, name: '新视图', rev: 2 })
+    assert.deepEqual(changed.personal.transfers, saved.transfers)
+    await admin.save({ ...transfer, rev: 3, fields: { ...fields, name: '备用', match: {} } })
+    const moved = await admin.save({ action: 'transfer', operation: 'move', id: 4, direction: -1, rev: 4 })
+    assert.deepEqual(moved.personal.transfers.map(item => item.id), [4, 2])
+    await admin.save({ action: 'transfer', operation: 'toggle', id: 2, rev: 5 })
+    await admin.save({ action: 'transfer', operation: 'remove', id: 4, rev: 6 })
+    assert.deepEqual((await admin.get()).personal.transfers, [{ ...fields, id: 2, enabled: false }])
     await admin.call('admin/member', { id: member, role: '观察员', projects: [2] })
     await person.get(1, 403)
     await person.save({ action: 'remove', id: mine.id, rev: 3 }, 403)

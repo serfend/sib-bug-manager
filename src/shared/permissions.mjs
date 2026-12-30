@@ -169,7 +169,7 @@ export const samePermissions = (a, b) => permissionKeys.every((key) => a?.[key] 
 /** @param {string} field @returns {IssueAction} */
 export function issueFieldAction(field) {
   switch (field) {
-    case 'owner': case 'owners': return 'assign'
+    case 'owner': case 'owners': case 'transferDepartment': return 'assign'
     case 'testLink': case 'testLinks': return 'linkTests'
     case 'priority': case 'tags': case 'sampleChange': return field
     default: return 'edit'

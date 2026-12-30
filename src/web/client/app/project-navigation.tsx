@@ -2,8 +2,8 @@ import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Ban, Bookmark, ChevronRight, LockKeyhole, Star, type LucideIcon } from 'lucide-react'
 import { adminMenus, menuGroups, menuTitle } from '../../../shared/menu-catalog.mjs'
 import type { MenuEntry } from '../../../shared/workspace-types'
-import { canChange, canWriteBaselines, canWriteIssues, canWriteTests, isAdmin, isFounder } from '../../../shared/permissions.mjs'
-import { baselinePage, chatPage, libraryPage, momentsPage, myWork, pages, projectManagement, sourcePages } from '../core/navigation'
+import { canChange, canWriteBaselines, canWriteIssues, canWriteTests, isAdmin, isFounder, issueScope } from '../../../shared/permissions.mjs'
+import { baselinePage, chatPage, libraryPage, momentsPage, myWork, pages, projectManagement, sourcePages, transferPage } from '../core/navigation'
 import { useApp } from '../core/workspace'
 import { libraryScopes } from '../features/issues/library-scope'
 import { useViewShortcuts } from '../features/issues/view-controls'
@@ -43,6 +43,7 @@ export function SidebarNavigation({ section, navigate, showDialog, favorites, to
   const readOnly: Record<string, boolean> = {
     [sourcePages.design]: sourcesLocked, [sourcePages.complaint]: sourcesLocked,
     [pages[1]]: !canWriteIssues(user, project.id), [pages[4]]: !admin,
+    [transferPage]: issueScope(user, 'assign', project.id) === 'none',
     [pages[5]]: !testWrite, [baselinePage]: !canWriteBaselines(user, project.id),
     [libraryPage]: ![...libraries.values()].some(s => s.access === 'maintain'),
   }

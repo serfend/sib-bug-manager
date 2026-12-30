@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ChevronRight, ClipboardList, Eraser, Link2, RotateCcw } from 'lucide-react'
+import { ChevronRight, ClipboardList, Eraser, Link2, RotateCcw, Zap } from 'lucide-react'
 import { sameSampleChange } from '../../../../shared/sample-change.mjs'
 import {
   isTraceKey, productionSummary, sameProduction, traceError, traceKeys, traceLabels,
@@ -28,6 +28,8 @@ import {
   canCreateIssue, canEditIssueForm, canIssue, canManageProductModels, canWriteIssues, issueFieldAction,
 } from '../../../../shared/permissions.mjs'
 import { ownerFields, ownerIds, sameOwners } from '../../../../shared/issue-owners.mjs'
+import { assignmentFields, matchTransfer } from '../../../../shared/transfer-presets.mjs'
+import { useTransfers } from './use-transfers'
 import { stamp } from '../../core/time'
 import { targets, useApp, type Draft, type Issue } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
@@ -55,7 +57,7 @@ const defaults: Draft = {
   tags: [],
   sampleChange: undefined,
 }
-type DraftKey = Exclude<keyof Draft, 'testLink' | 'owners'>
+type DraftKey = Exclude<keyof Draft, 'testLink' | 'owners' | 'transferDepartment'>
 const draftKeys: DraftKey[] = [...Object.keys(defaults) as DraftKey[], ...defectKeys,
   ...traceKeys, 'production',
   ...Object.keys(gsxFields) as (keyof typeof gsxFields)[], 'testLinks']
@@ -65,6 +67,7 @@ function initialDraft(defaultId: number, existing?: Issue, link?: TestLink): Dra
   const { title, description, owner, priority, module, version, productModel, environment, tags } = existing
   return {
     title, description, owner, owners: existing.owners, priority, module, version, environment, tags,
+    transferDepartment: existing.transferDepartment,
     ...Object.fromEntries(defectKeys.map((k) => [k, existing[k]])),
     ...(existing.defectProfile === 'gsx' && {
       tester: existing.tester, department: existing.department, affiliation: existing.affiliation,
@@ -78,7 +81,9 @@ function initialDraft(defaultId: number, existing?: Issue, link?: TestLink): Dra
 
 function changedKeys(draft: Draft, base: Draft) {
   return draftKeys.filter((key) => {
-    if (key === 'owner') return !sameOwners(ownerIds(draft), ownerIds(base))
+    // The standard form merges a receiving department and its owners as one assignment.
+    if (key === 'owner') return !sameOwners(ownerIds(draft), ownerIds(base)) ||
+      (draft.transferDepartment ?? '') !== (base.transferDepartment ?? '')
     if (isTraceKey(key)) return (draft[key] ?? '').trim() !== (base[key] ?? '').trim()
     if (key === 'production') return !sameProduction(draft[key], base[key])
     if (key === 'testLinks') return !sameTestLinks(draft, base)
@@ -95,7 +100,7 @@ function changedKeys(draft: Draft, base: Draft) {
 }
 
 function summary(key: DraftKey, draft: Draft, plans: TestPlan[], tags: ReturnType<typeof tagsFor>) {
-  if (key === 'owner') return <IssueOwners issue={draft} full />
+  if (key === 'owner') return <>{draft.transferDepartment}<IssueOwners issue={draft} full /></>
   if (key === 'testLinks') return testLinksOf(draft).map((link) => testCaption(plans, link)).join('\n') || '未关联'
   if (key === 'tester') return draft.tester ? <Person id={draft.tester} source="directory" /> : '未选择'
   if (key === 'department' || key === 'affiliation') return draft[key]?.trim() || '无'
@@ -135,7 +140,7 @@ function Reconcile({
       .filter((k) => !conflicts.includes(k) || choices[k] === 'theirs')
       .map((k) => [k, k === 'testLinks' ? testLinksOf(latest) : latest[k]])
     merge({ ...draft, ...Object.fromEntries(updates),
-      ...(updates.some(([key]) => key === 'owner') && { owners: latest.owners }) })
+      ...(updates.some(([key]) => key === 'owner') && { owners: latest.owners, transferDepartment: latest.transferDepartment }) })
   }
   return (
     <div className="warning">
@@ -215,7 +220,25 @@ export function Editor({
   const [copyProblem, setCopyProblem] = useState('')
   const [created, setCreated] = useState<number>()
   const [base, rebase] = useState(existing)
-  const draft = storedDraft
+  const [manual, setManual] = useState(false)
+  const canAuto = !existing && editable && !projectChanged && allowed('owner')
+  const transfers = useTransfers(canAuto)
+  const automatic = canAuto && !manual ? matchTransfer(transfers.items, transfers.contacts, storedDraft) : undefined
+  // Derived assignments never leak back into the source draft when a condition stops matching.
+  const draft = automatic ? { ...storedDraft, ...assignmentFields(automatic.recipients, project, automatic.department) } : storedDraft
+  function patchDraft(patch: Partial<Draft>) {
+    if (Object.hasOwn(patch, 'department')) {
+      setManual(true)
+      set({ ...draft, ...patch })
+    } else set({ ...storedDraft, ...patch })
+  }
+  function assign(ids: number[], department?: string) {
+    if (saving) return
+    const keepTeam = department === undefined && sameOwners(ownerIds(draft), ids)
+    setManual(true)
+    set({ ...storedDraft, transferDepartment: keepTeam ? draft.transferDepartment : undefined,
+      ...assignmentFields(ids, project, department) })
+  }
   const conflict = base && latest && latest.rev !== base.rev
   const query = useMemo(() => titleProfile(draft.title), [draft.title])
   const suggest = !existing && !projectChanged && editable && created === undefined && !!query
@@ -226,6 +249,7 @@ export function Editor({
   const content = { draft, pending: queue.pending, selected: selectedFiles, link: origin.link, evidence }
   const drafts = useIssueDrafts(!existing && editable && !projectChanged && created === undefined, content, (next) => {
     setOrigin({ ...origin, link: next.link, evidence: next.evidence })
+    setManual(true)
     set(next.draft)
     queue.setPending(next.pending)
     selectFiles(next.selected)
@@ -274,6 +298,7 @@ export function Editor({
   const versionUnavailable = draft.version !== base?.version &&
     (!versions.items[draft.version] || versions.items[draft.version].archived)
   const submitDisabled = !draft.title.trim() || !!requiredError || !!modelError || ownerUnavailable || versionUnavailable ||
+    (canAuto && !manual && !transfers.data && !transfers.problem) ||
     sampleContentMissing(draft.sampleChange) ||
     !!unavailable.length ||
     traceKeys.some((key) => traceError(key, draft[key] ?? '')) ||
@@ -314,6 +339,7 @@ export function Editor({
         productModel: model,
       }
       if (!base && !fields.productModel) delete fields.productModel
+      if (!base && !fields.transferDepartment) delete fields.transferDepartment
       if (!base && !changed.includes('sampleChange')) delete fields.sampleChange
       if (!base && !fields.testLinks?.length) delete fields.testLinks
       for (const key of traceKeys) {
@@ -331,6 +357,8 @@ export function Editor({
                 fields: {
                   ...Object.fromEntries(changed.map((key) => [key, fields[key]])),
                   ...(changed.includes('owner') && fields.owners && { owners: fields.owners }),
+                  ...(changed.includes('owner') && (fields.transferDepartment || base.transferDepartment) &&
+                    { transferDepartment: fields.transferDepartment ?? '' }),
                 },
               }
             : { kind: 'create', fields: source ? { ...fields,
@@ -355,6 +383,7 @@ export function Editor({
         setCreated(undefined)
         setOrigin({ ...origin, link: nextLink, evidence: undefined, defaultId: versions.defaultId })
         set(initialDraft(versions.defaultId, undefined, nextLink))
+        setManual(false)
         advance((n) => n + 1)
         return
       }
@@ -455,7 +484,10 @@ export function Editor({
         <button className="link" disabled={saving} onClick={() => {
           const original = initialDraft(origin.defaultId, base)
           const restored = Object.fromEntries(denied.map((key) => [key, original[key]]))
-          if (denied.includes('owner')) restored.owners = original.owners
+            if (denied.includes('owner')) {
+              restored.owners = original.owners
+              restored.transferDepartment = original.transferDepartment
+            }
           set({ ...draft, ...restored })
         }}>还原受限字段</button>
       </div>}
@@ -481,7 +513,7 @@ export function Editor({
             {evidence.legacy && <span>旧版摘要</span>}
             {prefill && (!detached || prefill.clear) && (
               <button type="button" className="link" disabled={saving}
-                onClick={() => set({ ...draft, ...prefill.patch })}>
+                onClick={() => patchDraft(prefill.patch)}>
                 {prefill.clear ? <><Eraser size={15} />清除预填</> : <><RotateCcw size={15} />恢复预填</>}
               </button>
             )}
@@ -492,7 +524,7 @@ export function Editor({
             <div className="run-evidence-detached">
               预填来源未关联
               <button type="button" className="link" disabled={saving || links.length >= maxTestLinks}
-                onClick={() => set({ ...draft, testLinks: [evidence.link, ...links] })}>
+                onClick={() => patchDraft({ testLinks: [evidence.link, ...links] })}>
                 <Link2 size={15} />恢复关联
               </button>
             </div>
@@ -515,7 +547,7 @@ export function Editor({
               maxLength={gsx ? 255 : 120}
               placeholder="简要描述遇到的问题"
               value={draft.title}
-              onChange={(e) => set({ ...draft, title: e.target.value })}
+              onChange={(e) => patchDraft({ title: e.target.value })}
             />
           </label>
           {matches.length > 0 && (
@@ -538,14 +570,14 @@ export function Editor({
               disabled={contentDisabled}
               value={draft.description}
               maxLength={5000}
-              onChange={(e) => set({ ...draft, description: e.target.value })}
+              onChange={(e) => patchDraft({ description: e.target.value })}
               placeholder={'复现步骤\n实际结果\n预期结果'}
             />
           </label>
           {evidence && <DefectLongField name="steps" value={draft} disabled={saving}
-            patch={(next) => set({ ...draft, ...next })} />}
+            patch={patchDraft} />}
           <TagField tags={tags} value={draft.tags} original={base?.tags} unavailable={unavailable} disabled={saving || !allowed('tags')}
-            onChange={(tags) => set({ ...draft, tags })} />
+            onChange={(tags) => patchDraft({ tags })} />
           {!existing && (queue.editable || !!queue.pending.length) &&
             <AttachmentPicker measurements queue={queue} disabled={saving} stored={selectedFiles} />}
         </div>
@@ -559,12 +591,23 @@ export function Editor({
               <div className="field" key={k}>
                 {fields[k]}{gsx && (k === 'owner' || k === 'priority') && <em aria-hidden="true"> *</em>}
                 {k === 'owner' ? (
-                  <OwnerPicker draft={draft} issue={latest ?? base}
-                    onChange={(ids) => !saving && set({ ...draft, ...ownerFields(ids) })} />
+                  <OwnerPicker draft={draft} issue={latest ?? base} onChange={assign} />
                 ) : (
                   <Picker field={k} value={draft[k]} readOnly={!allowed(k)}
-                    onChange={(v) => !saving && set({ ...draft, [k]: v })} />
+                    onChange={(v) => !saving && patchDraft({ [k]: v })} />
                 )}
+                {k === 'owner' && automatic && <small className="owner-routing" role="status">
+                  <Zap size={13} />自动指定：{automatic.name}{automatic.department && ' · ' + automatic.department}
+                </small>}
+                {k === 'owner' && !automatic && draft.transferDepartment &&
+                  <small className="owner-routing">转接部门：{draft.transferDepartment}</small>}
+                {k === 'owner' && canAuto && manual && transfers.items.some(i => i.enabled && i.match) &&
+                  <small className="owner-routing"><button type="button" className="link" onClick={() => {
+                    set({ ...storedDraft, ...ownerFields([]), transferDepartment: undefined, department: undefined })
+                    setManual(false)
+                  }}><RotateCcw size={12} />恢复自动指定</button></small>}
+                {k === 'owner' && canAuto && !manual && transfers.problem &&
+                  <small className="owner-routing">预设加载失败<button type="button" className="link" onClick={transfers.retry}>重试</button></small>}
                 {k === 'owner' && ownerUnavailable &&
                   <small className="owner-error" role="alert">负责人已无项目协作权限，请重新选择</small>}
                 {k === 'version' && versionUnavailable &&
@@ -575,17 +618,17 @@ export function Editor({
               value={draft.productModel ?? ''}
               error={modelError}
               manage={canManageProductModels(user) ? () => manageModels(true) : undefined}
-              onChange={(productModel) => set({ ...draft, productModel })}
+              onChange={(productModel) => patchDraft({ productModel })}
             />}
           </fieldset>
-          <ProductTraceFields value={draft} disabled={contentDisabled} patch={(next) => set({ ...draft, ...next })} />
+          <ProductTraceFields value={draft} disabled={contentDisabled} patch={patchDraft} />
           <DefectEditor value={draft} disabled={contentDisabled} linksDisabled={saving || !allowed('testLinks')}
             linkError={linkError} inlineSteps={!!evidence}
-            patch={(next) => set({ ...draft, ...next })} />
+            patch={patchDraft} />
           <SampleChangeFields
             value={draft.sampleChange}
             disabled={saving || !allowed('sampleChange')}
-            onChange={(sampleChange) => set({ ...draft, sampleChange })}
+            onChange={(sampleChange) => patchDraft({ sampleChange })}
           />
         </div>
       </div>
@@ -595,6 +638,6 @@ export function Editor({
     <div hidden={showModels}>{editor}</div>
     {showModels && <ProductModelManagement fromIssue background={guard} current={model}
       close={() => manageModels(false)}
-      select={(productModel) => { set({ ...draft, productModel }); manageModels(false) }} />}
+      select={(productModel) => { patchDraft({ productModel }); manageModels(false) }} />}
   </>
 }

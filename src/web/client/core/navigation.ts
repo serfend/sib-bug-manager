@@ -56,6 +56,7 @@ export const baselinePage = '基线评审'
 export const planPages = [pages[5], libraryPage, baselinePage]
 export const personal = ['我负责的', '我创建的', '我关注的']
 export const responsePage = '响应效率'
+export const transferPage = '转接预设'
 export const sourcePages = { design: '设计变更管理', complaint: '客诉管理' }
 export const sourceTypeFor = (page: string) => page === sourcePages.design ? 'design' :
   page === sourcePages.complaint ? 'complaint' : undefined

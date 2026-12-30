@@ -1,4 +1,4 @@
-import { checkRevision, checkViewAccess, viewResult, viewsTable } from '../workspace/shared-views.mjs'
+import { checkRevision, checkViewAccess, transferDepartments, viewResult, viewsTable } from '../workspace/shared-views.mjs'
 import { founder, members, requireSession, teamWriter } from './team.mjs'
 import { projectManagement } from '../../shared/menu-favorites.mjs'
 
@@ -19,8 +19,11 @@ export function postgresSharedViews(db) {
       if (project?.versionCatalog) project.versionCatalog = JSON.parse(project.versionCatalog)
       const rows = await tx.all('SELECT member,rev,payload FROM shared_views WHERE project=$1 AND member IN (0,$2)',
         [input.project, actor.id])
-      const users = input.view?.filters?.owner || input.view?.filters?.reporter ? await members(tx) : []
+      const users = input.view?.filters?.owner || input.view?.filters?.reporter ||
+        input.action === 'transfer' || input.departments ? await members(tx) : []
       const { result, write } = viewResult(rows, input, project, users)
+      if (input.departments) result.departments = transferDepartments(actor, project, users,
+        (await tx.one('SELECT data FROM department_catalog'))?.data)
       if (write) {
         const { project, member, rev, payload } = write
         // Do not upsert a stale rev=0 request over a concurrent first save.

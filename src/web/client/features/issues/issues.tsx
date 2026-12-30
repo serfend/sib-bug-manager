@@ -38,8 +38,9 @@ import { traceCsvValues, traceLabels } from '../../../../shared/product-trace.mj
 import { defectKeys, defectLabels, testLinksOf } from '../../../../shared/defect-fields.mjs'
 import type { TestLink } from '../../../../shared/workspace-types'
 import { canAssignOwners, canCreateIssue, canIssue, canWriteIssues, issueFieldAction } from '../../../../shared/permissions.mjs'
-import { ownerFields, ownerIds, sameOwners } from '../../../../shared/issue-owners.mjs'
 import { pages, personal, personalFilters, planPages, responsePage, type PlanArrival } from '../../core/navigation'
+import { ownerIds, sameOwners } from '../../../../shared/issue-owners.mjs'
+import { assignmentFields } from '../../../../shared/transfer-presets.mjs'
 import { downloadCsv } from '../../core/csv'
 import { productModelText } from '../../../../shared/product-model.mjs'
 import { relative, stamp } from '../../core/time'
@@ -81,11 +82,12 @@ function useExport(data: ReturnType<typeof issueColumns>) {
   const { project, toast } = useApp()
   return (issues: Issue[]) => {
     const profileKeys = project.defectProfile === 'gsx' ? gsxKeys : []
+    const withDepartment = issues.some(i => i.transferDepartment)
     const rows = [
       [...baseKeys.map((k) => columnLabels[k]), '版本', '创建人', '创建时间', '产品型号', '样品是否变更', '变更内容', '验证类型',
         ...Object.values(traceLabels), '生产类型', '制样部分',
         '所属计划', '用例编号', ...defectKeys.map((k) => defectLabels[k]), ...profileKeys.map((k) => columnLabels[k]),
-        '描述', '环境', '标签'],
+        ...(withDepartment ? ['转接部门'] : []), '描述', '环境', '标签'],
       ...issues.map((i) => [
         issueKey(i.id),
         i.title,
@@ -104,6 +106,7 @@ function useExport(data: ReturnType<typeof issueColumns>) {
         data.text(i, 'caseCode'),
         ...defectKeys.map((k) => i[k] ?? ''),
         ...profileKeys.map((k) => data.text(i, k)),
+        ...(withDepartment ? [i.transferDepartment ?? ''] : []),
         i.description,
         data.text(i, 'environment'),
         data.text(i, 'tags'),
@@ -333,19 +336,24 @@ function IssueList({ model, issues, create }: {
     setConflict(false)
     toast('数据已变更，本次未修改任何缺陷。请核对最新数据后重新勾选')
   }, [conflict, updating, toast])
-  async function batch(...[key, value]: ['owner', number[]] | ['priority' | 'state', number]) {
+  async function batch(...[key, value, department]: ['owner', number[], string?] | ['priority' | 'state', number]) {
     if (!editable || updating || !selection.length) return
     if (key === 'state' && !batchStates.includes(value)) return
     if (key === 'priority' && !batchPriority) return
     if (key === 'owner' && !selection.every((i) => canAssignOwners(user, i))) return
-    const count = selection.filter((issue) =>
-      key === 'owner' ? !sameOwners(ownerIds(issue), value) : issue[key] !== value).length
+    const count = selection.filter((issue) => {
+      if (key !== 'owner') return issue[key] !== value
+      const teamChanged = project.defectProfile === 'gsx' ? !!department && department !== issue.department :
+        department !== undefined && department !== (issue.transferDepartment ?? '')
+      return teamChanged || !sameOwners(ownerIds(issue), value)
+    }).length
     if (!count) return toast('所选缺陷的' + fields[key] + '已经是该值')
     setUpdating(count)
     try {
       // Validate every selected revision, even for rows that already have this value.
       const result = await change(
-        { kind: 'edit', targets: targets(selection), fields: key === 'owner' ? ownerFields(value) : { [key]: value } },
+        { kind: 'edit', targets: targets(selection),
+          fields: key === 'owner' ? assignmentFields(value, project, department) : { [key]: value } },
         '已更新 ' + count + ' 条缺陷',
         () => {
           select([])
@@ -511,7 +519,7 @@ function IssueList({ model, issues, create }: {
       ) : selection.length > 0 && (
         <div className="bulk">
           <strong>已选 {selection.length} 条</strong>
-          <OwnerPicker selection={selection} onChange={(ids) => batch('owner', ids)} />
+          <OwnerPicker selection={selection} onChange={(ids, team) => batch('owner', ids, team)} />
           {editable && (['priority', 'state'] as const).map((k) =>
             (k === 'state' ? !batchStates.length : !batchPriority) ? null : (
               <Picker
@@ -726,11 +734,11 @@ function Row({
   disabled: boolean
   toggle: () => void
 }) {
-  const { open, change, user, members } = useApp()
+  const { open, change, user, members, project } = useApp()
   const comments = i.history.filter((h) => h.text).length
   const watching = i.followers.includes(user.id)
-  function assign(ids: number[]) {
-    return change({ kind: 'edit', targets: targets([i]), fields: ownerFields(ids) }, '已更新 ' + issueKey(i.id))
+  function assign(ids: number[], department?: string) {
+    return change({ kind: 'edit', targets: targets([i]), fields: assignmentFields(ids, project, department) }, '已更新 ' + issueKey(i.id))
   }
   function update(k: Exclude<Field, 'reporter' | 'owner'>, v: number) {
     if (k === 'state' && !canMove(i, v, user)) return
@@ -771,6 +779,7 @@ function Row({
         if (k === 'owner') return (
           <td className={className} key={k}>
             <OwnerPicker issue={i} label={issueKey(i.id) + ' ' + fields[k]} onChange={assign} />
+            {i.transferDepartment && <small className="truncate" title={i.transferDepartment}>{i.transferDepartment}</small>}
           </td>
         )
         if (k === 'priority' || k === 'state' || k === 'module') return (

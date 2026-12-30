@@ -30,9 +30,12 @@ export class PreferenceError extends Error {
   }
 }
 
-export async function preference(actor: number, project: number, change?: object) {
+export async function preference(actor: number, project: number, change?: object, mode?: 'transfers' | 'departments') {
   try {
-    const response = await apiFetch('shared-views' + (change ? '' : '?project=' + project), {
+    const query = new URLSearchParams({ project: String(project) })
+    if (mode) query.set('transfers', '1')
+    if (mode === 'departments') query.set('departments', '1')
+    const response = await apiFetch('shared-views' + (change ? '' : '?' + query), {
       headers: { 'X-Sib-Actor': String(actor), ...(change && { 'Content-Type': 'application/json' }) },
       method: change ? 'POST' : 'GET',
       body: change ? JSON.stringify({ ...change, actor, project }) : undefined,

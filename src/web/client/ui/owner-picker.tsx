@@ -1,12 +1,15 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronDown, CircleAlert, Mail, MailX, UserPlus, X } from 'lucide-react'
-import { canAssignOwners, canWriteIssues, isAdmin } from '../../../shared/permissions.mjs'
+import { Building2, ChevronDown, CircleAlert, Mail, MailX, Route, Search, UserPlus, UsersRound, X } from 'lucide-react'
+import { canAssignOwners, canIssue, isAdmin } from '../../../shared/permissions.mjs'
 import { ownerIds, sameOwners } from '../../../shared/issue-owners.mjs'
+import { availableTransfer } from '../../../shared/transfer-presets.mjs'
+import type { TransferPreset } from '../../../shared/workspace-types'
+import { useTransfers } from '../features/issues/use-transfers'
 import { useApp, type Draft, type Issue } from '../core/workspace'
 import { InviteDialog } from '../features/accounts/members'
 import { request } from '../features/accounts/session'
-import { Popup } from './controls'
+import { MenuItem, Popup } from './controls'
 import { MemberMenu } from './member-picker'
 import { Avatar, IssueOwners, MemberAvatar } from './people'
 import './owner-picker.css'
@@ -35,7 +38,7 @@ function AssignmentMail() {
   </div>
 }
 
-type Assign = (ids: number[]) => void
+type Assign = (ids: number[], department?: string) => void
 
 function OwnerNotice({ name, className, children }: { name: string; className: string; children: ReactNode }) {
   const [anchor, show] = useState<HTMLButtonElement>()
@@ -92,39 +95,76 @@ function OwnerNotice({ name, className, children }: { name: string; className: s
   </>
 }
 
-function OwnerMenu({ value, required, onChange, close, invite }: {
-  value?: number[]; required: boolean; onChange: Assign; close: () => void; invite?: () => void
+function OwnerMenu({ value, required, onChange, close, invite, allowDepartment }: {
+  value?: number[]; required: boolean; onChange: Assign; close: () => void; invite?: () => void; allowDepartment: boolean
 }) {
-  const { members, user, project } = useApp()
+  const { user } = useApp()
   const [pending, select] = useState(value)
-  const people = members.filter((m) => canWriteIssues(m, project.id))
+  const { items, contacts: eligible } = useTransfers()
+  const [preset, apply] = useState<TransferPreset>()
+  const [showPresets, switchTo] = useState(false)
+  const [query, filter] = useState('')
+  const shortcuts = items.filter(i => i.enabled)
+  const matches = shortcuts.filter(item => [item.name, item.department, ...item.recipients.map(id => eligible.get(id)?.name)]
+    .some(text => text?.toLowerCase().includes(query.trim().toLowerCase())))
+  const people = [...eligible.values()]
   const options = required ? people : [{ id: 0, name: '未分配' }, ...people]
-  const eligible = new Map(people.map((m) => [m.id, m]))
   const selected = pending?.filter((id) => eligible.has(id)) ?? []
   const requiredMissing = required && !selected.length
-  const canSubmit = !requiredMissing && pending !== undefined && pending.length === selected.length
+  const canSubmit = !requiredMissing && (!showPresets || !!preset) && pending !== undefined && pending.length === selected.length &&
+    (!preset?.department || allowDepartment)
   const strip = useRef<HTMLDivElement>(null)
   const search = useRef<HTMLInputElement>(null)
   useLayoutEffect(() => {
     search.current?.focus({ preventScroll: true })
-  }, [])
+  }, [showPresets])
   useLayoutEffect(() => {
     if (strip.current && !strip.current.contains(document.activeElement)) {
       strip.current.scrollLeft = strip.current.scrollWidth
     }
   }, [pending])
   function choose(id: number) {
+    apply(undefined)
     select(!id ? [] : selected.includes(id) ? selected.filter((v) => v !== id) : [...selected, id])
   }
   return <>
     <div className="owner-heading">
-      <strong>选择负责人</strong>
+      {shortcuts.length ? <div className="owner-modes" role="group" aria-label="指定方式">
+        <button type="button" aria-pressed={!showPresets} onClick={() => switchTo(false)}>项目成员</button>
+        <button type="button" className="owner-presets" aria-pressed={showPresets} onClick={() => switchTo(true)}>
+          <Route size={14} />转接预设
+        </button>
+      </div> : <strong>选择负责人</strong>}
       {invite && isAdmin(user) && <button type="button" className="owner-invite" onClick={invite}>
         <UserPlus size={15} />新增负责人
       </button>}
     </div>
-    <MemberMenu name="负责人" options={options} selected={pending?.length === 0 ? [0] : selected}
-      searchRef={search} onChoose={({ id }) => choose(id)} />
+    {showPresets ? <>
+      <div className="member-tools">
+        <label className="member-search">
+          <Search size={15} />
+          <input type="search" aria-label="搜索转接预设" placeholder="搜索预设、部门或接收人" ref={search}
+            value={query} onChange={e => filter(e.target.value)} />
+        </label>
+      </div>
+      <div className="owner-preset-options">
+        {matches.map(item => {
+          const reason = !availableTransfer(item, eligible) ? '接收人需调整' :
+            item.department && !allowDepartment ? '无权修改处理部门' : ''
+          const target = [item.department, item.recipients.map(id => eligible.get(id)?.name).join('、')].filter(Boolean).join(' · ')
+          return <MenuItem key={item.id} disabled={!!reason} selected={preset?.id === item.id}
+            onClick={() => { apply(item); select(item.recipients) }}>
+            {item.department ? <Building2 size={17} /> : <UsersRound size={17} />}
+            <span className="owner-preset-item"><strong>{item.name}</strong><small>{reason || target}</small></span>
+          </MenuItem>
+        })}
+        {!matches.length && <div className="menu-label">没有匹配的预设</div>}
+      </div>
+    </> : <MemberMenu name="负责人" options={options} selected={pending?.length === 0 ? [0] : selected}
+      searchRef={search} onChoose={({ id }) => choose(id)} />}
+    {preset && <div className="owner-preset-result" role="status">
+      <Route size={14} /><span className="truncate">{preset.name}{preset.department && ' · ' + preset.department}</span>
+    </div>}
     {!!selected.length && <div className="owner-selection" ref={strip} role="group" aria-label="已选负责人">
       {selected.map((id) => {
         const member = eligible.get(id)!
@@ -133,6 +173,7 @@ function OwnerMenu({ value, required, onChange, close, invite }: {
             const sibling = event.currentTarget.nextElementSibling ?? event.currentTarget.previousElementSibling
             if (sibling instanceof HTMLButtonElement) sibling.focus()
             else search.current?.focus()
+            switchTo(false)
             choose(id)
           }}>
           <Avatar member={member} size={20} /><span className="truncate">{member.name}</span>
@@ -145,7 +186,8 @@ function OwnerMenu({ value, required, onChange, close, invite }: {
       <span aria-live="polite">{requiredMissing ? '至少选择 1 人' : <>已选 <b>{selected.length}</b> 人</>}</span>
       <button type="button" className="btn" onClick={close}>取消</button>
       <button type="button" className="btn primary" disabled={!canSubmit}
-        onClick={() => value && sameOwners(selected, value) ? close() : onChange(selected)}>确定</button>
+        onClick={() => !invite && !preset && value && sameOwners(selected, value) ? close() :
+          onChange(selected, preset ? preset.department ?? '' : undefined)}>确定</button>
     </div>
   </>
 }
@@ -182,7 +224,8 @@ export function OwnerPicker(props: OwnerProps) {
       key={issues.map((i) => i.id + ':' + i.rev).join(',') || project.id}
       trigger={trigger}>
       {(close) => <OwnerMenu value={batch ? undefined : ids} required={required} close={close}
-        onChange={(ids) => { props.onChange(ids); close() }}
+        allowDepartment={project.defectProfile !== 'gsx' || issues.every(i => canIssue(user, 'edit', i))}
+        onChange={(ids, department) => { props.onChange(ids, department); close() }}
         invite={form ? () => { close(); invite(true) } : undefined} />}
     </Popup>
   )

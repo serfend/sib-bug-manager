@@ -37,6 +37,7 @@ export function filterIssues(issues: Issue[], filter: Filter, search: string, sc
     if (scope === '编号') return /^\d+$/.test(q) ? i.id === +q : issueKey(i.id).toLowerCase().includes(q)
     if (ownerIds(i).some((id) => names?.get(id)?.toLowerCase().includes(q))) return true
     if (productModelText(i.productModel).toLowerCase().includes(q)) return true
+    if (i.transferDepartment?.toLowerCase().includes(q)) return true
     if (traceValues(i).some((text) => text.toLowerCase().includes(q))) return true
     if (i.defectProfile === 'gsx' && [i.tester && names?.get(i.tester), i.department, i.affiliation,
       i.severity, i.frequency, i.category, i.foundVersion, i.fixedVersion]

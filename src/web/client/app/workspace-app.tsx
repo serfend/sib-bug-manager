@@ -47,7 +47,7 @@ import {
   systemManagement, systemLogs, menuManagement, teamToolsPage, toolManagement, userManagement, businessManagement, businessSettings,
   isAccountPage, isSystemPage, operationsManagement, permissionManagement, projectManagement, projectsHash,
   architectureHash, projectArchitecture, departmentManagement, departmentsHash, menusHash,
-  pages, pageTitle, personal, libraryPage, baselinePage, type JumpTarget, type PlanArrival,
+  pages, pageTitle, personal, libraryPage, baselinePage, transferPage, type JumpTarget, type PlanArrival,
 } from '../core/navigation'
 import { BrowseMemory, destination, useJourney } from '../core/journey'
 import { sourcePages, sourceRoute, sourceTypeFor } from '../core/navigation'
@@ -80,6 +80,11 @@ import { useMomentInbox } from '../features/moments/use-inbox'
 
 const DefectSources = lazy(() => import('../features/issues/defect-sources').catch(() => ({
   default: () => <div className="empty" role="alert">缺陷来源加载失败
+    <button className="link" onClick={() => location.reload()}>刷新页面</button>
+  </div>,
+})))
+const TransferPresets = lazy(() => import('../features/issues/transfer-presets').catch(() => ({
+  default: () => <div className="empty" role="alert">转接预设加载失败
     <button className="link" onClick={() => location.reload()}>刷新页面</button>
   </div>,
 })))
@@ -727,6 +732,9 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               </BusinessManagement> :
               sourceType ? <Suspense fallback={<div className="empty" role="status">正在加载缺陷来源…</div>}>
                 <DefectSources key={screen.id} type={sourceType} title={menuLabel(page)} />
+              </Suspense> :
+              page === transferPage ? <Suspense fallback={<div className="empty" role="status">正在加载转接预设…</div>}>
+                <TransferPresets key={actor + ':' + project.id} />
               </Suspense> :
               page === menuManagement && isAdmin(user) ? <MenuManagement data={data} refresh={refresh} /> :
               page === systemLogs && isAdmin(user) ? <SystemLogs data={data} /> :

@@ -133,6 +133,7 @@ export type DefectKey = keyof typeof import('./defect-fields.mjs').defectLabels
 export type DefectFields = Partial<Record<DefectKey, string>> & {
   tester?: number
   department?: string
+  transferDepartment?: string
   affiliation?: string
   testLink?: TestLink | null
   testLinks?: TestLink[] | null

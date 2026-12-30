@@ -90,6 +90,8 @@ export function businessEvent(path, { method, body, sibResult }) {
     if (path === 'admin/project-members') return ['成员', '添加项目成员', join(ref('项目', data.project),
       Array.isArray(data.ids) && data.ids.slice(0, 8).map((id) => ref('成员', id)).filter(Boolean).join('、'))]
     if (path === 'admin/updates/apply') return ['系统更新', data.restore ? '恢复内置版本' : '应用系统更新']
+    if (path === 'shared-views' && data.action === 'transfer')
+      return ['缺陷', '修改转接预设', ref('项目', data.project)]
     if (path === 'shared-views' && data.action === 'favorite')
       return ['视图', data.selected ? '收藏菜单' : '取消收藏菜单', isMenuKey(data.key) ? data.key : '个人偏好']
     if (path === 'shared-views') return ['视图', lookup(viewActions, data.action) ?? '修改视图',
