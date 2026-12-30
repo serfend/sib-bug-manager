@@ -117,6 +117,7 @@ async function checkAccess(t, app) {
   assert.equal((await listed()).last.reply.recalled, true)
   assert.equal((await send()).recalled, true)
   assert.equal((await tester.call(messages + '?q=private')).messages.length, 0)
+  assert.deepEqual((await tester.call(messages + '?sender=' + dev)).messages, [])
   await tester.call(file, undefined, 404)
   await tester.call(messages, form('quote', { text, replyTo: first.id }), 404)
   const layout = '  开始\n\n\u{1f44d}完成\t  \n'
@@ -186,6 +187,7 @@ async function checkAccess(t, app) {
   assert.equal(group.owner, dev)
   const path = root + '/' + group.id
   await viewer.call(path + '/messages', undefined, 404)
+  await viewer.call(path + '/messages?sender=' + dev, undefined, 404)
   const { result: issue } = await admin.call('changes', { kind: 'create', project: 1, fields: { title: '登录异常' } })
   const linked = await developer.call(path + '/messages', form('defect', { issue }))
   assert.equal(linked.issue, issue)
@@ -200,6 +202,15 @@ async function checkAccess(t, app) {
   assert.equal(added.owner, dev)
   assert.deepEqual(added.members, [owner, dev, qa, observer])
   assert.deepEqual((await viewer.call(path + '/messages')).messages, [linked])
+  const filter = path + '/messages?sender=' + dev
+  const note = await tester.call(path + '/messages', form('note', { text: 'SIB-' + issue }))
+  const next = await developer.call(path + '/messages', form('update', { text: '已修复' }))
+  assert.deepEqual((await viewer.call(filter)).messages, [linked, next])
+  assert.deepEqual((await viewer.call(filter + '&before=' + note.id)).messages, [linked])
+  assert.deepEqual((await viewer.call(filter + '&q=sib-' + issue)).messages, [linked])
+  await viewer.call(filter + '&around=' + linked.id, undefined, 400)
+  await viewer.call(path + '/messages?sender=0', undefined, 400)
+  await viewer.call(path + '/messages?sender=2147483648', undefined, 400)
   await viewer.call(path + '/read', { id: linked.id })
   const { result: other } = await admin.call('changes', { kind: 'project', name: '另一个项目' })
   await admin.call('chat/' + other + '/project/messages', form('wrong', { issue }), 404)

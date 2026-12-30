@@ -45,7 +45,7 @@ export const chatAttachmentTable = `
  *   {action: 'list'} |
  *   {action: 'create', name: string, members: number[]} |
  *   {action: 'members', room: string, members: number[]} |
- *   {action: 'history', room: string, before?: number, after?: number, around?: number, q: string} |
+ *   {action: 'history', room: string, before?: number, after?: number, around?: number, sender?: number, q: string} |
  *   {action: 'read'|'recall', room: string, id: number} |
  *   {action: 'file', room: string, id: number, position?: number} |
  *   {action: 'send', room: string, text: string, clientId: string, issue?: number, replyTo?: number,
@@ -172,7 +172,7 @@ function* roomList({ project, actor, active, projectOwner }, id) {
 }
 
 /** @param {Extract<ChatInput,{action:'history'}>} input @returns {Operation<ChatPage>} */
-function* history({ project, room, before, after, around, q }) {
+function* history({ project, room, before, after, around, sender, q }) {
   const sql = `SELECT ${fields} FROM chat_messages m ${replies} WHERE m.project=$1 AND m.room=$2`
   if (around) {
     /** @type {MessageRow[]} */
@@ -186,14 +186,15 @@ function* history({ project, room, before, after, around, q }) {
       more: older.length > 26, newer: newer.length > 25 }
   }
   const cursor = after ? ' AND m.id>$3' : ' AND m.id<$3'
-  const search = q ? ` AND m.recalled=0 AND (lower(m.text || ' ' || coalesce(m.filename,'') ||
+  const search = q ? ` AND (lower(m.text || ' ' || coalesce(m.filename,'') ||
     ' ' || coalesce(m.page_key,'') ||
     ' ' || coalesce('SIB-' || CAST(m.issue AS text),'')) LIKE lower($4) ESCAPE '!' OR EXISTS (
       SELECT 1 FROM chat_attachments i WHERE i.message=m.id AND lower(i.filename) LIKE lower($4) ESCAPE '!'))` : ''
+  const filters = (q || sender ? ' AND m.recalled=0' : '') + search + (sender ? ' AND m.sender=' + (q ? '$5' : '$4') : '')
   const order = after ? ' ORDER BY m.id LIMIT 51' : ' ORDER BY m.id DESC LIMIT 51'
   /** @type {MessageRow[]} */
-  const rows = yield* query(sql + cursor + search + order, project, room, after ?? before ?? Number.MAX_SAFE_INTEGER,
-    ...(q ? ['%' + q.replace(/[!%_]/g, '!$&') + '%'] : []))
+  const rows = yield* query(sql + cursor + filters + order, project, room, after ?? before ?? Number.MAX_SAFE_INTEGER,
+    ...(q ? ['%' + q.replace(/[!%_]/g, '!$&') + '%'] : []), ...(sender ? [sender] : []))
   const page = rows.slice(0, 50)
   yield* loadAttachments(page)
   const messages = page.map(message)

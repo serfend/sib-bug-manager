@@ -12,6 +12,7 @@ import { IconButton, MenuItem, Modal, Popup, SelectionGroup } from '../../ui/con
 import { Avatar } from '../../ui/people'
 import { SearchForm } from '../../ui/search-form'
 import type { ChatMessage, ChatRoom, InboxProps, MembersProps } from './chat-model'
+import { useDirectChat, useMemberMenu } from './member-actions'
 import './inbox.css'
 
 const filters = ['全部', '未读', '群聊'] as const
@@ -88,25 +89,9 @@ function PersonInfo({ member }: { member: Member }) {
   </>
 }
 
-function Contacts({ people, direct }: { people: Member[]; direct?: MembersProps['direct'] }) {
-  const { user, toast } = useApp()
-  const [opening, setOpening] = useState<number>()
-  async function start(id: number) {
-    if (!direct || opening) return
-    setOpening(id)
-    try {
-      await direct(id)
-    } catch (e) {
-      toast(e instanceof Error ? e.message : '发起私聊失败')
-    } finally {
-      setOpening(undefined)
-    }
-  }
-  return people.map((member) => !direct || member.id === user.id ?
-    <div className="chat-person" key={member.id}>
-      <PersonInfo member={member} />
-      {member.id === user.id && <small>我</small>}
-    </div> :
+function Contacts({ people, direct }: { people: Member[]; direct: (id: number) => Promise<void> }) {
+  const { start, opening } = useDirectChat(direct)
+  return people.map((member) =>
     <button className="chat-person" key={member.id} title={'与' + member.name + '私聊'}
       aria-label={'与' + member.name + '私聊'} disabled={!!opening} aria-busy={member.id === opening}
       onClick={() => start(member.id)}>
@@ -200,7 +185,28 @@ function PeopleDialog({ close, submit, existing, enabled }: {
   </Modal>, document.body)
 }
 
-export function MembersPanel({ room, close, direct, writable, add, enabled }: MembersProps) {
+function MemberRow({ member }: { member: Member }) {
+  const { user } = useApp()
+  const menu = useMemberMenu(member)
+  const direct = menu?.direct
+  const label = member.name + '的成员操作'
+  return <div className="chat-member-row">
+    <button className="chat-person" {...menu?.trigger}
+      aria-label={direct ? '与' + member.name + '私聊' : label}
+      aria-busy={menu?.opening === member.id} disabled={!!menu?.opening}
+      title={direct ? '与' + member.name + '私聊' : label}
+      onClick={direct ? () => direct(member.id) : menu?.trigger.onClick}>
+      <PersonInfo member={member} />
+      {member.id === user.id && <small>我</small>}
+      {direct && <MessageCircle size={16} />}
+    </button>
+    <button className="icon-btn chat-member-options" title="成员操作" aria-label={member.name + '的更多操作'}
+      {...menu?.trigger}><Ellipsis size={17} /></button>
+    {menu?.popup}
+  </div>
+}
+
+export function MembersPanel({ room, close, writable, add, enabled }: MembersProps) {
   const { members } = useApp()
   const [query, setQuery] = useState('')
   const [inviting, setInviting] = useState(false)
@@ -217,7 +223,7 @@ export function MembersPanel({ room, close, direct, writable, add, enabled }: Me
     </div>
     <SearchField label="搜索姓名或角色" value={query} change={setQuery} />
     <div className="chat-inbox-list">
-      <Contacts people={visible} direct={writable && room.kind !== 'direct' ? direct : undefined} />
+      {visible.map((member) => <MemberRow key={member.id} member={member} />)}
       {!visible.length && <div className="empty" role="status">没有匹配的成员</div>}
     </div>
     {inviting && writable && <PeopleDialog close={() => setInviting(false)} existing={room.members} submit={add} enabled={enabled} />}

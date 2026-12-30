@@ -27,7 +27,7 @@ export function chatApi(project: number, actor: number) {
     list: (signal: AbortSignal) => json<{ rooms: ChatRoom[] }>('', undefined, signal),
     create: (members: number[], name?: string) => json<ChatRoom>('', { members, name }),
     add: (id: string, members: number[]) => json<ChatRoom>(room(id) + '/members', { members }),
-    history(id: string, params: { before?: number; around?: number; q?: string }, signal: AbortSignal) {
+    history(id: string, params: { before?: number; around?: number; q?: string; sender?: number }, signal: AbortSignal) {
       const query = new URLSearchParams()
       for (const [key, value] of Object.entries(params)) {
         if (value !== undefined) query.set(key, String(value))

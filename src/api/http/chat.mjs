@@ -20,11 +20,13 @@ function members(req) {
   return ids
 }
 
-function history({ before, after, around, q = '' }) {
+function history({ before, after, around, sender, q = '' }) {
   const cursors = Object.entries({ before, after, around }).filter(([, v]) => v !== undefined)
-  check(cursors.length <= 1 && !(q && around), '查询位置不正确')
+  check(cursors.length <= 1 && !(around && (q || sender !== undefined)), '查询位置不正确')
   check(typeof q === 'string' && q.length <= 200 && !q.includes('\0'), '搜索内容不能超过 200 个字符')
-  return { q: q.trim(), ...Object.fromEntries(cursors.map(([key, value]) => [key, parseId(value)])) }
+  const member = sender === undefined ? undefined : parseId(sender)
+  check(member === undefined || member <= 2147483647, '成员编号不正确')
+  return { q: q.trim(), sender: member, ...Object.fromEntries(cursors.map(([key, value]) => [key, parseId(value)])) }
 }
 
 async function attachment(item) {

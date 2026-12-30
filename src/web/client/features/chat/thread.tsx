@@ -13,6 +13,8 @@ import { MenuItem, Popup } from '../../ui/controls'
 import { Priority, Status } from '../../ui/issue-fields'
 import { Avatar } from '../../ui/people'
 import type { ChatMessage, ChatRoom, ThreadProps } from './chat-model'
+import { copyChatText } from './clipboard'
+import { useMemberMenu } from './member-actions'
 import { SenderRole } from './sender-role'
 import { ThreadComposer } from './thread-composer'
 import { useThreadDraft } from './thread-draft'
@@ -78,21 +80,7 @@ function MessageActions({ message, quote, recall }: {
   if (!canRecall && !message.text && !quote) return null
   async function copy() {
     try {
-      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(message.text)
-      else {
-        // Intranet HTTP deployments do not have access to the Clipboard API.
-        const field = document.createElement('textarea')
-        field.style.cssText = 'position:fixed;inset:0;opacity:0;pointer-events:none'
-        field.value = message.text
-        field.readOnly = true
-        document.body.append(field)
-        try {
-          field.select()
-          if (!document.execCommand('copy')) throw Error()
-        } finally {
-          field.remove()
-        }
-      }
+      await copyChatText(message.text)
       toast('已复制消息')
     } catch { toast('无法写入剪贴板，请手动复制') }
   }
@@ -137,14 +125,19 @@ function Message({ message, room, people, item, file, recall, quote, locate }: {
   const { user } = useApp()
   const { sender, created, reply, issue } = message
   const member = people.get(sender)
+  const menu = useMemberMenu(room.kind !== 'direct' && room.members.includes(sender) ? member : undefined)
   const mine = sender === user.id
   const name = member?.name ?? '前成员 #' + sender
   if (message.recalled) return <div className="thread-notice">{mine ? '你' : name}撤回了一条消息</div>
   return <div className="thread-message" data-mine={mine}>
-    <Avatar member={member} size={34} />
+    {menu ? <button className="thread-member-avatar" aria-label={name + '的成员操作'} {...menu.trigger}>
+      <Avatar member={member} size={34} title="" />
+    </button> : <Avatar member={member} size={34} />}
     <div className="thread-copy">
       <div className="thread-meta">
-        {!mine && <strong className="truncate" title={name}>{name}</strong>}
+        {!mine && (menu ? <button className="thread-member-name truncate" title={name} tabIndex={-1} {...menu.trigger}>
+          <strong>{name}</strong>
+        </button> : <strong className="truncate" title={name}>{name}</strong>)}
         <SenderRole room={room} member={member} />
         <time title={stamp(created)} dateTime={new Date(created).toISOString()}>{hm.format(created)}</time>
         {mine && <Receipt message={message} room={room} people={people} />}
@@ -162,6 +155,7 @@ function Message({ message, room, people, item, file, recall, quote, locate }: {
         <MessageActions message={message} quote={quote} recall={mine ? recall : undefined} />
       </div>
     </div>
+    {menu?.popup}
   </div>
 }
 

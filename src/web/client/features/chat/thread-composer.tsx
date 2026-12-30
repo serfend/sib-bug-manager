@@ -9,6 +9,7 @@ import { useApp } from '../../core/workspace'
 import { IconButton, MenuItem, Popup } from '../../ui/controls'
 import { Status } from '../../ui/issue-fields'
 import { MemberMenu } from '../../ui/member-picker'
+import { useMemberMention } from './member-actions'
 import type { ChatMessage, ThreadProps } from './chat-model'
 import type { useThreadDraft } from './thread-draft'
 import { useThreadInput } from './thread-input'
@@ -81,6 +82,10 @@ export function ThreadComposer({ editor, state, room, send, reply }: Pick<Thread
 
   const { input, attach, insert } = useThreadInput(editor, state, () => {
     if (canSend) void submit(send)
+  })
+  useMemberMention((name) => {
+    if (busy) return toast('消息正在发送，请稍后再提及')
+    insert(name, true)
   })
   function openFiles(images: boolean) {
     if (!picker.current) return

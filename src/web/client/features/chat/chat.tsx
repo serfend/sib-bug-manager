@@ -15,11 +15,12 @@ import type { ChatApi } from './chat-api'
 import type { ChatState } from './use-chat'
 import { Conversation } from './conversation'
 import { Inbox, MembersPanel, RoomAvatar, roomName } from './inbox'
+import { MemberActions } from './member-actions'
 import { SenderRole } from './sender-role'
 import './chat.css'
 
-function Results({ api, room, query, locate }: {
-  api: ChatApi; room: ChatRoom; query: string; locate: (id: number) => void
+function Results({ api, room, query, sender, locate }: {
+  api: ChatApi; room: ChatRoom; query: string; sender?: number; locate: (id: number) => void
 }) {
   const { members } = useApp()
   const [items, setItems] = useState<ChatMessage[]>([])
@@ -32,7 +33,7 @@ function Results({ api, room, query, locate }: {
     const controller = new AbortController()
     const timer = setTimeout(async () => {
       try {
-        const page = await api.history(room.id, { q: query, before }, controller.signal)
+        const page = await api.history(room.id, { q: query, sender, before }, controller.signal)
         if (controller.signal.aborted) return
         setItems((old) => [...(before ? old : []), ...page.messages.reverse()])
         setMore(page.more)
@@ -42,9 +43,9 @@ function Results({ api, room, query, locate }: {
       } finally {
         if (!controller.signal.aborted) wait(false)
       }
-    }, before ? 0 : 220)
+    }, before || !query ? 0 : 220)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [api, room.id, query, before, attempt])
+  }, [api, room.id, query, sender, before, attempt])
   useEffect(() => {
     function invalidate(event: Event) {
       const id = (event as CustomEvent).detail?.recalled
@@ -59,7 +60,7 @@ function Results({ api, room, query, locate }: {
       const text = [chatPreview(message.text, message.images), message.file?.name,
         query && message.images?.find((image) => image.name.toLowerCase().includes(query.toLowerCase()))?.name,
         message.issue && issueKey(message.issue)].filter(Boolean).join(' ')
-      const start = text.toLowerCase().indexOf(query.toLowerCase())
+      const start = query ? text.toLowerCase().indexOf(query.toLowerCase()) : -1
       return <button key={message.id} className="chat-match" onClick={() => locate(message.id)}>
         <span><Avatar member={member} size={22} />
           <strong className="truncate">{member?.name || '前成员'}</strong>
@@ -81,9 +82,12 @@ function Results({ api, room, query, locate }: {
   </div>
 }
 
-function HistoryPanel({ api, room, locate, close }: {
+function HistoryPanel({ api, room, locate, close, sender, clearSender }: {
   api: ChatApi; room: ChatRoom; locate: (id: number) => void; close: () => void
+  sender?: number; clearSender: () => void
 }) {
+  const { members } = useApp()
+  const author = members.find((m) => m.id === sender)
   const [value, update] = useState('')
   const input = useRef<HTMLInputElement>(null)
   const query = value.trim()
@@ -93,16 +97,25 @@ function HistoryPanel({ api, room, locate, close }: {
       <h3>查找聊天记录</h3>
       <IconButton name="关闭查找" icon={X} onClick={close} />
     </div>
-    <SearchForm className="chat-filters compact" label="聊天记录筛选" disabled={!value} onRefresh={() => refresh(n => n + 1)}
-      onReset={() => { update(''); input.current?.focus() }}>
+    <SearchForm className="chat-filters compact" label="聊天记录筛选" disabled={!value && !sender} onRefresh={() => refresh(n => n + 1)}
+      onReset={() => { update(''); clearSender(); input.current?.focus() }}>
       <div className="chat-inbox-search">
         <Search size={16} />
-        <input ref={input} type="search" autoFocus aria-label="搜索聊天记录" placeholder="搜索消息、文件名或缺陷编号"
+        <input ref={input} type="search" autoFocus={!sender || matchMedia('(pointer: fine)').matches}
+          aria-label="搜索聊天记录" placeholder="搜索消息、文件或缺陷" title="搜索消息、文件名或缺陷编号"
           maxLength={200} value={value} onChange={(e) => update(e.target.value)} />
         {value && <IconButton name="清空关键词" icon={X} onClick={() => { update(''); input.current?.focus() }} />}
       </div>
     </SearchForm>
-    {query ? <Results key={revision + ':' + query} room={room} query={query} api={api} locate={locate} /> :
+    {sender && <div className="chat-sender-filter">
+      <small>发送人</small>
+      <button aria-label="清除发送人筛选" onClick={() => { clearSender(); input.current?.focus() }}>
+        <Avatar member={author} size={20} />
+        <span className="truncate">{author?.name ?? '前成员 #' + sender}</span><X size={14} />
+      </button>
+    </div>}
+    {query || sender ? <Results key={[revision, sender, query].join(':')} room={room} query={query} sender={sender}
+      api={api} locate={locate} /> :
       <div className="chat-search-state"><History size={28} />当前会话的聊天记录</div>}
   </div>
 }
@@ -119,6 +132,7 @@ function useNarrow() {
 }
 
 type Props = { chat: ChatState; memory: Map<string, unknown>; visible: boolean }
+type Panel = { kind: 'search'; sender?: number } | { kind: 'people' }
 
 export default function Chat({ chat, memory, visible }: Props) {
   const { user, project, members, toast } = useApp()
@@ -128,7 +142,7 @@ export default function Chat({ chat, memory, visible }: Props) {
   const [selected, choose] = useState(() => memory.get('chatRoom') as string | undefined)
   const [pending, setPending] = useState(() => !!memory.get('chatMember'))
   const [focusId, focus] = useState<number>()
-  const [panel, show] = useState<'search' | 'people'>()
+  const [panel, show] = useState<Panel>()
   const side = useRef<HTMLDivElement>(null)
   const close = () => show(undefined)
   const room = rooms?.find((r) => r.id === selected)
@@ -170,7 +184,10 @@ export default function Chat({ chat, memory, visible }: Props) {
       <div className="chat-index" hidden={narrow && !!room}>
         <Inbox {...chat} rooms={rooms} selected={selected ?? ''} select={select} create={create} writable={writable} />
       </div>
-      {room ? <>
+      {room ? <MemberActions key={room.id} active={visible && room.kind !== 'direct'}
+        direct={writable ? (id) => create([id]) : undefined}
+        history={(sender) => show({ kind: 'search', sender })}
+        compose={() => { focus(undefined); close() }}>
         <div className="chat-content">
           <div className="chat-heading">
             {narrow && <IconButton icon={ArrowLeft} name="返回会话列表" onClick={() => select('')} />}
@@ -183,25 +200,26 @@ export default function Chat({ chat, memory, visible }: Props) {
               <small className="truncate">{peer ? peer.roleName ?? peer.role : (room.kind === 'project' ? '项目全员' : '群聊') +
                 ' · ' + room.members.length + ' 人'}</small>
             </div>
-            <IconButton name="查找聊天记录" icon={Search} aria-pressed={panel === 'search'}
-              onClick={() => show(panel === 'search' ? undefined : 'search')} />
-            {room.kind !== 'direct' && <IconButton name="会话成员" icon={UsersRound} aria-pressed={panel === 'people'}
-              onClick={() => show(panel === 'people' ? undefined : 'people')} />}
+            <IconButton name="查找聊天记录" icon={Search} aria-pressed={panel?.kind === 'search'}
+              onClick={() => show(panel?.kind === 'search' ? undefined : { kind: 'search' })} />
+            {room.kind !== 'direct' && <IconButton name="会话成员" icon={UsersRound} aria-pressed={panel?.kind === 'people'}
+              onClick={() => show(panel?.kind === 'people' ? undefined : { kind: 'people' })} />}
           </div>
           <Conversation key={room.id + ':' + focusId} chat={chat} room={room} writable={writable}
             visible={visible && !panel} focusId={focusId} locate={focus} />
         </div>
         {panel && <>
           <div className="chat-shade" onClick={close} />
-          <div className="chat-side" ref={side} role="dialog" aria-label={panel === 'people' ? '会话成员' : '查找聊天记录'}>
-            {panel === 'people' ?
-              <MembersPanel room={room} close={close} writable={writable} direct={(id) => create([id])}
+          <div className="chat-side" ref={side} role="dialog" aria-label={panel.kind === 'people' ? '会话成员' : '查找聊天记录'}>
+            {panel.kind === 'people' ?
+              <MembersPanel room={room} close={close} writable={writable}
                 enabled={rooms.find((r) => r.kind === 'project')?.members ?? []}
                 add={async (ids) => { chat.upsert(await api.add(room.id, ids)); refresh() }} /> :
-              <HistoryPanel room={room} api={api} close={close} locate={(id) => { focus(id); close() }} />}
+              <HistoryPanel room={room} api={api} close={close} sender={panel.sender} clearSender={() => show({ kind: 'search' })}
+                locate={(id) => { focus(id); close() }} />}
           </div>
         </>}
-      </> : !narrow && <div className="chat-state" role="status">{pending ? '正在发起会话…' : '请选择会话'}</div>}
+      </MemberActions> : !narrow && <div className="chat-state" role="status">{pending ? '正在发起会话…' : '请选择会话'}</div>}
     </div>
   </div>
 }

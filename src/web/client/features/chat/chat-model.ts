@@ -47,7 +47,6 @@ export type MembersProps = {
   room: ChatRoom
   enabled: number[]
   close: () => void
-  direct: (id: number) => Promise<void>
   writable: boolean
   add: (members: number[]) => Promise<void>
 }

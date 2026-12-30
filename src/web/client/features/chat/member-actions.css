@@ -1,0 +1,75 @@
+.chat-member-row {
+  display: flex;
+  align-items: center;
+  padding-right: 4px;
+  border-radius: 7px;
+}
+.chat-member-row .chat-person {
+  flex: 1;
+  min-width: 0;
+  padding-right: 6px;
+}
+.chat-member-row button.chat-person:hover { background: transparent; }
+.chat-member-row:hover { background: var(--subtle); }
+.chat-member-row:has([aria-expanded="true"]) { background: var(--soft); }
+.chat-member-row .chat-member-options {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  color: var(--muted);
+}
+.chat-member-row .chat-member-options:is(:hover, [aria-expanded="true"]) {
+  color: var(--blue);
+  background: #dee9ff;
+}
+@media (hover: hover) {
+  .chat-member-row:not(:hover, :focus-within) .chat-member-options[aria-expanded="false"] { opacity: 0; }
+}
+.thread-member-avatar {
+  flex: none;
+  border-radius: 50%;
+}
+.thread-member-avatar:is(:hover, [aria-expanded="true"]) { box-shadow: 0 0 0 3px #dfeaff; }
+.thread-meta .thread-member-name:is(:hover, [aria-expanded="true"]) strong { color: var(--blue); }
+.chat-member-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px 11px;
+  margin: 0 3px 5px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 20px;
+}
+.chat-member-identity small { line-height: 18px; }
+.chat-member-menu .menu-item {
+  gap: 11px;
+  padding-inline: 12px;
+}
+.chat-member-menu .menu-item svg { color: #65738b; }
+.chat-member-menu .menu-item:is(:hover, :focus-visible) {
+  background: var(--soft);
+  color: var(--blue);
+}
+.chat-member-menu .menu-item:is(:hover, :focus-visible) svg { color: inherit; }
+.chat-sender-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: -3px;
+}
+.chat-sender-filter small { flex: none; }
+.chat-sender-filter button {
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px 0 5px;
+  background: var(--soft);
+  color: #2555bc;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.chat-sender-filter button:hover { background: #dfeaff; }
+@media (pointer: coarse) {
+  .chat-member-row .chat-member-options { width: 40px; height: 40px; }
+  .chat-member-menu .menu-item { height: 44px; font-size: 14px; }
+}
