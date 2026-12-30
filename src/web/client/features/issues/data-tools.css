@@ -1,0 +1,173 @@
+.data-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 12px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  color: var(--body);
+  font-size: 13px;
+  background: var(--subtle);
+  container-type: inline-size;
+}
+.data-tools.dragging {
+  border-color: var(--blue);
+  background: var(--soft);
+}
+.data-head,
+.data-file span:not(.truncate),
+.data-units,
+.data-units label,
+.data-summary,
+.data-downloads,
+.data-output {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.data-head {
+  margin: -2px -6px -4px 0;
+  color: var(--blue);
+  gap: 7px;
+}
+.data-head .icon-btn {
+  width: 28px;
+  height: 28px;
+}
+.data-head .icon-btn + .icon-btn {
+  margin-left: -8px;
+}
+.data-head .grow {
+  flex-basis: 38px;
+}
+.data-tools .data-file {
+  padding: 12px 8px;
+  background: white;
+  border: 1px dashed #c8d4e8;
+  border-radius: 6px;
+  gap: 5px;
+  color: var(--blue);
+  font-weight: 500;
+}
+.data-file:has(small) {
+  flex-direction: column;
+  white-space: normal;
+}
+.data-file small {
+  font-weight: 400;
+  color: #53637b;
+}
+.data-tools .data-file:enabled:hover {
+  border-color: var(--blue);
+  background: var(--soft);
+}
+.data-tools textarea,
+.data-units select {
+  background: white;
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+}
+.data-tools textarea {
+  width: 100%;
+  padding: 8px 10px;
+  resize: vertical;
+  font: 12px/1.65 ui-monospace, Consolas, monospace;
+  min-height: 78px;
+  max-height: 220px;
+}
+.data-tools textarea:focus,
+.data-units select:focus {
+  border-color: #7ca8ff;
+  box-shadow: 0 0 0 2px var(--soft);
+}
+.data-units {
+  justify-content: space-between;
+}
+.data-units label {
+  font-size: 12px;
+  gap: 4px;
+}
+.data-units select {
+  height: 28px;
+  padding: 0 4px;
+  min-width: 52px;
+  color: var(--ink);
+}
+.data-summary {
+  font-size: 12px;
+  color: #995508;
+}
+.data-summary strong {
+  color: #087165;
+}
+.data-error {
+  font-size: 12px;
+  color: #bc3631;
+  overflow-wrap: anywhere;
+}
+.data-tools tr {
+  cursor: default;
+  background: white;
+}
+.data-tools :is(th, td) {
+  padding: 4px 7px;
+  height: 27px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.data-output .btn {
+  flex: 1 0 auto;
+  padding: 0 8px;
+  min-height: 32px;
+  gap: 5px;
+}
+.data-output [data-channel='current'] svg {
+  color: #087165;
+}
+.data-output [data-channel='voltage'] svg {
+  color: #ae620e;
+}
+.data-downloads {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  justify-content: space-between;
+}
+.data-tools .link {
+  gap: 4px;
+  min-height: 26px;
+  font-size: 12px;
+}
+@container (max-width: 360px) {
+  .data-head,
+  .data-units,
+  .data-output,
+  .data-downloads {
+    gap: 6px;
+  }
+  .data-units small {
+    flex-basis: 100%;
+  }
+  .data-output .btn {
+    font-size: 12px;
+    padding: 0 5px;
+  }
+  .data-downloads {
+    justify-content: flex-start;
+    column-gap: 12px;
+  }
+}
+@container (max-width: 310px) {
+  .data-head small {
+    display: none;
+  }
+  .data-head strong {
+    margin-right: auto;
+  }
+  .data-head > svg {
+    display: none;
+  }
+}

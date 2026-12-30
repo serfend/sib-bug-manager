@@ -10,6 +10,45 @@ test.beforeEach(async ({ page }) => {
   await page.getByLabel('缺陷标题', { exact: true }).fill('波形测试：电压下降时电流异常')
 })
 
+test('raw logs produce both chart attachments without sending the source data', async ({ page }) => {
+  const uploads: string[] = []
+  page.on('request', (request) => {
+    if (request.method() !== 'POST' || !request.url().endsWith('/attachments')) return
+    uploads.push(request.headers()['x-sib-attachment-kind'] ?? 'general')
+  })
+  await button(page, '数据工具').click()
+  await page.getByLabel('选择原始数据文件').setInputFiles({
+    name: '采集.log', mimeType: 'text/plain',
+    buffer: Buffer.from('t=0ms current=30mA voltage=3.3V\nt=20ms current=0.05A voltage=3150mV'),
+  })
+  for (const [channel, peak] of [['电流', '最大 50'], ['电压', '最大 3.3']]) {
+    await button(page, '绘制' + channel).click()
+    await expect(page.locator('.measurement-stats')).toContainText(peak)
+    await button(page, '添加为附件').click()
+  }
+  await button(page, '关闭数据工具').click()
+  await expect(page.locator('.evidence-row')).toHaveCount(2)
+  expect(uploads).toEqual([])
+  await page.getByRole('button', { name: /^预览待上传图片 电压/ }).click()
+  const preview = page.getByRole('dialog', { name: '图片预览' })
+  await expect(preview.getByRole('img')).toHaveJSProperty('naturalWidth', 1440)
+  await button(page, '关闭预览').click()
+  await button(page, '创建缺陷').click()
+  await expect(page.locator('.drawer .evidence-row')).toHaveCount(2)
+  expect(uploads).toEqual(['current-output', 'general'])
+  await page.reload()
+  const images = page.locator('.drawer .evidence-row img')
+  await expect(images).toHaveCount(2)
+  for (const img of await images.all()) {
+    const response = await page.request.get(await img.evaluate((el: HTMLImageElement) => el.src))
+    expect(response.ok()).toBeTruthy()
+    expect((await response.body()).subarray(1, 4).toString()).toBe('PNG')
+    await expect(img).toHaveJSProperty('naturalWidth', 1440)
+  }
+  await page.getByRole('button', { name: /^预览 电流/ }).click()
+  await expect(preview.getByRole('img')).toHaveJSProperty('naturalWidth', 1440)
+})
+
 test('mixed CSV columns switch channels locally and render on narrow screens', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 })
   await button(page, '导入电流').click()
