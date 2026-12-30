@@ -16,6 +16,7 @@ import { Attachments, useAttachmentQueue, useIssueAttachments } from './attachme
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
 import { Editor } from './editor'
 import { DefectDetails } from './defect-fields'
+import { ProductTraceDetails } from './product-trace'
 import { DuplicateLinks } from './duplicate-merge'
 import { SampleChangeDetails } from './sample-change'
 import { PlanArchive, type PlanDraft } from './plan-archive'
@@ -266,6 +267,7 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
           <span>{modelLabel(productModelText(i.productModel))}</span>
         </div>
       </div>
+      <ProductTraceDetails value={i} />
       {i.tags.length > 0 && (
         <div className="tags">
           {i.tags.map((t) => (

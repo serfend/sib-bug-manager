@@ -29,6 +29,15 @@ export type SampleChange = {
   verification?: 'inVivo' | 'inVitro' | 'both'
 } & ({ changed: true; content: string } | { changed?: false; content?: never })
 
+export type TraceKey = keyof typeof import('./product-trace.mjs').traceLabels
+export type SamplePart = (typeof import('./product-trace.mjs').sampleParts)[number]
+// Replace type and parts together on edit; {} clears both.
+export type Production = {
+  type?: (typeof import('./product-trace.mjs').productionTypes)[number]
+  parts?: SamplePart[]
+}
+export type ProductTrace = Partial<Record<TraceKey, string>> & { production?: Production }
+
 export type TestLink = { planId: number; caseId?: number; run?: number }
 export type CaseStep = { description: string; expected: string }
 export type StepResult = { actual: string; result: number }
@@ -109,7 +118,7 @@ export type DefectFields = Partial<Record<DefectKey, string>> & {
   testLinks?: TestLink[] | null
 }
 export type WorkflowKey = 'legacy' | 'scrum' | 'kanban' | 'waterfall' | 'hybrid'
-export interface Issue extends DefectFields {
+export interface Issue extends DefectFields, ProductTrace {
   duplicateOf?: number
   duplicateSources?: number[]
   workflow?: WorkflowKey
@@ -135,7 +144,7 @@ export interface Issue extends DefectFields {
   rev: number
   planVersion?: number
 }
-export type Draft = DefectFields & Pick<
+export type Draft = DefectFields & ProductTrace & Pick<
   Issue,
   'title' | 'description' | 'owner' | 'priority' | 'module' | 'version' | 'productModel' | 'environment' | 'tags' | 'sampleChange'
 >

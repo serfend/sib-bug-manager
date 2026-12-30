@@ -2,6 +2,7 @@ import { issueKey, modules, statesFor } from '../../../../shared/workspace.mjs'
 import { tagScope, tagsFor } from '../../../../shared/issue-tags.mjs'
 import { productModelText } from '../../../../shared/product-model.mjs'
 import { sampleChangeValues } from '../../../../shared/sample-change.mjs'
+import { traceValues } from '../../../../shared/product-trace.mjs'
 import type { Issue, Field, Filter, Member } from '../../core/workspace'
 import { sampleFilterOptions } from './views.mjs'
 import type { View } from './view-controls'
@@ -32,6 +33,7 @@ export function filterIssues(issues: Issue[], filter: Filter, search: string, sc
     if (scope === '标题') return i.title.toLowerCase().includes(q)
     if (scope === '编号') return /^\d+$/.test(q) ? i.id === +q : issueKey(i.id).toLowerCase().includes(q)
     if (productModelText(i.productModel).toLowerCase().includes(q)) return true
+    if (traceValues(i).some((text) => text.toLowerCase().includes(q))) return true
     if (i.defectProfile === 'gsx' && [i.tester && names?.get(i.tester), i.department, i.affiliation,
       i.severity, i.frequency, i.category, i.foundVersion, i.fixedVersion]
       .some((text) => text && text.toLowerCase().includes(q))) return true

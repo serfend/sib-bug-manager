@@ -2,6 +2,10 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight, ClipboardList, Eraser, Link2, RotateCcw } from 'lucide-react'
 import { sameSampleChange } from '../../../../shared/sample-change.mjs'
 import {
+  isTraceKey, productionSummary, sameProduction, traceError, traceKeys, traceLabels,
+} from '../../../../shared/product-trace.mjs'
+import { ProductTraceDetails, ProductTraceFields } from './product-trace'
+import {
   caseResults, dateError, defectKeys, defectLabels, gsxFields, sameTestLink, testLinksOf,
 } from '../../../../shared/defect-fields.mjs'
 import type { TestLink, TestPlan } from '../../../../shared/workspace-types'
@@ -44,6 +48,7 @@ const defaults: Draft = {
 }
 type DraftKey = Exclude<keyof Draft, 'testLink'>
 const draftKeys: DraftKey[] = [...Object.keys(defaults) as DraftKey[], ...defectKeys,
+  ...traceKeys, 'production',
   ...Object.keys(gsxFields) as (keyof typeof gsxFields)[], 'testLinks']
 
 function initialDraft(existing?: Issue, link?: TestLink): Draft {
@@ -56,12 +61,16 @@ function initialDraft(existing?: Issue, link?: TestLink): Draft {
       tester: existing.tester, department: existing.department, affiliation: existing.affiliation,
     }),
     testLinks: testLinksOf(existing),
+    batchNumber: existing.batchNumber, bluetoothNumber: existing.bluetoothNumber, serialNumber: existing.serialNumber,
+    production: existing.production,
     productModel: productModelText(productModel), sampleChange: existing.sampleChange,
   }
 }
 
 function changedKeys(draft: Draft, base: Draft) {
   return draftKeys.filter((key) => {
+    if (isTraceKey(key)) return (draft[key] ?? '').trim() !== (base[key] ?? '').trim()
+    if (key === 'production') return !sameProduction(draft[key], base[key])
     if (key === 'testLinks') return !sameTestLinks(draft, base)
     if (key === 'department' || key === 'affiliation')
       return (draft[key] ?? '').trim() !== (base[key] ?? '').trim()
@@ -80,6 +89,8 @@ function summary(key: DraftKey, draft: Draft, plans: TestPlan[], tags: ReturnTyp
   if (key === 'tester') return draft.tester ? <Person id={draft.tester} source="directory" /> : '未选择'
   if (key === 'department' || key === 'affiliation') return draft[key]?.trim() || '无'
   if (Object.hasOwn(defectLabels, key)) return String(draft[key] || '无')
+  if (isTraceKey(key)) return draft[key]?.trim() || '未填写'
+  if (key === 'production') return productionSummary(draft[key]) || '未注明'
   if (key === 'sampleChange') return sampleChangeSummary(draft[key])
   if (key === 'productModel') return modelLabel(productModelText(draft[key]))
   const v = draft[key]
@@ -106,6 +117,7 @@ function Reconcile({
   const different = changedKeys(draft, latest)
   const conflicts = changed.filter((k) => mine.includes(k) && different.includes(k))
   const names = { ...fields, ...defectLabels, ...gsxFields, testLinks: '关联测试', description: '缺陷描述',
+    ...traceLabels, production: '生产制样',
     title: '标题', productModel: '产品型号', tags: '标签', sampleChange: '样品变更与验证' }
   function apply() {
     const updates = changed
@@ -213,6 +225,7 @@ export function Editor({
   const submitDisabled = !draft.title.trim() || !!requiredError || !!modelError ||
     sampleContentMissing(draft.sampleChange) ||
     !!unavailable.length ||
+    traceKeys.some((key) => traceError(key, draft[key] ?? '')) ||
     saving || overQuota || conflict || !!dateError(draft) || (!!linkError && (!base || changed.includes('testLinks'))) ||
     (!!base && !status.modified)
   usePageGuard({
@@ -249,6 +262,11 @@ export function Editor({
       if (!base && !fields.productModel) delete fields.productModel
       if (!base && !changed.includes('sampleChange')) delete fields.sampleChange
       if (!base && !fields.testLinks?.length) delete fields.testLinks
+      for (const key of traceKeys) {
+        if (changed.includes(key)) fields[key] = fields[key]?.trim() ?? ''
+        else delete fields[key]
+      }
+      if (!base && !fields.production?.type) delete fields.production
       const result =
         created ??
         (await change(
@@ -309,6 +327,7 @@ export function Editor({
           缺陷描述
           <textarea readOnly rows={5} value={draft.description} />
         </label>
+        <ProductTraceDetails value={draft} />
         <SampleChangeDetails value={draft.sampleChange} />
         <DefectDetails value={projectChanged ? { ...draft, testLinks: [] } : draft} />
       </Modal>
@@ -475,6 +494,7 @@ export function Editor({
               onChange={(productModel) => set({ ...draft, productModel })}
             />
           </fieldset>
+          <ProductTraceFields value={draft} disabled={saving} patch={(next) => set({ ...draft, ...next })} />
           <DefectEditor value={draft} disabled={saving} linkError={linkError} inlineSteps={!!evidence}
             patch={(next) => set({ ...draft, ...next })} />
           <SampleChangeFields

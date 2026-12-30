@@ -1,4 +1,6 @@
-import type { Activity, Change, DefectFields, Issue, LibraryVersion, Member, Project, Workspace } from '../../shared/workspace-types.js'
+import type {
+  Activity, Change, DefectFields, Issue, LibraryVersion, Member, ProductTrace, Project, Workspace,
+} from '../../shared/workspace-types.js'
 
 // Older clients may still submit member creation; the service rejects it explicitly.
 export type Mutation = (Change | { kind: 'member' }) & { actor: number; project?: number }
@@ -17,7 +19,7 @@ export type MutationContext = { user: Member; members: Member[]; time: number; e
 export type MutationResult = number | undefined
 export type Snapshot = Omit<Workspace, 'actor'> & { actor: number | undefined }
 
-export type IssueColumns = Omit<Issue, keyof DefectFields | 'history' | 'tags' | 'followers' | 'planVersion' |
+export type IssueColumns = Omit<Issue, keyof DefectFields | keyof ProductTrace | 'history' | 'tags' | 'followers' | 'planVersion' |
   'productModel' | 'sampleChange' | 'workflow' | 'defectProfile' | 'duplicateOf' | 'duplicateSources'>
 export type IssueRow = IssueColumns & { extra: string | null }
 export type EventColumns = Omit<Activity, 'archivedPlan'>

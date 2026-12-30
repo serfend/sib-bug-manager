@@ -8,6 +8,9 @@ import { tagsFor } from '../../shared/issue-tags.mjs'
 import { productModelError, productModelsFor, productModelText } from '../../shared/product-model.mjs'
 import { canCollaborate } from '../../shared/permissions.mjs'
 import { mentions } from '../../shared/mentions.mjs'
+import {
+  isTraceKey, productionChoice, productionError, productionSummary, sameProduction, traceError, traceLabels,
+} from '../../shared/product-trace.mjs'
 import { check, hasAccess, valid } from './workspace-rules.mjs'
 import { archivePlan } from './archive-plan.mjs'
 import { applySampleChange, sampleChangeAction } from './sample-change.mjs'
@@ -21,6 +24,8 @@ export const maxIssueTargets = 100
 const labels = {
   ...defectLabels,
   ...gsxFields,
+  ...traceLabels,
+  production: '生产制样',
   testLink: '关联测试',
   testLinks: '关联测试',
   title: '标题',
@@ -64,6 +69,27 @@ function applyFields(issue, fields, members, actor, repository) {
       const plans = repository.getProjects().find((p) => p.id === issue.project)?.testPlans
       linkAction = applyTestLinks(issue, fields, plans ?? [])
       if (linkAction) changes.push(linkAction)
+      continue
+    }
+    if (isTraceKey(field)) {
+      const error = traceError(field, value)
+      check(!error && typeof value === 'string', error)
+      const text = value.trim()
+      if (text === (issue[field] ?? '')) continue
+      if (text) issue[field] = text
+      else delete issue[field]
+      // Avoid exposing device identifiers in the activity feed and notifications.
+      changes.push((text ? '修改了' : '清空了') + labels[field])
+      continue
+    }
+    if (field === 'production') {
+      const error = productionError(fields.production)
+      check(!error && fields.production, error)
+      if (sameProduction(fields.production, issue.production)) continue
+      const next = productionChoice(fields.production.type, fields.production.parts)
+      if (next.type) issue.production = next
+      else delete issue.production
+      changes.push(next.type ? '生产制样：' + productionSummary(next) : '清空了生产制样')
       continue
     }
     if (defectField(field) || field === 'department' || field === 'affiliation') {

@@ -1,0 +1,121 @@
+.product-trace {
+  container: product-trace / inline-size;
+  margin: 0 0 15px;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+  color: var(--body);
+  font-size: 13px;
+}
+.trace-identifiers,
+.trace-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.product-trace .trace-field {
+  margin: 0;
+  min-width: 0;
+}
+.trace-field label,
+.trace-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+.trace-field label svg {
+  color: var(--muted);
+}
+.trace-input {
+  position: relative;
+}
+.trace-input input,
+.trace-details dd span {
+  font-variant-numeric: tabular-nums;
+}
+.trace-input input:not(:placeholder-shown) {
+  padding-right: 30px;
+}
+.trace-input .icon-btn {
+  position: absolute;
+  right: 1px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.trace-field [role="alert"] {
+  color: #b53b32;
+}
+.trace-heading {
+  margin: 12px 0 6px;
+  min-height: 24px;
+}
+.trace-choices {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.trace-choices label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.trace-choices label:hover {
+  background: var(--subtle);
+}
+.trace-choices label:has(:checked) {
+  color: var(--blue);
+  border-color: #b7cdff;
+  background: var(--soft);
+}
+.trace-choices input {
+  margin: 0;
+  accent-color: var(--blue);
+}
+.trace-details {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.trace-details > div {
+  display: grid;
+  grid-template-columns: 75px minmax(0, 1fr);
+  align-items: center;
+  min-height: 34px;
+}
+.trace-details dd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.trace-details dd span {
+  user-select: all;
+}
+.product-trace .icon-btn,
+.trace-details .icon-btn {
+  width: 28px;
+  height: 24px;
+  color: var(--muted);
+}
+@container product-trace (max-width: 405px) {
+  .trace-identifiers,
+  .trace-choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .trace-field:first-child {
+    grid-column: 1 / -1;
+  }
+}
+@container product-trace (max-width: 290px) {
+  .trace-identifiers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

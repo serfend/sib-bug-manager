@@ -33,6 +33,7 @@ import {
 } from '../../../../shared/workspace.mjs'
 import { historical, pageTag, tagGroups, tagPage, tagScope, tagsFor, tagTitle } from '../../../../shared/issue-tags.mjs'
 import { sampleChangeValues } from '../../../../shared/sample-change.mjs'
+import { traceCsvValues, traceLabels } from '../../../../shared/product-trace.mjs'
 import { defectKeys, defectLabels, testLinksOf } from '../../../../shared/defect-fields.mjs'
 import type { TestLink } from '../../../../shared/workspace-types'
 import { canChange, canCollaborate } from '../../../../shared/permissions.mjs'
@@ -76,6 +77,7 @@ function useExport(data: ReturnType<typeof issueColumns>) {
     const profileKeys = project.defectProfile === 'gsx' ? gsxKeys : []
     const rows = [
       [...baseKeys.map((k) => columnLabels[k]), '版本', '创建人', '创建时间', '产品型号', '样品是否变更', '变更内容', '验证类型',
+        ...Object.values(traceLabels), '生产类型', '制样部分',
         '所属计划', '用例编号', ...defectKeys.map((k) => defectLabels[k]), ...profileKeys.map((k) => columnLabels[k]),
         '描述', '环境', '标签'],
       ...issues.map((i) => [
@@ -91,6 +93,7 @@ function useExport(data: ReturnType<typeof issueColumns>) {
         stamp(i.created),
         productModelText(i.productModel),
         ...sampleChangeCells(i),
+        ...traceCsvValues(i),
         data.text(i, 'plan'),
         data.text(i, 'caseCode'),
         ...defectKeys.map((k) => i[k] ?? ''),

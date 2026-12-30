@@ -3,6 +3,7 @@
 /** @import { JumpTarget } from '../../core/navigation.js' */
 import { hasAccess, hasWorkspaceAccess } from '../../../../shared/permissions.mjs'
 import { caseResults } from '../../../../shared/defect-fields.mjs'
+import { traceValues } from '../../../../shared/product-trace.mjs'
 import { issueKey, modules, statesFor, versions } from '../../../../shared/workspace.mjs'
 import { tagScope, tagsFor } from '../../../../shared/issue-tags.mjs'
 import { planProgress } from '../issues/plan-metrics.mjs'
@@ -82,6 +83,7 @@ export function finderIndex({ projects, rows, user, directory }, reviewProgress)
       person(row.reporter), modules[row.module], versions[row.version], row.productModel, 'P' + row.priority,
       ...tagScope(scope.tags, row.tags).map((id) => scope.tags[id]?.name),
       row.category, row.severity, row.foundVersion, row.fixedVersion,
+      ...traceValues(row),
       ...(gsx ? [person(row.tester), row.department, row.affiliation] : []), row.description,
     ]))
   }
