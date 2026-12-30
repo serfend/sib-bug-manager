@@ -347,6 +347,7 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
   const { user, projects, directory, toast } = useApp()
   type Draft = Member & {
     base: Pick<Member, 'role' | 'workspace' | 'readOnly' | 'issueRules'> & { projects: number[] }
+    roleOnly: boolean
     source: Member[]
     options: typeof projects
   }
@@ -383,21 +384,26 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
     !hasAccess(target, p.id) && libraryAccess(target, p) !== 'none') : []
   const term = query.trim().toLowerCase()
 
-  function begin(member: Member, projectId?: number, options = projects) {
+  function begin(member: Member, projectId?: number, options = projects, nextRole?: string) {
+    if (isAdmin(member)) return
     const base = { role: member.role, projects: [...new Set(member.projects)], workspace: member.workspace,
       readOnly: member.readOnly, issueRules: member.issueRules }
     configure(projectId)
-    edit({ ...member, ...base, base, source: directory, options })
+    edit({ ...member, ...base, base, source: directory, options,
+      roleOnly: nextRole !== undefined, role: nextRole ?? member.role })
     search('')
     setConflict('')
     report('')
+  }
+  function beginRole(member: Member, role = member.role) {
+    begin(member, undefined, projects, role)
   }
   function close() {
     if (canDiscard({ busy, modified })) edit(undefined)
   }
   function reload() {
     if (!target || busy) return
-    if (!conflict && latest) return begin(latest)
+    if (!conflict && latest) return target.roleOnly ? beginRole(latest) : begin(latest)
     return run(async () => {
       report('')
       try {
@@ -405,7 +411,7 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
         if (snapshot.actor !== user.id) throw new Error('登录身份已变化，请刷新页面')
         const member = snapshot.members.find((m: Member) => m.id === target.id)
         if (!member || isAdmin(member)) throw new Error('该成员的权限已无法编辑')
-        begin(member, undefined, snapshot.projects)
+        begin(member, undefined, snapshot.projects, target.roleOnly ? member.role : undefined)
       } catch (e) {
         report((e as Error).message)
       }
@@ -419,12 +425,13 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
         const { id, role, projects, base, workspace } = target
         const readOnly = target.readOnly && Object.fromEntries(Object.entries(target.readOnly)
           .filter(([id]) => hasAccess(target, Number(id))))
-        const issueRules = Object.fromEntries(Object.entries(target.issueRules ?? {})
+        // An explicit empty object clears saved rules; omission preserves them.
+        const issueRules = target.issueRules && Object.fromEntries(Object.entries(target.issueRules)
           .filter(([id]) => hasAccess(target, Number(id))))
         await request('admin/member', { actor: user.id, id, role, workspace, projects: workspace ? [] : projects,
           readOnly, issueRules, base })
         edit(undefined)
-        toast('成员权限已更新')
+        toast(target.roleOnly ? target.name + ' 的角色已调整为' + role : '成员权限已更新')
         saved?.()
       } catch (e) {
         // Open assignments also return 409, but do not invalidate this draft.
@@ -435,7 +442,7 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
   }
   const editor = isAdmin(user) && target && (
         <Modal
-          title={(focused ? '缺陷权限 · ' : '成员权限 · ') + target.name}
+          title={(target.roleOnly ? '调整角色 · ' : focused ? '缺陷权限 · ' : '成员权限 · ') + target.name}
           close={close}
           small={!focused}
           footer={
@@ -444,7 +451,7 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
                 取消
               </button>
               <button className="btn primary" disabled={!canSave} onClick={save}>
-                保存权限
+                {target.roleOnly ? '保存角色' : '保存权限'}
               </button>
             </>
           }
@@ -466,6 +473,11 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
               else delete issueRules[focused.id]
               edit({ ...target, issueRules })
             }} /> : <>
+          {target.roleOnly && <div className="role-current">
+            <span className="user-role">当前角色：{target.base.role}<Level role={target.base.role} /></span>
+            <span className="user-scope">{target.workspace ? <><Layers size={15} />整个工作区</> :
+              <><FolderKanban size={15} />{target.base.projects.length} 个项目</>}</span>
+          </div>}
           <RolePicker
             label="工作空间角色"
             disabled={locked}
@@ -477,6 +489,7 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
               保存后，该成员在所有授权项目中立即变为只读。已有缺陷不会自动转交，请另行安排负责人。
             </p>
           )}
+          {target.roleOnly ? <p className="role-impact">保存后对所有授权项目生效，原有项目范围和单独设置的权限限制不变。</p> : <>
           <h3>可访问的项目 <small>{target.workspace ? options.length : target.projects?.length ?? 0} / {options.length}</small></h3>
           <label className="grant-project grant-all">
             <input
@@ -538,6 +551,7 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
             <p className="warning">未分配项目，保存后将退出该成员的现有会话。</p>
           )}
           </>}
+          </>}
           {!!blocked.length && <div className="warning" role="alert">
             请先转交移除项目中的 {blocked.length} 条未关闭缺陷
             <AssignmentLinks issues={blocked} />
@@ -549,5 +563,5 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
           )}
         </Modal>
       )
-  return { begin, editor }
+  return { begin, beginRole, editor }
 }

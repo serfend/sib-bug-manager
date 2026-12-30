@@ -21,7 +21,7 @@ test('project action scopes update another session and reset back to role defaul
     await expect(button(peer, '新建缺陷')).toBeVisible()
     await page.goto('/team#project=' + project)
     await button(page, '业务管理').click()
-    await button(page, '用户管理').click()
+    await button(page, '权限管理').click()
     await page.getByRole('tab', { name: '权限管理' }).click()
     await button(page, '查看 沈宁 的权限').click()
     const rules = button(page, '设置 终端固件 的缺陷权限')

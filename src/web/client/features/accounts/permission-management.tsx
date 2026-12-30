@@ -4,7 +4,7 @@ import {
   ListFilter, LockKeyhole, Search, SlidersHorizontal, UserRoundCog, UsersRound,
 } from 'lucide-react'
 import {
-  canChange, canDeleteAttachment, canWrite, hasAccess, hasWorkspaceAccess, isAdmin, issueActionKeys,
+  accessLevel, canChange, canDeleteAttachment, canWrite, hasAccess, hasWorkspaceAccess, isAdmin, issueActionKeys,
   issueActions, issueScope, libraryAccess, roles,
 } from '../../../../shared/permissions.mjs'
 import { projectTree } from '../../../../shared/project-tree.mjs'
@@ -12,7 +12,7 @@ import { useBrowse } from '../../core/journey'
 import { useApp, type Member } from '../../core/workspace'
 import { MenuItem, Modal, Popup } from '../../ui/controls'
 import { LibraryAccessDialog, libraryLevels } from '../issues/library-access'
-import { Level } from './role-picker'
+import { descriptions, Level } from './role-picker'
 import { LoginStatus, matchesUser, UserIdentity, type Account } from './user-identity'
 
 // Evaluate the same ownership checks as the issue and attachment controls.
@@ -27,7 +27,7 @@ const issueCapabilities = issueActionKeys.map((key) => ({
 const management = [
   { name: '测试计划维护', value: (m: Member) => canChange(m, 'testPlan') },
   { name: '项目管理', value: (m: Member) => canChange(m, 'project') },
-  { name: '用户管理', value: isAdmin },
+  { name: '用户与权限管理', value: isAdmin },
 ]
 const capabilities = [...issueCapabilities.filter(({ key }) => ['edit', 'assign', 'accept'].includes(key)), ...management]
 
@@ -37,8 +37,11 @@ function Capability({ value }: { value: boolean | string }) {
     <span className="capability"><CircleMinus size={15} />无权限</span>
 }
 
-function RoleComparison({ member, close }: { member: Member; close: () => void }) {
-  const alternatives = roles.filter((role) => role !== member.role)
+// Role ceilings are independent of project grants, including for roles with no members.
+const subject = (role: string): Member => ({ id: 0, name: '', role })
+
+function RoleComparison({ current, close }: { current: string; close: () => void }) {
+  const alternatives = roles.filter((role) => role !== current)
   const [comparison, compare] = useState(alternatives[0])
   return <Modal title="角色权限对比" close={close}>
     <div className="role-comparison">
@@ -49,7 +52,7 @@ function RoleComparison({ member, close }: { member: Member; close: () => void }
       </label>
       <table aria-label="角色权限对比">
         <thead><tr><th scope="col">权限项</th>
-          {roles.map((role) => <th key={role} scope="col" data-current={role === member.role} data-compare={role === comparison}>
+          {roles.map((role) => <th key={role} scope="col" data-current={role === current} data-compare={role === comparison}>
             {role}<div><Level role={role} /></div>
           </th>)}
         </tr></thead>
@@ -59,8 +62,8 @@ function RoleComparison({ member, close }: { member: Member; close: () => void }
           ...management,
         ].map(({ name, value }) => <tr key={name}>
           <th scope="row">{name}</th>
-          {roles.map((role) => <td key={role} data-current={role === member.role} data-compare={role === comparison}>
-            <Capability value={value({ ...member, role })} />
+          {roles.map((role) => <td key={role} data-current={role === current} data-compare={role === comparison}>
+            <Capability value={value(subject(role))} />
           </td>)}
         </tr>)}</tbody>
       </table>
@@ -187,22 +190,29 @@ function ProjectPermissions({ member, editRules }: { member: Member; editRules: 
   </section>
 }
 
-export function MemberPermissions({ member, account, editRules }: { member: Member; account?: Account; editRules: EditRules }) {
+export function RoleOverview({ role, standalone = false }: { role: string; standalone?: boolean }) {
   const [comparing, compare] = useState(false)
+  const member = subject(role)
+  return <section className="permission-role">
+    <div className="permission-tools">
+      {standalone ? <><h2>{role}</h2><Level role={role} /></> :
+        <><h3>角色权限上限</h3><span className="user-role">{role}<Level role={role} /></span></>}
+      <span className="grow" />
+      <button className="link" onClick={() => compare(true)}><Columns3 size={15} />角色对比</button>
+    </div>
+    {standalone && <p>{descriptions[accessLevel(role)]}</p>}
+    <dl>{capabilities.map(({ name, value }) => <div key={name}>
+      <dt>{name}</dt><dd><Capability value={value(member)} /></dd>
+    </div>)}</dl>
+    {comparing && <RoleComparison current={role} close={() => compare(false)} />}
+  </section>
+}
+
+export function MemberPermissions({ member, account, editRules }: { member: Member; account?: Account; editRules: EditRules }) {
   return <>
     {account?.disabled && <p className="permission-disabled">此账号已停用，以下授权在重新启用后生效。</p>}
-    <section className="permission-role">
-      <div className="permission-tools">
-        <h3>角色权限上限</h3><span className="user-role">{member.role}<Level role={member.role} /></span>
-        <span className="grow" />
-        <button className="link" onClick={() => compare(true)}><Columns3 size={15} />角色对比</button>
-      </div>
-      <dl>{capabilities.map(({ name, value }) => <div key={name}>
-        <dt>{name}</dt><dd><Capability value={value(member)} /></dd>
-      </div>)}</dl>
-    </section>
+    <RoleOverview role={member.role} />
     <ProjectPermissions member={member} editRules={editRules} />
-    {comparing && <RoleComparison member={member} close={() => compare(false)} />}
   </>
 }
 
@@ -221,7 +231,7 @@ export function PermissionManagement({ accounts, selection, select, edit }: Sele
         {account && <LoginStatus disabled={account.disabled} />}
         <button className="link switch-person" onClick={() => choose(true)}><UsersRound size={15} />切换用户</button>
         {isAdmin(member) ? <span className="fixed-admin"><LockKeyhole size={14} />管理员权限固定</span> :
-          <button className="btn" onClick={() => edit(member)}><UserRoundCog size={16} />编辑权限</button>}
+          <button className="btn primary" onClick={() => edit(member)}><UserRoundCog size={16} />编辑权限</button>}
       </div>
       <MemberPermissions key={member.id} member={member} account={account} editRules={(id) => edit(member, id)} />
     </div>

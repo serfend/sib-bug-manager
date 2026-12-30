@@ -11,6 +11,8 @@ export const operationsManagement = '运维管理'
 export const isSystemPage = (name: string) =>
   name === systemLogs || name === toolManagement || name === operationsManagement
 export const userManagement = '用户管理'
+export const permissionManagement = '权限管理'
+export const isAccountPage = (name: string) => name === userManagement || name === permissionManagement
 export const businessManagement = '业务管理'
 export const businessSettings = '业务配置'
 export type JumpTarget =

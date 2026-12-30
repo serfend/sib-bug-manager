@@ -39,7 +39,7 @@ import { canChange, canManageProductModels, canWriteTests, hasAccess, isAdmin } 
 import { apiFetch, storageKey } from '../core/api'
 import {
   myWork, profileHash, profilePage, systemManagement, systemLogs, toolManagement, userManagement, businessManagement, businessSettings,
-  isSystemPage, operationsManagement,
+  isAccountPage, isSystemPage, operationsManagement, permissionManagement,
   pages, pageTitle, personal, libraryPage, baselinePage, type JumpTarget, type PlanArrival,
 } from '../core/navigation'
 import { BrowseMemory, destination, useJourney } from '../core/journey'
@@ -70,9 +70,9 @@ import { projectLink } from '../features/issues/view-preferences'
 
 const searchPage = '全局搜索'
 const noticeIcons = { info: Info, success: CircleCheck, error: CircleAlert }
-const UserManagement = lazy(() => import('../features/accounts/user-management').catch(() => ({
+const AccountManagement = lazy(() => import('../features/accounts/account-management').catch(() => ({
   default: () => <div className="empty" role="alert">
-    用户管理加载失败<button className="link" onClick={() => location.reload()}>刷新页面</button>
+    页面加载失败<button className="link" onClick={() => location.reload()}>刷新页面</button>
   </div>,
 })))
 
@@ -155,7 +155,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   function canVisit(id: number, name: string) {
     const target = data.projects.find((p) => p.id === id)
     if (!target || !hasAccess(user, id)) return false
-    if (name === userManagement || isSystemPage(name)) return isAdmin(user)
+    if (isAccountPage(name) || isSystemPage(name)) return isAdmin(user)
     if (name === libraryPage) return libraryScopes([target], user).size > 0
     return true
   }
@@ -259,9 +259,9 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       toast('内容已变更或当前账号没有访问权限')
     }
   }, [accessible, projectId, project.id, selected, current?.project, modal])
-  const businessPage = page === userManagement || page === businessSettings
+  const businessPage = isAccountPage(page) || page === businessSettings
   const systemPage = isSystemPage(page)
-  const workspacePage = page === myWork || page === profilePage || page === userManagement || systemPage
+  const workspacePage = page === myWork || page === profilePage || isAccountPage(page) || systemPage
   const members = data.members.filter((m) => hasAccess(m, project.id))
   const teammates = members.filter((m) => m.id !== actor)
   const issues = useMemo(() => rows.filter((i) => i.project === project.id), [rows, project.id])
@@ -597,9 +597,14 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               page === systemLogs && isAdmin(user) ? <SystemLogs data={data} /> :
               page === operationsManagement && isAdmin(user) ? <Operations actor={actor} /> :
               page === toolManagement && isAdmin(user) ? <TeamTools key={user.id} management /> :
-              page === userManagement && isAdmin(user) ? (
-                <Suspense fallback={<div role="status" className="empty">正在加载用户管理…</div>}>
-                  <UserManagement key={screen.id} rows={rows} refresh={refresh}
+              isAccountPage(page) && isAdmin(user) ? (
+                <Suspense fallback={<div role="status" className="empty">正在加载{page}…</div>}>
+                  <AccountManagement key={screen.id} users={page === userManagement} rows={rows} refresh={refresh}
+                    visitPermissions={(id) => {
+                      const next = destination(project.id, permissionManagement)
+                      next.memory.set('permissionMember', { id, role: '', query: '' })
+                      enter(next, true)
+                    }}
                     visitProject={(id) => jump({ kind: 'project', project: id })} />
                 </Suspense>
               ) :

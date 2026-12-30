@@ -2,12 +2,12 @@ import { useId, useState, type ReactNode } from 'react'
 import {
   Bookmark, BookOpen, BriefcaseBusiness, Bug, ChartNoAxesCombined, ChartPie, ChevronRight,
   ClipboardCheck, Database, FolderCog, GitPullRequest, Layers, LayoutDashboard, ListChecks,
-  ListTodo, LockKeyhole, Settings, Star, Timer, UserRoundCog, UsersRound, Workflow, type LucideIcon,
+  ListTodo, LockKeyhole, Settings, ShieldCheck, Star, Timer, UserRoundCog, UsersRound, Workflow, type LucideIcon,
 } from 'lucide-react'
 import { canWriteIssues, canWriteTests, isAdmin } from '../../../shared/permissions.mjs'
 import {
   baselinePage, businessManagement, businessSettings, isSystemPage, libraryPage, myWork,
-  pages, pageTitle, responsePage, systemManagement, userManagement,
+  pages, pageTitle, permissionManagement, responsePage, systemManagement, userManagement,
 } from '../core/navigation'
 import { useApp } from '../core/workspace'
 import { libraryScopes } from '../features/issues/library-scope'
@@ -37,7 +37,10 @@ export function SidebarNavigation({ section, navigate, showDialog, favorites, to
   const workspace: Entry[] = [
     { name: myWork, icon: ListTodo },
     { name: businessManagement, icon: BriefcaseBusiness, items: [
-      ...(admin ? [{ name: userManagement, icon: UserRoundCog }] : []),
+      ...(admin ? [
+        { name: userManagement, icon: UserRoundCog },
+        { name: permissionManagement, icon: ShieldCheck },
+      ] : []),
       { name: businessSettings, icon: Database },
     ] },
   ]

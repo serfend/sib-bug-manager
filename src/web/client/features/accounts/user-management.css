@@ -225,8 +225,8 @@
   .user-scope button { min-height: 26px; }
 }
 @container directory (max-width: 405px) {
-  .user-tabs svg { display: none; }
-  .user-tabs { justify-content: space-between; gap: 6px; }
+  .user-tabs { gap: 0; }
+  .user-tabs button { flex: 1; }
 }
 @container directory (max-width: 335px) {
   .user-tabs small { display: none; }

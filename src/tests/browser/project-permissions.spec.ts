@@ -46,7 +46,7 @@ test('nested navigation and live project write limits stay in sync in two sessio
     await expect(button(peer, '新建缺陷')).toBeVisible()
     await expect(button(peer, '用户管理')).toHaveCount(0)
     await button(page, '业务管理').click()
-    await button(page, '用户管理').click()
+    await button(page, '权限管理').click()
     await page.getByRole('tab', { name: '权限管理' }).click()
     await button(page, '查看 沈悦 的权限').click()
     await button(page, '编辑权限').click()

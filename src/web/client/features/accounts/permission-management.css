@@ -151,7 +151,7 @@
 .permission-table .rule-link { white-space: nowrap; gap: 4px; font-size: 13px; }
 .explicit-grant { background: #f0eaff; color: #7145ac; padding: 1px 5px; border-radius: 4px; }
 .dialog:has(.role-comparison) { width: 770px; }
-.role-comparison { overflow: auto; margin-bottom: 12px; }
+.role-comparison { margin-bottom: 12px; }
 .role-comparison .field { display: none; }
 .role-comparison table {
   width: 100%;
@@ -162,7 +162,7 @@
   font-size: 13px;
   color: var(--body);
 }
-.role-comparison thead { display: table-header-group; }
+.role-comparison thead { display: table-header-group; position: sticky; top: 0; z-index: 1; }
 .role-comparison tbody { display: table-row-group; }
 .role-comparison tbody tr { display: table-row; cursor: default; }
 .role-comparison :is(th, td) {
@@ -172,7 +172,7 @@
   font-weight: 500;
   background: white;
 }
-.role-comparison thead th { background: var(--subtle); position: sticky; top: 0; z-index: 1; }
+.role-comparison thead th { background: var(--subtle); }
 .role-comparison th:first-child { text-align: left; padding-left: 12px; }
 .role-comparison [data-current=true] { background: #f0f5ff; }
 .role-comparison th div { margin-top: 4px; }
