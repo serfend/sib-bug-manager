@@ -48,7 +48,7 @@ export const chatAttachmentTable = `
  *   {action: 'send', room: string, text: string, clientId: string, issue?: number, replyTo?: number,
  *      file?: {name: string, type: string, data: Buffer}}
  * )} ChatInput */
-/** @typedef {{project: number, actor: number, active: Set<number>}} Context */
+/** @typedef {{project: number, actor: number, active: Set<number>, projectOwner?: number}} Context */
 /** @typedef {string|number|Buffer|null} Param */
 /** @typedef {{sql: string, params: Param[]}} Statement */
 /** @template T @typedef {Generator<Statement,T,unknown[]>} Operation */
@@ -97,7 +97,7 @@ const visible = `r.project=$1 AND (r.kind='project' OR EXISTS (
   SELECT 1 FROM chat_members me WHERE me.project=r.project AND me.room=r.id AND me.member=$2))`
 
 /** @param {Context} ctx @param {string} [id] @returns {Operation<ChatRoom[]>} */
-function* roomList({ project, actor, active }, id) {
+function* roomList({ project, actor, active, projectOwner }, id) {
   const where = visible + (id ? ' AND r.id=$3' : '')
   const params = id ? [project, actor, id] : [project, actor]
   /** @type {(MessageRow & {room: string, name: string, kind: ChatRoom['kind'], unread: number})[]} */
@@ -115,18 +115,21 @@ function* roomList({ project, actor, active }, id) {
     result.set(row.room, { id: row.room, name: row.name, kind: row.kind, unread: row.unread, read: {},
       members: row.kind === 'project' ? [...active] : [], ...(row.id && { last: message(row) }) })
   }
-  /** @type {{room:string, member:number, seen:number}[]} */
-  const receipts = yield* query(`SELECT c.room,c.member,c.seen FROM chat_members c
+  /** @type {{room:string, member:number, seen:number, owner:number|null}[]} */
+  const receipts = yield* query(`SELECT c.room,c.member,c.seen,r.owner FROM chat_members c
     JOIN chat_rooms r ON r.id=c.room AND r.project=c.project WHERE ${where} ORDER BY c.member`, ...params)
-  for (const { room, member, seen } of receipts) {
+  for (const { room, member, seen, owner } of receipts) {
     const item = result.get(room)
     if (!item || !active.has(member)) continue
     if (item.kind !== 'project') item.members.push(member)
+    if (item.kind === 'group' && member === owner) item.owner = member
     if (seen) item.read[member] = seen
   }
   if (!id && !result.has('project')) {
     result.set('project', { id: 'project', kind: 'project', name: '项目群', unread: 0, read: {}, members: [...active] })
   }
+  const projectRoom = result.get('project')
+  if (projectRoom && projectOwner && active.has(projectOwner)) projectRoom.owner = projectOwner
   return [...result.values()].filter((r) => r.kind !== 'direct' || r.members.length === 2)
 }
 
@@ -162,19 +165,20 @@ function* addMembers({ project, active }, room, members) {
     VALUES ${values.join(',')} ON CONFLICT DO NOTHING RETURNING member`, project, room, ...members)
 }
 
-/** @param {ChatInput} input @param {number[]} activeIds
+/** @param {ChatInput} input @param {number[]} activeIds @param {number} [projectOwner]
  * @returns {Operation<{value: unknown, notify?: number[]|null}>} */
-export function* chatTransaction(input, activeIds) {
+export function* chatTransaction(input, activeIds, projectOwner) {
   const { actor, project, action } = input
   const active = new Set(activeIds)
-  const ctx = { actor, project, active }
+  const ctx = { actor, project, active, projectOwner }
   if (action === 'list') return { value: { rooms: yield* roomList(ctx) } }
   if (action === 'create') {
     const { members, name } = input
     const ids = [actor, ...members].sort((a, b) => a - b)
     const id = name ? randomUUID() : 'd-' + ids.join('-')
-    const inserted = yield* query(`INSERT INTO chat_rooms(project,id,kind,name)
-      VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id`, project, id, name ? 'group' : 'direct', name)
+    const inserted = yield* query(`INSERT INTO chat_rooms(project,id,kind,name,owner)
+      VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id`,
+      project, id, name ? 'group' : 'direct', name, name ? actor : null)
     yield* addMembers(ctx, id, ids)
     const [value] = yield* roomList(ctx, id)
     return { value, ...(inserted.length && { notify: ids }) }

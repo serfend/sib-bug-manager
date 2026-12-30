@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { createIssue, login } from './account'
+import { api, createIssue, login, password } from './account'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const editor = (page: Page) => page.getByRole('textbox', { name: '输入消息' })
@@ -25,6 +25,8 @@ test('project chat: live private delivery, read receipts, reference, recall and 
       await expect(log(page).locator('.thread-receipt').last()).toHaveText('未读')
       await contact.click()
       await expect(log(phone)).toContainText('回归前确认一下导出范围')
+      await expect(log(phone).locator('.chat-sender-role')).toHaveCount(0)
+      await expect(log(page).locator('.chat-sender-role')).toHaveCount(0)
       await expect(log(page).locator('.thread-receipt').last()).toHaveText('已读')
       await button(phone, '消息操作').last().click()
       await phone.getByText('引用回复', { exact: true }).click()
@@ -65,6 +67,7 @@ test('project chat: issue cards, draft isolation and attachment download', async
   })
   await button(page, '发送消息').click()
   await expect(log(page).locator('.thread-issue').last()).toContainText(title)
+  await expect(log(page).locator('.thread-message').last().locator('.chat-sender-role')).toHaveText('群主')
   await editor(page).fill('后续跟踪')
   await log(page).locator('.thread-issue').last().click()
   await expect(page.locator('.issue-title')).toHaveText(title)
@@ -86,4 +89,44 @@ test('project chat: issue cards, draft isolation and attachment download', async
   await expect(editor(page)).toHaveValue('后续跟踪')
   await page.reload()
   await expect(page.locator('.chat-index')).toBeVisible()
+})
+
+test('group chat: sender tags follow the room owner and distinguish project admins', async ({ page, browser, request }) => {
+  const phone = await browser.newPage({ viewport: { width: 320, height: 740 }, hasTouch: true })
+  try {
+    const [admin, creator] = await Promise.all([login(page), login(phone, 'chen')])
+    const invite = await page.request.post(api + 'admin/invites', { data: { role: '测试工程师', project: 1 } })
+    const join = await request.post(api + 'auth/register', {
+      data: { login: 'chat-qa', name: '苏晴', password, code: (await invite.json()).code },
+    })
+    const { member } = await join.json()
+    const name = '客户端发布验收'
+    const room = await phone.request.post(api + 'chat/1', {
+      headers: { 'X-Sib-Actor': String(creator) }, data: { members: [admin, member], name },
+    })
+    const { id } = await room.json()
+    for (const [client, sender, text] of [
+      [phone.request, creator, '请确认验收范围'],
+      [page.request, admin, '本次验收包含导出功能'],
+      [request, member, '收到，正在回归'],
+    ] as const) {
+      const sent = await client.post(api + 'chat/1/' + id + '/messages', {
+        headers: { 'X-Sib-Actor': String(sender) }, multipart: { clientId: 'check-' + sender, text },
+      })
+      expect(sent.ok()).toBeTruthy()
+    }
+    await Promise.all([page.goto('/team#chat'), phone.goto('/team#chat')])
+    for (const view of [page, phone]) {
+      await button(view, name).click()
+      await expect(log(view)).toContainText('收到，正在回归')
+      await expect(log(view).locator('.chat-sender-role')).toHaveText(['群主', '管理员'])
+      await expect(log(view).locator('[data-mine=true] .chat-sender-role')).toHaveText(view === phone ? '群主' : '管理员')
+      expect(await log(view).evaluate(el => el.scrollWidth <= el.clientWidth)).toBeTruthy()
+    }
+    await button(page, '查找聊天记录').click()
+    await page.getByLabel('搜索聊天记录').fill('验收')
+    await expect(page.locator('.chat-match .chat-sender-role')).toHaveText(['管理员', '群主'])
+  } finally {
+    await phone.close()
+  }
 })

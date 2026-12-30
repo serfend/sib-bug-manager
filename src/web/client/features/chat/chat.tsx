@@ -14,6 +14,7 @@ import type { ChatApi } from './chat-api'
 import type { ChatState } from './use-chat'
 import { Conversation } from './conversation'
 import { Inbox, MembersPanel, RoomAvatar, roomName } from './inbox'
+import { SenderRole } from './sender-role'
 import './chat.css'
 
 function Results({ api, room, query, locate }: {
@@ -59,6 +60,7 @@ function Results({ api, room, query, locate }: {
       return <button key={message.id} className="chat-match" onClick={() => locate(message.id)}>
         <span><Avatar member={member} size={22} />
           <strong className="truncate">{member?.name || '前成员'}</strong>
+          <SenderRole room={room} member={member} />
           <small>{stamp(message.created)}</small>
         </span>
         <span>{start < 0 ? text : <>

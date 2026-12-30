@@ -3,7 +3,7 @@
 /** @import { Transaction } from './transaction.js' */
 import { chatTransaction, checkChatAccess } from '../workspace/chat.mjs'
 import { roles } from '../../shared/permissions.mjs'
-import { requireSession, teamWriter } from './team.mjs'
+import { founder, requireSession, teamWriter } from './team.mjs'
 
 /** @param {Awaited<ReturnType<typeof import('./connection.mjs').openPostgres>>} db */
 export function postgresChat(db) {
@@ -24,7 +24,8 @@ export function postgresChat(db) {
         WHERE NOT a.disabled AND (m.workspace OR m.role=$1 OR EXISTS (
           SELECT 1 FROM member_projects p WHERE p.member=m.id AND p.project=$2)) ORDER BY m.id`,
       [roles[0], input.project])
-      const operation = chatTransaction(input, active.map((m) => m.id))
+      const projectOwner = input.action === 'list' ? await founder(tx) : undefined
+      const operation = chatTransaction(input, active.map((m) => m.id), projectOwner)
       let step = operation.next()
       while (!step.done) {
         const { sql, params } = step.value

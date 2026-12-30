@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { startService } from '../../api/service.mjs'
 import { migrateTeam } from '../../api/postgres/import.mjs'
 import { png } from '../fixtures/attachment-png.mjs'
@@ -60,6 +61,7 @@ async function checkAccess(t, app) {
   await client(app, { ...admin.headers, 'X-Sib-Actor': String(dev) }).call(root, undefined, 409)
   const { rooms } = await admin.call(root)
   assert.deepEqual(rooms.map(r => r.id), ['project'])
+  assert.equal(rooms[0].owner, owner)
   assert.deepEqual(rooms[0].members, [owner, dev, qa, observer])
   await viewer.call(root, { members: [dev] }, 403)
   await viewer.call(project + '/messages', form('bad', { text: 'blocked' }), 403)
@@ -74,6 +76,7 @@ async function checkAccess(t, app) {
   await admin.call(project + '/messages', form('bad', { file: new File(['x'], 'demo.png') }), 400)
   const [a, b] = await Promise.all([developer.call(root, { members: [qa] }), tester.call(root, { members: [dev] })])
   assert.equal(a.kind, 'direct')
+  assert.equal(a.owner, undefined)
   assert.equal(a.id, b.id)
   const privateRoom = root + '/' + a.id
   const messages = privateRoom + '/messages'
@@ -116,8 +119,9 @@ async function checkAccess(t, app) {
   assert.equal((await tester.call(messages + '?q=private')).messages.length, 0)
   await tester.call(file, undefined, 404)
   await tester.call(messages, form('quote', { text, replyTo: first.id }), 404)
-  const group = await admin.call(root, { members: [dev, qa], name: '  验证群  ' })
+  const group = await developer.call(root, { members: [owner, qa], name: '  验证群  ', owner })
   assert.equal(group.name, '验证群')
+  assert.equal(group.owner, dev)
   const path = root + '/' + group.id
   await viewer.call(path + '/messages', undefined, 404)
   const { result: issue } = await admin.call('changes', { kind: 'create', project: 1, fields: { title: '登录异常' } })
@@ -130,7 +134,8 @@ async function checkAccess(t, app) {
   } finally {
     clock.mock.restore()
   }
-  const added = await developer.call(path + '/members', { members: [observer] })
+  const added = await admin.call(path + '/members', { members: [observer] })
+  assert.equal(added.owner, dev)
   assert.deepEqual(added.members, [owner, dev, qa, observer])
   assert.deepEqual((await viewer.call(path + '/messages')).messages, [linked])
   await viewer.call(path + '/read', { id: linked.id })
@@ -142,6 +147,7 @@ async function checkAccess(t, app) {
   await tester.call(messages, undefined, 404)
   await developer.call(messages, undefined, 404)
   await admin.call('admin/user-status', { actor: owner, id: dev, disabled: true })
+  assert.equal((await viewer.call(root)).rooms.find(r => r.id === group.id).owner, undefined)
   await developer.call(root, undefined, 401)
   await admin.call(root, { members: [dev] }, 400)
   for (const stream of ['business', 'operations']) {
@@ -241,8 +247,11 @@ async function saved(t) {
   const filename = join(temp, 'test.sqlite')
   const app = await startService({ filename, port: 0 })
   try {
-    const admin = client(app)
-    await admin.register('admin')
+    const admin = client(app), creator = client(app)
+    const owner = await admin.register('admin')
+    const dev = await creator.register('developer', admin)
+    const qa = await client(app).register('tester', admin)
+    const group = await creator.call(root, { members: [owner, qa], name: '验证群' })
     const messages = project + '/messages'
     const items = []
     for (let i = 0; i < 56; i++) {
@@ -262,18 +271,21 @@ async function saved(t) {
     assert.equal(later.newer, false)
     assert.deepEqual(later.messages, items.slice(53))
     await admin.call(project + '/read', { id: items.at(-1).id })
-    return { filename, headers: admin.headers, items }
+    return { filename, headers: admin.headers, items, group, dev }
   } finally {
     await app.close()
   }
 }
 
 test('SQLite chat: stable history pages, jump to context and restart with attachment', async (t) => {
-  const { filename, headers, items } = await saved(t)
+  const { filename, headers, items, group, dev } = await saved(t)
   const app = await startService({ filename, port: 0 })
   try {
     const admin = client(app, headers)
-    assert.deepEqual((await admin.call(root)).rooms[0].last, items.at(-1))
+    const { rooms } = await admin.call(root)
+    assert.deepEqual(rooms[0].last, items.at(-1))
+    assert.equal(rooms[0].owner, items[0].sender)
+    assert.equal(rooms.find(r => r.id === group.id).owner, dev)
     const file = await admin.call(project + '/files/' + items[0].id)
     assert.equal(await file.text(), '记录')
   } finally {
@@ -281,13 +293,33 @@ test('SQLite chat: stable history pages, jump to context and restart with attach
   }
 })
 
+test('SQLite chat: upgrading legacy groups does not invent an owner', async (t) => {
+  const { filename, headers, group } = await saved(t)
+  const db = new DatabaseSync(filename + '.team')
+  try {
+    db.exec('ALTER TABLE chat_rooms DROP COLUMN owner')
+  } finally {
+    db.close()
+  }
+  const app = await startService({ filename, port: 0 })
+  try {
+    const admin = client(app, headers)
+    await admin.call(root + '/' + group.id + '/messages', form('first', { text: '旧群消息' }))
+    const { rooms } = await admin.call(root)
+    assert.equal(rooms.find(r => r.id === group.id).owner, undefined)
+    assert.equal(rooms.find(r => r.kind === 'project').owner, Number(headers['X-Sib-Actor']))
+  } finally {
+    await app.close()
+  }
+})
+
 test('SQLite chat migration verifies the full PostgreSQL history and receipts', isolated, async (t) => {
-  const { filename, items } = await saved(t)
+  const { filename, items, group, dev } = await saved(t)
   const { url } = await temporaryCluster(t)
   const source = { filename: filename + '.team', url }
   const counts = await migrateTeam({ ...source, importing: true })
-  assert.equal(counts.chat_rooms, 1)
-  assert.equal(counts.chat_members, 1)
+  assert.equal(counts.chat_rooms, 2)
+  assert.equal(counts.chat_members, 4)
   assert.equal(counts.chat_messages, 56)
   assert.deepEqual(await migrateTeam(source), counts)
   const app = await startService({ port: 0, filename: ':memory:', teamPostgresUrl: url })
@@ -295,6 +327,7 @@ test('SQLite chat migration verifies the full PostgreSQL history and receipts', 
     const admin = client(app)
     const { member } = await admin.call('auth/login', { login: 'admin', password })
     admin.headers['X-Sib-Actor'] = String(member)
+    assert.equal((await admin.call(root)).rooms.find(r => r.id === group.id).owner, dev)
     const messages = project + '/messages'
     const around = await admin.call(messages + '?around=' + items[27].id)
     assert.deepEqual(around.messages, items.slice(2, 53))

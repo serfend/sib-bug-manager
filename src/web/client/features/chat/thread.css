@@ -124,6 +124,7 @@
   font-variant-numeric: tabular-nums;
 }
 .thread-message[data-mine="true"] .thread-meta { justify-content: flex-end; }
+.thread-message[data-mine="true"] .chat-sender-role { order: 1; }
 .thread-meta strong {
   font-weight: 500;
   color: #52617a;

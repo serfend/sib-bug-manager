@@ -14,6 +14,7 @@ export type ChatRoom = {
   id: string
   kind: 'project' | 'direct' | 'group'
   name: string
+  owner?: number
   members: number[]
   last?: ChatMessage
   unread: number

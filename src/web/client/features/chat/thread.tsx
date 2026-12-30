@@ -11,6 +11,7 @@ import { MenuItem, Popup } from '../../ui/controls'
 import { Priority, Status } from '../../ui/issue-fields'
 import { Avatar } from '../../ui/people'
 import type { ChatMessage, ChatRoom, ThreadProps } from './chat-model'
+import { SenderRole } from './sender-role'
 import { ThreadComposer } from './thread-composer'
 import { useThreadDraft } from './thread-draft'
 import { ThreadMedia } from './thread-media'
@@ -120,6 +121,7 @@ function Message({ message, room, people, item, file, recall, quote, locate }: {
     <div className="thread-copy">
       <div className="thread-meta">
         {!mine && <strong className="truncate" title={name}>{name}</strong>}
+        <SenderRole room={room} member={member} />
         <time title={stamp(created)} dateTime={new Date(created).toISOString()}>{hm.format(created)}</time>
         {mine && <Receipt message={message} room={room} people={people} />}
       </div>

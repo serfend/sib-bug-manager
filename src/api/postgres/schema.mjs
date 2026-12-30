@@ -158,6 +158,7 @@ const migrations = [
   `CREATE UNIQUE INDEX login_email ON mail_preferences ((data::jsonb->>'loginEmail'))`,
   'ALTER TABLE projects ADD COLUMN "defectSources" text;',
   chatAttachmentTable,
+  'ALTER TABLE chat_rooms ADD COLUMN IF NOT EXISTS owner integer;',
 ]
 
 /** @param {import('./transaction.js').Transaction} tx */

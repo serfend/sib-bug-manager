@@ -11,6 +11,9 @@ export function sqliteChat(store, accounts) {
     if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='chat_images'").get())
       db.exec('ALTER TABLE chat_images RENAME TO chat_attachments')
     db.exec(chatTables('sqlite') + chatAttachmentTable)
+    if (!db.prepare('PRAGMA table_info(chat_rooms)').all().some((c) => c.name === 'owner')) {
+      db.exec('ALTER TABLE chat_rooms ADD COLUMN owner integer')
+    }
   })
   const enabled = db.prepare('SELECT member FROM accounts WHERE disabled=0')
   /** @param {ChatInput} input @param {unknown} req */
@@ -19,7 +22,8 @@ export function sqliteChat(store, accounts) {
     checkChatAccess(actor, input, store.getProjects().some((p) => p.id === input.project))
     const ids = new Set(enabled.all().map((r) => r.member))
     const active = store.getMembers().filter((m) => ids.has(m.id) && hasAccess(m, input.project))
-    const operation = chatTransaction(input, active.map((m) => m.id))
+    const projectOwner = input.action === 'list' ? store.getFounder() : undefined
+    const operation = chatTransaction(input, active.map((m) => m.id), projectOwner)
     let step = operation.next()
     while (!step.done) {
       const { sql, params } = step.value
