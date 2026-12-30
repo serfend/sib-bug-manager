@@ -5,7 +5,7 @@ import { checkIdentityAvailable, inviteAccess } from '../workspace/invites.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 
 // All callbacks passed to the SQLite transaction must finish synchronously.
-export function sqliteAccounts({ db, getMembers, transaction, get, set, snapshot }) {
+export function sqliteAccounts({ db, getMembers, getFounder, transaction, get, set, snapshot }) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS accounts (
       member INTEGER PRIMARY KEY, login TEXT UNIQUE NOT NULL, salt TEXT NOT NULL, hash BLOB NOT NULL
@@ -63,7 +63,7 @@ export function sqliteAccounts({ db, getMembers, transaction, get, set, snapshot
   }
   return {
     cookieId: get('cookieId'),
-    founder: () => db.prepare('SELECT member FROM accounts ORDER BY member LIMIT 1').get()?.member,
+    founder: getFounder,
     initialized, invite, current,
     preview(code) {
       const row = invite(code)

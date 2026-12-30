@@ -25,6 +25,7 @@ import {
   Plus,
   Settings,
   Tags,
+  Box,
   Search,
   Share2,
   BookOpen,
@@ -41,9 +42,10 @@ import {
 } from 'lucide-react'
 import { pageTag, tagTitle } from '../../../shared/issue-tags.mjs'
 import { TagManagement, tagManagement } from '../features/issues/tag-management'
+import { ProductModelManagement, modelManagement } from '../features/issues/product-model-management'
 import type { TestLink } from '../../../shared/workspace-types'
 import { projectTree } from '../../../shared/project-tree.mjs'
-import { canChange, hasAccess, isAdmin } from '../../../shared/permissions.mjs'
+import { canChange, canManageProductModels, hasAccess, isAdmin } from '../../../shared/permissions.mjs'
 import { apiFetch, storageKey } from '../core/api'
 import { myWork, userManagement, pages, pageTitle, personal, libraryPage, baselinePage, type JumpTarget, type PlanArrival } from '../core/navigation'
 import { BrowseMemory, destination, useJourney } from '../core/journey'
@@ -158,7 +160,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     return { screen: destination(visibleProject(home).id, pinned && !location.hash ? myWork : pages[1]),
       selected: id || undefined }
   }, main, canLeaveDialog, (v) => visibleIds.has(v.screen.project) && (!v.selected || issueIds.has(v.selected)) &&
-    (v.screen.page !== userManagement || isAdmin(user)),
+    (v.screen.page !== userManagement || isAdmin(user)) &&
+    (v.screen.page !== modelManagement || canManageProductModels(user)),
     () => { show(''); expand(false) }, () => {
       write({ screen: destination(project.id, pages[1]) }, true)
       toast('内容已变更或当前账号没有访问权限')
@@ -304,7 +307,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     visitPlan({ project: next.id, plan: plan.id, caseId, baseline: baseline?.id }, baseline ? baselinePage : pages[5])
   }
   const changeFor = (project: typeof data.projects[number]): React.ContextType<typeof Context>['change'] => async (input, success, onConflict) => {
-    if (!canChange(user, input.kind)) {
+    if (!canChange(user, input.kind) ||
+        ((input.kind === 'addProductModel' || input.kind === 'manageProductModel') && !canManageProductModels(user))) {
       toast('当前角色无权执行此操作', 'error')
       return
     }
@@ -433,6 +437,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
             {item(pages[0], LayoutDashboard)}
             {item(pages[1], Bug)}
             {item(tagManagement, Tags)}
+            {canManageProductModels(user) && item(modelManagement, Box)}
             <div className="nav-title">测试</div>
             {item(pages[5], ListChecks)}
             {(project.libraryAccess !== 'none' || !!user.libraryShares?.length) && item(libraryPage, BookOpen)}
@@ -577,6 +582,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
           <main key={screen.id} ref={main}>
             {page === myWork ? <Today key={screen.id} rows={rows} jump={jump} active={!current} memory={workMemory.get(screen)} /> :
               page === tagManagement ? <TagManagement /> :
+              page === modelManagement ? <ProductModelManagement /> :
               page === userManagement && isAdmin(user) ? (
                 <Suspense fallback={<div role="status" className="empty">正在加载用户管理…</div>}>
                   <UserManagement key={screen.id} rows={rows} refresh={refresh} />

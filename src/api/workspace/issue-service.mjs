@@ -3,7 +3,7 @@
 /** @import { IssueMutation, MutationContext, WorkspaceWriter } from './repository.js' */
 import { statesFor, prioritiesFor, modules, versions, environmentsFor, canMove } from '../../shared/workspace.mjs'
 import { tagsFor } from '../../shared/issue-tags.mjs'
-import { productModelError, productModelText } from '../../shared/product-model.mjs'
+import { productModelError, productModelsFor, productModelText } from '../../shared/product-model.mjs'
 import { canCollaborate } from '../../shared/permissions.mjs'
 import { mentions } from '../../shared/mentions.mjs'
 import { check, hasAccess, valid } from './workspace-rules.mjs'
@@ -78,8 +78,11 @@ function applyFields(issue, fields, members, actor, repository) {
       check(!error, error)
       const model = productModelText(value)
       if (model === productModelText(issue.productModel)) continue
-      if (model) issue.productModel = model
-      else delete issue.productModel
+      if (model) {
+        const project = repository.getProjects().find((p) => p.id === issue.project)
+        check(project && productModelsFor(project).includes(model), '请选择当前项目目录中的产品型号')
+        issue.productModel = model
+      } else delete issue.productModel
       // Legacy analytics splits compound state changes on Chinese commas.
       const caption = model.replaceAll('，', ',')
       changes.push(model ? '将' + labels[field] + '修改为 ' + caption : '清空了' + labels[field])

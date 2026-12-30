@@ -6,9 +6,10 @@ import { applyWorkspaceChange, readWorkspace } from '../workspace/workspace-serv
 import { maxIssueTargets } from '../workspace/issue-service.mjs'
 import { committedChange } from '../sync/workspace-sync.mjs'
 import { check, checkChange } from '../workspace/workspace-rules.mjs'
+import { isAdmin } from '../../shared/permissions.mjs'
 import { requireLibrary } from '../workspace/library-access.mjs'
 import { openPostgres } from './connection.mjs'
-import { eventTransport, members, projects, requireSession, teamWriter } from './team.mjs'
+import { eventTransport, founder, members, projects, requireSession, teamWriter } from './team.mjs'
 import { postgresAccounts } from './accounts.mjs'
 import { postgresMail } from './mail.mjs'
 import { postgresSharedViews } from './shared-views.mjs'
@@ -29,7 +30,9 @@ async function snapshot(tx, actor, issues) {
   const users = await members(tx)
   const items = await projects(tx)
   const seen = await getSeen(tx, actor.id)
+  const founderId = isAdmin(actor) ? await founder(tx) : undefined
   return readWorkspace({
+    getFounder: () => founderId,
     getMembers: () => users,
     getProjects: () => items,
     listIssues: () => issues,
@@ -76,7 +79,9 @@ async function mutate(tx, input, session, directory, events) {
   const create = kind === 'create'
   const linking = kind === 'edit' && (input.fields?.testLink !== undefined || input.fields?.testLinks !== undefined)
   const tagging = kind === 'edit' && input.fields?.tags !== undefined
-  const items = directory || create || linking || tagging ? await projects(tx) : []
+  const choosingModel = kind === 'edit' && input.fields?.productModel !== undefined
+  const items = directory || create || linking || tagging || choosingModel ? await projects(tx) : []
+  const founderId = kind === 'addProductModel' || kind === 'manageProductModel' ? await founder(tx) : undefined
   let library
   if (kind === 'testLibrary') {
     const project = items.find((p) => p.id === input.project)
@@ -110,6 +115,7 @@ async function mutate(tx, input, session, directory, events) {
   /** @type {{ seen?: number; project?: Project }} */
   const pending = {}
   const result = applyWorkspaceChange({
+    getFounder: () => founderId,
     library: library?.writer,
     getMembers: () => users,
     getProjects: () => items,
@@ -145,6 +151,8 @@ async function mutate(tx, input, session, directory, events) {
     await tx.query('UPDATE projects SET "libraryRev"=$2 WHERE id=$1', [project.id, project.libraryRev])
   } else if (project && kind === 'tag') {
     await tx.query('UPDATE projects SET "tagCatalog"=$2 WHERE id=$1', [project.id, JSON.stringify(project.tagCatalog)])
+  } else if (project && (kind === 'addProductModel' || kind === 'manageProductModel')) {
+    await tx.query('UPDATE projects SET "productModels"=$2 WHERE id=$1', [project.id, JSON.stringify(project.productModels)])
   } else if (project && kind === 'baseline' && input.action !== 'plan') {
     await tx.query('UPDATE projects SET baselines=$2 WHERE id=$1', [project.id, JSON.stringify(project.baselines)])
   } else if (project && (kind === 'testPlan' || kind === 'testLibrary' || kind === 'baseline')) {
@@ -190,7 +198,7 @@ export async function openTeamPostgres(url) {
       }),
       /** @param {Mutation} input @param {string} session @param {IssueEvent[]} [events] */
       mutate(input, session, events) {
-        const directory = ['project', 'rename', 'tag', 'testPlan', 'testLibrary', 'baseline'].includes(input.kind)
+        const directory = ['project', 'rename', 'addProductModel', 'manageProductModel', 'tag', 'testPlan', 'testLibrary', 'baseline'].includes(input.kind)
         return write((tx) => mutate(tx, input, session, directory, events), {
           directory, change: (result) => committedChange(input, result),
         })

@@ -6,6 +6,8 @@ export interface SqliteRepository extends WorkspaceRepository {
   db: DatabaseSync
   close(): void
   hasWorkspace(): boolean
+  getFounder(): number | undefined
+  requireMember(id: number, session?: string): Member
   saveMembers(members: Member[]): void
   libraryWriter(project: number, actor: number, session?: string): NonNullable<WorkspaceRepository['library']>
   libraryPage(actor: Member, query: LibraryQuery, session?: string): LibraryPage

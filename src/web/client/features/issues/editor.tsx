@@ -15,7 +15,7 @@ import { gsxDraftError } from './gsx-draft.mjs'
 import { issueKey } from '../../../../shared/workspace.mjs'
 import { tagsFor } from '../../../../shared/issue-tags.mjs'
 import { TagField } from './tag-management'
-import { productModelError, productModelText } from '../../../../shared/product-model.mjs'
+import { productModelError, productModelsFor, productModelText } from '../../../../shared/product-model.mjs'
 import { canCollaborate, hasAccess } from '../../../../shared/permissions.mjs'
 import { stamp } from '../../core/time'
 import { targets, useApp, type Draft, type Issue } from '../../core/workspace'
@@ -201,7 +201,10 @@ export function Editor({
     modified: created === undefined && changed.length > 0 && !untouched,
     attachments: queue.pending.length > 0 || selectedFiles.length > 0,
   }
-  const modelError = productModelError(draft.productModel ?? '')
+  const model = productModelText(draft.productModel)
+  const modelError = productModelError(draft.productModel ?? '') ||
+    (model && model !== productModelText(base?.productModel) && !productModelsFor(project).includes(model)
+      ? '型号已不在当前项目目录，请重新选择或清空' : '')
   const linkError = testLinkError(project.testPlans ?? [], links) ||
     (detached && (prefill?.clear || selectedFiles.length) ? '预填证据与测试关联不一致' : '')
   const requiredError = gsx ? gsxDraftError(draft, members, base) : ''
@@ -241,7 +244,7 @@ export function Editor({
       const fields: Draft = {
         ...draft,
         title: draft.title.trim(),
-        productModel: productModelText(draft.productModel),
+        productModel: model,
       }
       if (!base && !fields.productModel) delete fields.productModel
       if (!base && !changed.includes('sampleChange')) delete fields.sampleChange

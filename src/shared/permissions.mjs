@@ -20,6 +20,9 @@ export function accessLevel(role) {
 /** @param {Member} member */
 export const isAdmin = (member) => member.role === admin
 
+/** The server issues this capability only to the founding account. @param {Member} member */
+export const canManageProductModels = (member) => isAdmin(member) && member.canAddProductModel === true
+
 /** @param {Member} member */
 export const hasWorkspaceAccess = (member) => isAdmin(member) || member.workspace === true
 
@@ -81,6 +84,8 @@ export function canChange(member, kind) {
     case 'tag':
     case 'project':
     case 'rename':
+    case 'addProductModel':
+    case 'manageProductModel': // The workspace transaction also checks the founding account.
       return isAdmin(member)
     default:
       return false

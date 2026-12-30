@@ -31,6 +31,7 @@ export type IssueRelations = {
 }
 
 interface Directory {
+  getFounder?(): number | undefined
   getMembers(): Member[]
   getProjects(): Project[]
 }

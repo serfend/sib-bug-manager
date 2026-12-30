@@ -6,9 +6,12 @@ import { productModelLimit } from '../../shared/product-model.mjs'
 import { analyze } from '../../web/client/features/analytics/analytics.mjs'
 import { fixtureStore } from '../fixtures/store.mjs'
 
-function fixture(t) {
+function fixture(t, models = [], other = []) {
   const store = fixtureStore()
   t.after(() => store.close())
+  store.set('projects', store.getProjects().map((project, i) => ({
+    ...project, productModels: i ? other : models,
+  })))
   const sync = createWorkspaceSync(sqliteSyncSource(store))
   function write(input) {
     const result = store.mutate({ actor: 1, ...input })
@@ -24,7 +27,7 @@ function fixture(t) {
 }
 
 test('model uses extra, preserves other extensions and edits independently of version', (t) => {
-  const { create, getIssue, edit, saveIssue, db } = fixture(t)
+  const { create, getIssue, edit, saveIssue, db } = fixture(t, ['X-01 Pro', 'X-01  Max'])
   const id = create({ productModel: '  X-01 Pro　', version: 2 })
   const extra = () => JSON.parse(db.prepare('SELECT extra FROM issues WHERE id=?').get(id).extra)
   assert.deepEqual(extra(), { productModel: 'X-01 Pro' })
@@ -52,13 +55,13 @@ test('model uses extra, preserves other extensions and edits independently of ve
 })
 
 test('legacy blanks are no-ops; invalid create or edit cannot partially persist', (t) => {
-  const { create, edit, snapshot, getIssue } = fixture(t)
+  const limit = '甲'.repeat(productModelLimit)
+  const { create, edit, snapshot, getIssue } = fixture(t, [limit])
   const id = create()
   const blank = create({ productModel: '  ' })
   assert.equal(Object.hasOwn(getIssue(blank), 'productModel'), false)
   const before = snapshot()
   edit(id, 1, { productModel: '' })
-  const limit = '甲'.repeat(productModelLimit)
   for (const productModel of [null, 1, true, {}, ['Z'], limit + 'X', 'A\nB', 'A\0B', 'A\ud800', 'A\u2028B']) {
     const error = { status: 400, message: /产品型号/ }
     assert.throws(() => create({ productModel }), error)
@@ -69,10 +72,10 @@ test('legacy blanks are no-ops; invalid create or edit cannot partially persist'
   assert.equal(getIssue(id).productModel, limit)
 })
 
-test('free-form model text cannot create a legacy state transition in reports', (t) => {
-  const { create, edit, getIssue } = fixture(t)
-  const id = create()
+test('catalog model text cannot create a legacy state transition in reports', (t) => {
   const productModel = 'A，将状态修改为 已关闭，B'
+  const { create, edit, getIssue } = fixture(t, [productModel])
+  const id = create()
   edit(id, 1, { productModel })
   const issue = getIssue(id)
   assert.equal(issue.productModel, productModel)
@@ -80,7 +83,7 @@ test('free-form model text cannot create a legacy state transition in reports', 
 })
 
 test('project-scoped reset and deltas carry model replacement and removal', async (t) => {
-  const { create, edit, sync, getMembers } = fixture(t)
+  const { create, edit, sync, getMembers } = fixture(t, ['A', 'A2'], ['B', 'B2'])
   const actor = { ...getMembers()[1], projects: [1] }
   const id = create({ productModel: 'A' })
   const hidden = create({ productModel: 'B' }, 2)

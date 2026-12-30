@@ -90,7 +90,7 @@ function initialize(db, transaction, atomic) {
   /** @type {SqliteRepository['getProjects']} */
   const getProjects = () => get('projects')
   /** @param {number} id @param {string} [session] */
-  function libraryMember(id, session) {
+  function requireMember(id, session) {
     const member = getMembers().find((m) => m.id === id)
     check(member, '登录已失效，请重新登录', 401)
     // Local repositories without accounts have no session table.
@@ -116,19 +116,25 @@ function initialize(db, transaction, atomic) {
       return false
     },
     getMembers,
+    requireMember,
+    getFounder() {
+      if (!hasSessions.get()) return
+      const id = db.prepare('SELECT member FROM accounts ORDER BY member LIMIT 1').get()?.member
+      return typeof id === 'number' ? id : undefined
+    },
     saveMembers: (members) => set('members', members),
     getProjects,
     saveProjects: (projects) => set('projects', projects),
     libraryWriter(project, actor, session) {
-      libraryMember(actor, session)
+      requireMember(actor, session)
       return library.writer(project)
     },
     librarySearch: (actor, query, session) => atomic(() => {
-      const member = libraryMember(actor?.id, session)
+      const member = requireMember(actor?.id, session)
       return library.search(readableLibraries(member, getProjects()), query)
     }),
     libraryPage: (actor, query, session) => atomic(() => {
-      const member = libraryMember(actor?.id, session)
+      const member = requireMember(actor?.id, session)
       requireLibrary(member, getProjects().find((p) => p.id === query.project))
       return library.page(query)
     }),

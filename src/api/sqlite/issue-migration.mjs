@@ -4,14 +4,33 @@
 import { isDeepStrictEqual } from 'node:util'
 import { createIssueStorage } from './issue-storage.mjs'
 import { applyMigrations } from './migrations.mjs'
+import { collectLegacyModel } from '../workspace/product-models.mjs'
 
 // Append only. Entry i upgrades user_version from i to i + 1.
-const migrations = [createRelationalIssues]
+const migrations = [createRelationalIssues, migrateProductModels]
 export const issueSchemaVersion = migrations.length
 
 /** @param {DatabaseSync} db */
 export function migrateIssues(db) {
   applyMigrations(db, migrations)
+}
+
+/** @param {DatabaseSync} db */
+function migrateProductModels(db) {
+  const data = db.prepare("SELECT data FROM workspace WHERE key='projects'").get()?.data
+  if (typeof data !== 'string') return // A new store has not been bootstrapped yet.
+  /** @type {import('../../shared/workspace-types.js').Project[]} */
+  const projects = JSON.parse(data)
+  const catalogs = new Map()
+  for (const { project, extra } of db.prepare('SELECT project, extra FROM issues WHERE extra IS NOT NULL ORDER BY id').iterate()) {
+    if (typeof extra === 'string') collectLegacyModel(catalogs, Number(project), extra)
+  }
+  if (!catalogs.size) return
+  for (const project of projects) {
+    const models = catalogs.get(project.id)
+    if (models) project.productModels = [...new Set([...(project.productModels ?? []), ...models])]
+  }
+  db.prepare("UPDATE workspace SET data=? WHERE key='projects'").run(JSON.stringify(projects))
 }
 
 const schema = `

@@ -5,6 +5,7 @@ import { hasWorkspaceAccess, isAdmin } from '../../shared/permissions.mjs'
 import { defectWorkflows } from '../../shared/defect-workflow.mjs'
 import { projectTree } from '../../shared/project-tree.mjs'
 import { mutateIssues } from './issue-service.mjs'
+import { updateProductModel, canAddProductModel } from './product-models.mjs'
 import { updateTestPlan } from './test-plans.mjs'
 import { updateLibrary } from './test-library.mjs'
 import { scopedLibrary, shareLibraries } from './library-access.mjs'
@@ -76,7 +77,11 @@ export function readWorkspace(repository, actor, seen) {
   const projects = all.filter((p) => !actor || hasAccess(actor, p.id))
   const allowed = new Set(projects.map((p) => p.id))
   const members = repository.getMembers()
-  const directory = scoped ? visibleMembers(members, allowed) : members
+  const directory = scoped ? visibleMembers(members, allowed) : members.slice()
+  if (actor && canAddProductModel(repository, actor)) {
+    const index = directory.findIndex((m) => m.id === actor.id)
+    if (index !== -1) directory[index] = { ...directory[index], canAddProductModel: true }
+  }
   if (actor && scoped) shareLibraries(actor, all, directory)
   return {
     actor: actor?.id,
@@ -117,6 +122,10 @@ export function applyWorkspaceChange(repository, input, time, events) {
     case 'project':
     case 'rename':
       return updateWorkspace(repository, input)
+    case 'addProductModel':
+    case 'manageProductModel':
+      updateProductModel(repository, input, user)
+      return
     case 'tag':
       return updateTag(repository, input)
     case 'testPlan':

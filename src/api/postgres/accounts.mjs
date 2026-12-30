@@ -1,7 +1,7 @@
 import { roles } from '../../shared/workspace.mjs'
 import { checkIdentityAvailable, inviteAccess } from '../workspace/invites.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
-import { current, members, projects, requireSession, teamWriter } from './team.mjs'
+import { current, founder, members, projects, requireSession, teamWriter } from './team.mjs'
 
 const initialized = async (tx) => !!await tx.one('SELECT 1 FROM accounts LIMIT 1')
 const invite = (tx, digest) =>
@@ -38,7 +38,7 @@ export function postgresAccounts(db) {
 
   return {
     cookieId: db.cookieId,
-    founder: () => db.read(async tx => (await tx.one('SELECT member FROM accounts ORDER BY member LIMIT 1'))?.member),
+    founder: () => db.read(founder),
     initialized: () => db.read(initialized),
     current: (digest) => db.read((tx) => current(tx, digest)),
     invite: (digest) => db.read((tx) => invite(tx, digest)),

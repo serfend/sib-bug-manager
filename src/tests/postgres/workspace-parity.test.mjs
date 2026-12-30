@@ -48,6 +48,7 @@ async function exercise(store, clock) {
   await member.change({ kind: 'testPlan', project: 1, planId, rev: 1, action: 'saveCase',
     fields: { code: 'T1', title: '同步', module: '导入' } })
   await admin.change({ kind: 'testPlan', project: 1, planId, rev: 2, action: 'execute', caseId: 1, result: 1 })
+  await admin.change({ kind: 'addProductModel', project: 1, name: 'A-01' })
   const id = await admin.change({
     kind: 'create', project: 1,
     fields: { title: 'A1', tags: [2, 0, 2], owner: member.id, productModel: 'A-01', sampleChange,

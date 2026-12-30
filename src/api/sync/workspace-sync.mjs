@@ -17,6 +17,8 @@ export function committedChange(input, result) {
     case 'project':
     case 'rename':
     case 'tag':
+    case 'addProductModel':
+    case 'manageProductModel':
     case 'testPlan':
     case 'testLibrary':
     case 'baseline':

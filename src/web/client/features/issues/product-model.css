@@ -1,14 +1,19 @@
-.model-input {
-  position: relative;
+.model-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
 }
-.field .model-input input {
-  padding-right: 40px;
+.model-heading .link {
+  gap: 3px;
+  line-height: inherit;
 }
-.model-input .icon-btn {
-  position: absolute;
-  right: 4px;
-  top: 50%;
-  transform: translateY(-50%);
+.model-project {
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 14px;
+  overflow-wrap: anywhere;
 }
 .model-error {
   color: #c03838;

@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { mailPreferencesTable } from '../notifications/mail-storage.mjs'
 import { stepEvidenceSchema } from './step-evidence.mjs'
 import { sharedViewsSchema } from './shared-views.mjs'
+import { collectLegacyModel } from '../workspace/product-models.mjs'
 
 // Append only. Entry i is recorded as version i + 1 in the same transaction.
 const migrations = [
@@ -123,7 +124,25 @@ const migrations = [
   `ALTER TABLE settings ADD COLUMN mail jsonb; ${mailPreferencesTable};`,
   `ALTER TABLE invites ADD COLUMN invitee text, ADD COLUMN login text;`,
   `ALTER TABLE projects ADD COLUMN "tagCatalog" text;`,
+  migrateProductModels,
 ]
+
+/** @param {import('./transaction.js').Transaction} tx */
+async function migrateProductModels(tx) {
+  await tx.query('ALTER TABLE projects ADD COLUMN "productModels" text')
+  const catalogs = new Map()
+  await tx.query('DECLARE legacy_models CURSOR FOR SELECT project,extra FROM issues WHERE extra IS NOT NULL ORDER BY id')
+  for (;;) {
+    /** @type {{ project: number; extra: string }[]} */
+    const rows = await tx.all('FETCH FORWARD 500 FROM legacy_models')
+    for (const { project, extra } of rows) collectLegacyModel(catalogs, project, extra)
+    if (rows.length < 500) break
+  }
+  await tx.query('CLOSE legacy_models')
+  for (const [project, models] of catalogs) {
+    await tx.query('UPDATE projects SET "productModels"=$2 WHERE id=$1', [project, JSON.stringify([...models])])
+  }
+}
 
 /** @param {import('./transaction.js').Transaction} tx @param {boolean} migrate */
 export async function ensureSchema(tx, migrate) {
@@ -146,7 +165,9 @@ export async function ensureSchema(tx, migrate) {
     throw Error('PostgreSQL: 不兼容的 SibTrack 数据库版本')
   }
   for (let i = rows.length; i < migrations.length; i++) {
-    await tx.query(migrations[i])
+    const migration = migrations[i]
+    if (typeof migration === 'string') await tx.query(migration)
+    else await migration(tx)
     if (i === 0) {
       await tx.query('INSERT INTO settings(cookie_id,cursor_key) VALUES ($1,$2)',
         [randomBytes(9).toString('base64url'), randomBytes(32)])

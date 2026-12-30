@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { Worker } from 'node:worker_threads'
 import { openStore } from '../../api/store.mjs'
+import { issueSchemaVersion } from '../../api/sqlite/issue-migration.mjs'
 import { openSqliteRepository } from '../../api/sqlite/sqlite-repository.mjs'
 
 function temporaryFile(t) {
@@ -71,7 +72,7 @@ const count = (db, table) => db.prepare(`SELECT count(*) AS n FROM ${table}`).ge
 test('new SQLite stores use scoped, indexed relations and start without projects, members or issues', () => {
   withHandle(openStore(':memory:'), ({ db, snapshot }) => {
     assert.deepEqual(snapshot().issues, [])
-    assert.equal(version(db), 1)
+    assert.equal(version(db), issueSchemaVersion)
     assert.equal(db.prepare("SELECT 1 FROM sqlite_schema WHERE name='issues_legacy_v0'").get(), undefined)
     assert.ok(!db.prepare('PRAGMA table_info(issues)').all().some((c) => c.name === 'data'))
     const plan = (sql) => db.prepare('EXPLAIN QUERY PLAN ' + sql).all().map((r) => r.detail).join()
@@ -93,7 +94,7 @@ test('v0 upgrade preserves the aggregate, permissions and unrelated tables acros
   const file = temporaryFile(t)
   legacy(file)
   withHandle(openStore(file), ({ db, snapshot, getIssue, get, mutate }) => {
-    assert.equal(version(db), 1)
+    assert.equal(version(db), issueSchemaVersion)
     assert.deepEqual(snapshot(admin).issues, [other, sample])
     assert.deepEqual(snapshot(developer).issues, [sample])
     assert.equal(snapshot(developer).seen[2], 170)

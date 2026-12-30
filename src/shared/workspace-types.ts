@@ -4,10 +4,13 @@ export interface Member {
   role: string
   projects?: number[]
   workspace?: boolean
+  // Session capability, never taken from a client mutation.
+  canAddProductModel?: true
   // Only on the signed-in member. No project metadata for independently shared libraries.
   libraryShares?: LibraryShare[]
 }
 export type PlanFields = Record<(typeof import('./verification-plan.mjs').planFields)[number]['key'], string>
+  & { productModel?: string }
 export type ArchivedPlan = PlanFields & { version: number; basedOn?: number }
 export interface Activity {
   fromState?: number
@@ -140,6 +143,7 @@ export type TagCatalog = { rev: number; items: IssueTag[] }
 export type Project = {
   tagCatalog?: TagCatalog
   id: number; name: string; parentId?: number; workflow?: WorkflowKey; testPlans?: TestPlan[]; libraryRev?: number
+  productModels?: string[]
   libraryPolicy?: LibraryPolicy
   libraryAccess?: LibraryAccess
   defectProfile?: 'gsx'
@@ -158,6 +162,9 @@ type Target = Pick<Issue, 'id'> & Partial<Pick<Issue, 'rev'>>
 export type Change =
   | { kind: 'tag'; action: 'save'; rev: number; id?: number; fields: TagFields }
   | { kind: 'tag'; action: 'archive' | 'restore'; rev: number; id: number }
+  | { kind: 'addProductModel'; name: string }
+  | { kind: 'manageProductModel'; action: 'rename'; name: string; previous: string }
+  | { kind: 'manageProductModel'; action: 'remove'; previous: string }
   | { kind: 'baseline'; action: 'freeze'; planId: number; rev: number; name: string; description: string; reviewer: number }
   | { kind: 'baseline'; action: 'decide'; baselineId: number; rev: number; sourceId: number;
       result: '通过' | '驳回'; comment: string }

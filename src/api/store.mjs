@@ -18,6 +18,10 @@ export function openStore(filename) {
     const service = createWorkspaceService(repository)
     /** @param {Mutation} input @param {string} [session] @param {IssueEvent[]} [events] */
     function mutate(input, session, events) {
+      if (input.kind === 'addProductModel' || input.kind === 'manageProductModel') return transaction(() => {
+        repository.requireMember(input.actor, session)
+        return applyWorkspaceChange(repository, input, Date.now(), events)
+      })
       if (input.kind !== 'testLibrary') return service.mutate(input, session, events)
       return transaction(() => {
         const library = repository.libraryWriter(input.project ?? 0, input.actor, session)
@@ -26,7 +30,7 @@ export function openStore(filename) {
     }
     // Accounts and attachments share this connection and its synchronous transaction.
     return { snapshot: service.snapshot, mutate, libraryPage, librarySearch, close, db, getMembers, getProjects,
-      getSeen, listSeen, getIssue, saveIssue, transaction, get, set }
+      getFounder: repository.getFounder, getSeen, listSeen, getIssue, saveIssue, transaction, get, set }
   } catch (error) {
     close()
     throw error

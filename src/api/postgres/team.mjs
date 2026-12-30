@@ -8,11 +8,18 @@ const memberFields = `
 
 /** @param {Transaction} tx @returns {Promise<Member[]>} */
 export const members = (tx) => tx.all('SELECT ' + memberFields + ' FROM members m ORDER BY m.id')
+/** @param {Transaction} tx */
+export async function founder(tx) {
+  /** @type {{ member: number } | undefined} */
+  const row = await tx.one('SELECT member FROM accounts ORDER BY member LIMIT 1')
+  return row?.member
+}
 /** @param {Transaction} tx @returns {Promise<Project[]>} */
 export async function projects(tx) {
-  const rows = await tx.all(`SELECT id,name,"parentId","testPlans","libraryRev","libraryPolicy",workflow,"defectProfile",baselines,"tagCatalog"
+  const rows = await tx.all(`SELECT id,name,"parentId","testPlans","libraryRev","libraryPolicy",workflow,"defectProfile",baselines,"tagCatalog","productModels"
     FROM projects ORDER BY id`)
-  return rows.map(({ id, name, parentId, testPlans, libraryRev, libraryPolicy, workflow, defectProfile, baselines, tagCatalog }) => ({
+  return rows.map(({ id, name, parentId, testPlans, libraryRev, libraryPolicy, workflow, defectProfile, baselines, tagCatalog, productModels }) => ({
+    ...(productModels && { productModels: JSON.parse(productModels) }),
     ...(tagCatalog && { tagCatalog: JSON.parse(tagCatalog) }),
     id, name, ...(parentId !== null && { parentId }), ...(testPlans && { testPlans: JSON.parse(testPlans) }),
     ...(libraryRev !== null && { libraryRev }), ...(workflow !== null && { workflow }),

@@ -3,7 +3,11 @@ import { expect, test, type Page } from '@playwright/test'
 import { api, createIssue, login } from './account'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
-const input = (page: Page) => page.getByLabel('产品型号', { exact: true })
+const picker = (page: Page) => button(page, '选择已有产品型号')
+async function addModel(page: Page, name: string, project = 1) {
+  const response = await page.request.post(api + 'changes', { data: { kind: 'addProductModel', name, project } })
+  expect(response.ok()).toBeTruthy()
+}
 async function filter(page: Page, model: string) {
   await button(page, '更多筛选').click()
   await button(page, '产品型号').click()
@@ -11,28 +15,40 @@ async function filter(page: Page, model: string) {
   await button(page, '应用筛选').click()
 }
 
-test('a new draft can reuse models from its own project or enter a new one', async ({ page }) => {
+test('the founder can explicitly add a project model and select it without losing the draft', async ({ page }) => {
   await login(page)
   const model = 'Z'.repeat(64)
+  await addModel(page, model)
+  await addModel(page, 'OnlyProject2', 2)
   await createIssue(page, '型号来源', { productModel: model })
   await createIssue(page, '相同型号', { productModel: model })
   await createIssue(page, '其他项目', { productModel: 'OnlyProject2' }, 2)
   await page.setViewportSize({ width: 320, height: 780 })
   await page.goto('/')
   await button(page, '新建缺陷').click()
-  await button(page, '选择已有产品型号').click()
+  await picker(page).click()
   await expect(button(page, 'OnlyProject2')).toHaveCount(0)
   await expect(button(page, model)).toHaveCount(1)
   await button(page, model).click()
-  await expect(input(page)).toHaveValue(model)
+  await expect(picker(page)).toHaveText(model)
   page.once('dialog', (dialog) => dialog.dismiss())
   await button(page, '取消').click()
-  await expect(input(page)).toHaveValue(model)
+  await expect(picker(page)).toHaveText(model)
   await page.getByPlaceholder('简要描述遇到的问题').fill('型号新建')
-  await input(page).fill(model + '1')
-  await expect(page.getByRole('alert')).toContainText('64')
-  await expect(button(page, '创建缺陷')).toBeDisabled()
-  await input(page).fill('  ZT-19  ')
+  await button(page, '新增产品型号').click()
+  const dialog = page.getByRole('dialog', { name: '新增产品型号' })
+  const input = dialog.getByLabel('型号名称')
+  await input.fill(model + '1')
+  await expect(dialog.getByRole('alert')).toContainText('64')
+  await expect(button(page, '新增并选用')).toBeDisabled()
+  await input.fill('gs1')
+  await expect(button(page, '选用已有型号')).toBeVisible()
+  await dialog.getByRole('button', { name: '取消' }).click()
+  await expect(picker(page)).toHaveText(model)
+  await button(page, '新增产品型号').click()
+  await input.fill('  ZT-19  ')
+  await button(page, '新增并选用').click()
+  await expect(picker(page)).toHaveText('ZT-19')
   await button(page, '创建缺陷').click()
   await expect(page.locator('.model-property span')).toHaveText('ZT-19')
   await button(page, '关闭').click()
@@ -43,14 +59,27 @@ test('a new draft can reuse models from its own project or enter a new one', asy
   expect(overflow).toEqual([])
 })
 
+test('a collaborator can choose a built-in model but cannot type or add models', async ({ page }) => {
+  await login(page, 'chen')
+  await page.goto('/')
+  await button(page, '新建缺陷').click()
+  await picker(page).click()
+  await expect(button(page, '新增产品型号')).toHaveCount(0)
+  await expect(page.locator('.model-field input')).toHaveCount(0)
+  await button(page, 'GS3').click()
+  await expect(picker(page)).toHaveText('GS3')
+})
+
 test('missing models stay clean and model conflicts support merging and explicit removal', async ({ page }) => {
   await login(page)
+  await addModel(page, '本地型号')
+  await addModel(page, '远程型号')
   const id = await createIssue(page, '缺失型号合并')
   await page.goto('/#' + id)
   await button(page, '编辑缺陷').click()
-  await input(page).fill('  ')
   await expect(button(page, '保存修改')).toBeDisabled()
-  await input(page).fill('本地型号')
+  await picker(page).click()
+  await button(page, '本地型号').click()
   const remote = await page.request.post(api + 'changes', {
     data: { kind: 'edit', project: 1, targets: [{ id, rev: 1 }], fields: { version: 2, productModel: '远程型号' } },
   })
@@ -62,7 +91,8 @@ test('missing models stay clean and model conflicts support merging and explicit
   await button(page, '保存修改').click()
   await expect(page.locator('.model-property span')).toHaveText('本地型号')
   await button(page, '编辑缺陷').click()
-  await input(page).clear()
+  await picker(page).click()
+  await button(page, '清空产品型号').click()
   await button(page, '保存修改').click()
   await expect(page.locator('.model-property span')).toHaveText('未填写')
   await expect(page.locator('.activity').first()).toContainText('清空了产品型号')
@@ -75,6 +105,8 @@ test('missing models stay clean and model conflicts support merging and explicit
 test('model keyword, exact view and CSV preserve different scopes and escape cell content', async ({ page }) => {
   await login(page)
   const model = '=MX-70,"Z"'
+  await addModel(page, model)
+  await addModel(page, model + '2')
   await createIssue(page, '精确型号', { productModel: model })
   await createIssue(page, '相近型号', { productModel: model + '2' })
   await page.goto('/')
