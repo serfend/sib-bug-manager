@@ -109,12 +109,15 @@
   aside {
     padding: 0 12px;
   }
-  .brand {
-    gap: 7px;
-    padding-left: 6px;
+  .brand-menu {
+    gap: 6px;
   }
   .brand strong {
-    font-size: 22px;
+    font-size: 20px;
+  }
+  .brand img {
+    width: 31px;
+    height: 31px;
   }
   .metric {
     padding-inline: 15px;
@@ -170,11 +173,16 @@
     --gutter: 20px;
     --side: 192px;
   }
+  .brand-menu {
+    padding: 0 2px;
+    gap: 5px;
+  }
   .brand strong {
-    font-size: 20px;
+    font-size: 19px;
   }
   .brand img {
     width: 29px;
+    height: 29px;
   }
   .metrics {
     gap: 9px;
@@ -261,6 +269,17 @@
 @media (max-width: 920px) {
   .desktop {
     display: none;
+  }
+  .brand .icon-btn {
+    width: 42px;
+    height: 42px;
+  }
+  .brand-menu {
+    padding: 0 5px;
+    gap: 7px;
+  }
+  .brand strong {
+    font-size: 22px;
   }
   aside {
     position: fixed;

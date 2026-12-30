@@ -16,21 +16,35 @@ aside {
 .brand {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 2px;
   height: 78px;
   flex: none;
-  padding: 0 4px 0 8px;
+}
+.brand-menu {
+  order: -1;
+  height: 46px;
+  padding: 0 4px;
+  gap: 7px;
+  border-radius: 8px;
+  color: #758299;
+}
+.brand-menu svg {
+  margin-left: -4px;
+}
+.brand-menu:is(:hover, :focus-visible, [aria-expanded=true]) {
+  background: #e9effa;
+  color: var(--blue);
 }
 .brand strong {
-  font-size: 23px;
+  font-size: 22px;
   font-weight: 750;
   color: #131d31;
   line-height: 1;
 }
-.brand button {
+.brand .icon-btn {
   margin-left: auto;
   color: #758299;
-  width: 27px;
+  width: 28px;
 }
 .project {
   width: 100%;
@@ -309,9 +323,10 @@ nav .tag-link {
 }
 @media (min-width: 921px) {
   aside {
-    transition: margin-left var(--slide) var(--ease-move), visibility var(--slide);
+    transition: margin-left var(--slide) var(--ease-move);
   }
   .compact aside {
+    transition: margin-left var(--slide) var(--ease-move), visibility var(--slide);
     margin-left: calc(-1 * var(--side));
     visibility: hidden;
     pointer-events: none;

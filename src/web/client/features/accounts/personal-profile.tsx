@@ -3,7 +3,7 @@ import {
   Activity as Pulse, Bug, CalendarDays, ChevronRight, FolderKanban,
   House, Inbox, KeyRound, Layers, ListTodo, Mail, ShieldCheck,
 } from 'lucide-react'
-import { hasAccess, hasWorkspaceAccess } from '../../../../shared/permissions.mjs'
+import { hasWorkspaceAccess } from '../../../../shared/permissions.mjs'
 import { useBrowse } from '../../core/journey'
 import { myWork, pages, personal, personalFilters, profilePage, type JumpTarget, type ProfileSection } from '../../core/navigation'
 import { useApp, type Issue, type Project } from '../../core/workspace'
@@ -13,7 +13,7 @@ import { MotionSettings } from '../../ui/motion'
 import { EditableAvatar } from './avatar-editor'
 import { localDay } from '../today/tasks.mjs'
 import { ActivityList, dayLabel, issueActivity, More, ProfileIssue, recentDays, Week } from './profile-activity'
-import { ProfileCounts, ProfileMenu, ProfileNavigation } from './profile-menu'
+import { ProfileCounts, ProfileMenu, ProfileNavigation, useProfileProjects } from './profile-menu'
 import { ProfileHeatmap } from './profile-heatmap'
 import { UserProfile } from './user-profile'
 import { LoginActivity } from './login-activity'
@@ -34,8 +34,8 @@ type ProfileProps = {
 
 export function PersonalProfile(props: ProfileProps) {
   const { section, openSection, rows, jump, online, pinned, show } = props
-  const { user, projects } = useApp()
-  const visible = useMemo(() => new Map(projects.filter((p) => hasAccess(user, p.id)).map((p) => [p.id, p])), [user, projects])
+  const { user } = useApp()
+  const visible = useProfileProjects()
   const [shortcut, clear] = useBrowse('profileShortcut', '')
   const root = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -43,7 +43,7 @@ export function PersonalProfile(props: ProfileProps) {
     // Only focus on first entry. Returning from a project restores the saved scroll position.
     const frame = requestAnimationFrame(() => {
       const target = root.current?.querySelector<HTMLElement>('[data-shortcut="' + shortcut + '"]')
-      const control = target?.querySelector('button[aria-pressed=true], button:not([aria-pressed])')
+      const control = target?.querySelector('button[aria-pressed=true], button:not([aria-pressed])') ?? target
       if (control instanceof HTMLElement) {
         control.focus({ preventScroll: true })
         target?.scrollIntoView({ block: 'nearest' })

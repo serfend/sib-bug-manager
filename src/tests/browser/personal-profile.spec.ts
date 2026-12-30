@@ -3,7 +3,7 @@ import type { Activity, Issue, Workspace } from '../../shared/workspace-types'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
-async function setup(page: Page, sample: 'recent' | 'empty' | 'year' = 'recent') {
+async function setup(page: Page, sample: 'recent' | 'empty' | 'year' = 'recent', configure?: (data: Workspace) => void) {
   const now = sample === 'year' ? new Date(2026, 8, 16) : new Date()
   now.setHours(16, 30, 0, 0)
   await page.clock.setFixedTime(now)
@@ -71,6 +71,7 @@ async function setup(page: Page, sample: 'recent' | 'empty' | 'year' = 'recent')
       planId: 1, planName: '客户端回归', completed: time(0, 10, 45), items: [], decisions: [],
     }]
   }
+  configure?.(data)
   await page.route('**/team/api/**', (route) => {
     const path = new URL(route.request().url()).pathname
     if (path.endsWith('/auth/status')) return route.fulfill({ json: { member: 1 } })
@@ -88,6 +89,99 @@ async function setup(page: Page, sample: 'recent' | 'empty' | 'year' = 'recent')
   await page.goto('/')
   await expect(page.locator('h1')).toHaveText('缺陷管理 · 移动客户端')
 }
+
+test('brand icon and name open the same authorized summary and shortcuts override saved tabs', async ({ page }, info) => {
+  await setup(page, 'recent', data => { data.seen[1] = 0 })
+  const trigger = button(page, 'SibTrack 个人快捷菜单')
+  const menu = page.getByRole('dialog', { name: 'SibTrack 个人快捷菜单' })
+  const item = (name: string | RegExp) => menu.getByRole('button', { name })
+  await trigger.locator('img').click()
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  await expect(menu).toContainText('林晓')
+  await expect(menu).toContainText('测试工程师')
+  await expect(menu.locator('.profile-counts button')).toHaveText(['4我负责的', '5我创建的', '3我关注的'])
+  await expect(item(/我的项目/)).toContainText('3')
+  await expect(item(/新建缺陷/)).toContainText('移动客户端')
+  await expect(item(/消息中心/)).toContainText('3')
+  await expect(item('个人主页')).toBeFocused()
+  expect(await menu.evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0)
+  await page.mouse.move(0, 0)
+  await page.screenshot({ path: info.outputPath('summary.png'), animations: 'disabled',
+    clip: { x: 0, y: 0, width: 660, height: 560 } })
+  await page.keyboard.press('ArrowDown')
+  await expect(item(/我负责的/)).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+  await trigger.locator('strong').click()
+  await item(/我关注的/).click()
+  await expect(menu).toBeHidden()
+  await expect(page.locator('.profile-issue')).toHaveCount(3)
+  await trigger.click()
+  await item(/我负责的/).click()
+  await expect(page.locator('.profile-issue')).toHaveCount(4)
+  await trigger.click()
+  await item('偏好设置').click()
+  await expect(page).toHaveURL(/#profile\/settings$/)
+  await trigger.click()
+  await item(/我创建的/).click()
+  await expect(page.locator('.profile-issue')).toHaveCount(5)
+  await trigger.click()
+  await item('个人主页').click()
+  await expect(page).toHaveURL(/#profile$/)
+  await expect(button(page, '返回缺陷管理')).toBeVisible()
+  await trigger.click()
+  await item(/新建缺陷/).click()
+  await expect(page.getByRole('dialog', { name: '新建缺陷' })).toBeVisible()
+  await expect(menu).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await trigger.click()
+  await item(/消息中心/).click()
+  await expect(page.getByRole('dialog', { name: '消息中心' })).toBeVisible()
+})
+
+test('brand menu stays inside the mobile viewport and releases the navigation layer', async ({ page }, info) => {
+  await setup(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const trigger = button(page, 'SibTrack 个人快捷菜单')
+  const menu = page.getByRole('dialog', { name: 'SibTrack 个人快捷菜单' })
+  await button(page, '展开导航').click()
+  await trigger.click()
+  await expect(menu).toBeInViewport({ ratio: 1 })
+  await page.mouse.move(0, 0)
+  await page.screenshot({ path: info.outputPath('summary-mobile.png'), animations: 'disabled' })
+  await page.setViewportSize({ width: 320, height: 480 })
+  await expect(menu).toBeInViewport({ ratio: 1 })
+  expect(await menu.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+  await menu.getByRole('button', { name: /我的项目/ }).click()
+  await expect(page.locator('#workspace-nav')).toBeHidden()
+  await expect(page.locator('.stage')).toHaveJSProperty('inert', false)
+  await expect(page.locator('.profile-projects button').first()).toBeFocused()
+  await button(page, '展开导航').click()
+  await trigger.click()
+  await page.setViewportSize({ width: 1024, height: 720 })
+  await expect(menu).toBeHidden()
+})
+
+test('brand respects hidden menus and read-only access without interfering with sidebar collapse', async ({ page }) => {
+  await setup(page, 'empty', data => {
+    data.members[1].role = '观察员'
+    data.menuCatalog = { rev: 1, items: [{ key: '我的工作台', parent: '个人工作区', hidden: true }] }
+  })
+  const trigger = button(page, 'SibTrack 个人快捷菜单')
+  const menu = page.getByRole('dialog', { name: 'SibTrack 个人快捷菜单' })
+  await trigger.press('Enter')
+  await expect(menu).toContainText('观察员')
+  await expect(menu).not.toContainText(/我的工作台|新建缺陷/)
+  await expect(menu.locator('.profile-counts strong')).toHaveText(['0', '0', '0'])
+  await trigger.click()
+  await expect(menu).toBeHidden()
+  await trigger.click()
+  await page.locator('h1').click()
+  await expect(menu).toBeHidden()
+  await button(page, '收起侧栏').click()
+  await button(page, '展开侧栏').click()
+  await expect(button(page, '收起侧栏')).toBeFocused()
+})
 
 test('own avatar opens the personal profile, filters authorized work and restores the return path', async ({ page }, info) => {
   await setup(page)

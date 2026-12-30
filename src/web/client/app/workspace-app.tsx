@@ -4,6 +4,7 @@ import {
   Aperture,
   ArrowLeft,
   BriefcaseBusiness,
+  ChevronDown,
   ChevronRight,
   ChevronsUpDown,
   CircleHelp,
@@ -40,7 +41,7 @@ import { pageTag, tagTitle } from '../../../shared/issue-tags.mjs'
 import { BusinessManagement } from './business-management'
 import type { TestLink } from '../../../shared/workspace-types'
 import { projectTree } from '../../../shared/project-tree.mjs'
-import { canChange, canManageProductModels, canWriteTests, defaultRoles, hasAccess, isAdmin, isFounder } from '../../../shared/permissions.mjs'
+import { canChange, canCreateIssue, canManageProductModels, canWriteTests, defaultRoles, hasAccess, isAdmin, isFounder } from '../../../shared/permissions.mjs'
 import { apiFetch, storageKey } from '../core/api'
 import {
   chatHash, chatPage, momentsHash, momentsPage, myWork, profilePage, profileRoute, profileSections, type ProfileSection,
@@ -54,6 +55,7 @@ import { sourcePages, sourceRoute, sourceTypeFor } from '../core/navigation'
 import { Context, useApp, type Filter, type Review, type Workspace } from '../core/workspace'
 import { signOut } from '../features/accounts/session'
 import { PersonalProfile } from '../features/accounts/personal-profile'
+import { ProfileSummary } from '../features/accounts/profile-menu'
 import { Detail } from '../features/issues/detail'
 import { Editor } from '../features/issues/editor'
 import { Issues } from '../features/issues/issues'
@@ -362,7 +364,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       expand(false)
       if (page === profilePage) {
         if (selected || (screen.profile && visit.source === profilePage)) return back()
-        if (screen.profile) write({ screen: destination(project.id, profilePage) }, true)
+        if (screen.profile) write({ screen: destination(project.id, profilePage), source: visit.source }, true)
         return
       }
       return enter(destination(project.id, name), true)
@@ -371,11 +373,17 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       (page !== name && pages.includes(page) && page !== pages[1]))
   }
   function openProfile(profile: ProfileSection, shortcut?: string) {
-    if (profile === screen.profile) return
+    expand(false)
+    if (profile === screen.profile && !shortcut) return
     const next = { ...destination(project.id, profilePage), profile }
     // Switching sections keeps the business filters and a single step back to the menu.
     if (screen.profile) next.memory = new Map(screen.memory)
-    if (shortcut) next.memory.set('profileShortcut', shortcut)
+    if (shortcut) {
+      // An explicit shortcut takes precedence over a previously visited tab.
+      if (personal.includes(shortcut)) next.memory.delete('profile')
+      if (profile === 'login') next.memory.delete('loginActivity')
+      next.memory.set('profileShortcut', shortcut)
+    }
     if (screen.profile) write({ screen: next, source: visit.source }, true)
     else enter(next, true)
   }
@@ -504,8 +512,6 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
         <div className="scrim" onClick={() => expand(false)} />
         <aside ref={sidebar} id="workspace-nav" aria-label="工作区导航">
           <div className="brand">
-            <img src="/sib.svg" width="34" height="34" alt="" />
-            <strong>SibTrack</strong>
             <IconButton
               name="收起侧栏"
               icon={PanelLeftClose}
@@ -514,6 +520,17 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                 expand(false)
               }}
             />
+            <Popup name="SibTrack 个人快捷菜单" tip="个人主页与快捷操作" className="brand-menu" wide={336}
+              trigger={<>
+                <img src="/sib.svg" width="34" height="34" alt="" />
+                <strong>SibTrack</strong>
+                <ChevronDown size={15} />
+              </>}>
+              {close => <ProfileSummary rows={rows} online={online} close={close} openSection={openProfile}
+                show={showDialog} unread={messages.filter(({ event }) => isUnread(event)).length}
+                work={!menus.get(myWork)?.hidden && !disabled(myWork) ? menuLabel(myWork) : undefined}
+                create={!menus.get(pages[1])?.hidden && !disabled(pages[1]) && canCreateIssue(user, project)} />}
+            </Popup>
           </div>
           <SidebarNavigation section={section} navigate={navigate} showDialog={showDialog} unread={chat.unread}
             catalog={menus}
@@ -639,7 +656,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               <button ref={reopen} className="desktop icon-btn" aria-label="展开侧栏" aria-controls="workspace-nav"
                 onClick={() => {
                   collapse(false)
-                  requestAnimationFrame(() => sidebar.current?.querySelector<HTMLElement>('.brand button')?.focus())
+                  requestAnimationFrame(() => sidebar.current?.querySelector<HTMLElement>('.brand .icon-btn')?.focus({ preventScroll: true }))
                 }}>
                 <PanelLeftOpen size={18} />
               </button>

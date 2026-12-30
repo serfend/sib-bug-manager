@@ -1,13 +1,16 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
-  Activity, ArrowRight, BriefcaseBusiness, Camera, ChevronRight, FolderKanban, House,
-  History, IdCard, KeyRound, ListTodo, Mail, MonitorSmartphone, ShieldAlert, ShieldCheck,
+  Activity, ArrowRight, Bell, BriefcaseBusiness, Camera, ChevronRight, FolderKanban, House,
+  History, IdCard, KeyRound, ListTodo, Mail, MonitorSmartphone, Plus, ShieldAlert, ShieldCheck,
   SlidersHorizontal, Sparkles, UserRound, type LucideIcon,
 } from 'lucide-react'
-import { myWork, pages, personal, personalFilters, profileSections, type ProfileSection } from '../../core/navigation'
+import { hasAccess } from '../../../../shared/permissions.mjs'
+import { myWork, pages, personal, personalFilters, profilePage, profileSections, type ProfileSection } from '../../core/navigation'
 import { useApp, type Issue, type Project } from '../../core/workspace'
 import { useMotionLabel } from '../../ui/motion'
+import { Avatar } from '../../ui/people'
 import { AvatarEditor } from './avatar-editor'
+import './profile-summary.css'
 
 type Navigation = { openSection: (section: ProfileSection, shortcut?: string) => void }
 const groups = [
@@ -26,6 +29,11 @@ export function ProfileNavigation({ section, openSection }: Navigation & { secti
   </div>
 }
 
+export function useProfileProjects() {
+  const { user, projects } = useApp()
+  return useMemo(() => new Map(projects.filter((p) => hasAccess(user, p.id)).map((p) => [p.id, p])), [user, projects])
+}
+
 export function ProfileCounts({ rows, visible, openSection }: Navigation & {
   rows: Issue[]; visible: Map<number, Project>
 }) {
@@ -41,11 +49,66 @@ export function ProfileCounts({ rows, visible, openSection }: Navigation & {
   </div>
 }
 
+export function ProfileSummary({ rows, online, unread, work, create, openSection, show, close }: Navigation & {
+  rows: Issue[]; online: boolean; unread: number; work?: string; create: boolean
+  show: (name: string) => void; close: () => void
+}) {
+  const { user, project, go } = useApp()
+  const visible = useProfileProjects()
+  const role = user.roleName ?? user.role
+  const connection = online ? '已连接' : '连接中断'
+  useEffect(() => {
+    // The popup is portalled outside the sliding sidebar.
+    const narrow = matchMedia('(max-width: 920px)')
+    narrow.addEventListener('change', close)
+    window.addEventListener('popstate', close)
+    return () => {
+      narrow.removeEventListener('change', close)
+      window.removeEventListener('popstate', close)
+    }
+  }, [close])
+  function section(key: ProfileSection, shortcut?: string) {
+    close()
+    openSection(key, shortcut)
+  }
+  return <div className="profile-summary">
+    <button className="summary-home" aria-label={profilePage} aria-description={user.name + '，' + role + '，' + connection}
+      onClick={() => { close(); go(profilePage) }}>
+      <span className="profile">
+        <Avatar member={user} size={44} />
+        <i data-online={online} title={connection} />
+      </span>
+      <span className="grow">
+        <strong className="truncate" title={user.name}>{user.name}</strong>
+        <small className="truncate" title={user.login || role}>{user.login && user.login + ' · '}{role}</small>
+      </span>
+      <span>{profilePage}<ArrowRight size={15} /></span>
+    </button>
+    <ProfileCounts rows={rows} visible={visible} openSection={section} />
+    <div className="summary-actions" role="group" aria-label="快捷操作">
+      <h3>快捷操作</h3>
+      {work && <Shortcut icon={ListTodo} label={work} onClick={() => { close(); go(myWork) }} />}
+      <Shortcut icon={FolderKanban} label="我的项目" value={visible.size} onClick={() => section('business', 'projects')} />
+      {create && <Shortcut icon={Plus} label="新建缺陷" value={<span title={project.name}>{project.name}</span>}
+        onClick={() => { close(); show('新建缺陷') }} />}
+      <Shortcut icon={Bell} label="消息中心" value={unread > 0 &&
+        <span className="summary-unread" title={unread + ' 条未读消息'}>{unread > 99 ? '99+' : unread}</span>}
+        onClick={() => { close(); show('消息中心') }} />
+    </div>
+    <div className="summary-account">
+      <button onClick={() => section('account')}><UserRound size={15} />用户资料</button>
+      <button onClick={() => section('settings')}><SlidersHorizontal size={15} />偏好设置</button>
+      <button onClick={() => section('login', 'history')}><History size={15} />登录记录</button>
+    </div>
+  </div>
+}
+
 function Shortcut({ icon: Icon, label, value, onClick }: {
   icon: LucideIcon; label: string; value?: ReactNode; onClick: () => void
 }) {
   return <button className="profile-shortcut" onClick={onClick}>
-    <Icon size={17} />{label}<small className="truncate">{value}</small><ChevronRight size={15} />
+    <Icon size={17} /><span className="truncate" title={label}>{label}</span>
+    <small className="truncate">{value}</small><ChevronRight size={15} />
   </button>
 }
 

@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useId,
   useLayoutEffect,
   useRef,
@@ -233,7 +234,7 @@ export function Popup({
   const panel = useRef<HTMLDivElement>(null)
   const panelId = useId()
   const [shown, toggle] = useState(false)
-  const close = () => toggle(false)
+  const close = useCallback(() => toggle(false), [])
   useLayer(panel, shown, close, button)
   const style = usePopupPosition(button, panel, shown, wide, align)
   return (
