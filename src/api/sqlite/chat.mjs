@@ -1,6 +1,6 @@
 // @ts-check
 /** @import { ChatInput } from '../workspace/chat.mjs' */
-import { chatAttachmentTable, chatMemberSettings, chatTables, chatTransaction, checkChatAccess } from '../workspace/chat.mjs'
+import { chatAttachmentTable, chatInboxTable, chatMemberSettings, chatTables, chatTransaction, checkChatAccess } from '../workspace/chat.mjs'
 import { hasAccess } from '../workspace/workspace-rules.mjs'
 import { chatContactsTable } from '../workspace/chat-contacts.mjs'
 import { friendshipTable } from '../workspace/chat-friends.mjs'
@@ -12,7 +12,7 @@ export function sqliteChat(store, accounts) {
   store.transaction(() => {
     if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='chat_images'").get())
       db.exec('ALTER TABLE chat_images RENAME TO chat_attachments')
-    db.exec(chatTables('sqlite') + chatAttachmentTable + chatMemberSettings)
+    db.exec(chatTables('sqlite') + chatAttachmentTable + chatMemberSettings + chatInboxTable)
     db.exec(chatContactsTable + friendshipTable)
     const messageColumns = new Set(db.prepare('PRAGMA table_info(chat_messages)').all().map(c => c.name))
     if (!messageColumns.has('page_key')) {

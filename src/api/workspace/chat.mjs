@@ -31,6 +31,14 @@ export function chatTables(engine) {
   `
 }
 
+// Keep private history boundaries independent of group membership and read receipts.
+export const chatInboxTable = `
+  CREATE TABLE IF NOT EXISTS chat_inbox (
+    project integer NOT NULL, room text NOT NULL, member integer NOT NULL,
+    dismissed text, through_id bigint NOT NULL, cleared_through bigint NOT NULL DEFAULT 0,
+    PRIMARY KEY(project,room,member), FOREIGN KEY(project,room) REFERENCES chat_rooms(project,id)
+  );`
+
 export const chatMemberSettings = `
   CREATE TABLE IF NOT EXISTS chat_member_settings (
     project integer NOT NULL, room text NOT NULL, member integer NOT NULL,

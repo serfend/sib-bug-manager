@@ -33,6 +33,8 @@ export type ChatRoom = {
   id: string
   kind: 'project' | 'direct' | 'group'
   name: string
+  dismissed?: 'hide' | 'delete'
+  clearedThrough?: number
   /** Only the requesting member's private group name. */
   remark?: string
   owner?: number
@@ -45,6 +47,11 @@ export type ChatRoom = {
   unread: number
   read: Record<number, number>
 }
+
+export type InboxChange =
+  | { kind: 'restore' }
+  | { kind: 'hide'; through: number }
+  | { kind: 'delete'; through: number; clearHistory: boolean }
 
 export type MemberChange =
   | { kind: 'admin' | 'silence'; enabled: boolean }

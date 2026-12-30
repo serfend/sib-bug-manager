@@ -46,6 +46,8 @@ function chatSources(sqlite) {
     'project,room,member', 'project,room COLLATE "C",member'),
     source('chat_member_settings', 'project room member manager silenced card removed',
       'project,room,member', 'project,room COLLATE "C",member'),
+    source('chat_inbox', 'project room member dismissed through_id cleared_through',
+      'project,room,member', 'project,room COLLATE "C",member'),
     source('chat_messages', 'id project room sender client_id created text issue reply recalled filename size type data' +
       (messageColumns.has('page_key') ? ' page_key markdown' : ''), 'id', 'id', 1),
     source('chat_attachments', 'message position text_offset filename size type width height data',
