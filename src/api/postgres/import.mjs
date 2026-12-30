@@ -29,7 +29,8 @@ function toolSource(sqlite) {
 function chatSources(sqlite) {
   const hasTable = sqlite.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?")
   const hasOwner = sqlite.prepare('PRAGMA table_info(chat_rooms)').all().some((c) => c.name === 'owner')
-  const rich = sqlite.prepare('PRAGMA table_info(chat_messages)').all().some((c) => c.name === 'page_key')
+  const memberColumns = new Set(sqlite.prepare('PRAGMA table_info(chat_members)').all().map((c) => c.name))
+  const messageColumns = new Set(sqlite.prepare('PRAGMA table_info(chat_messages)').all().map((c) => c.name))
   function source(name, columns, order, pgOrder, start) {
     const from = name === 'chat_attachments' && !hasTable.get(name) ? 'chat_images' : name
     const exists = hasTable.get(from)
@@ -39,9 +40,13 @@ function chatSources(sqlite) {
   return [
     source('chat_rooms', hasOwner ? 'project id kind name owner' : 'project id kind name',
       'project,id', 'project,id COLLATE "C"'),
-    source('chat_members', 'project room member seen', 'project,room,member', 'project,room COLLATE "C",member'),
+    source('chat_contacts', 'project member rev data', 'project,member', 'project,member'),
+    source('chat_members', 'project room member seen' + (memberColumns.has('remark') ? ' remark' : ''),
+    'project,room,member', 'project,room COLLATE "C",member'),
+    source('chat_member_settings', 'project room member manager silenced card removed',
+      'project,room,member', 'project,room COLLATE "C",member'),
     source('chat_messages', 'id project room sender client_id created text issue reply recalled filename size type data' +
-      (rich ? ' page_key markdown' : ''), 'id', 'id', 1),
+      (messageColumns.has('page_key') ? ' page_key markdown' : ''), 'id', 'id', 1),
     source('chat_attachments', 'message position text_offset filename size type width height data',
       'message,position', 'message,position'),
   ]

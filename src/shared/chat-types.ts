@@ -1,3 +1,13 @@
+export type ContactGroup = { id: string; name: string; members: number[] }
+export type ContactBook = { rev: number; groups: ContactGroup[] }
+export type ContactDirectory = ContactBook & {
+  departments: { id: number; name: string; parentId?: number }[]
+  assignments: Record<number, number>
+}
+export type ContactChange =
+  | { kind: 'save'; id?: string; name: string; members: number[] }
+  | { kind: 'delete'; id: string }
+
 type ChatFile = { name: string; size: number; type: string }
 export type ChatAttachment = ChatFile & { position: number; offset: number; width: number; height: number }
 
@@ -21,11 +31,27 @@ export type ChatRoom = {
   id: string
   kind: 'project' | 'direct' | 'group'
   name: string
+  /** Only the requesting member's private group name. */
+  remark?: string
   owner?: number
+  admins?: number[]
+  silenced?: number[]
+  cards?: Record<number, string>
+  removed?: number[]
   members: number[]
   last?: ChatMessage
   unread: number
   read: Record<number, number>
 }
 
+export type MemberChange =
+  | { kind: 'admin' | 'silence'; enabled: boolean }
+  | { kind: 'card'; names: Record<number, string> }
+  | { kind: 'remove' }
+
 export type ChatPage = { messages: ChatMessage[]; more: boolean; newer?: boolean }
+
+export type ChatProfile = {
+  remark?: string
+  nickname?: string
+}

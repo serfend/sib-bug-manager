@@ -4,8 +4,9 @@ import { mailPreferencesTable } from '../notifications/mail-storage.mjs'
 import { stepEvidenceSchema } from './step-evidence.mjs'
 import { sharedViewsSchema } from './shared-views.mjs'
 import { toolSourceCheck } from '../workspace/team-tools.mjs'
-import { chatAttachmentTable, chatTables } from '../workspace/chat.mjs'
+import { chatAttachmentTable, chatMemberSettings, chatTables } from '../workspace/chat.mjs'
 import { momentTables } from '../workspace/moments.mjs'
+import { chatContactsTable } from '../workspace/chat-contacts.mjs'
 import { postgresLogsSchema } from '../logs/storage.mjs'
 import { resourceHistorySchema } from '../monitor/history.mjs'
 import { postgresLoginSchema } from '../workspace/login-activity.mjs'
@@ -161,6 +162,9 @@ const migrations = [
   'ALTER TABLE chat_rooms ADD COLUMN IF NOT EXISTS owner integer;',
   `ALTER TABLE IF EXISTS chat_images RENAME TO chat_attachments;
    ALTER TABLE chat_messages ADD COLUMN page_key text, ADD COLUMN markdown integer NOT NULL DEFAULT 0;`,
+  chatMemberSettings,
+  "ALTER TABLE chat_members ADD COLUMN IF NOT EXISTS remark text NOT NULL DEFAULT '';",
+  chatContactsTable,
 ]
 
 /** @param {import('./transaction.js').Transaction} tx */

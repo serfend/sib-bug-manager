@@ -31,6 +31,14 @@ export function chatTables(engine) {
   `
 }
 
+export const chatMemberSettings = `
+  CREATE TABLE IF NOT EXISTS chat_member_settings (
+    project integer NOT NULL, room text NOT NULL, member integer NOT NULL,
+    manager integer NOT NULL DEFAULT 0, silenced integer NOT NULL DEFAULT 0,
+    card text NOT NULL DEFAULT '', removed integer NOT NULL DEFAULT 0,
+    PRIMARY KEY(project,room,member), FOREIGN KEY(project,room) REFERENCES chat_rooms(project,id)
+  );`
+
 export const chatAttachmentTable = `
   CREATE TABLE IF NOT EXISTS chat_attachments (
     message bigint NOT NULL REFERENCES chat_messages(id) ON DELETE CASCADE,

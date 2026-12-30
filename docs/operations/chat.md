@@ -15,10 +15,10 @@
 
 ## 部署与恢复
 
-1. 先备份数据库，同时更新后端与前端，再重启服务。会话相关表为 `chat_rooms`、`chat_members`、`chat_messages`、`chat_images`，由服务启动时初始化。消息与附件字节都保存在团队数据库内，独立于缺陷附件目录。需按实际使用量安排数据库备份和容量监控。
+1. 先备份数据库，同时更新后端与前端，再重启服务。会话相关表包括 `chat_contacts`（个人分组）、`chat_rooms`、`chat_members`、`chat_messages`、`chat_attachments`，由服务启动时初始化，旧的 `chat_images` 表会自动改名。消息与附件字节都保存在团队数据库内，独立于缺陷附件目录。需按实际使用量安排数据库备份和容量监控。
 2. 沿用 [工作空间事件](../architecture/workspace-events.md) 的 SSE 反向代理设置。透传 Cookie、Origin 与 `X-Sib-Actor`。聊天上传路径 `/team/api/chat/:project/:room/messages` 需允许 11 MiB 的 multipart 请求；应用层文件限制为 10 MiB。内置 Nginx 配置已单独放行此路径。
 3. 同进程按当前项目权限和成员范围发送刷新事件。PostgreSQL 实例间只发送 `chat:` 加随机实例标识，远端客户端收到无业务载荷的刷新提示，重新鉴权获取数据。断线重连、前台恢复和周期刷新补偿漏报。聊天不改变缺陷同步游标。
-4. SQLite 到 PostgreSQL 的离线迁移会复制聊天记录、图片、附件与已读位置。按 [PostgreSQL 运维说明](postgresql.md) 在停写后执行，并核对四张表。
+4. SQLite 到 PostgreSQL 的离线迁移会复制个人分组、聊天记录、图片、附件与已读位置。按 [PostgreSQL 运维说明](postgresql.md) 在停写后执行，并核对各表。
 
 ## 验证
 
