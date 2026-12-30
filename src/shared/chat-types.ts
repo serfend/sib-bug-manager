@@ -24,6 +24,9 @@ export type ContactChange =
 type ChatFile = { name: string; size: number; type: string }
 export type ChatAttachment = ChatFile & { position: number; offset: number; width: number; height: number }
 
+export type ChatCardRef = { kind: 'friend' | 'contact'; id: number } | { kind: 'group'; id: string }
+export type ChatCard = ChatCardRef & { name: string }
+
 export type MessageFilter = 'featured' | 'todo' | 'done'
 export type MessageMark = { featured: boolean } | { todo: 'todo' | 'done' | null }
 export type MessageState = {
@@ -44,6 +47,7 @@ export type ChatMessage = MessageState & {
   images?: ChatAttachment[]
   files?: ChatAttachment[]
   page?: string
+  card?: ChatCard
   markdown?: boolean
   reply?: { id: number; sender: number; text: string; recalled?: boolean }
 }

@@ -1,5 +1,5 @@
 // @ts-check
-/** @import { ChatMessage, ChatAttachment } from './chat-types.js' */
+/** @import { ChatMessage, ChatAttachment, ChatCard } from './chat-types.js' */
 import { isAttachmentImage } from './attachments.mjs'
 import { pageTitle } from './menu-catalog.mjs'
 
@@ -12,6 +12,16 @@ export const chatPageKeys = [
 ]
 /** @param {string} name */
 export const inlineImage = (name) => /\.(png|jpe?g)$/i.test(name)
+
+export const cardLabels = { friend: '好友名片', group: '群聊名片', contact: '联系人名片' }
+
+/** @param {unknown} value @returns {value is import('./chat-types.js').ChatCardRef} */
+export function isChatCardRef(value) {
+  if (!value || typeof value !== 'object' || !('kind' in value) || !('id' in value) || Object.keys(value).length !== 2) return false
+  if (value.kind === 'group') return typeof value.id === 'string' && /^(?:project|[a-f0-9-]{36})$/.test(value.id)
+  return (value.kind === 'friend' || value.kind === 'contact') && typeof value.id === 'number' &&
+    Number.isSafeInteger(value.id) && value.id > 0
+}
 
 /** @param {Pick<ChatMessage, 'images'|'files'>} message */
 export function chatFiles({ images, files }) {
@@ -36,9 +46,9 @@ export function chatParts(text, attachments = []) {
   return parts
 }
 
-/** @param {string} text @param {ChatAttachment[]} [attachments] @param {string} [page] */
-export function chatPreview(text, attachments, page) {
+/** @param {string} text @param {ChatAttachment[]} [attachments] @param {string} [page] @param {Pick<ChatCard,'kind'|'name'>} [card] */
+export function chatPreview(text, attachments, page, card) {
   const body = chatParts(text, attachments).map((part) => typeof part === 'string'
     ? part : isAttachmentImage(part.type) ? '[图片]' : '[文件] ' + part.name).join('')
-  return page ? '[界面] ' + pageTitle(page) + (body ? ' ' + body : '') : body
+  return [card && '[' + cardLabels[card.kind] + '] ' + card.name, page && '[界面] ' + pageTitle(page), body].filter(Boolean).join(' ')
 }

@@ -66,6 +66,11 @@ export const chatMemberSettings = `
     PRIMARY KEY(project,room,member), FOREIGN KEY(project,room) REFERENCES chat_rooms(project,id)
   );`
 
+export const chatCardColumns = `
+  ALTER TABLE chat_messages ADD COLUMN card_kind text;
+  ALTER TABLE chat_messages ADD COLUMN card_id text;
+  ALTER TABLE chat_messages ADD COLUMN card_name text;`
+
 export const chatAttachmentTable = `
   CREATE TABLE IF NOT EXISTS chat_attachments (
     message bigint NOT NULL REFERENCES chat_messages(id) ON DELETE CASCADE,

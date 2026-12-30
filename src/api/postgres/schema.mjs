@@ -4,7 +4,7 @@ import { mailPreferencesTable } from '../notifications/mail-storage.mjs'
 import { stepEvidenceSchema } from './step-evidence.mjs'
 import { sharedViewsSchema } from './shared-views.mjs'
 import { toolSourceCheck } from '../workspace/team-tools.mjs'
-import { chatAnnouncementTable, chatAttachmentTable, chatInboxTable, chatMemberSettings, chatMessageState, chatTables } from '../workspace/chat.mjs'
+import { chatAnnouncementTable, chatAttachmentTable, chatCardColumns, chatInboxTable, chatMemberSettings, chatMessageState, chatTables } from '../workspace/chat.mjs'
 import { momentTables } from '../workspace/moments.mjs'
 import { momentAudienceTable, momentGroupTables, momentHistoryTable } from '../workspace/moment-audience.mjs'
 import { friendshipTable } from '../workspace/chat-friends.mjs'
@@ -175,6 +175,7 @@ const migrations = [
   chatMessageState,
   chatAnnouncementTable + 'ALTER TABLE chat_members ADD COLUMN IF NOT EXISTS confirmed_announcement text;',
   contactProfileTable,
+  chatCardColumns,
 ]
 
 /** @param {import('./transaction.js').Transaction} tx */
