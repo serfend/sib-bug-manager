@@ -273,7 +273,7 @@ export function mutateIssues(repository, input, context) {
     check(issue && hasAccess(user, issue.project), '缺陷不存在或无权访问', 404)
     if (kind === 'edit' || kind === 'archivePlan') {
       check(issue.rev === target.rev, '有其他成员更新了此缺陷，请查看最新内容后再提交', 409)
-      if (kind === 'archivePlan') archivePlan(issue, input, context)
+      if (kind === 'archivePlan') archivePlan(issue, input, context, repository)
       else if (!editIssue(issue, input.fields, context, repository)) continue
     } else if (kind === 'comment') {
       const { text } = input

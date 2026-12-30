@@ -2,17 +2,20 @@ import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Archive, CheckCircle2, ChevronDown, CopyPlus, FileText, LockKeyhole, Plus } from 'lucide-react'
 import { hasSubmittedPlan, isMediaLink, planFields, planScreenshot } from '../../../../shared/verification-plan.mjs'
+import { productModelsFor, productModelText } from '../../../../shared/product-model.mjs'
+import { canManageProductModels } from '../../../../shared/permissions.mjs'
 import { acceptanceState, issueKey } from '../../../../shared/workspace.mjs'
 import type { ArchivedPlan, PlanFields } from '../../../../shared/workspace-types'
 import { canDiscard, usePageGuard, useSubmission, type DraftStatus } from '../../core/draft-guard'
 import { stamp } from '../../core/time'
 import { useApp, type Activity, type Issue } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
+import { PlanModelField, ProductModelManagement } from './product-model-management'
 import { uploadAttachment, type useIssueAttachments } from './attachments'
 import { PlanAttachments, PlanEvidence } from './plan-evidence'
 import { PlanInputs } from './plan-fields'
 
-const documentFields = planFields
+const documentFields = [planFields[0], { key: 'productModel', label: '产品型号' } as const, ...planFields.slice(1)]
 const requiredFields = planFields.filter((field) => field.required)
 
 type PlanEvent = Activity & { archivedPlan: ArchivedPlan }
@@ -212,26 +215,34 @@ type FormProps = Omit<ArchiveProps, 'setDraft' | 'draft'> & {
 }
 
 function PlanForm({ issue, draft, background, canEdit, latest, close, attachments }: FormProps) {
-  const { change, user, toast } = useApp()
+  const { change, project, user, toast } = useApp()
   const form = useId()
   const { source } = draft
+  const models = productModelsFor(project)
+  const [initialModel] = useState(() => {
+    const model = productModelText(issue.productModel)
+    return source ? source.productModel : models.includes(model) ? model : undefined
+  })
   const [plan, set] = useState<PlanFields>(() => ({
-    name: '', steps: '', expected: '', conclusion: '',
+    name: '', steps: '', expected: '', conclusion: '', productModel: initialModel,
     ...Object.fromEntries(planFields.map(({ key }) => [key, source?.[key] ?? ''])),
   }))
   const [file, setFile] = useState<File>()
+  const [managing, manage] = useState(false)
+  const unavailable = !!plan.productModel && !models.includes(plan.productModel)
   const [rev, rebase] = useState(draft.rev)
   const [rejected, reject] = useState(false)
   const [busy, save] = useSubmission()
-  const modified = !!file ||
+  const modified = !!file || initialModel !== plan.productModel ||
     planFields.some(({ key }) => plan[key] !== (source?.[key] ?? ''))
   const conflict = rev !== issue.rev || rejected
   const media = plan.evidence?.trim()
   const invalidMedia = !!media && !planScreenshot(media) && !isMediaLink(media)
   const missing = requiredFields.filter(({ key }) => !plan[key].trim())
-  const disabled = !canEdit || busy || conflict || invalidMedia || !!missing.length
+  const disabled = !canEdit || busy || conflict || unavailable || invalidMedia || !!missing.length
   const status = { ...background, busy: busy || background.busy, modified }
-  usePageGuard(status)
+  const showModels = managing && canEdit && canManageProductModels(user)
+  usePageGuard(showModels ? undefined : status)
   function dismiss() {
     if (canDiscard({ busy, modified })) close()
   }
@@ -261,7 +272,7 @@ function PlanForm({ issue, draft, background, canEdit, latest, close, attachment
       if (result !== undefined) close(true)
     })
   }
-  return (
+  const editor = (
     <Modal
       title={<>
         {source ? '另存为新版 · 基于 V' + source.version : '新建验证方案'}
@@ -311,8 +322,16 @@ function PlanForm({ issue, draft, background, canEdit, latest, close, attachment
       )}
       <form id={form} className="archive-form" onSubmit={submit}>
         <PlanInputs id={form} issue={issue} plan={plan} set={set} file={file} setFile={setFile} disabled={busy || !canEdit}
-          model={null} />
+          model={<PlanModelField models={models} value={plan.productModel} unavailable={unavailable}
+            disabled={busy || !canEdit} manage={() => manage(true)}
+            onChange={(productModel) => set({ ...plan, productModel })} />} />
       </form>
     </Modal>
   )
+  // Keep local input state (including the import undo history) while managing the catalog.
+  return <>
+    <div hidden={showModels}>{editor}</div>
+    {showModels && <ProductModelManagement background={status} current={plan.productModel} close={() => manage(false)}
+      select={(productModel) => { set({ ...plan, productModel }); manage(false) }} />}
+  </>
 }

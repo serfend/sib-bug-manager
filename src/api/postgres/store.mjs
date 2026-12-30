@@ -80,7 +80,8 @@ async function mutate(tx, input, session, directory, events) {
   const create = kind === 'create'
   const linking = kind === 'edit' && (input.fields?.testLink !== undefined || input.fields?.testLinks !== undefined)
   const tagging = kind === 'edit' && input.fields?.tags !== undefined
-  const choosingModel = kind === 'edit' && input.fields?.productModel !== undefined
+  const choosingModel = (kind === 'edit' && input.fields?.productModel !== undefined) ||
+    (kind === 'archivePlan' && input.plan?.productModel !== undefined)
   const items = directory || create || linking || tagging || choosingModel ? await projects(tx) : []
   const founderId = kind === 'addProductModel' || kind === 'manageProductModel' ? await founder(tx) : undefined
   let library

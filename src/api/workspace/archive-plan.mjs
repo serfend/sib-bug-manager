@@ -1,15 +1,16 @@
 // @ts-check
 /** @import { Issue, PlanFields, ArchivedPlan } from '../../shared/workspace-types.js' */
-/** @import { IssueMutation, MutationContext } from './repository.js' */
+/** @import { IssueMutation, MutationContext, WorkspaceWriter } from './repository.js' */
 import { discoveryStages, isMediaLink, mainlineChoices, planFields, planScreenshot } from '../../shared/verification-plan.mjs'
 import { modules } from '../../shared/workspace.mjs'
 import { defectOptionsFor } from '../../shared/defect-fields.mjs'
+import { productModelError, productModelsFor, productModelText } from '../../shared/product-model.mjs'
 import { check } from './workspace-rules.mjs'
 
 /** @param {PlanFields} plan @returns {PlanFields} */
 function documentFields(plan) {
   check(plan && typeof plan === 'object' && !Array.isArray(plan), '验证方案格式不正确')
-  check(Object.keys(plan).every((key) => planFields.some((field) => field.key === key)), '验证方案包含未知字段')
+  check(Object.keys(plan).every((key) => key === 'productModel' || planFields.some((field) => field.key === key)), '验证方案包含未知字段')
   /** @type {PlanFields} */
   const fields = { name: '', steps: '', expected: '', conclusion: '' }
   for (const { key, label, max, required, kind } of planFields) {
@@ -37,8 +38,9 @@ function documentFields(plan) {
  * @param {Issue} issue
  * @param {Extract<IssueMutation, { kind: 'archivePlan' }>} input
  * @param {MutationContext} context
+ * @param {Pick<WorkspaceWriter, 'getProjects'>} repository
  */
-export function archivePlan(issue, { project, plan, basedOn }, { user, time }) {
+export function archivePlan(issue, { project, plan, basedOn }, { user, time }, repository) {
   check(project === undefined || project === issue.project, '缺陷不存在或无权访问', 404)
   // Locked writers can omit all prior events. Keep only the counter on the issue;
   // the immutable document lives in the new audit event's extra fields.
@@ -47,6 +49,16 @@ export function archivePlan(issue, { project, plan, basedOn }, { user, time }) {
   const version = previous + 1
   /** @type {ArchivedPlan} */
   const archivedPlan = { ...documentFields(plan), version }
+  if (plan.productModel !== undefined) {
+    const error = productModelError(plan.productModel)
+    check(!error, error)
+    const model = productModelText(plan.productModel)
+    if (model) {
+      const target = repository.getProjects().find((p) => p.id === issue.project)
+      check(target && productModelsFor(target).includes(model), '请选择当前项目目录中的产品型号')
+      archivedPlan.productModel = model
+    }
+  }
   if (basedOn !== undefined) {
     check(Number.isSafeInteger(basedOn) && basedOn > 0 && basedOn <= previous, '来源版本不存在')
     archivedPlan.basedOn = basedOn
