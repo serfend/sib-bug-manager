@@ -13,6 +13,14 @@ const item = { id: 7, code: 'TC-7', title: '登录', assignee: 1, result: 0 }
 const plan = { id: 4, name: '冒烟', cases: [item] }
 const baseline = { id: 9, name: '冬季基线', planName: '冒烟', reviewer: 1, decisions: [], items: [item] }
 
+test('project read-only limits keep visible projects but remove tasks that cannot be acted on', () => {
+  const member = { ...user, readOnly: { 1: 'issues', 2: 'tests' } }
+  const data = projects.map((p) => ({ ...p, testPlans: [plan], baselines: [baseline] }))
+  const work = personalWork(member, data, [issue(1), issue(2, { project: 2 })], today)
+  assert.deepEqual(work.projects, data)
+  assert.deepEqual(work.tasks.map((t) => [t.project.id, t.category]), [[2, 'owned'], [1, 'test'], [1, 'review']])
+})
+
 test('verification needs both a direct relationship and acceptance rights, and supersedes ownership', () => {
   const fixed = (id, fields) => issue(id, { owner: 3, state: 2, ...fields })
   const rows = [

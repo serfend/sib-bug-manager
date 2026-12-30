@@ -2,7 +2,7 @@
 /** @import { Issue, Member, Project } from '../../../../shared/workspace-types.js' */
 /** @import { JumpTarget } from '../../core/navigation.js' */
 import { validDate } from '../../../../shared/defect-fields.mjs'
-import { canCollaborate, hasAccess } from '../../../../shared/permissions.mjs'
+import { canCollaborate, canWriteIssues, canWriteTests, hasAccess } from '../../../../shared/permissions.mjs'
 import { acceptanceState, moveBlocker, issueKey, statesFor } from '../../../../shared/workspace.mjs'
 
 /**
@@ -42,7 +42,7 @@ export function personalWork(user, projects, rows, today = localDay()) {
 
   for (const issue of rows) {
     const project = allowed.get(issue.project)
-    if (!project || issue.duplicateOf || issue.state === acceptanceState) continue
+    if (!project || issue.duplicateOf || issue.state === acceptanceState || !canWriteIssues(user, project.id)) continue
     const mine = issue.owner === user.id
     const workflow = issue.workflow ?? project.workflow
     // A missing plan needs attention and must not hide the verification task.
@@ -58,6 +58,7 @@ export function personalWork(user, projects, rows, today = localDay()) {
     })
   }
   for (const project of visible) {
+    if (!canWriteTests(user, project.id)) continue
     for (const plan of project.testPlans ?? []) {
       if (plan.details?.state === '已完成') continue
       const due = deadline(plan.details?.dueDate)
