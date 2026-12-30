@@ -8,7 +8,7 @@ import { projectTree } from '../../../../shared/project-tree.mjs'
 import { prioritiesFor } from '../../../../shared/workspace.mjs'
 import { myWork, type JumpTarget } from '../../core/navigation'
 import { useApp, type Issue } from '../../core/workspace'
-import { IconButton } from '../../ui/controls'
+import { IconButton, SelectionGroup } from '../../ui/controls'
 import { localDay, personalWork, taskPage, type Filters, type Task } from './tasks.mjs'
 import './today.css'
 
@@ -157,7 +157,7 @@ export function Today({ rows, jump, memory, active }: {
           </option>)}
       </select>
     </div>
-    <div className="today-tabs" role="group" aria-label="待办类型">
+    <SelectionGroup className="today-tabs" aria-label="待办类型">
       {(Object.keys(categories) as Filters['category'][]).map((key) => {
         const { name, icon: Icon } = categories[key]
         return <button key={key} data-kind={key} aria-pressed={category === key}
@@ -165,7 +165,7 @@ export function Today({ rows, jump, memory, active }: {
           <Icon size={17} />{name}<b>{counts[key]}</b>
         </button>
       })}
-    </div>
+    </SelectionGroup>
     <div className="today-tools">
       <div className="today-risks" role="group" aria-label="截止日期">
         <button data-risk="overdue" aria-pressed={risk === 'overdue'}
