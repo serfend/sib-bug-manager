@@ -222,7 +222,7 @@ export function Editor({
   const [base, rebase] = useState(existing)
   const [manual, setManual] = useState(false)
   const canAuto = !existing && editable && !projectChanged && allowed('owner')
-  const transfers = useTransfers(canAuto)
+  const transfers = useTransfers(canAuto || (gsx && editable && !projectChanged), gsx)
   const automatic = canAuto && !manual ? matchTransfer(transfers.items, transfers.contacts, storedDraft) : undefined
   // Derived assignments never leak back into the source draft when a condition stops matching.
   const draft = automatic ? { ...storedDraft, ...assignmentFields(automatic.recipients, project, automatic.department) } : storedDraft
@@ -623,7 +623,7 @@ export function Editor({
           </fieldset>
           <ProductTraceFields value={draft} disabled={contentDisabled} patch={patchDraft} />
           <DefectEditor value={draft} disabled={contentDisabled} linksDisabled={saving || !allowed('testLinks')}
-            linkError={linkError} inlineSteps={!!evidence}
+            linkError={linkError} inlineSteps={!!evidence} departments={transfers.departmentSource}
             patch={patchDraft} />
           <SampleChangeFields
             value={draft.sampleChange}

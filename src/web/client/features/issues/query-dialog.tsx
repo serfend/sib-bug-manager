@@ -7,6 +7,8 @@ import { defectOptionsFor } from '../../../../shared/defect-fields.mjs'
 import { sourceTypes } from '../../../../shared/defect-sources.mjs'
 import { useApp } from '../../core/workspace'
 import { IconButton, Modal, SelectionGroup } from '../../ui/controls'
+import { DepartmentInput } from '../../ui/department-picker'
+import { departmentOptions, useTransfers } from './use-transfers'
 import { columnLabels, columnsFor, gsxSuggestions } from './columns.mjs'
 import { dateColumn, formatQuery, operators, parseQuery, ruleLimit } from './query.mjs'
 import type { SortKey } from './view-controls'
@@ -21,6 +23,7 @@ export function QueryDialog({ source, apply, close }: {
   const { sortKeys } = columnsFor(profile)
   const [query, set] = useState<Query>(() => source ? parseQuery(source, profile) : { join: 'AND', rows: [blank] })
   const [text, write] = useState<string>()
+  const { departmentSource } = useTransfers(query.rows.some(row => row.field === 'department'), true)
   const [error, warn] = useState('')
   const names = members.map((m) => m.name)
   const states = statesFor(project.workflow)
@@ -90,11 +93,16 @@ export function QueryDialog({ source, apply, close }: {
               {Object.entries(operators).filter(([op]) => date ? !op.includes('~') : !/[<>]/.test(op))
                 .map(([op, label]) => <option key={op} value={op}>{label}</option>)}
             </select>
-            <input list={'criteria-' + index} type={date ? 'date' : 'text'} aria-label="条件值" maxLength={256}
-              placeholder="空值" value={row.value} onChange={(e) => patch({ value: e.target.value })} />
-            <datalist id={'criteria-' + index}>
-              {choices[row.field]?.map((v, i) => <option key={i} value={v} />)}
-            </datalist>
+            {row.field === 'department' ?
+              <DepartmentInput label="条件值" compact maxLength={256} placeholder="空值"
+                value={row.value} onChange={value => patch({ value })}
+                {...departmentOptions(departmentSource, choices.department)} /> : <>
+                <input list={'criteria-' + index} type={date ? 'date' : 'text'} aria-label="条件值" maxLength={256}
+                  placeholder="空值" value={row.value} onChange={(e) => patch({ value: e.target.value })} />
+                <datalist id={'criteria-' + index}>
+                  {choices[row.field]?.map((v, i) => <option key={i} value={v} />)}
+                </datalist>
+              </>}
             <IconButton name="移除条件" icon={X}
               onClick={() => update({ ...query, rows: query.rows.filter((_, i) => i !== index) })} />
           </div>

@@ -9,10 +9,12 @@ import type { DefectFields, DefectKey, TestLink, TestPlan } from '../../../../sh
 import { stamp } from '../../core/time'
 import { useApp } from '../../core/workspace'
 import { IconButton } from '../../ui/controls'
+import { DepartmentInput } from '../../ui/department-picker'
 import { MemberPicker } from '../../ui/member-picker'
 import { Person } from '../../ui/people'
 import { CaseHistory } from './case-runs'
 import { gsxSuggestions } from './columns.mjs'
+import { departmentOptions, type DepartmentSource } from './use-transfers'
 import { linkableRuns, maxTestLinks } from './test-link-fields.mjs'
 import './test-link-fields.css'
 
@@ -102,8 +104,9 @@ export function DefectLongField({ name, value, disabled, patch }: {
   </label>
 }
 
-export function DefectEditor({ value, disabled, linksDisabled, patch, linkError, inlineSteps }: {
+export function DefectEditor({ value, disabled, linksDisabled, patch, linkError, inlineSteps, departments }: {
   value: DefectFields
+  departments: DepartmentSource
   disabled: boolean
   linksDisabled: boolean
   patch: (changes: DefectFields) => void
@@ -152,14 +155,16 @@ export function DefectEditor({ value, disabled, linksDisabled, patch, linkError,
         </label>
         {gsxRequired.map(field)}
         {field('fixedVersion')}
-        {textFields.map((key) => {
-          const suggestions = gsxSuggestions(issues, key)
-          return <label className="field" key={key}>{gsxFields[key]}
-            <input list={'gsx-' + key} value={value[key] ?? ''} maxLength={64} aria-label={gsxFields[key]}
-              onChange={(e) => patch({ [key]: e.target.value })} />
-            <datalist id={'gsx-' + key}>{suggestions.map((s) => <option key={s} value={s} />)}</datalist>
-          </label>
-        })}
+        <div className="field">{gsxFields.department}
+          <DepartmentInput label={gsxFields.department} disabled={disabled} value={value.department ?? ''}
+            maxLength={64} placeholder="选择或输入部门" onChange={department => patch({ department })}
+            {...departmentOptions(departments, gsxSuggestions(issues, 'department'))} />
+        </div>
+        <label className="field">{gsxFields.affiliation}
+          <input list="gsx-affiliation" value={value.affiliation ?? ''} maxLength={64} aria-label={gsxFields.affiliation}
+            onChange={e => patch({ affiliation: e.target.value })} />
+          <datalist id="gsx-affiliation">{gsxSuggestions(issues, 'affiliation').map(s => <option key={s} value={s} />)}</datalist>
+        </label>
       </fieldset>}
       {(plans.length > 0 || links.length > 0) && <TestLinkFields plans={plans} links={links}
         disabled={linksDisabled} error={linkError} update={(testLinks) => patch({ testLinks })} />}
