@@ -8,7 +8,7 @@ import { mentionRanges } from '../../shared/mentions.mjs'
 import { canChat, hasAccess } from '../../shared/permissions.mjs'
 import { changeGroups, contactStructure } from './chat-contacts.mjs'
 import { changeFriend, friendships } from './chat-friends.mjs'
-import { publicAssist } from './chat-assist.mjs'
+import { advanceAssist, appendCandidates, assistStatus, publicAssist } from './chat-assist.mjs'
 import { contactProfiles, saveContactProfile } from './contact-profiles.mjs'
 import { readPresence, updatePresence } from './chat-presence.mjs'
 import { check } from './workspace-rules.mjs'
@@ -122,7 +122,10 @@ export const chatAttachmentTable = `
  *   {action: 'delete', room: string, id: number} |
  *   {action: 'batch', room: string, operation: 'delete'|'recall', ids: number[]} |
  *   {action: 'file', room: string, id: number, position?: number} |
- *   {action: 'send', room: string, text: string, clientId: string, issue?: number, replyTo?: number,
+ *   {action: 'assistStatus', room: string, id: number} |
+ *   {action: 'assist', room: string, id: number, command: import('../../shared/chat-types.js').AssistCommand, sdp?: string} |
+ *   {action: 'assist', room: string, id: number, command: 'ice', candidates: import('../../shared/chat-types.js').AssistCandidate[]} |
+ *   {action: 'send', room: string, text: string, clientId: string, share?: boolean, issue?: number, replyTo?: number,
  *      file?: Upload, page?: string, markdown?: boolean, attachments?: (Upload & {offset: number, width: number, height: number})[]}
  * )} ChatInput */
 /** @typedef {{project: number, actor: number, active: Set<number>, projectOwner?: number, operator?: Member}} Context */
@@ -768,6 +771,36 @@ export function* chatTransaction(input, activeIds, projectOwner, directory, engi
     const hidden = yield* query('SELECT 1 FROM chat_message_state WHERE message=$1 AND member=$2', input.id, actor)
     check(!hidden.length, '消息不存在', 404)
   }
+  if (action === 'assist' || action === 'assistStatus' || (action === 'send' && input.share !== undefined)) {
+    check(recipient, '远程协助仅限两人私聊')
+    const peer = directory.find(m => m.id === recipient)
+    check(peer && canChat(peer, project), '对方暂时无法参与远程协助', 403)
+    const blocked = yield* query(`SELECT 1 FROM chat_contact_profiles WHERE blocked=1 AND
+      ((owner=$1 AND member=$2) OR (owner=$2 AND member=$1))`, recipient, actor)
+    check(!blocked.length, '暂时无法与该成员远程协助', 403)
+  }
+  if (action === 'assist' || action === 'assistStatus') {
+    /** @type {import('./chat-assist.mjs').AssistRow[]} */
+    const [row] = yield* query(`SELECT h.*,m.sender FROM chat_assists h JOIN chat_messages m ON m.id=h.message
+      WHERE m.project=$1 AND m.room=$2 AND m.id=$3 AND m.recalled=0`, project, room, input.id)
+    check(row, '协助邀请不存在或已撤回', 404)
+    if (action === 'assistStatus') return { value: assistStatus(row, actor) }
+    // Closing the data channel makes both endpoints report the same hangup.
+    if (input.command === 'end' && row.state === 'ended') {
+      return { value: { id: input.id, assist: publicAssist(row) } }
+    }
+    const next = input.command === 'ice' ? appendCandidates(row, actor, input.candidates) :
+      advanceAssist(row, actor, input.command, input.sdp)
+    if (!next) return { value: { id: input.id, assist: publicAssist(row) } }
+    yield* query('UPDATE chat_assists SET state=$2,expires=$3,offer=$4,answer=$5 WHERE message=$1',
+      input.id, next.state, next.expires, next.offer, next.answer)
+    const value = { id: input.id, assist: publicAssist(next) }
+    // Wake only the other participant. The event contains no SDP and an offer
+    // does not change the invitation card or the history cursor.
+    if ((input.command === 'offer' || input.command === 'ice') && recipient) return { value, notify: [recipient] }
+    yield* saveState(input, {})
+    return { value, notify }
+  }
   if (action === 'mark') {
     /** @type {Pick<MessageRow,'recalled'|'featured'|'todo'>[]} */
     const [row] = yield* query(`SELECT m.recalled,f.featured,f.todo FROM chat_messages m
@@ -818,10 +851,20 @@ export function* chatTransaction(input, activeIds, projectOwner, directory, engi
   const existing = yield* query(sent, project, room, actor, clientId, cleared)
   if (existing.length) {
     check(existing[0].id > cleared && existing[0].accessible, '该消息已删除', 409)
+    if (input.share !== undefined) {
+      check(existing[0].sharer === (input.share ? actor : recipient), '此邀请已变更，请重新发起', 409)
+    }
     yield* loadAttachments(existing)
     return { value: message(existing[0]) }
   }
-  if (recipient) yield* checkDelivery(recipient, actor)
+  if (input.share !== undefined) {
+    const now = Date.now()
+    yield* query(`UPDATE chat_assists SET offer=NULL,answer=NULL
+      WHERE state IN ('pending','accepted','live') AND expires<=$1 AND (offer IS NOT NULL OR answer IS NOT NULL)`, now)
+    const pending = yield* query(`SELECT 1 FROM chat_assists h JOIN chat_messages m ON m.id=h.message
+      WHERE m.project=$1 AND m.room=$2 AND h.state IN ('pending','accepted','live') AND h.expires>$3`, project, room, now)
+    check(!pending.length, '此会话已有远程协助，请先处理已有邀请', 409)
+  } else if (recipient) yield* checkDelivery(recipient, actor)
   if (issue) {
     const [target] = yield* query('SELECT id FROM issues WHERE project=$1 AND id=$2', project, issue)
     check(target, '关联的缺陷不在当前项目', 404)
@@ -847,6 +890,13 @@ export function* chatTransaction(input, activeIds, projectOwner, directory, engi
           + row_number() OVER (ORDER BY c.member)
       FROM chat_members c WHERE c.project=$1 AND c.room=$2 AND c.member<>$4 AND c.delivery='blocked'`,
     project, room, rows[0].id, actor)
+  }
+  if (input.share !== undefined && recipient) {
+    const sharer = input.share ? actor : recipient
+    const expires = rows[0].created + 300000
+    yield* query("INSERT INTO chat_assists(message,sharer,state,expires) VALUES ($1,$2,'pending',$3)",
+      rows[0].id, sharer, expires)
+    return { value: { ...message(rows[0]), assist: { sharer, state: 'pending', expires } }, notify }
   }
   for (const [i, item] of attachments.entries()) {
     yield* query(`INSERT INTO chat_attachments(message,position,text_offset,filename,size,type,width,height,data)

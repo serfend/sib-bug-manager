@@ -104,6 +104,23 @@ function cardName(name) {
   return name.trim()
 }
 
+function configuredIceServers(raw) {
+  // An explicit list always replaces the public default, including [] for LAN-only deployments.
+  if (raw === undefined) return [{ urls: 'stun:stun.cloudflare.com:3478' }]
+  if (!raw) return []
+  try {
+    const servers = JSON.parse(raw)
+    if (Array.isArray(servers) && servers.length <= 8) return servers.map(({ urls, username, credential }) => {
+      const list = Array.isArray(urls) ? urls : [urls]
+      if (!list.length || !list.every(url => typeof url === 'string' && /^(stuns?|turns?):[^\s]+$/.test(url))) throw Error()
+      if (username === undefined && credential === undefined) return { urls }
+      if (typeof username !== 'string' || typeof credential !== 'string') throw Error()
+      return { urls, username, credential }
+    })
+  } catch { /* Never put TURN credentials in startup errors. */ }
+  throw Error('SIB_CHAT_ICE_SERVERS 格式无效')
+}
+
 function checkPolicy(delivery, notifications, partial = false) {
   if (delivery !== undefined) {
     check(['notify', 'silent', 'blocked'].includes(delivery?.mode) && typeof delivery.folded === 'boolean' &&
@@ -117,7 +134,9 @@ function checkPolicy(delivery, notifications, partial = false) {
   }
 }
 
-export function mountChat(router, run, notifyChat, notifyMoments) {
+export function mountChat(router, run, notifyChat, notifyMoments, turn) {
+  const managed = process.env.SIB_CHAT_ICE_SERVERS === undefined
+  const iceServers = configuredIceServers(process.env.SIB_CHAT_ICE_SERVERS)
   const root = '/api/chat/:project'
   const room = root + '/:room'
   router.use(root, (req, _res, next) => {
@@ -137,6 +156,10 @@ export function mountChat(router, run, notifyChat, notifyMoments) {
       notify, action === 'recall' ? input.id : undefined)
     if (moments) notifyMoments?.(new Set(moments), false)
       .catch(() => console.warn('SibTrack: 朋友圈提示发送失败，将由客户端刷新'))
+    if (action === 'assistStatus' && value.state === 'accepted') {
+      const relay = managed && turn ? await turn.servers(input.actor, input.id) : []
+      return res.json({ ...value, iceServers: [...iceServers, ...relay], trickle: true })
+    }
     if (action !== 'file') return res.json(value)
     const name = encodeURIComponent(value.filename).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16))
     res.set({
@@ -241,6 +264,39 @@ export function mountChat(router, run, notifyChat, notifyMoments) {
     const { ids, operation } = req.body ?? {}
     check(operation === 'delete' || operation === 'recall', '批量操作无效')
     return respond(req, res, 'batch', { ids: selection(ids), operation })
+  })
+  router.post(room + '/assist', (req, res) => {
+    const { share, clientId } = req.body ?? {}
+    check(typeof share === 'boolean' && typeof clientId === 'string' && /^[a-f0-9]{32}$/.test(clientId), '远程协助邀请无效')
+    return respond(req, res, 'send', {
+      share, clientId, text: share ? '[远程协助] 邀请你查看我的屏幕' : '[远程协助] 请求查看你的屏幕',
+    })
+  })
+  router.get(room + '/assist/:id', (req, res) => {
+    res.set('Cache-Control', 'no-store')
+    return respond(req, res, 'assistStatus', { id: parseId(req.params.id) })
+  })
+  router.post(room + '/assist/:id', (req, res) => {
+    const { command, sdp } = req.body ?? {}
+    if (command === 'ice') {
+      const { candidates } = req.body
+      check(Array.isArray(candidates) && candidates.length > 0 && candidates.length <= 32, '共享网络地址数量无效')
+      const batch = candidates.map(item => {
+        const { candidate, sdpMLineIndex } = item ?? {}
+        check(Number.isInteger(sdpMLineIndex) && sdpMLineIndex >= 0 && sdpMLineIndex < 2 &&
+          typeof candidate === 'string' && candidate.length <= 1024 && !/[\r\n\0]/.test(candidate) &&
+          /^candidate:[!-~]+ [12] (?:udp|tcp) \d+ [!-~]+ \d+ typ (?:host|srflx|prflx|relay)(?: [ -~]+)?$/i.test(candidate),
+        '共享网络地址无效')
+        return { candidate, sdpMLineIndex }
+      })
+      return respond(req, res, 'assist', { id: parseId(req.params.id), command, candidates: batch })
+    }
+    check(['accept', 'decline', 'cancel', 'offer', 'answer', 'connected', 'end'].includes(command), '远程协助操作无效')
+    if (command === 'offer' || command === 'answer') {
+      check(typeof sdp === 'string' && sdp.length <= 65536 && /^v=0\r?\n/.test(sdp) &&
+        /^m=video /m.test(sdp) && !/^m=audio /m.test(sdp) && !sdp.includes('\0'), '共享连接信息无效')
+    }
+    return respond(req, res, 'assist', { id: parseId(req.params.id), command, sdp })
   })
   router.post(room + '/messages', (req, _res, next) => {
     // Reject read-only accounts before buffering or decoding files; recheck in the transaction.

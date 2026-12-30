@@ -10,7 +10,7 @@ export function postgresChat(db) {
   const write = teamWriter(db)
   /** @param {ChatInput} input @param {{sibSession:string}} req */
   return (input, req) => {
-    const writing = !['history', 'changes', 'file', 'list', 'contacts'].includes(input.action)
+    const writing = !['history', 'changes', 'file', 'list', 'contacts', 'assistStatus'].includes(input.action)
     /** @param {Transaction} tx */
     async function run(tx) {
       const actor = await requireSession(tx, req.sibSession)
@@ -30,7 +30,9 @@ export function postgresChat(db) {
       [roles[0], input.project])
       const managing = ['manage', 'members', 'profile'].includes(input.action)
       const projectOwner = managing || ['list', 'inbox', 'announcement', 'groupPolicies'].includes(input.action) ? await founder(tx) : undefined
-      const directory = managing ? await members(tx) : [actor]
+      const assisting = input.action === 'assist' || input.action === 'assistStatus' ||
+        (input.action === 'send' && input.share !== undefined)
+      const directory = managing || assisting ? await members(tx) : [actor]
       const operation = chatTransaction(input, active.map((m) => m.id), projectOwner, directory, 'postgres')
       let step = operation.next()
       while (!step.done) {

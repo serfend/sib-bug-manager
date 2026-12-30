@@ -23,7 +23,7 @@ export function mountRoutes(router, { store, accounts, storage, mail, model, key
   mountTeamTools(router, store, accounts)
   mountMoments(router, store.moments, notifyMoments)
   mountTurn(router, turn, accounts)
-  mountChat(router, store.chat, notifyChat, notifyMoments)
+  mountChat(router, store.chat, notifyChat, notifyMoments, turn)
   mountCalendar(router, store.calendar, holidays)
   router.get('/api/sync', async (req, res) => {
     res.json(store.sync
