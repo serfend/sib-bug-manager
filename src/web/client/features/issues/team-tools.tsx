@@ -1,33 +1,35 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  ArrowLeft, Check, Download, FileArchive, FileCog, FileSpreadsheet, FileText, FileUp, PackageOpen,
-  Pencil, RefreshCw, Search, Trash2, Undo2, Upload, X,
+  ArrowLeft, Check, Download, FileUp, PackageOpen, Pencil, RefreshCw, Search, Trash2, Undo2, Upload, UsersRound, X,
 } from 'lucide-react'
 import { isAdmin } from '../../../../shared/permissions.mjs'
 import { toolFileError, toolLimits, toolTypes } from '../../../../shared/team-tools.mjs'
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
 import { relative, stamp } from '../../core/time'
-import { useApp } from '../../core/workspace'
+import { useApp, type Member } from '../../core/workspace'
 import { IconButton, Modal } from '../../ui/controls'
 import { deleteTool, downloadTool, listTools, saveTool, type Tool, type ToolDraft } from './team-tools-api'
+import { bytes, FileMark } from './tool-file'
+import { ToolCatalog } from '../system/tool-catalog'
 import './team-tools.css'
 
-const bytes = (size: number) => size >= 1048576 ? +(size / 1048576).toFixed(1) + ' MB'
-  : size >= 1024 ? +(size / 1024).toFixed(1) + ' KB' : size + ' B'
 const fileTitle = (name: string) => name.replace(/\.[^.]+$/, '').slice(0, toolLimits.title)
 const failure = (err: unknown) => err instanceof DOMException && err.name === 'TimeoutError'
   ? '上传分片超时，请重新上传' : err instanceof Error && !(err instanceof TypeError)
     ? err.message : '网络连接失败，请稍后重试'
 
-function FileMark({ name }: { name: string }) {
-  const Icon = /\.(zip|7z|rar)$/i.test(name) ? FileArchive : /\.(exe|msi)$/i.test(name) ? FileCog :
-    /\.(csv|xlsx)$/i.test(name) ? FileSpreadsheet : FileText
-  return <span className={'tool-mark' + (Icon === FileSpreadsheet ? ' sheet' : Icon === FileArchive ? ' archive' : '')}>
-    <Icon size={19} aria-hidden="true" />
-  </span>
+function pickFile(files: FileList, report: (error: string) => void) {
+  if (files.length !== 1) {
+    report('请一次选择一个文件')
+    return
+  }
+  const file = files[0]
+  const error = toolFileError(file.name, file.size)
+  report(error)
+  if (!error) return file
 }
 
-function ToolEditor({ draft, change, disabled, saving, cancel, save, report }: {
+function ToolEditor({ draft, change, disabled, saving, cancel, save, report, standalone, progress, error }: {
   draft: ToolDraft
   change: (value: ToolDraft) => void
   disabled: boolean
@@ -35,6 +37,9 @@ function ToolEditor({ draft, change, disabled, saving, cancel, save, report }: {
   cancel: () => void
   save: () => void
   report: (message: string) => void
+  standalone: boolean
+  progress: number
+  error: string
 }) {
   const input = useRef<HTMLInputElement>(null)
   const [dragging, drag] = useState(false)
@@ -43,11 +48,8 @@ function ToolEditor({ draft, change, disabled, saving, cancel, save, report }: {
 
   function select(files: FileList | null) {
     if (!files?.length || disabled) return
-    if (files.length !== 1) return report('请一次选择一个文件')
-    const next = files[0]
-    const error = toolFileError(next.name, next.size)
-    if (error) return report(error)
-    report('')
+    const next = pickFile(files, report)
+    if (!next) return
     const auto = !title.trim() || (!tool && file && title === fileTitle(file.name))
     change({ ...draft, title: auto ? fileTitle(next.name) : title, file: next })
   }
@@ -76,24 +78,24 @@ function ToolEditor({ draft, change, disabled, saving, cancel, save, report }: {
       e.stopPropagation()
       select(e.clipboardData.files)
     }}>
-    <div className="tool-line">
+    {!standalone && <div className="tool-line">
       <IconButton icon={ArrowLeft} name="返回工具列表" onClick={cancel} disabled={saving} />
       <strong className="grow">{tool ? '编辑工具' : '上传工具'}</strong>
       <small>所有团队成员可下载</small>
-    </div>
+    </div>}
     <input type="file" hidden ref={input} aria-label="选择工具文件" disabled={disabled}
       accept={toolTypes.map((ext) => '.' + ext).join(',')}
       onChange={(e) => { select(e.target.files); e.target.value = '' }} />
     <div className="tool-line">
       <button type="button" className="tool-source grow" disabled={disabled} data-dragging={dragging}
         title={toolTypes.join('、').toUpperCase()} onClick={() => input.current?.click()}>
-        {filename ? <>
+        {filename && !dragging ? <>
           <FileMark name={filename} />
           <span className="grow truncate" title={filename}>{filename}</span>
           <small>{bytes(file?.size ?? tool?.size ?? 0)}</small>
           <span>更换</span>
         </> : <>
-          <FileUp size={18} />
+          <FileUp size={standalone ? 25 : 18} />
           <span>{dragging ? '松开选择文件' : '选择或拖入工具文件'}</span>
           <small>ZIP、7Z、RAR、EXE、MSI、表格及文档 · ≤ 32 MB</small>
         </>}
@@ -111,12 +113,18 @@ function ToolEditor({ draft, change, disabled, saving, cancel, save, report }: {
           disabled={disabled} maxLength={toolLimits.version} onChange={(e) => change({ ...draft, version: e.target.value })} />
       </label>
     </div>
-    <label>工具说明
-      <textarea rows={2} value={description} placeholder="选填，可注明用途、适用系统和版本变化"
+    <label><span className="tool-line">工具说明<small aria-hidden>{description.length} / {toolLimits.description}</small></span>
+      <textarea rows={standalone ? 3 : 2} value={description} placeholder="选填，可注明用途、适用系统和版本变化"
         disabled={disabled} maxLength={toolLimits.description} onChange={(e) => change({ ...draft, description: e.target.value })} />
     </label>
-    <div className="tool-line">
-      <small className="grow">{tool && file ? '保存后将替换原文件' : ''}</small>
+    {saving && file && <div className="tool-progress" role="status">
+      <progress value={progress} max={100} aria-label="上传进度" />
+      <span>{progress < 100 ? '正在上传 ' + progress + '%' : '正在发布…'}</span>
+    </div>}
+    {error && <div className="tool-error" role="alert">{error}</div>}
+    <div className="tool-line tool-submit">
+      <small className="grow">{tool && file ? '保存后将替换原文件' :
+        standalone && <><UsersRound size={15} />所有团队成员可下载</>}</small>
       <button type="button" className="btn" disabled={saving} onClick={cancel}>取消</button>
       <button type="button" className="btn primary" disabled={disabled || !title.trim() || !filename} onClick={save}>
         {tool ? <Check size={15} /> : <Upload size={15} />}
@@ -126,8 +134,11 @@ function ToolEditor({ draft, change, disabled, saving, cancel, save, report }: {
   </div>
 }
 
-export function TeamTools({ close, disabled = false }: { close?: () => void; disabled?: boolean }) {
-  const { user, toast } = useApp()
+export function TeamTools({ close, disabled = false, administrator, management = false }: {
+  close?: () => void; disabled?: boolean; administrator?: Member; management?: boolean
+}) {
+  const app = useApp()
+  const user = administrator ?? app.user
   const admin = isAdmin(user)
   const [tools, setTools] = useState<Tool[]>()
   const [generation, refresh] = useState(0)
@@ -136,12 +147,14 @@ export function TeamTools({ close, disabled = false }: { close?: () => void; dis
   const [draft, edit] = useState<ToolDraft>()
   const [removing, remove] = useState<Tool>()
   const [downloading, download] = useState('')
+  const [progress, setProgress] = useState(0)
+  const [published, setPublished] = useState('')
   const [busy, run] = useSubmission()
   const locked = busy || disabled
   const guard = { busy, modified: !!draft && (!!draft.file || draft.title !== (draft.tool?.title ?? '') ||
     draft.version !== (draft.tool?.version ?? '') || draft.description !== (draft.tool?.description ?? '')) }
   // The issue editor owns the page guard for its embedded copy.
-  usePageGuard(close ? guard : undefined)
+  usePageGuard(close || (management && (draft || removing || busy)) ? guard : undefined)
   useEffect(() => {
     const controller = new AbortController()
     setTools(undefined)
@@ -155,10 +168,12 @@ export function TeamTools({ close, disabled = false }: { close?: () => void; dis
     return () => controller.abort()
   }, [user.id, generation])
 
-  function start(tool?: Tool) {
+  function start(tool?: Tool, files?: FileList) {
     report('')
     remove(undefined)
-    edit({ tool, title: tool?.title ?? '', version: tool?.version ?? '', description: tool?.description ?? '' })
+    const file = files && pickFile(files, report)
+    edit({ tool, file, title: file ? fileTitle(file.name) : tool?.title ?? '',
+      version: tool?.version ?? '', description: tool?.description ?? '' })
   }
 
   function act(action: () => Promise<void>) {
@@ -172,20 +187,61 @@ export function TeamTools({ close, disabled = false }: { close?: () => void; dis
   }
 
   const term = query.trim().toLowerCase()
-  const visible = tools?.filter((item) => [item.title, item.filename, item.version, item.description]
+  const visible = tools?.filter((item) => [item.title, item.filename, item.version, item.description, item.publisher]
     .some((text) => text.toLowerCase().includes(term)))
   const used = tools?.reduce((sum, item) => sum + item.size, 0) || 0
   const loading = !tools && !error
+  function cancel() {
+    if (canDiscard(guard)) { edit(undefined); remove(undefined); report('') }
+  }
+  function getFile(tool: Tool) {
+    act(async () => {
+      download(tool.id)
+      await downloadTool(user.id, tool)
+    })
+  }
+  function confirmRemove(tool: Tool) {
+    act(async () => {
+      await deleteTool(user.id, tool)
+      setTools(tools?.filter((item) => item.id !== tool.id))
+      remove(undefined)
+      app?.toast('工具已删除')
+    })
+  }
+  const editor = draft && admin && <ToolEditor draft={draft} change={value => { edit(value); report('') }}
+    disabled={locked} saving={busy} report={report} cancel={cancel} progress={progress} standalone={management}
+    error={error} save={() => act(async () => {
+      setProgress(0)
+      const saved = await saveTool(user.id, draft, setProgress)
+      setTools([saved, ...(tools ?? []).filter((item) => item.id !== saved.id)])
+      edit(undefined)
+      if (!draft.tool || draft.file) { search(''); setPublished(saved.id + ':' + saved.rev) }
+      app?.toast(draft.tool ? '工具已更新' : '工具已发布')
+    })} />
+  if (management && admin) return <>
+    <ToolCatalog key={published} tools={tools} matches={visible} used={used} loading={loading} locked={locked}
+      query={query} search={search} refresh={() => refresh(value => value + 1)} start={start}
+      download={getFile} downloading={downloading} remove={tool => { report(''); remove(tool) }}
+      error={!draft && !removing ? error : ''} />
+    {editor && <Modal title={draft?.tool ? '编辑工具' : '上传工具'} close={cancel}>
+      <div className="team-tools tool-publish">{editor}</div>
+    </Modal>}
+    {removing && <Modal title="删除工具" small close={cancel} footer={<>
+      <button className="btn" disabled={locked} onClick={cancel}>取消</button>
+      <button className="btn tool-delete" disabled={locked} onClick={() => confirmRemove(removing)}>
+        <Trash2 size={15} />{busy ? '正在删除…' : '确认删除'}
+      </button>
+    </>}>
+      <div className="tool-delete-summary">
+        <FileMark name={removing.filename} />
+        <div><strong>{removing.title}</strong><small>{removing.filename} · {bytes(removing.size)}</small></div>
+      </div>
+      <p>删除后所有团队成员都将无法下载此工具，且无法恢复。</p>
+      {error && <div role="alert" className="tool-error">{error}</div>}
+    </Modal>}
+  </>
   const content = <div className={'team-tools' + (close ? '' : ' embedded')} data-admin={admin}>
-    {draft && admin ? <ToolEditor draft={draft} change={edit} disabled={locked} saving={busy} report={report}
-      cancel={() => { if (canDiscard(guard)) { edit(undefined); report('') } }}
-      save={() => act(async () => {
-        const saved = await saveTool(user.id, draft)
-        setTools([saved, ...(tools ?? []).filter((item) => item.id !== saved.id)])
-        edit(undefined)
-        search('')
-        toast(draft.tool ? '工具已更新' : '工具已发布')
-      })} /> : <>
+    {editor || <>
       <div className="tool-line">
         <PackageOpen size={17} aria-hidden="true" />
         <strong className="grow">团队工具{tools && ' · ' + tools.length}</strong>
@@ -219,10 +275,7 @@ export function TeamTools({ close, disabled = false }: { close?: () => void; dis
           </div>
           <div className="tool-buttons">
             <IconButton name={'下载 ' + tool.title} icon={Download} disabled={locked}
-              onClick={() => act(async () => {
-                download(tool.id)
-                await downloadTool(user.id, tool)
-              })} />
+              onClick={() => getFile(tool)} />
             {admin && <>
               <IconButton name={'编辑 ' + tool.title} icon={Pencil} disabled={locked} onClick={() => start(tool)} />
               <IconButton name={'删除 ' + tool.title} icon={Trash2} disabled={locked}
@@ -233,12 +286,7 @@ export function TeamTools({ close, disabled = false }: { close?: () => void; dis
           {admin && removing?.id === tool.id && removing.rev === tool.rev && <div className="tool-wide tool-line tool-confirm">
             <span className="grow">删除「{tool.title}」后所有成员将无法下载，且无法恢复。</span>
             <button type="button" className="btn" disabled={busy} onClick={() => remove(undefined)}>取消</button>
-            <button type="button" className="btn" disabled={locked} onClick={() => act(async () => {
-              await deleteTool(user.id, tool)
-              setTools(tools?.filter((item) => item.id !== tool.id))
-              remove(undefined)
-              toast('工具已删除')
-            })}>确认删除</button>
+            <button type="button" className="btn" disabled={locked} onClick={() => confirmRemove(tool)}>确认删除</button>
           </div>}
         </li>)}
       </ul>}
@@ -247,7 +295,7 @@ export function TeamTools({ close, disabled = false }: { close?: () => void; dis
         <small>{bytes(used)} / {bytes(toolLimits.total)}</small>
       </div>}
     </>}
-    {error && <div role="alert" className="tool-error">{error}</div>}
+    {!editor && error && <div role="alert" className="tool-error">{error}</div>}
   </div>
   if (!close) return content
   return <Modal title={admin ? '工具管理' : '工具下载'} close={() => { if (canDiscard(guard)) close() }}>

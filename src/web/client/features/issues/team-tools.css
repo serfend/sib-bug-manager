@@ -109,13 +109,17 @@
   background: var(--soft);
   color: var(--blue);
 }
-.tool-mark.archive {
+.tool-mark.kind-archive {
   color: #995709;
   background: #fff1d9;
 }
-.tool-mark.sheet {
+.tool-mark.kind-sheet {
   color: #087165;
   background: #ddf5ee;
+}
+.tool-mark.kind-document {
+  color: #854db2;
+  background: #f4edfe;
 }
 .tool-buttons {
   gap: 2px;
@@ -218,9 +222,29 @@
   border-color: var(--blue);
 }
 .tool-error {
-  color: #bc3631;
-  font-size: 12px;
+  color: #a82c30;
+  font-size: 13px;
+  background: #fff2f1;
+  padding: 9px 12px;
+  border-radius: 6px;
 }
+.tool-editor label .tool-line { justify-content: space-between; }
+.tool-editor label small { font-weight: 400; }
+.tool-submit small, .tool-progress { display: flex; align-items: center; gap: 6px; }
+.tool-progress { font-size: 12px; color: var(--blue); }
+.tool-progress progress { flex: 1; min-width: 0; accent-color: var(--blue); }
+.tool-publish .tool-editor { gap: 18px; }
+.tool-publish .tool-source { min-height: 80px; padding: 16px; gap: 9px; }
+.tool-publish .tool-source:has(> svg) { flex-direction: column; padding: 21px 12px; font-size: 14px; font-weight: 500; }
+.tool-publish .tool-source small { font-weight: 400; }
+.tool-publish .tool-source small:last-child { flex-basis: auto; }
+.tool-publish .tool-submit { padding-top: 17px; border-top: 1px solid var(--line); }
+.tool-publish .btn { min-height: 36px; padding: 0 14px; }
+.btn.tool-delete { background: #c73a39; color: white; border-color: transparent; }
+.btn.tool-delete:hover:not(:disabled) { background: #b22c2c; border-color: transparent; }
+.tool-delete-summary { display: flex; align-items: center; gap: 12px; overflow-wrap: anywhere; }
+.tool-delete-summary small { display: block; }
+.tool-delete-summary ~ .tool-error { margin-top: 12px; }
 @container (max-width: 370px) {
   .tool-line {
     gap: 4px;

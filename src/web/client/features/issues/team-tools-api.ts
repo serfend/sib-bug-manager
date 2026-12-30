@@ -61,7 +61,7 @@ function publish(actor: number, path: string, body: FormData, progress?: (n: num
   })
 }
 
-export async function saveTool(actor: number, draft: ToolDraft, progress: (n: number) => void = () => {}): Promise<Tool> {
+export async function saveTool(actor: number, draft: ToolDraft, progress: (n: number) => void): Promise<Tool> {
   const body = new FormData()
   for (const key of ['title', 'version', 'description'] as const) body.set(key, draft[key].trim())
   if (draft.file) body.set('file', draft.file)

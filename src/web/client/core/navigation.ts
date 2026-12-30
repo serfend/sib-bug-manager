@@ -3,6 +3,7 @@ import type { Filter, Issue } from './workspace'
 export const myWork = '我的工作台'
 export const profilePage = '个人主页'
 export const profileHash = '#profile'
+export const toolManagement = '工具管理'
 export const userManagement = '用户管理'
 export type JumpTarget =
   | { kind: 'issue'; id: number }
