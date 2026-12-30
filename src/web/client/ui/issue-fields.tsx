@@ -10,7 +10,7 @@ import { useApp, type Field, type FilterField, type Issue } from '../core/worksp
 import { sampleFilterOptions } from '../features/issues/views.mjs'
 import { MenuItem, Popup } from './controls'
 import { OwnerPicker } from './owner-picker'
-import { Person } from './people'
+import { MemberAvatar, Person } from './people'
 import './workflow-status.css'
 
 export const fields: Record<FilterField, string> = {
@@ -129,7 +129,13 @@ export function Picker({
   align?: 'left' | 'right'
 } & ({ field: Field; filter?: boolean } | { field: FilterField; filter: true })) {
   const { members, issues, user, project } = useApp()
+  const ownAssignment = field === 'owner' && !filter && value === user.id && trigger !== undefined
+  const ownerName = ownAssignment && <span className="truncate" title={user.name}>{user.name}</span>
+  function assignment(control: ReactNode) {
+    return <span className="person"><MemberAvatar member={user} size={24} />{control}</span>
+  }
   if (!filter && !canWriteIssues(user, project.id)) {
+    if (ownAssignment) return assignment(ownerName)
     return <span className="read-value">{trigger ?? (value !== undefined && display(field, value))}</span>
   }
   const values = {
@@ -159,7 +165,7 @@ export function Picker({
     name: label || fields[field],
     align,
     className: className ?? (filter ? 'btn filter' + (value === undefined ? '' : ' chosen') : 'select'),
-    trigger: trigger ?? <>
+    trigger: ownAssignment ? ownerName : trigger ?? <>
       {value === undefined ? fields[field] :
         !filter && field === 'owner' && !value && project.defectProfile === 'gsx'
           ? '请选择' : display(field, value, !filter)}
@@ -170,7 +176,7 @@ export function Picker({
   if (field === 'owner' && !filter && trigger === undefined && value !== undefined && !choices) {
     return <OwnerPicker key={project.id} button={button} options={options} value={value} onChange={onChange} />
   }
-  return (
+  const picker = (
     <Popup {...button} wide={field === 'reporter' || field === 'owner' ? 240 : undefined}>
       {(close) => (
         <>
@@ -202,4 +208,5 @@ export function Picker({
       )}
     </Popup>
   )
+  return ownAssignment ? assignment(picker) : picker
 }

@@ -319,6 +319,7 @@ tr.checked {
   color: var(--ink);
 }
 .quick {
+  min-width: 0;
   padding: 5px;
   margin-left: -5px;
   border-radius: 5px;

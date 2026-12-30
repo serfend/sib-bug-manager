@@ -107,6 +107,12 @@ test('own avatar opens the personal profile, filters authorized work and restore
 
 test('mobile navigation, project member shortcut and draft guard work independently', async ({ page }, info) => {
   await setup(page)
+  const owner = page.locator('td.col-owner').filter({ hasText: '林晓' }).first()
+  await owner.locator('.self-avatar').click()
+  await button(page, '返回缺陷管理').click()
+  await owner.locator('.quick').click()
+  await expect(page.locator('.popup')).toContainText('陈良')
+  await page.keyboard.press('Escape')
   await button(page, '查看项目成员').click()
   await page.locator('.access-row .self-avatar').click()
   await page.locator('.profile-event').first().click()
