@@ -1,18 +1,17 @@
 import { lazy, Suspense } from 'react'
-import { ChevronRight, FolderKanban, FolderPlus, Plus, Settings2, UserPlus } from 'lucide-react'
-import { issueKey } from '../../../shared/workspace.mjs'
+import { ChevronRight, FolderPlus, Plus, Settings2, UserPlus } from 'lucide-react'
+import { acceptanceState, issueKey } from '../../../shared/workspace.mjs'
 import { canCreateIssue, isAdmin } from '../../../shared/permissions.mjs'
 import type { ReleaseNavigation } from '../features/release/quality-check'
-import { useApp, type Issue } from '../core/workspace'
+import { useApp } from '../core/workspace'
 import { pages, pageTitle } from '../core/navigation'
 import { MemberAccess } from '../features/accounts/members'
 import { Metrics } from '../features/analytics/metrics'
+import { Subprojects, type SubprojectProps } from '../features/projects/subprojects'
 import { Priority, Status } from '../ui/issue-fields'
 import { IssueOwners } from '../ui/people'
 import { ProjectHeading } from '../ui/project-heading'
 import { WorkflowRules } from '../ui/workflow-field'
-
-type SubprojectProps = { rows: Issue[]; switchProject: (id: number) => void }
 
 const Reports = lazy(() => import('../features/analytics/reports').catch(() => ({
   default: () => <div role="alert" className="empty">
@@ -20,44 +19,12 @@ const Reports = lazy(() => import('../features/analytics/reports').catch(() => (
   </div>,
 })))
 
-function Subprojects({ rows, switchProject }: SubprojectProps) {
-  const { projects, project } = useApp()
-  const children = projects.filter((p) => p.parentId === project.id)
-  if (!children.length) return null
-  const counts = new Map(children.map((p) => [p.id, { open: 0, total: 0 }]))
-  for (const issue of rows) {
-    const count = counts.get(issue.project)
-    if (!count || issue.duplicateOf) continue
-    count.total++
-    if (issue.state !== 3) count.open++
-  }
-  return (
-    <>
-      <h3>直属子项目 · {children.length}</h3>
-      {children.map((p) => {
-        const { open, total } = counts.get(p.id)!
-        return (
-          <button key={p.id} className="flat-row" onClick={() => switchProject(p.id)}>
-            <FolderKanban size={17} />
-            <strong className="truncate grow" title={p.name}>{p.name}</strong>
-            <span className="subproject-counts">
-              <span>{p.workflow === 'kanban' ? '未发布' : '未关闭'} {open}</span>
-              <span>共 {total} 条</span>
-            </span>
-            <ChevronRight size={16} />
-          </button>
-        )
-      })}
-    </>
-  )
-}
-
-export function ProjectPages({ page, show, rows, switchProject, jump, position }: SubprojectProps & ReleaseNavigation & {
+export function ProjectPages({ page, show, rows, openIssues, jump, position }: SubprojectProps & ReleaseNavigation & {
   page: string
   show: (name: string) => void
 }) {
   const { project, issues, user, go, open } = useApp()
-  const active = issues.filter((i) => !i.duplicateOf && i.state !== 3)
+  const active = issues.filter((i) => !i.duplicateOf && i.state !== acceptanceState)
   const top = project.defectProfile === 'gsx' ? '最高' : '紧急'
   return (
     <section className="secondary">
@@ -93,7 +60,7 @@ export function ProjectPages({ page, show, rows, switchProject, jump, position }
             history
             choose={(v) => go('缺陷管理', v === -1 ? {} : { state: v })}
           />
-          <Subprojects rows={rows} switchProject={switchProject} />
+          <Subprojects rows={rows} openIssues={openIssues} />
           <div className="overview-links">
             {!issues.length && canCreateIssue(user, project) &&
               <button className="link" onClick={() => show('新建缺陷')}><Plus size={14} />新建缺陷</button>}

@@ -641,10 +641,6 @@
     overflow-wrap: anywhere;
     font-size: 13px;
   }
-  .subproject-counts {
-    flex-direction: column;
-    gap: 3px;
-  }
   .member-row .person {
     max-width: 40%;
   }

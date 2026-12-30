@@ -373,6 +373,10 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     if (screen.profile) write({ screen: next, source: visit.source }, true)
     else enter(next, true)
   }
+  function openProjectIssues(id: number, state?: number) {
+    if (!canVisit(id, pages[1])) return toast('项目不存在或当前账号没有访问权限')
+    enter(destination(id, pages[1], state === undefined ? projectLink() : { state }), true)
+  }
   function changeProject(id: number, target = pages[1]) {
     // A just-created project may not be in the dialog's captured snapshot yet.
     if (!hasAccess(user, id)) return toast('项目不存在或当前账号没有访问权限')
@@ -744,7 +748,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                 </Suspense>
               ) :
               page !== pages[1] && page !== pages[5] && pages.includes(page) ? (
-              <ProjectPages key={screen.id} page={page} show={showDialog} rows={rows} switchProject={changeProject} jump={jump}
+              <ProjectPages key={screen.id} page={page} show={showDialog} rows={rows} openIssues={openProjectIssues} jump={jump}
                 position={screen.memory.get('releasePosition') as ReleasePosition | undefined} />
             ) : (
               <Issues
