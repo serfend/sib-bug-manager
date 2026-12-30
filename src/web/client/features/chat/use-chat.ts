@@ -97,6 +97,7 @@ export function useChat(project: number, actor: number, directory: Member[], act
     api, rooms, error, unread, refresh, upsert, ...options,
     togglePin: (id: string) => toggle('pinned', id),
     toggleMute: (id: string) => toggle('muted', id),
+    presence: data.api === api ? data.presence : undefined, setPresence,
   }
 }
 

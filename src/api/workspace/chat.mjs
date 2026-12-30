@@ -6,7 +6,11 @@ import { chatPreview, recallWindow } from '../../shared/chat-content.mjs'
 import { allMentions, defaultNotifications, groupLimit, groupManager, memberRights } from '../../shared/chat-members.mjs'
 import { mentionRanges } from '../../shared/mentions.mjs'
 import { canChat, hasAccess } from '../../shared/permissions.mjs'
+import { changeGroups, contactStructure } from './chat-contacts.mjs'
+import { changeFriend, friendships } from './chat-friends.mjs'
 import { publicAssist } from './chat-assist.mjs'
+import { contactProfiles, saveContactProfile } from './contact-profiles.mjs'
+import { readPresence, updatePresence } from './chat-presence.mjs'
 import { check } from './workspace-rules.mjs'
 
 /** @param {'sqlite'|'postgres'} engine */
@@ -96,6 +100,12 @@ export const chatAttachmentTable = `
 /** @typedef {{name: string, type: string, data: Buffer}} Upload */
 /** @typedef {{actor: number, project: number} & (
  *   {action: 'list'} |
+ *   {action: 'presence', digest: string, client: string, idle: number, leave: boolean,
+ *      mode?: import('../../shared/chat-types.js').PresenceMode} |
+ *   {action: 'contacts'} |
+ *   {action: 'contactProfile', member: number, profile: import('../../shared/chat-types.js').ContactProfile} |
+ *   {action: 'friend', member: number, kind: import('../../shared/chat-types.js').FriendAction, token?: string} |
+ *   {action: 'updateContacts', rev: number, change: import('../../shared/chat-types.js').ContactChange} |
  *   {action: 'create', name: string, members: number[]} |
  *   {action: 'members', room: string, members: number[]} |
  *   {action: 'inbox', room: string, change: import('../../shared/chat-types.js').InboxChange} |
@@ -141,7 +151,8 @@ export function checkChatAccess(actor, input, exists = true) {
   check(actor, '登录已失效，请重新登录', 401)
   check(actor.id === input.actor, '请确认当前账号', 409)
   check(exists && hasAccess(actor, input.project), '项目不存在或无权访问', 404)
-  if (['create', 'send', 'mark', 'members', 'manage'].includes(input.action)) {
+  if (['create', 'send', 'assist', 'assistStatus', 'mark', 'members', 'manage', 'updateContacts'].includes(input.action) ||
+      (input.action === 'friend' && input.kind === 'request')) {
     check(canChat(actor, input.project), '当前项目仅可查看消息', 403)
   }
 }
@@ -541,6 +552,35 @@ function* manageRoom(ctx, input, directory) {
   return { value, notify: [...new Set([...current.members, ...value.members])] }
 }
 
+/** @param {Extract<ChatInput,{action:'contacts'|'updateContacts'}>} input @param {Set<number>} active
+ * @param {'sqlite'|'postgres'} engine @returns {Operation<{value:unknown}>} */
+function* contacts(input, active, engine) {
+  const { project, actor } = input
+  /** @type {{rev:number, data:string}[]} */
+  const [row] = yield* query('SELECT rev,data FROM chat_contacts WHERE project=$1 AND member=$2', project, actor)
+  /** @type {import('../../shared/chat-types.js').ContactBook} */
+  const book = { rev: row?.rev ?? 0, groups: row ? JSON.parse(row.data) : [] }
+  if (input.action === 'updateContacts') {
+    const conflict = '联系人分组已变更，请刷新后重试'
+    check(input.rev === book.rev, conflict, 409)
+    const groups = changeGroups(book, input.change, active, actor)
+    const saved = yield* query(`INSERT INTO chat_contacts(project,member,rev,data) VALUES ($1,$2,$3,$4)
+      ON CONFLICT(project,member) DO UPDATE SET rev=excluded.rev,data=excluded.data
+      WHERE chat_contacts.rev=$5 RETURNING rev`, project, actor, book.rev + 1, JSON.stringify(groups), book.rev)
+    check(saved.length, conflict, 409)
+    book.rev++
+    book.groups = groups
+  }
+  for (const group of book.groups) group.members = group.members.filter(id => active.has(id))
+  if (input.action === 'updateContacts') return { value: book }
+  /** @type {{data:string}[]} */
+  const [catalog] = yield* query(engine === 'sqlite' ? "SELECT data FROM workspace WHERE key='departmentCatalog'" :
+    'SELECT data FROM department_catalog')
+  /** @type {{member:number,department:string|null}[]} */
+  const rows = catalog ? yield* query("SELECT member,profile->>'department' AS department FROM accounts WHERE profile IS NOT NULL") : []
+  return { value: { ...book, ...contactStructure(catalog?.data, rows, active) } }
+}
+
 /** @param {Pick<Extract<ChatInput,{action:'mark'|'delete'|'recall'|'assist'}>, 'project'|'room'|'actor'|'id'|'action'>} input
  * @param {import('../../shared/chat-types.js').MessageState} state */
 function* saveState({ project, room, actor, id, action }, state) {
@@ -620,8 +660,16 @@ export function* chatTransaction(input, activeIds, projectOwner, directory, engi
   const { actor, project, action } = input
   const active = new Set(activeIds)
   const ctx = { actor, project, active, projectOwner, operator: directory.find((m) => m.id === actor) }
+  if (action === 'presence') return yield* updatePresence(input)
+  if (action === 'contacts' || action === 'updateContacts') return yield* contacts(input, active, engine)
+  if (action === 'friend') return yield* changeFriend(input, active)
+  if (action === 'contactProfile') return yield* saveContactProfile(input, active)
   if (action === 'groupPolicies') return yield* groupPolicies(ctx, input.changes)
-  if (action === 'list') return { value: { rooms: yield* roomList(ctx), enabled: activeIds } }
+  if (action === 'list') return { value: {
+    rooms: yield* roomList(ctx), enabled: activeIds, friends: yield* friendships(actor, active),
+    profiles: yield* contactProfiles(actor, active),
+    presence: yield* readPresence(actor, active),
+  } }
   if (action === 'create') {
     const { members, name } = input
     const ids = [actor, ...members].sort((a, b) => a - b)

@@ -1,4 +1,5 @@
 import express from 'express'
+import { idleAfter, presenceModes } from '../../shared/chat-presence.mjs'
 import { announcementLimits, cardLimit, defaultNotifications, groupLimit, policyBatchLimit, remarkLimit } from '../../shared/chat-members.mjs'
 import { chatLimits, chatPageKeys, inlineImage, messageSelectionLimit } from '../../shared/chat-content.mjs'
 import { inspect } from '../attachments/attachment-validation.mjs'
@@ -116,7 +117,7 @@ function checkPolicy(delivery, notifications, partial = false) {
   }
 }
 
-export function mountChat(router, run, notifyChat) {
+export function mountChat(router, run, notifyChat, notifyMoments) {
   const root = '/api/chat/:project'
   const room = root + '/:room'
   router.use(root, (req, _res, next) => {
@@ -131,8 +132,11 @@ export function mountChat(router, run, notifyChat) {
     const room = req.params.room
     if (room) check(/^[a-z0-9-]{1,64}$/.test(room), '会话编号不正确')
     const input = { ...req.chatContext, room, action, ...fields }
-    const { value, notify } = await run(input, req)
-    if (notify !== undefined) notifyChat(input.project, notify, action === 'recall' ? input.id : undefined)
+    const { value, notify, moments } = await run(input, req)
+    if (notify !== undefined) notifyChat(action === 'contactProfile' || action === 'friend' ? undefined : input.project,
+      notify, action === 'recall' ? input.id : undefined)
+    if (moments) notifyMoments?.(new Set(moments), false)
+      .catch(() => console.warn('SibTrack: 朋友圈提示发送失败，将由客户端刷新'))
     if (action !== 'file') return res.json(value)
     const name = encodeURIComponent(value.filename).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16))
     res.set({
@@ -145,6 +149,27 @@ export function mountChat(router, run, notifyChat) {
     res.end(value.data)
   }
   router.get(root, (req, res) => respond(req, res, 'list'))
+  router.post(root + '/presence', (req, res) => {
+    const { client, idle = 0, mode, leave = false } = req.body ?? {}
+    check(typeof client === 'string' && /^[a-f0-9]{32}$/.test(client), '客户端标识不正确')
+    check(Number.isSafeInteger(idle) && idle >= 0 && idle <= idleAfter, '空闲时间不正确')
+    check(typeof leave === 'boolean' && (mode === undefined || (!leave && presenceModes.includes(mode))), '在线状态无效')
+    return respond(req, res, 'presence', { digest: req.sibSession, client, idle, mode, leave })
+  })
+  router.get(root + '/contacts', (req, res) => respond(req, res, 'contacts'))
+  router.post(root + '/contacts/:member/profile', (req, res) =>
+    respond(req, res, 'contactProfile', { member: parseId(req.params.member), profile: req.body ?? {} }))
+  router.post(root + '/friends', (req, res) => {
+    const { member, kind, token } = req.body ?? {}
+    check(validId(member) && ['request', 'accept', 'decline', 'cancel', 'remove'].includes(kind) &&
+      (kind === 'request' || (typeof token === 'string' && token.length === 36)), '好友操作无效')
+    return respond(req, res, 'friend', { member, kind, token })
+  })
+  router.post(root + '/contacts', (req, res) => {
+    const { rev, ...change } = req.body ?? {}
+    check(Number.isSafeInteger(rev) && rev >= 0, '联系人分组版本不正确')
+    return respond(req, res, 'updateContacts', { rev, change })
+  })
   router.post(root, (req, res) => {
     const ids = members(req)
     const name = req.body.name ?? ''

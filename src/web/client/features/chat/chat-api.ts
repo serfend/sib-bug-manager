@@ -3,6 +3,7 @@ import type { Assistance, AssistCandidate, AssistCommand } from '../../../../sha
 import type { ChatPresence, PresenceMode } from '../../../../shared/chat-types'
 import type { AnnouncementChange } from '../../../../shared/chat-types'
 import type { MessageChange, MessageFilter, MessageMark } from '../../../../shared/chat-types'
+import type { ContactBook, ContactChange, ContactDirectory, ContactProfile, ContactProfiles } from '../../../../shared/chat-types'
 import type { ChatProfile, FriendAction, Friendship, GroupPolicyChange, InboxChange, MemberChange } from '../../../../shared/chat-types'
 import type { ChatMessage, ChatPage, ChatRoom, Outgoing } from './chat-model'
 
@@ -30,10 +31,15 @@ export function chatApi(project: number, actor: number) {
   }
   return {
     project, actor,
+    contacts: (signal: AbortSignal) => json<ContactDirectory>('/contacts', undefined, signal),
+    changeContacts: (rev: number, change: ContactChange) => json<ContactBook>('/contacts', { rev, ...change }),
     list: (signal: AbortSignal) =>
-      json<{ rooms: ChatRoom[]; presence: ChatPresence }>('', undefined, signal),
+      json<{ rooms: ChatRoom[]; enabled: number[]; friends: Friendship[]; profiles: ContactProfiles; presence: ChatPresence }>('', undefined, signal),
     presence: (client: string, update: { idle: number; mode?: PresenceMode } | { leave: true }, signal?: AbortSignal) =>
       json<{ changed: boolean }>('/presence', { client, ...update }, signal),
+    contactProfile: (member: number, profile: ContactProfile) =>
+      json<ContactProfile>('/contacts/' + member + '/profile', profile),
+    friend: (member: number, kind: FriendAction, token?: string) => json<Friendship[]>('/friends', { member, kind, token }),
     create: (members: number[], name?: string) => json<ChatRoom>('', { members, name }),
     inviteAssist: (key: string, share: boolean, clientId: string) =>
       json<ChatMessage>(room(key) + '/assist', { share, clientId }),

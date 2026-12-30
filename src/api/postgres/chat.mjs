@@ -10,7 +10,7 @@ export function postgresChat(db) {
   const write = teamWriter(db)
   /** @param {ChatInput} input @param {{sibSession:string}} req */
   return (input, req) => {
-    const writing = !['history', 'changes', 'file', 'list'].includes(input.action)
+    const writing = !['history', 'changes', 'file', 'list', 'contacts'].includes(input.action)
     /** @param {Transaction} tx */
     async function run(tx) {
       const actor = await requireSession(tx, req.sibSession)
@@ -24,7 +24,7 @@ export function postgresChat(db) {
         await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [input.project + ':' + input.room])
       }
       /** @type {{id:number}[]} */
-      const active = await tx.all(`SELECT m.id FROM members m JOIN accounts a ON a.member=m.id
+      const active = input.action === 'presence' ? [] : await tx.all(`SELECT m.id FROM members m JOIN accounts a ON a.member=m.id
         WHERE NOT a.disabled AND (m.workspace OR m.role=$1 OR EXISTS (
           SELECT 1 FROM member_projects p WHERE p.member=m.id AND p.project=$2)) ORDER BY m.id`,
       [roles[0], input.project])
