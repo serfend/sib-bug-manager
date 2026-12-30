@@ -5,6 +5,10 @@
   gap: 14px;
   overflow-x: auto;
   align-items: stretch;
+  animation: page-in var(--enter) var(--ease-out);
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scroll-padding-inline: 12px;
 }
 .board section {
   display: flex;
@@ -14,9 +18,17 @@
   border-radius: 8px;
   background: var(--subtle);
   border: 1px solid transparent;
+  transition: background-color var(--quick), border-color var(--quick);
 }
-.board .drop {
-  border-color: #85aaff;
+.board section[data-allowed=true] { border-color: #b6d3ff; border-style: dashed; }
+.board section[data-allowed] h3 > svg {
+  margin-left: auto;
+  color: #b34c47;
+  animation: confirm-in var(--enter) var(--ease-out);
+}
+.board section[data-allowed=true] h3 > svg { color: #178366; }
+.board section.drop[data-allowed] {
+  border: 1px solid #6496fa;
   background: var(--soft);
 }
 .board h3 {
@@ -40,9 +52,23 @@
   gap: 10px;
   box-shadow: 0 2px 3px #181f3204;
 }
-.board section button:hover {
+.board section button:is(:hover, :focus) {
   border-color: #a7bffa;
   box-shadow: 0 4px 10px #1f427710;
+}
+.board button:focus { background: #f6faff; }
+.board button[data-dragging] { opacity: .42; }
+.board button[data-landed] { animation: placed 720ms var(--ease-out); }
+@keyframes placed {
+  from { box-shadow: 0 0 0 2px #699bff; background-color: #e9f2ff; }
+}
+@media (max-width: 700px) {
+  .board:not(.workflow-board) {
+    grid-template-columns: repeat(4, min(87%, 300px));
+    scroll-snap-type: x proximity;
+    gap: 10px;
+  }
+  .board > section { scroll-snap-align: start; }
 }
 .board .line {
   display: flex;

@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState, type DragEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
+import { CircleCheck, Ban } from 'lucide-react'
 import { canMove, issueKey, modules, statesFor } from '../../../../shared/workspace.mjs'
 import { canCollaborate } from '../../../../shared/permissions.mjs'
 import { targets, useApp, type Filter, type Issue } from '../../core/workspace'
@@ -6,6 +7,34 @@ import { Priority, Status } from '../../ui/issue-fields'
 import { Person } from '../../ui/people'
 import { ModelCaption } from './product-model'
 import { DuplicateMark } from './duplicate-merge'
+
+function navigateCards(event: KeyboardEvent<HTMLDivElement>) {
+  const { key, target } = event
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing ||
+      !(target instanceof HTMLButtonElement) || !target.hasAttribute('data-review-id')) return
+  const lane = target.parentElement!
+  let next: Element | null = null
+  if (key === 'ArrowUp') next = target.previousElementSibling
+  if (key === 'ArrowDown') next = target.nextElementSibling
+  if (key === 'ArrowLeft' || key === 'ArrowRight') {
+    // Skip empty lanes; variable card heights make row indexes unreliable.
+    const sibling = key === 'ArrowLeft' ? 'previousElementSibling' : 'nextElementSibling'
+    for (let column = lane[sibling]; column && !next; column = column[sibling]) {
+      let closest = Infinity
+      for (const card of column.querySelectorAll<HTMLButtonElement>('[data-review-id]')) {
+        const distance = Math.abs(card.offsetTop - target.offsetTop)
+        if (distance < closest) {
+          next = card
+          closest = distance
+        }
+      }
+    }
+  }
+  if (!(next instanceof HTMLButtonElement)) return
+  event.preventDefault()
+  next.focus({ preventScroll: true })
+  next.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+}
 
 export function Board({
   items,
@@ -25,6 +54,7 @@ export function Board({
   const search = useRef<{ filters: Filter; q: string; lane?: number }>({ filters, q })
   const [drag, start] = useState<Issue>()
   const [hover, over] = useState(-1)
+  const [landed, mark] = useState<{ id: number; lane: number }>()
   const current = drag && items.find((item) => item.id === drag.id && item.rev === drag.rev)
   useLayoutEffect(() => {
     const target = search.current.lane
@@ -54,6 +84,7 @@ export function Board({
     // A delayed response must not undo a new search or a newer filter selection.
     if (search.current.filters !== filters || search.current.q !== q) return toast(moved)
     if (filters.owner === 0 && s === 1) return toast(moved + '，已不符合负责人筛选')
+    mark({ id: current.id, lane: s })
     if (filters.state !== undefined) {
       search.current.lane = s
       clearState()
@@ -63,25 +94,26 @@ export function Board({
   }
   return (
     <div className={states.length > 4 ? 'board workflow-board' : 'board'} ref={board}
+      onKeyDown={navigateCards}
       role="region" aria-label="缺陷看板" tabIndex={states.length > 4 ? 0 : undefined}>
       {states.map((label, s) => {
         const rows = items.filter((i) => i.state === s)
         const duplicates = rows.filter((i) => i.duplicateOf).length
+        const destination = current && current.state !== s
+        const allowed = destination && canMove(current, s, user)
         return (
           <section
             key={s}
             aria-label={label}
-            className={
-              editable && hover === s && current && current.state !== s
-                ? canMove(current, s, user)
-                  ? 'drop'
-                  : 'blocked'
-                : ''
-            }
+            className={destination && hover === s ? allowed ? 'drop' : 'blocked' : ''}
+            data-allowed={destination ? allowed : undefined}
             onDragOver={(e) => {
               if (!editable || !drag) return
               e.preventDefault()
               over(s)
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) over(-1)
             }}
             onDrop={(e) => drop(e, s)}
           >
@@ -89,6 +121,9 @@ export function Board({
               <Status value={s} />
               {rows.length - duplicates}
               {!!duplicates && <small>另有重复 {duplicates}</small>}
+              {destination && (allowed
+                ? <CircleCheck size={16} aria-label="可移入" />
+                : <Ban size={16} aria-label="不可移入" />)}
             </h3>
             {rows.map((i) => (
               <button
@@ -97,6 +132,7 @@ export function Board({
                   if (!editable) return e.preventDefault()
                   e.dataTransfer.effectAllowed = 'move'
                   e.dataTransfer.setData('text/plain', String(i.id))
+                  mark(undefined)
                   start(i)
                 }}
                 onDragEnd={() => {
@@ -104,6 +140,8 @@ export function Board({
                   over(-1)
                 }}
                 data-review-id={i.id} data-review-column={s}
+                data-dragging={drag?.id === i.id || undefined}
+                data-landed={(landed?.id === i.id && landed.lane === s) || undefined}
                 onClick={() => open(i.id, { order: rows.map((row) => row.id), column: s })}
                 key={i.id}
               >
