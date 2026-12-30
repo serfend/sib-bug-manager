@@ -152,6 +152,15 @@ export type Draft = DefectFields & ProductTrace & Pick<
 export type TagFields = { name: string; color: string; description: string; parentId?: number }
 export type IssueTag = TagFields & { id: number; archived?: true }
 export type TagCatalog = { rev: number; items: IssueTag[] }
+export type ProductModelProfile = {
+  rev: number
+  alias: string
+  icon: typeof import('./product-model.mjs').modelIcons[number] | { png: string } | null
+  tags: string[]
+  description: string
+  enabled: boolean
+  hidden: boolean
+}
 export type ProjectVersion = { name: string; archived?: true }
 export type VersionCatalog = { rev: number; defaultId: number; items: ProjectVersion[] }
 export type FaultItem = { id: number; name: string; groupId?: number }
@@ -174,6 +183,7 @@ export type Project = {
   versionCatalog?: VersionCatalog
   id: number; name: string; parentId?: number; workflow?: WorkflowKey; testPlans?: TestPlan[]; libraryRev?: number
   productModels?: string[]
+  productModelProfiles?: Record<string, ProductModelProfile>
   libraryPolicy?: LibraryPolicy
   libraryAccess?: LibraryAccess
   defectProfile?: 'gsx'
@@ -196,9 +206,10 @@ export type Change =
   | { kind: 'version'; action: 'archive' | 'restore' | 'default'; rev: number; id: number }
   | { kind: 'tag'; action: 'save'; rev: number; id?: number; fields: TagFields }
   | { kind: 'tag'; action: 'archive' | 'restore'; rev: number; id: number }
-  | { kind: 'addProductModel'; name: string }
+  | { kind: 'addProductModel'; name: string; profile?: ProductModelProfile }
+  | { kind: 'manageProductModel'; action: 'edit'; name: string; previous: string; profile: ProductModelProfile }
   | { kind: 'manageProductModel'; action: 'rename'; name: string; previous: string }
-  | { kind: 'manageProductModel'; action: 'remove'; previous: string }
+  | { kind: 'manageProductModel'; action: 'remove'; previous: string; rev?: number }
   | { kind: 'baseline'; action: 'freeze'; planId: number; rev: number; name: string; description: string; reviewer: number }
   | { kind: 'baseline'; action: 'decide'; baselineId: number; rev: number; sourceId: number;
       result: '通过' | '驳回'; comment: string }

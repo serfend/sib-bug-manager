@@ -139,7 +139,7 @@ test('upgrading a pre-workflow PostgreSQL schema keeps existing project and issu
       await tx.query('ALTER TABLE projects DROP COLUMN workflow, DROP COLUMN "defectProfile", DROP COLUMN baselines')
       await tx.query('ALTER TABLE projects DROP COLUMN "libraryPolicy"')
       await tx.query('ALTER TABLE projects DROP COLUMN "tagCatalog", DROP COLUMN "productModels"')
-      await tx.query('ALTER TABLE projects DROP COLUMN "versionCatalog"')
+      await tx.query('ALTER TABLE projects DROP COLUMN "productModelProfiles", DROP COLUMN "versionCatalog"')
       await tx.query('DROP TABLE fault_catalog')
       await tx.query('ALTER TABLE members DROP COLUMN "readOnly"')
       await tx.query('ALTER TABLE invites DROP COLUMN invitee, DROP COLUMN login')
@@ -182,6 +182,9 @@ test('team migration preserves workflow keys, rejects mismatches and rechecks ow
     owner = teamData.owner
     scrum = await change({ kind: 'project', workflow: 'scrum', name: '迭代' })
     kanbanId = await change({ kind: 'project', workflow: 'kanban', name: '看板' })
+    await change({ kind: 'addProductModel', project: scrum, name: 'MX-21', profile: {
+      rev: 0, alias: '工业网关', icon: 'radio', tags: ['试产'], description: '双频', enabled: true, hidden: true,
+    } })
     await change({ kind: 'create', project: 1, fields: { title: '旧记录' } })
     for (const project of [scrum, kanbanId]) {
       const id = await change({ kind: 'create', project, fields: { title: '待重开', owner } })

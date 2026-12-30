@@ -21,12 +21,13 @@ export async function founder(tx) {
 /** @param {Transaction} tx @returns {Promise<Project[]>} */
 export async function projects(tx) {
   const rows = await tx.all(`SELECT id,name,"parentId","testPlans","libraryRev","libraryPolicy",workflow,"defectProfile",
-    baselines,"tagCatalog","productModels","versionCatalog"
+    baselines,"tagCatalog","productModels","productModelProfiles","versionCatalog"
     FROM projects ORDER BY id`)
   return rows.map(({ id, name, parentId, testPlans, libraryRev, libraryPolicy, workflow, defectProfile,
-    baselines, tagCatalog, productModels, versionCatalog }) => ({
+    baselines, tagCatalog, productModels, productModelProfiles, versionCatalog }) => ({
     ...(versionCatalog && { versionCatalog: JSON.parse(versionCatalog) }),
     ...(productModels && { productModels: JSON.parse(productModels) }),
+    ...(productModelProfiles && { productModelProfiles: JSON.parse(productModelProfiles) }),
     ...(tagCatalog && { tagCatalog: JSON.parse(tagCatalog) }),
     id, name, ...(parentId !== null && { parentId }), ...(testPlans && { testPlans: JSON.parse(testPlans) }),
     ...(libraryRev !== null && { libraryRev }), ...(workflow !== null && { workflow }),

@@ -4,7 +4,7 @@
 import { discoveryStages, isMediaLink, mainlineChoices, planFields, planScreenshots } from '../../shared/verification-plan.mjs'
 import { modules } from '../../shared/workspace.mjs'
 import { defectOptionsFor } from '../../shared/defect-fields.mjs'
-import { productModelError, productModelsFor, productModelText } from '../../shared/product-model.mjs'
+import { canSelectModel, productModelError, productModelText } from '../../shared/product-model.mjs'
 import { check } from './workspace-rules.mjs'
 
 /** @param {PlanFields} plan @returns {PlanFields} */
@@ -55,7 +55,7 @@ export function archivePlan(issue, { project, plan, basedOn }, { user, time }, r
     const model = productModelText(plan.productModel)
     if (model) {
       const target = repository.getProjects().find((p) => p.id === issue.project)
-      check(target && productModelsFor(target).includes(model), '请选择当前项目目录中的产品型号')
+      check(target && canSelectModel(target, model), '请选择当前项目目录中的产品型号')
       archivedPlan.productModel = model
     }
   }

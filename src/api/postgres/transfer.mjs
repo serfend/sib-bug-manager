@@ -3,7 +3,8 @@ import { isAdmin } from '../../shared/permissions.mjs'
 import { validTagCatalog } from '../../shared/issue-tags.mjs'
 import { validFavorites } from '../../shared/menu-favorites.mjs'
 import { faultCatalogError } from '../../shared/fault-catalog.mjs'
-import { productModelError } from '../../shared/product-model.mjs'
+import { productModelError, productModelsFor } from '../../shared/product-model.mjs'
+import { storedProfileError } from '../workspace/product-models.mjs'
 import { projectTree } from '../../shared/project-tree.mjs'
 import { statesFor } from '../../shared/workspace.mjs'
 import { validVersionCatalog, versionsFor } from '../../shared/project-versions.mjs'
@@ -222,10 +223,17 @@ export function directorySources(sqlite) {
     throw Error('PostgreSQL: 故障分类配置无效')
   }
   const memberIds = new Set(members.map((m) => String(m.id)))
-  for (const { workflow, defectProfile, libraryPolicy, testPlans, tagCatalog, productModels, versionCatalog } of projects) {
+  for (const { workflow, defectProfile, libraryPolicy, testPlans, tagCatalog, productModels, productModelProfiles, versionCatalog } of projects) {
     if (productModels !== undefined && (!Array.isArray(productModels) || new Set(productModels).size !== productModels.length ||
         productModels.some((m) => !m || productModelError(m) || m !== m.trim()))) {
       throw Error('PostgreSQL: 产品型号目录无效')
+    }
+    if (productModelProfiles !== undefined) {
+      const models = new Set(productModelsFor({ productModels }))
+      if (!productModelProfiles || typeof productModelProfiles !== 'object' || Array.isArray(productModelProfiles) ||
+          Object.entries(productModelProfiles).some(([name, profile]) => !models.has(name) || storedProfileError(profile))) {
+        throw Error('PostgreSQL: 产品型号资料无效')
+      }
     }
     if (tagCatalog !== undefined && !validTagCatalog(tagCatalog)) throw Error('PostgreSQL: 标签目录无效')
     if (versionCatalog !== undefined && !validVersionCatalog(versionCatalog)) throw Error('PostgreSQL: 版本目录无效')
@@ -272,12 +280,13 @@ export function directorySources(sqlite) {
   return [
     // Parents may have newer IDs than their children. Insert parent-first across
     // batch boundaries, but compare in the same ID order as the SQL cursor.
-    table('projects', 'id name parentId testPlans libraryRev libraryPolicy workflow defectProfile baselines tagCatalog productModels versionCatalog', (importing) => {
+    table('projects', 'id name parentId testPlans libraryRev libraryPolicy workflow defectProfile baselines tagCatalog productModels productModelProfiles versionCatalog', (importing) => {
       const rows = importing ? tree.map(({ project }) => project) : projects
       return rows.map((p) => ({ ...p, parentId: p.parentId ?? null,
         tagCatalog: p.tagCatalog ? JSON.stringify(p.tagCatalog) : null,
         versionCatalog: p.versionCatalog ? JSON.stringify(p.versionCatalog) : null,
         productModels: p.productModels ? JSON.stringify(p.productModels) : null,
+        productModelProfiles: p.productModelProfiles ? JSON.stringify(p.productModelProfiles) : null,
         testPlans: p.testPlans ? JSON.stringify(p.testPlans) : null, libraryRev: p.libraryRev ?? null,
         libraryPolicy: p.libraryPolicy ? JSON.stringify(p.libraryPolicy) : null,
         workflow: p.workflow ?? null, defectProfile: p.defectProfile ?? null,

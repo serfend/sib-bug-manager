@@ -173,7 +173,8 @@ async function mutate(tx, input, session, directory, events) {
   } else if (project && kind === 'version') {
     await tx.query('UPDATE projects SET "versionCatalog"=$2 WHERE id=$1', [project.id, JSON.stringify(project.versionCatalog)])
   } else if (project && (kind === 'addProductModel' || kind === 'manageProductModel')) {
-    await tx.query('UPDATE projects SET "productModels"=$2 WHERE id=$1', [project.id, JSON.stringify(project.productModels)])
+    await tx.query('UPDATE projects SET "productModels"=$2,"productModelProfiles"=$3 WHERE id=$1',
+      [project.id, JSON.stringify(project.productModels), JSON.stringify(project.productModelProfiles)])
   } else if (project && kind === 'baseline' && input.action !== 'plan') {
     await tx.query('UPDATE projects SET baselines=$2 WHERE id=$1', [project.id, JSON.stringify(project.baselines)])
   } else if (project && (kind === 'testPlan' || kind === 'testLibrary' || kind === 'baseline')) {

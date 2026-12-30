@@ -6,7 +6,7 @@ import {
 } from '../../shared/workspace.mjs'
 import { tagsFor } from '../../shared/issue-tags.mjs'
 import { versionsFor } from '../../shared/project-versions.mjs'
-import { productModelError, productModelsFor, productModelText } from '../../shared/product-model.mjs'
+import { canSelectModel, productModelError, productModelText } from '../../shared/product-model.mjs'
 import { canWriteIssues } from '../../shared/permissions.mjs'
 import { mentions } from '../../shared/mentions.mjs'
 import {
@@ -109,7 +109,7 @@ function applyFields(issue, fields, members, actor, repository) {
       if (model === productModelText(issue.productModel)) continue
       if (model) {
         const project = repository.getProjects().find((p) => p.id === issue.project)
-        check(project && productModelsFor(project).includes(model), '请选择当前项目目录中的产品型号')
+        check(project && canSelectModel(project, model), '请选择当前项目目录中的产品型号')
         issue.productModel = model
       } else delete issue.productModel
       // Legacy analytics splits compound state changes on Chinese commas.

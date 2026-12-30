@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Archive, CheckCircle2, ChevronDown, CopyPlus, FileText, LockKeyhole, Plus } from 'lucide-react'
 import { hasSubmittedPlan, planFields } from '../../../../shared/verification-plan.mjs'
-import { productModelsFor, productModelText } from '../../../../shared/product-model.mjs'
+import { canSelectModel, productModelText } from '../../../../shared/product-model.mjs'
 import { canChange, canManageProductModels } from '../../../../shared/permissions.mjs'
 import { acceptanceState, issueKey } from '../../../../shared/workspace.mjs'
 import type { ArchivedPlan, PlanFields } from '../../../../shared/workspace-types'
@@ -218,17 +218,16 @@ function PlanForm({ issue, draft, background, canEdit, latest, close }: FormProp
   const { change, project, user, toast } = useApp()
   const form = useId()
   const { source } = draft
-  const models = productModelsFor(project)
   const [initialModel] = useState(() => {
     const model = productModelText(issue.productModel)
-    return source ? source.productModel : models.includes(model) ? model : undefined
+    return source ? source.productModel : canSelectModel(project, model) ? model : undefined
   })
   const [plan, set] = useState<PlanFields>(() => ({
     name: '', steps: '', expected: '', conclusion: '', productModel: initialModel,
     ...Object.fromEntries(planFields.map(({ key }) => [key, source?.[key] ?? ''])),
   }))
   const [managing, manage] = useState<'models' | 'faults'>()
-  const unavailable = !!plan.productModel && !models.includes(plan.productModel)
+  const unavailable = !!plan.productModel && !canSelectModel(project, plan.productModel)
   const [rev, rebase] = useState(draft.rev)
   const [rejected, reject] = useState(false)
   const [busy, save] = useSubmission()
@@ -315,7 +314,7 @@ function PlanForm({ issue, draft, background, canEdit, latest, close }: FormProp
       <form id={form} className="archive-form" onSubmit={submit}>
         <PlanInputs id={form} issue={issue} plan={plan} set={set} media={media} disabled={busy || !canEdit}
           manageFaults={canChange(user, 'fault') ? () => manage('faults') : undefined}
-          model={<PlanModelField models={models} value={plan.productModel} unavailable={unavailable}
+          model={<PlanModelField value={plan.productModel} unavailable={unavailable}
             disabled={busy || !canEdit} manage={() => manage('models')}
             onChange={(productModel) => set({ ...plan, productModel })} />} />
       </form>

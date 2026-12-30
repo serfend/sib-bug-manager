@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { fixtureStore } from '../fixtures/store.mjs'
 import { archiveInput } from '../fixtures/verification-plan.mjs'
+import { modelProfile } from '../../shared/product-model.mjs'
 
 test('archive validates the actual target catalog and preserves each model independently of the defect', (t) => {
   const store = fixtureStore()
@@ -27,6 +28,11 @@ test('archive validates the actual target catalog and preserves each model indep
   submit(undefined)
   submit(' GS1 ')
   submit('试产样机', { basedOn: 2 })
+  store.set('projects', [{ ...first, productModelProfiles: {
+    GS1: { ...modelProfile(first, 'GS1'), hidden: true },
+    ECO: { ...modelProfile(first, 'ECO'), enabled: false },
+  } }, second])
+  for (const name of ['GS1', 'ECO']) assert.throws(() => submit(name, { basedOn: 3 }), { status: 400 })
   store.set('projects', [first, second])
   assert.throws(() => submit('试产样机', { basedOn: 3 }), { status: 400 })
   submit('ECO', { basedOn: 3 })

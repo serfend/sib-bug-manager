@@ -1,9 +1,20 @@
 // @ts-check
-/** @import { Member } from '../../shared/workspace-types.js' */
+/** @import { Member, ProductModelProfile } from '../../shared/workspace-types.js' */
 /** @import { Mutation, WorkspaceWriter } from './repository.js' */
 import { isAdmin } from '../../shared/permissions.mjs'
-import { builtInModels, hasModelName, productModelError, productModelsFor, productModelText } from '../../shared/product-model.mjs'
+import {
+  builtInModels, hasModelName, modelIconSize, modelProfile, modelProfileError, productModelError, productModelsFor, productModelText,
+} from '../../shared/product-model.mjs'
+import { validPngIcon } from '../attachments/attachment-validation.mjs'
 import { check } from './workspace-rules.mjs'
+
+/** @param {ProductModelProfile} profile */
+export function storedProfileError(profile) {
+  const error = modelProfileError(profile)
+  if (error) return error
+  const { icon } = profile
+  return icon && typeof icon === 'object' && !validPngIcon(icon.png, modelIconSize) ? '型号图标无效或已损坏' : ''
+}
 
 /** @param {Pick<WorkspaceWriter, 'getFounder'>} repository @param {Member} user */
 export function canAddProductModel(repository, user) {
@@ -21,27 +32,48 @@ export function updateProductModel(repository, input, user) {
   const projects = repository.getProjects()
   const project = projects.find((p) => p.id === input.project)
   check(project, '项目不存在', 404)
-  const models = project.productModels ?? []
-  let index = models.length
-  if (input.kind === 'manageProductModel') {
-    check(input.action === 'rename' || input.action === 'remove', '型号操作无效')
-    check(!builtInModels.includes(input.previous), '内置型号不可修改或移除', 403)
-    index = models.indexOf(input.previous)
-    check(index !== -1, '产品型号已变更，请刷新后重试', 409)
+  const models = [...(project.productModels ?? [])]
+  const profiles = { ...project.productModelProfiles }
+  const adding = input.kind === 'addProductModel'
+  const previous = adding ? '' : input.previous
+  const current = modelProfile(project, previous)
+  const builtIn = builtInModels.includes(previous)
+  const index = adding ? models.length : models.indexOf(previous)
+  const conflict = '产品型号已变更，请刷新后重试'
+  if (!adding) {
+    check(['edit', 'rename', 'remove'].includes(input.action), '型号操作无效')
+    check(!builtIn || (input.action === 'edit' && input.name === previous), '内置型号不可重命名或移除', 403)
+    check(builtIn || index !== -1, conflict, 409)
+    delete profiles[previous]
   }
   // Names are snapshots on issues and archived plans; only change future choices.
-  if (input.kind === 'manageProductModel' && input.action === 'remove') {
+  if (!adding && input.action === 'remove') {
+    check(input.rev === undefined || input.rev === current.rev, conflict, 409)
     models.splice(index, 1)
+    project.productModelProfiles = profiles
   } else {
     const error = productModelError(input.name)
     check(!error, error)
     const model = productModelText(input.name)
     check(model, '请填写产品型号')
-    check(model !== models[index] && !hasModelName(productModelsFor(project), model, models[index]),
+    const sameNameEdit = !adding && input.action === 'edit' && model === previous
+    check(sameNameEdit || (model !== previous && !hasModelName(productModelsFor(project), model, previous)),
       '此产品型号已存在，请从目录中选择', 409)
-    models[index] = model
+    if (!builtIn) models[index] = model
+    // Older clients send only a name when adding or renaming a model.
+    let profile = current
+    if (adding && input.profile !== undefined) profile = input.profile
+    if (!adding && input.action === 'edit') profile = input.profile
+    const profileError = storedProfileError(profile)
+    check(!profileError, profileError)
+    check(profile.rev === current.rev, conflict, 409)
+    const { alias, icon, tags, enabled, hidden, description } = profile
+    // Model names are arbitrary strings, including object prototype property names.
+    project.productModelProfiles = { ...profiles, [model]: {
+      rev: current.rev + 1, alias, icon, tags, enabled, hidden, description: description.trim(),
+    } }
   }
-  project.productModels = models
+  if (!builtIn) project.productModels = models
   repository.saveProjects(projects)
 }
 

@@ -1,5 +1,5 @@
 import { Readable } from 'node:stream'
-import { crc32, createInflate } from 'node:zlib'
+import { crc32, createInflate, inflateSync } from 'node:zlib'
 import { attachmentLimits as limits, currentOutput, generalAttachment, isAttachmentImage } from '../../shared/attachments.mjs'
 
 const MB = 1024 * 1024
@@ -63,7 +63,7 @@ async function checkPixels(parts, width, height, bits, interlaced) {
   }
 }
 
-async function png(data) {
+function pngChunks(data) {
   check(data.length >= 45 && data.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')))
   const size = dimensions(data.readUInt32BE(16), data.readUInt32BE(20))
   const depth = data[24],
@@ -89,8 +89,7 @@ async function png(data) {
     } else if (type === 'IEND') {
       check(!length && end + 4 === data.length && parts.length)
       const bits = depth * { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[color]
-      await checkPixels(parts, size.width, size.height, bits, data[28])
-      return { ...size, type: 'image/png' }
+      return { ...size, parts, bits, interlaced: data[28] }
     } else {
       check(/^[a-z][a-zA-Z]{3}$/.test(type) && type !== 'acTL')
       if (parts.length) ended = true
@@ -98,6 +97,29 @@ async function png(data) {
     offset = end + 4
   }
   check(false)
+}
+
+async function png(data) {
+  const { width, height, parts, bits, interlaced } = pngChunks(data)
+  await checkPixels(parts, width, height, bits, interlaced)
+  return { width, height, type: 'image/png' }
+}
+
+// Catalog transactions are synchronous. Only inflate the fixed-size RGB(A) canvas thumbnail.
+export function validPngIcon(base64, side) {
+  try {
+    const data = Buffer.from(base64, 'base64')
+    if (data.toString('base64') !== base64) return false
+    const { width, height, parts, bits, interlaced } = pngChunks(data)
+    if (width !== side || height !== side || interlaced || data[24] !== 8 || ![24, 32].includes(bits)) return false
+    const stride = 1 + width * bits / 8
+    const raw = inflateSync(Buffer.concat(parts), { maxOutputLength: height * stride })
+    if (raw.length !== height * stride) return false
+    for (let i = 0; i < raw.length; i += stride) if (raw[i] > 4) return false
+    return true
+  } catch {
+    return false
+  }
 }
 
 // Parse segment boundaries, not signatures embedded in EXIF or compressed scan data.

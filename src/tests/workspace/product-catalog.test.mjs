@@ -9,7 +9,7 @@ import { sqliteSyncSource } from '../../api/sqlite/sync-source.mjs'
 import { openStore } from '../../api/store.mjs'
 import { committedChange, createWorkspaceSync } from '../../api/sync/workspace-sync.mjs'
 import { canManageProductModels } from '../../shared/permissions.mjs'
-import { productModelsFor } from '../../shared/product-model.mjs'
+import { modelProfile, productModelsFor } from '../../shared/product-model.mjs'
 import { isolated, temporaryCluster } from '../fixtures/postgres-cluster.mjs'
 import { fixtureStore } from '../fixtures/store.mjs'
 
@@ -78,6 +78,41 @@ async function catalogContract(store) {
   const current = await peer.read()
   assert.equal(current.issues[0].productModel, 'A1')
   assert.deepEqual(current.projects[0].productModels.toSorted(), ['A2', 'A3'])
+
+  const profile = { rev: 0, alias: '旗舰版', icon: 'cpu', tags: ['量产', '主控'], description: '双路主控',
+    enabled: true, hidden: false }
+  const update = (previous, profile, name = previous) => ({
+    kind: 'manageProductModel', action: 'edit', previous, name, profile,
+  })
+  await assert.rejects(peer.change(update('GS3', profile)), { status: 403 })
+  await assert.rejects(owner.change(update('GS3', profile, 'GS4')), { status: 403 })
+  for (const invalid of [
+    null, { ...profile, icon: 'unknown' }, { ...profile, alias: 1 }, { ...profile, enabled: 'false' },
+    { ...profile, icon: { png: 'iVBORw0KGgo=' } }, { ...profile, icon: { png: 'iVBORw0KGgo' + 'A'.repeat(65536) } },
+    { ...profile, icon: { png: '<svg />' } }, { ...profile, icon: { png: 42 } },
+    { ...profile, tags: ['Pro', 'PRO'] }, { ...profile, tags: [null] }, { ...profile, tags: ['A'.repeat(21)] },
+    { ...profile, description: 'D'.repeat(301) }, { ...profile, hidden: 1 },
+  ]) await assert.rejects(owner.change(update('GS3', invalid)), { status: 400 })
+  await owner.change(update('GS3', { ...profile, hidden: true }))
+  await assert.rejects(owner.change(update('GS3', profile)), { status: 409 })
+  const updated = await peer.read(current.cursor)
+  assert.deepEqual(modelProfile(updated.projects[0], 'GS3'), { ...profile, hidden: true, rev: 1 })
+  assert.equal(modelProfile((await owner.read()).projects[1], 'GS3').hidden, false)
+  await assert.rejects(peer.change(create('GS3')), { status: 400 })
+  await owner.change(update('GS3', { ...profile, rev: 1 }))
+  const historicalId = await peer.change(create('GS3'))
+  await owner.change(update('GS3', { ...profile, rev: 2, enabled: false }))
+  await assert.rejects(peer.change(create('GS3')), { status: 400 })
+  await peer.change({ ...edit, targets: [{ id: historicalId, rev: 1 }], fields: { title: '可保留原值', productModel: 'GS3' } })
+  await owner.change({ kind: 'addProductModel', name: '__proto__', profile })
+  await owner.change(manage('__proto__', 'A5'))
+  const renamed = (await owner.read()).projects[0]
+  assert.deepEqual(modelProfile(renamed, 'A5'), { ...profile, rev: 2 })
+  assert.equal(modelProfile(renamed, '__proto__').rev, 0)
+  await owner.change(update('A5', { ...profile, rev: 2, alias: '新别名' }, 'A6'))
+  await assert.rejects(owner.change({ ...manage('A6'), rev: 2 }), { status: 409 })
+  await owner.change(manage('A6'))
+  assert.equal(modelProfile((await owner.read()).projects[0], 'A6').rev, 0)
 
   await accounts.changeMember('owner', () => ({ id: peer.id, role: '项目管理员', projects: [1] }))
   assert.equal(capability(await peer.read(), peer.id), false)

@@ -8,7 +8,8 @@ test('an observer can review the complete record but cannot append evidence or a
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   await button('新建缺陷').click()
   await page.getByPlaceholder('简要描述遇到的问题').fill('归档记录复核')
-  await button('新增产品型号').click()
+  await button('型号管理').click()
+  await button('新增型号').click()
   await page.getByLabel('型号名称').fill('ST-04')
   await button('新增并选用').click()
   await expect(button('选择已有产品型号')).toHaveText('ST-04')
@@ -21,13 +22,17 @@ test('an observer can review the complete record but cannot append evidence or a
   await page.getByLabel('方案名称').fill('编号复核')
   const steps = page.getByLabel('验证步骤')
   await steps.fill('对照归档记录')
-  // The attachment picker is still mounted in the drawer underneath this form.
-  const pasted = await steps.evaluate((node) => {
+  // The plan and the underlying issue both accept screenshots, but the catalog must not.
+  await button('产品型号管理').click()
+  const pasted = await page.getByLabel('搜索产品型号').evaluate((node) => {
     const data = new DataTransfer()
     data.items.add(new File(['unrelated'], 'other.png', { type: 'image/png' }))
     return node.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
   })
   expect(pasted).toBe(true)
+  await button('返回方案').click()
+  await expect(steps).toHaveValue('对照归档记录')
+  await expect(page.getByRole('button', { name: '预览待上传图片 other.png' })).toHaveCount(0)
   await button('提交并归档').click()
   await expect(page.locator('.plan-content')).toContainText('对照归档记录')
   await button('另存为新版').click()

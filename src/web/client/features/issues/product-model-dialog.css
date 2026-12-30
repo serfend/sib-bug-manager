@@ -1,0 +1,129 @@
+.model-action { overflow-wrap: anywhere; }
+.model-action p { font-size: 13px; }
+.model-editor {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  border: 0;
+  margin: 0;
+  padding: 0;
+  gap: 16px;
+}
+.model-preview, .model-context, .model-switches, .model-tag-input {
+  display: flex;
+  align-items: center;
+}
+.model-preview {
+  gap: 13px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.model-preview .model-glyph { width: 46px; height: 46px; }
+.model-preview strong { font-size: 16px; }
+.model-preview strong span { margin-left: 10px; color: #607089; font-size: 13px; font-weight: 400; }
+.model-context { gap: 5px; font-size: 12px; color: var(--muted); }
+.model-names { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.model-editor .field { margin: 0; }
+.model-editor > small { margin-top: -10px; }
+.model-editor .field small { float: right; font-weight: 400; font-variant-numeric: tabular-nums; }
+.model-editor label svg { vertical-align: -2px; color: var(--muted); }
+.model-editor input[readonly] { background: var(--subtle); color: #607089; }
+.model-icon-heading { display: flex; align-items: center; height: 30px; gap: 5px; }
+.model-icon-heading small { margin-left: 3px; }
+.model-icon-heading input[type=file] { display: none; }
+.model-icon-heading .link { min-height: 30px; gap: 5px; margin-left: 5px; }
+.model-icon-heading .icon-btn { height: 30px; width: 30px; }
+.model-icon-field .model-error { margin-top: 5px; }
+.model-icons {
+  margin-top: 6px;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 7px;
+}
+.model-icons .icon-btn {
+  width: 100%;
+  height: 38px;
+  border: 1px solid var(--edge);
+}
+.model-icons .icon-btn[aria-pressed=true] {
+  background: var(--soft);
+  color: var(--blue);
+  border-color: #7099fa;
+  box-shadow: inset 0 0 0 1px #7099fa;
+}
+.model-icons.selection-group .icon-btn[aria-pressed=true]::before { display: none; }
+.model-tag-input {
+  margin-top: 6px;
+  min-height: 41px;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 6px 7px 6px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+}
+.model-tag-input:focus-within { border-color: #7ca8ff; box-shadow: 0 0 0 2px var(--soft); }
+.model-tag-input .model-tag { gap: 4px; padding-right: 3px; }
+.model-tag-input button { width: 20px; height: 21px; border-radius: 4px; }
+.model-tag-input > button { width: 26px; height: 26px; color: var(--blue); }
+.model-tag-input button:not(:disabled):hover { background: #dce7ff; }
+.model-editor .field .model-tag-input input {
+  min-width: 0;
+  flex: 1 0 60px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+.model-switches {
+  gap: 24px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--body);
+}
+.model-switches button { flex: 1; min-height: 32px; }
+.model-switches button + button { border-left: 1px solid var(--line); padding-left: 24px; }
+.model-switches svg { color: #73829b; }
+.model-switches span {
+  margin-left: auto;
+  flex: none;
+  width: 36px;
+  height: 20px;
+  border-radius: 12px;
+  padding: 3px;
+  background: #aab5c5;
+  transition: background-color var(--quick);
+}
+.model-switches span::before {
+  content: '';
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px #1a2c5540;
+  transition: transform var(--quick);
+}
+.model-switches [aria-checked=true] span { background: var(--blue); }
+.model-switches [aria-checked=true] span::before { transform: translateX(16px); }
+.btn.primary.model-remove { background: #c53737; border-color: #c53737; }
+.btn.primary.model-remove:hover:not(:disabled) { background: #ab2929; border-color: #ab2929; }
+@media (max-width: 574px) {
+  .model-icons { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .model-editor { gap: 13px; }
+  .model-switches { gap: 12px; }
+  .model-switches button + button { padding-left: 12px; }
+}
+@media (max-width: 440px) {
+  .model-names { grid-template-columns: minmax(0, 1fr); gap: 13px; }
+  .model-switches svg { display: none; }
+}
+@media (max-height: 815px) {
+  .dialog:has(.model-editor) :is(header, footer) { padding-block: 10px; }
+  .dialog-body:has(.model-editor) { padding-block: 14px; }
+  .model-preview { padding-bottom: 9px; }
+  .model-editor, .model-names { gap: 10px; }
+  .model-editor textarea { height: 64px; }
+  .model-switches { padding-top: 8px; }
+}

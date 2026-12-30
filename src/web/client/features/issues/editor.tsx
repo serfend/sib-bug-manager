@@ -21,9 +21,9 @@ import { DraftNotice, DraftSave, useIssueDrafts } from './issue-drafts'
 import { issueKey } from '../../../../shared/workspace.mjs'
 import { tagsFor } from '../../../../shared/issue-tags.mjs'
 import { TagField } from './tag-management'
-import { productModelError, productModelsFor, productModelText } from '../../../../shared/product-model.mjs'
+import { canSelectModel, productModelError, productModelText } from '../../../../shared/product-model.mjs'
 import { versionsFor } from '../../../../shared/project-versions.mjs'
-import { canWriteIssues } from '../../../../shared/permissions.mjs'
+import { canManageProductModels, canWriteIssues } from '../../../../shared/permissions.mjs'
 import { stamp } from '../../core/time'
 import { targets, useApp, type Draft, type Issue } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
@@ -32,6 +32,7 @@ import { Person } from '../../ui/people'
 import { attachmentLimits, AttachmentPicker, useAttachmentQueue } from './attachments'
 import { duplicateCandidates, duplicateMatches, titleProfile } from './duplicates.mjs'
 import { modelLabel, ProductModelInput } from './product-model'
+import { ProductModelManagement } from './product-model-management'
 import { SampleChangeDetails, SampleChangeFields, sampleChangeSummary, sampleContentMissing } from './sample-change'
 import { canDiscard, usePageGuard, useSubmission, type DraftStatus } from '../../core/draft-guard'
 import './gsx-fields.css'
@@ -189,6 +190,7 @@ export function Editor({
     ...initialDraft(origin.defaultId, existing, origin.link), ...origin.evidence?.fields,
   }))
   const [again, setAgain] = useState(false)
+  const [managingModels, manageModels] = useState(false)
   const [sequence, advance] = useState(0)
   const [submitting, save] = useSubmission()
   const queue = useAttachmentQueue()
@@ -237,8 +239,8 @@ export function Editor({
   // A saved draft can outlive a catalog entry or a member's access. Preserve unchanged historical values.
   const model = productModelText(draft.productModel)
   const modelError = productModelError(draft.productModel ?? '') ||
-    (model && model !== productModelText(base?.productModel) && !productModelsFor(project).includes(model)
-      ? '型号已不在当前项目目录，请重新选择或清空' : '')
+    (model && model !== productModelText(base?.productModel) && !canSelectModel(project, model)
+      ? '此型号已不可用，请重新选择或清空' : '')
   const ownerUnavailable = !gsx && draft.owner !== 0 && draft.owner !== base?.owner &&
     !members.some((member) => member.id === draft.owner && canWriteIssues(member, project.id))
   const linkError = testLinkError(project.testPlans ?? [], links) ||
@@ -254,11 +256,13 @@ export function Editor({
     traceKeys.some((key) => traceError(key, draft[key] ?? '')) ||
     saving || overQuota || conflict || !!dateError(draft) || (!!linkError && (!base || changed.includes('testLinks'))) ||
     (!!base && !status.modified)
-  usePageGuard({
+  const guard = {
     ...status,
     comment: background?.comment,
     attachments: status.attachments || background?.attachments,
-  })
+  }
+  const showModels = managingModels && canManageProductModels(user) && editable && !projectChanged && created === undefined
+  usePageGuard(showModels ? undefined : guard)
   function dismiss() {
     if (!canDiscard(status)) return
     close()
@@ -383,7 +387,7 @@ export function Editor({
       </Modal>
     )
   }
-  return (
+  const editor = (
     <Modal
       key={sequence}
       title={existing ? '编辑 ' + issueKey(existing.id) : '新建缺陷'}
@@ -526,6 +530,7 @@ export function Editor({
             <ProductModelInput
               value={draft.productModel ?? ''}
               error={modelError}
+              manage={canManageProductModels(user) ? () => manageModels(true) : undefined}
               onChange={(productModel) => set({ ...draft, productModel })}
             />
           </fieldset>
@@ -541,4 +546,10 @@ export function Editor({
       </div>
     </Modal>
   )
+  return <>
+    <div hidden={showModels}>{editor}</div>
+    {showModels && <ProductModelManagement fromIssue background={guard} current={model}
+      close={() => manageModels(false)}
+      select={(productModel) => { set({ ...draft, productModel }); manageModels(false) }} />}
+  </>
 }
