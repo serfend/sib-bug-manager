@@ -1,0 +1,52 @@
+.chat-page-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 290px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 13px;
+  border-radius: 7px;
+  border: 1px solid var(--edge);
+  background: white;
+  color: var(--body);
+  text-align: left;
+  line-height: 21px;
+}
+button.chat-page-card:enabled:hover { border-color: #94b6f4; }
+.chat-page-card .grow { min-width: 0; }
+.chat-page-card strong { display: block; font-size: 14px; font-weight: 600; }
+.chat-page-card small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.chat-page-card > svg { color: var(--blue); flex: none; }
+.chat-page-symbol {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 7px;
+  background: #e6f6f4;
+  color: #10796e;
+}
+.chat-people-dialog > .chat-page-card { width: 100%; }
+.chat-people-dialog:has(.chat-page-card) .chat-people-list {
+  height: auto;
+  min-height: 100px;
+  max-height: min(310px, 36dvh);
+}
+.thread-bubble:has(> .chat-page-card:only-child) { padding: 0; border: 0; }
+.thread-staged:has(> .chat-page-card) { padding: 0; justify-content: space-between; background: none; }
+.thread-staged .chat-page-card { padding: 7px 10px; background: var(--subtle); border: 0; }
+.thread-staged .chat-page-symbol { width: 34px; height: 34px; }
+.thread-staged .chat-page-symbol svg { width: 18px; }
+@media (max-width: 420px) {
+  .chat-page-card { padding: 10px; gap: 8px; }
+  .chat-page-card small { gap: 3px; }
+}

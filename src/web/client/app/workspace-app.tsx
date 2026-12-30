@@ -39,11 +39,12 @@ import {
 } from 'lucide-react'
 import { initialFaultCatalog } from '../../../shared/fault-catalog.mjs'
 import { navigationMenus } from '../../../shared/menu-catalog.mjs'
+import { chatPageKeys } from '../../../shared/chat-content.mjs'
 import { pageTag, tagTitle } from '../../../shared/issue-tags.mjs'
 import { BusinessManagement } from './business-management'
 import type { TestLink } from '../../../shared/workspace-types'
 import { projectTree } from '../../../shared/project-tree.mjs'
-import { canChange, canCreateIssue, canManageProductModels, canWriteTests, defaultRoles, hasAccess, isAdmin, isFounder } from '../../../shared/permissions.mjs'
+import { canChange, canChat, canCreateIssue, canManageProductModels, canWriteTests, defaultRoles, hasAccess, isAdmin, isFounder } from '../../../shared/permissions.mjs'
 import { apiFetch, storageKey } from '../core/api'
 import {
   calendarHash, calendarPage, chatHash, chatPage, momentsHash, momentsPage, myWork, profilePage, profileRoute, profileSections, type ProfileSection,
@@ -500,7 +501,13 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     next.memory.set('chatMember', member)
     enter(next, true)
   }
-  const context = { user, project, issues, members, directory: data.members, projects: data.projects, message,
+  const chatPages = chatPageKeys.flatMap((key) => {
+    const entry = menus.get(key)
+    return entry && !entry.hidden && canVisit(project.id, key) ? [entry] : []
+  })
+  const shareCurrent = canChat(user, project.id) && !disabled(chatPage) && !menus.get(chatPage)?.hidden
+    ? chatPages.find((entry) => entry.key === menuKey(page)) : undefined
+  const context = { user, project, issues, members, directory: data.members, projects: data.projects, message, chatPages, shareCurrent,
     roleCatalog: data.roleCatalog ?? defaultRoles,
     faultCatalog: data.faultCatalog ?? initialFaultCatalog,
     canLeaveDialog, refresh, change: changeFor(project), toast, open, go, visitPlan, visitSource, changePlanTab }

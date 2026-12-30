@@ -365,6 +365,15 @@
   margin-bottom: 6px;
   overflow-wrap: anywhere;
 }
+.btn.share-current-page {
+  width: 100%;
+  padding: 10px 12px;
+  gap: 8px;
+  color: var(--blue);
+  background: var(--soft);
+  border-color: #d9e5ff;
+}
+.share-current-page span { text-align: right; color: var(--muted); font-weight: 400; }
 .share-scope {
   display: grid;
   grid-template-columns: 1fr 1fr;

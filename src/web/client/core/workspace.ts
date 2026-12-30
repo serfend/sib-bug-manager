@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { Change, FaultCatalog, Issue, Member, Project, RoleDefinition } from '../../../shared/workspace-types'
+import type { Change, FaultCatalog, Issue, Member, MenuEntry, Project, RoleDefinition } from '../../../shared/workspace-types'
 import type { PlanArrival } from './navigation'
 
 export type { Activity, Draft, Issue, Member, Project, RoleDefinition, Workspace } from '../../../shared/workspace-types'
@@ -25,6 +25,8 @@ export const Context = createContext<{
   open: (id: number, review?: Review) => void
   go: (page: string, filter?: Filter) => void
   message: (member: number) => void
+  chatPages: MenuEntry[]
+  shareCurrent?: MenuEntry
   visitPlan: (target: PlanArrival, page?: string) => void
   visitSource: (project: number, id: number) => void
   changePlanTab: (tab: number) => void

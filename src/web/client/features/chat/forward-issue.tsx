@@ -1,20 +1,30 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Bug, Check, Search, Send } from 'lucide-react'
+import { Bug, Check, MessagesSquare, Search, Send } from 'lucide-react'
 import { issueKey } from '../../../../shared/workspace.mjs'
 import { useApp, type Issue } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
 import { Avatar } from '../../ui/people'
 import { chatApi } from './chat-api'
 import type { ChatRoom } from './chat-model'
-import { RoomAvatar, roomName } from './inbox'
+import { RoomAvatar, roomLabel } from './inbox'
+import type { ContactProfiles, ForwardSource } from '../../../../shared/chat-types'
+import { PageCard } from './page-card'
 import { freshId } from './thread-draft'
 import './chat.css'
 
 // Details can belong to a different project than the page behind the drawer.
-export default function ForwardIssue({ issue, close }: { issue: Issue; close: () => void }) {
-  const { user, members, toast } = useApp()
-  const api = useMemo(() => chatApi(issue.project, user.id), [issue.project, user.id])
+type ForwardProps = { close: () => void; onSent?: () => void } & (
+  { issue: Issue; page?: never; record?: never } | { page: string; issue?: never; record?: never } |
+  { record: ForwardSource; issue?: never; page?: never }
+)
+
+export default function ForwardToChat({ issue, page, record, close, onSent }: ForwardProps) {
+  const { user, members, toast, project } = useApp()
+  const projectId = issue?.project ?? project.id
+  const api = useMemo(() => chatApi(projectId, user.id), [projectId, user.id])
   const [rooms, list] = useState<ChatRoom[]>()
+  const [profiles, setProfiles] = useState<ContactProfiles>({})
+  const [enabled, setEnabled] = useState(new Set<number>())
   const [selected, select] = useState<string | number>()
   const [query, search] = useState('')
   const [note, edit] = useState('')
@@ -23,57 +33,70 @@ export default function ForwardIssue({ issue, close }: { issue: Issue; close: ()
   const [error, report] = useState('')
   useEffect(() => {
     const controller = new AbortController()
-    api.list(controller.signal).then(({ rooms }) => list(rooms)).catch((reason) => {
+    api.list(controller.signal).then(({ rooms, enabled, profiles }) => {
+      if (controller.signal.aborted) return
+      setProfiles(profiles ?? {})
+      list(rooms.filter((room) => !room.silenced?.includes(user.id)))
+      setEnabled(new Set(enabled ?? rooms.find((r) => r.kind === 'project')?.members))
+    }).catch((reason) => {
       if (!controller.signal.aborted) report(reason.message)
     })
     return () => controller.abort()
   }, [api])
 
   const contacts = new Set(rooms?.flatMap((room) => room.kind === 'direct' ? room.members : []))
-  const enabled = new Set(rooms?.find((room) => room.kind === 'project')?.members)
   const choices = [
     ...(rooms ?? []).map((room) => ({
-      id: room.id, name: roomName(room, members, user.id), icon: <RoomAvatar room={room} size={30} />,
+      id: room.id, ...roomLabel(room, members, user.id, profiles), icon: <RoomAvatar room={room} size={30} />,
     })),
     ...members.filter((m) => m.id !== user.id && !contacts.has(m.id) && enabled.has(m.id)).map((m) => ({
-        id: m.id, name: m.name, icon: <Avatar member={m} size={30} />,
+        id: m.id, name: profiles[m.id]?.remark || m.name, original: m.name, login: m.login, phone: profiles[m.id]?.phone,
+        icon: <Avatar member={m} size={30} />,
       })),
   ]
   const target = choices.find((item) => item.id === selected)
-  const matches = choices.filter((item) => item.name.toLowerCase().includes(query.trim().toLowerCase()))
+  const term = query.trim().toLowerCase()
+  const matches = choices.filter((item) => item.name.toLowerCase().includes(term) ||
+    item.original.toLowerCase().includes(term) || item.login?.toLowerCase().includes(term) || item.phone?.includes(term))
   async function send() {
     if (!target || busy) return
     wait(true)
     try {
       const room = typeof target.id === 'string' ? target.id : (await api.create([target.id])).id
-      await api.send(room, { clientId, text: note, issue: issue.id })
-      window.dispatchEvent(new CustomEvent('sib-chat', { detail: { project: issue.project } }))
+      if (record) await api.forward(room, record, clientId, note)
+      else await api.send(room, { clientId, text: note, issue: issue?.id, page, markdown: true })
+      window.dispatchEvent(new CustomEvent('sib-chat', { detail: { project: projectId } }))
       toast('已发送至 ' + target.name)
+      onSent?.()
       close()
     } catch (reason) {
       report((reason as Error).message)
       wait(false)
     }
   }
-  return <Modal title="发送到会话" small close={() => { if (!busy) close() }} footer={<>
+  return <Modal title={record ? '合并转发' : '发送到会话'} small close={() => { if (!busy) close() }} footer={<>
     <button className="btn" disabled={busy} onClick={close}>取消</button>
     <button className="btn primary" disabled={busy || !target} onClick={send}>
       <Send size={15} />{busy ? '正在发送…' : '发送'}
     </button>
   </>}>
     <div className="chat-people-dialog">
-      <div className="chat-forward-issue"><Bug size={16} />{issueKey(issue.id)}
+      {record ? <div className="chat-forward-issue"><MessagesSquare size={17} />
+        <strong>聊天记录</strong><span>{record.ids.length} 条消息</span>
+      </div> : issue ? <div className="chat-forward-issue"><Bug size={16} />{issueKey(issue.id)}
         <strong className="truncate" title={issue.title}>{issue.title}</strong>
-      </div>
+      </div> : <PageCard page={page} preview />}
       <label className="chat-inbox-search"><Search size={15} />
         <input aria-label="搜索会话或成员" placeholder="搜索会话或成员" value={query} disabled={busy}
           onChange={(e) => search(e.target.value)} />
       </label>
       <div className="chat-people-list">
-        {matches.map(({ id, icon, name }) =>
+        {matches.map(({ id, icon, name, login }) =>
           <button key={id} className="chat-person" aria-label={name} aria-pressed={selected === id} disabled={busy}
             onClick={() => { select(id); identify(freshId()); report('') }}>
-            {icon}<span className="truncate">{name}</span>{id === selected && <Check size={16} />}
+            {icon}<span className="truncate">{name}</span>
+            {login && <small className="truncate" title={login}>{login}</small>}
+            {id === selected && <Check size={16} />}
           </button>)}
         {!matches.length && !error && <div className="empty">{rooms ? '没有匹配的会话或成员' : '正在加载…'}</div>}
       </div>

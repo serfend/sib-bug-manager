@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import {
   ArrowUpRight, Check, CircleCheck, Clock3, ContactRound, Copy, FolderKanban, KeyRound, Layers, Link2,
   MessageCircle, RotateCw, ShieldCheck, SlidersHorizontal, UserPlus, UserRound, UserRoundCog, X,
@@ -12,6 +12,7 @@ import { IssuePermissions } from './issue-permissions'
 import { useApp, type Issue, type Member } from '../../core/workspace'
 import { userManagement } from '../../core/navigation'
 import { issueKey } from '../../../../shared/workspace.mjs'
+import { menuTitle } from '../../../../shared/menu-catalog.mjs'
 import { ownerIds } from '../../../../shared/issue-owners.mjs'
 import { projectTree } from '../../../../shared/project-tree.mjs'
 import { IconButton, Modal, SelectionGroup } from '../../ui/controls'
@@ -20,6 +21,8 @@ import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
 import { request } from './session'
 import { roleChoices, RolePicker } from './role-picker'
 import { useProjectPicker } from './project-picker'
+
+const ForwardToChat = lazy(() => import('../chat/forward-issue'))
 
 export type InvitePreset = { name?: string; login?: string }
 export type Invite = { id: number; role: string; project: number | null; expires: number; preset?: InvitePreset }
@@ -92,7 +95,8 @@ function ShareLink({ label, link, busy }: { label: string; link: string; busy: b
 export function InviteDialog({ close, share = false, chooseProject = false, forOwner = false }: {
   close: () => void; share?: boolean; chooseProject?: boolean; forOwner?: boolean
 }) {
-  const { project, projects, user, toast, directory, roleCatalog } = useApp()
+  const { project, projects, user, toast, directory, roleCatalog, shareCurrent } = useApp()
+  const [forward, setForward] = useState(false)
   const [projectId, setProject] = useState(project.id)
   const admin = isAdmin(user)
   const [authorizing, authorize] = useState(!share)
@@ -189,6 +193,11 @@ export function InviteDialog({ close, share = false, chooseProject = false, forO
   }
   const local = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)
   const title = forOwner ? '新增负责人' : chooseProject ? '邀请用户' : !share ? '邀请成员' : grant ? '邀请并授权' : '分享'
+  if (share && forward && shareCurrent) return (
+    <Suspense fallback={<Modal title="发送到会话" small close={close}><div className="empty">正在加载…</div></Modal>}>
+      <ForwardToChat page={shareCurrent.key} close={close} />
+    </Suspense>
+  )
   const methods = canPick && <SelectionGroup className="tabs invite-methods" aria-label="邀请方式">
     <button disabled={busy} aria-pressed={picking} className={picking ? 'active' : ''} onClick={() => pick(true)}>
       <ContactRound size={16} />从用户管理选择
@@ -254,6 +263,12 @@ export function InviteDialog({ close, share = false, chooseProject = false, forO
       }
     >
       {methods}
+      {share && !grant && shareCurrent && !workspace && (
+        <button type="button" className="btn share-current-page" aria-label="分享当前界面" onClick={() => setForward(true)}>
+          <MessageCircle size={17} />分享当前界面
+          <span className="grow truncate">{menuTitle(shareCurrent)}</span><ArrowUpRight size={16} />
+        </button>
+      )}
       {grant && !created && <>
         <form id="invite-details" onSubmit={(e) => { e.preventDefault(); void submit() }}>
           <InviteFields {...identity} disabled={busy} error={formError} change={change} />
