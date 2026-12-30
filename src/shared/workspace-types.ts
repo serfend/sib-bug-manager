@@ -231,6 +231,7 @@ export type SourceFields = {
 }
 export type DefectSource = SourceFields & {
   id: number; type: SourceType; rev: number; reporter: number; created: number; updated: number
+  transitions?: { time: number; from: SourceFields['status']; to: SourceFields['status'] }[]
 }
 export type KnowledgeNote = { id: number; title: string; detail: string; updated: number; editor: number }
 export type Project = {

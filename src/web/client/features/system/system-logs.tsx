@@ -24,7 +24,7 @@ const icons = {
 } as const
 const sources = {
   business: ['账号', '成员', '项目', '缺陷', '附件', '测试计划', '用例库', '测试基线', '视图', '消息',
-    '个人设置', '团队工具', '菜单管理', '日历配置', '系统邮箱', '知识库', '系统更新', '工作区'],
+    '个人设置', '团队工具', '菜单管理', '日历配置', '系统邮箱', '模型设置', '知识库', '系统更新', '工作区'],
   operations: ['服务', '数据库', 'HTTP', 'console.log', 'console.info', 'console.warn', 'console.error', 'console.debug'],
 }
 const failureReasons: Record<number, string> = {

@@ -3,6 +3,7 @@ import { testDataBytes } from '../../shared/test-data.mjs'
 import { libraryQuery, librarySearchQuery } from '../workspace/test-library.mjs'
 import { committedChange } from '../sync/workspace-sync.mjs'
 import { mountAdminMail } from './mail.mjs'
+import { mountModel } from './model.mjs'
 import { mountMailPreferences } from './mail-preferences.mjs'
 import { mountSharedViews } from './shared-views.mjs'
 import { mountTeamTools } from './team-tools.mjs'
@@ -13,7 +14,8 @@ import { mountAttachments } from './attachments.mjs'
 import { mountStepEvidence } from './step-evidence.mjs'
 
 // Registration runs synchronously before publishing a new router. Keep storage setup in the host.
-export function mountRoutes(router, { store, accounts, storage, mail, key, sync, broadcast, notifyChat, notifyMoments, issueNotifications, reminders, views, holidays }) {
+export function mountRoutes(router, { store, accounts, storage, mail, model, key, sync, broadcast, notifyChat, notifyMoments, issueNotifications, reminders, views, holidays }) {
+  mountModel(router, model, accounts)
   mountAdminMail(router, mail, accounts)
   mountMailPreferences(router, { storage, mail, key, confirmPassword: accounts.confirmPassword })
   mountSharedViews(router, views)

@@ -12,6 +12,7 @@ import { openPostgres } from './connection.mjs'
 import { eventTransport, founder, members, projects, requireSession, roleCatalog, teamWriter } from './team.mjs'
 import { postgresAccounts } from './accounts.mjs'
 import { postgresMail } from './mail.mjs'
+import { postgresModel } from './model.mjs'
 import { postgresLogs } from '../logs/storage.mjs'
 import { postgresHistory } from '../monitor/history.mjs'
 import { postgresSharedViews } from './shared-views.mjs'
@@ -226,6 +227,7 @@ export async function openTeamPostgres(url) {
     return {
       accounts: postgresAccounts(db),
       mail: postgresMail(db),
+      model: postgresModel(db),
       logs: postgresLogs(db),
       resourceHistory: postgresHistory(db),
       sharedViews: postgresSharedViews(db),

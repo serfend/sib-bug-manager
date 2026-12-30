@@ -17,6 +17,7 @@ import { contactProfileTable } from '../workspace/contact-profiles.mjs'
 import { presenceTables } from '../workspace/chat-presence.mjs'
 import { calendarSchema } from '../workspace/calendar.mjs'
 import { holidaySchema } from '../workspace/holiday-service.mjs'
+import { knowledgeSchema } from '../workspace/knowledge-index.mjs'
 import { chatContactsTable } from '../workspace/chat-contacts.mjs'
 import { postgresLogsSchema } from '../logs/storage.mjs'
 import { resourceHistorySchema } from '../monitor/history.mjs'
@@ -191,6 +192,7 @@ const migrations = [
   chatNotificationColumns + chatTodoColumns,
   holidaySchema,
   'ALTER TABLE projects ADD COLUMN knowledge text; ALTER TABLE settings ADD COLUMN model jsonb;',
+  knowledgeSchema,
 ]
 
 /** @param {import('./transaction.js').Transaction} tx */

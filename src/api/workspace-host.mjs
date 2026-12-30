@@ -6,6 +6,8 @@ import { openWorkspaceEvents } from './sync/workspace-events.mjs'
 import { installAccounts } from './http/accounts.mjs'
 import { sqliteAccounts } from './sqlite/sqlite-accounts.mjs'
 import { sqliteMail } from './sqlite/mail.mjs'
+import { sqliteModel } from './sqlite/model.mjs'
+import { createModelService } from './workspace/model.mjs'
 import { createMailService } from './notifications/mail.mjs'
 import { createMailNotifier } from './notifications/mail-notifier.mjs'
 import { startSuspensionScheduler } from './notifications/suspension-scheduler.mjs'
@@ -28,9 +30,11 @@ export async function mountWorkspace(app, store, transport, issueNotifications, 
   const sync = createWorkspaceSync(store.sync ? null : sqliteSyncSource(store))
   const broadcast = (change) => {
     if (!store.sync) sync.record(change)
+    if (change?.issues || change?.directory) model.knowledge.wake()
     events.broadcast()
   }
   const identities = store.accounts ?? sqliteAccounts(store)
+  const model = createModelService(store.model ?? sqliteModel(store, identities), key)
   const storage = store.mail ?? sqliteMail(store, identities)
   const mail = createMailService({ storage, key, send })
   const accounts = installAccounts(router, identities, () => broadcast({ directory: true }), updates, { mail, key })
@@ -60,6 +64,7 @@ export async function mountWorkspace(app, store, transport, issueNotifications, 
   // Own database adapters, authorization, live sessions and streams across route swaps.
   const holidays = createHolidayService(store.holidays ?? sqliteHolidays(store, accounts), holidayFetch)
   const context = {
+    model,
     holidays,
     notifyMoments: streams.moments,
     notifyChat: (...args) => events.chat(...args),
@@ -95,11 +100,12 @@ export async function mountWorkspace(app, store, transport, issueNotifications, 
   })
   const resources = createResourceMonitor(directory, store.resourceHistory ?? sqliteHistory(store.db))
   const stopReminders = startSuspensionScheduler(store, broadcast)
+  model.knowledge.start()
   if (syncHolidays) holidays.start()
   return {
     endStreams: streams.endStreams,
     close() {
-      const saving = Promise.all([stopReminders(), resources.close(), holidays.close()])
+      const saving = Promise.all([stopReminders(), resources.close(), holidays.close(), model.knowledge.close()])
       streams.endStreams()
       issueNotifications?.close()
       reminders?.close()

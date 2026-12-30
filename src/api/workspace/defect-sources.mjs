@@ -37,6 +37,9 @@ export function updateSource(repository, input, actor, time) {
   check(type)
   check(!values.reference || !items.some(row => row !== current && row.type === type &&
     row.reference.toLowerCase() === values.reference.toLowerCase()), sourceTypes[type].reference + '已存在', 409)
+  if (current && current.status !== status) {
+    (current.transitions ??= []).push({ time, from: current.status, to: status })
+  }
   /** @type {DefectSource} */
   const row = current ? Object.assign(current, values, { rev: current.rev + 1 }) :
     { ...values, type, id: (items.at(-1)?.id ?? 0) + 1, rev: 1, created: time, reporter: actor.id }
