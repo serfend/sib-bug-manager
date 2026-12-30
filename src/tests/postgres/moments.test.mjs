@@ -124,6 +124,31 @@ async function scenarios(app) {
   const notification = (await b('/notifications?limit=1')).items[0]
   assert.deepEqual(notification, { id: reply.id, actor: author, created: reply.created, post: post.id,
     kind: 'reply', text: reply.text, excerpt: post.text, seen: false })
+  const profile = 'chat/1/contacts/' + reader + '/profile'
+  const settings = { remark: '', phone: '', blocked: false, muted: false, hideTheirs: false, hideMine: false, chatOnly: false }
+  const reverse = '/' + (await b('', { visibility: 'team', text: '反向可见性' })).id
+  await alice.request(profile, { ...settings, rev: 0, hideMine: true })
+  assert.deepEqual(await b(photos), [])
+  await a(reverse)
+  await b(path, undefined, 404)
+  await b(path + '/images/0', undefined, 404)
+  await b(path + '/like', { liked: true }, 404)
+  await b(path + '/comments', { text: '不可回复' }, 404)
+  assert.deepEqual((await b('?author=' + author + '&q=今天')).items, [])
+  assert.deepEqual(await b('/notifications'), { items: [], more: false, unread: 0 })
+  await admin.call(path)
+  await alice.request(profile, { ...settings, rev: 1, hideTheirs: true })
+  await a(reverse, undefined, 404)
+  await b(path)
+  assert.deepEqual((await a(path)).comments.map(c => c.id), [reply.id])
+  await alice.request(profile, { ...settings, rev: 2, chatOnly: true })
+  assert.deepEqual(await b(photos), [])
+  await a(reverse, undefined, 404)
+  await b(path, undefined, 404)
+  await alice.request(profile, { ...settings, rev: 3 })
+  await a(reverse)
+  await b(path)
+  await b(reverse, undefined, 200, 'DELETE')
   await a(path + '/visibility', { visibility: 'private' })
   assert.deepEqual(await b('/notifications'), { items: [], more: false, unread: 0 })
   await b(path + '/images/0', undefined, 404)

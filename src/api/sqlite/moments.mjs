@@ -3,10 +3,11 @@ import { check } from '../workspace/workspace-rules.mjs'
 import { momentAudienceTable, momentGroupTables, momentHistoryTable } from '../workspace/moment-audience.mjs'
 import { friendshipTable } from '../workspace/chat-friends.mjs'
 import { chatContactsTable } from '../workspace/chat-contacts.mjs'
+import { contactProfileTable } from '../workspace/contact-profiles.mjs'
 
 export function sqliteMoments(store, accounts) {
   const { db } = store
-  store.transaction(() => db.exec(momentTables('sqlite') + chatContactsTable + friendshipTable +
+  store.transaction(() => db.exec(momentTables('sqlite') + chatContactsTable + friendshipTable + contactProfileTable +
     momentAudienceTable + momentGroupTables + momentHistoryTable))
   return (input, req) => store.transaction(() => {
     const actor = accounts.current(req)

@@ -42,6 +42,8 @@ function chatSources(sqlite) {
       'project,id', 'project,id COLLATE "C"'),
     source('chat_contacts', 'project member rev data', 'project,member', 'project,member'),
     source('chat_friends', 'first_id second_id requester token accepted', 'first_id,second_id', 'first_id,second_id'),
+    source('chat_contact_profiles', 'owner member rev remark phone muted blocked hide_theirs hide_mine chat_only',
+      'owner,member', 'owner,member'),
     source('chat_announcements', 'project room id author created title text', 'project,room', 'project,room COLLATE "C"'),
     source('chat_members', 'project room member seen' + (memberColumns.has('remark') ? ' remark' : '') +
       (memberColumns.has('confirmed_announcement') ? ' confirmed_announcement' : '') +

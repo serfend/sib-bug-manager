@@ -1,5 +1,6 @@
 import { hasAccess, hasWorkspaceAccess } from '../../shared/permissions.mjs'
 import { check } from './workspace-rules.mjs'
+import { momentRestrictions } from './contact-profiles.mjs'
 import { audienceDirectory, lastAudience, loadAudiences, notifyReaders, query, saveAudience, visibilityFilter } from './moment-audience.mjs'
 
 export function momentTables(engine) {
@@ -107,9 +108,12 @@ export function* momentTransaction(input, user, members, postgres) {
     return { visibleDays: row?.visible_days ?? 0 }
   }
   const ids = momentPeers(user, members)
-  const visibleIds = ids
+  const { hidden, excluded } = yield* momentRestrictions(actor)
+  // Keep the picker independent of other members' private choices. Apply the
+  // current restrictions to reads and notifications, including older posts.
+  const visibleIds = ids.filter(member => !hidden.has(member))
   const peers = new Set(visibleIds)
-  const readers = peers
+  const readers = new Set(ids.filter(member => !excluded.has(member)))
   if (action === 'saveHistoryLimit') {
     const { visibleDays } = input
     if (visibleDays === 0) {
