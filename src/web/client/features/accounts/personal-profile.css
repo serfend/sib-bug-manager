@@ -155,6 +155,7 @@
   color: var(--blue);
 }
 .profile-settings .motion-settings svg { color: #7846c1; background: #f1ebff; }
+.profile-settings .profile-chat h3 svg { color: #087594; background: #def4fc; }
 .profile-settings .profile-moments svg { color: #ae5816; background: #ffead3; }
 .profile-settings > section:last-child h3 svg { color: #097a67; background: #def7ef; }
 .profile-settings .switcher { width: 286px; height: 42px; }
@@ -331,7 +332,7 @@
   background: #f0eeff;
 }
 .profile-projects button > svg { color: var(--light); }
-:is(.profile-start, .profile-moments) .switcher button { flex: 1; padding: 0 6px; }
+:is(.profile-start, .profile-chat, .profile-moments) .switcher button { flex: 1; padding: 0 6px; }
 @media (max-width: 1140px) {
   .profile-menu { gap: 14px; }
   .profile-group { --inset: 15px; }
@@ -390,6 +391,7 @@
   .profile-issue > svg { display: none; }
 }
 @media (max-width: 380px) {
+  .profile-group[data-section=settings]:has(> :nth-child(7)) .profile-shortcut { flex-basis: 33%; }
   .profile-name > span { padding: 3px; }
   .profile-name > span svg { display: none; }
   .personal-profile .profile-block-title { gap: 6px; }

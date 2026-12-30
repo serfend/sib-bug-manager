@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   Activity, Aperture, ArrowRight, Bell, BriefcaseBusiness, Camera, ChevronRight, FolderKanban, House,
-  History, IdCard, Keyboard, KeyRound, ListTodo, Mail, MonitorSmartphone, Plus, ShieldAlert, ShieldCheck,
+  History, IdCard, Keyboard, KeyRound, ListTodo, Mail, MessagesSquare, MonitorSmartphone, Plus, ShieldAlert, ShieldCheck,
   SlidersHorizontal, Sparkles, UserRound, type LucideIcon,
 } from 'lucide-react'
 import { hasAccess } from '../../../../shared/permissions.mjs'
@@ -113,8 +113,8 @@ function Shortcut({ icon: Icon, label, value, onClick }: {
   </button>
 }
 
-export function ProfileMenu({ projects, pinned, openSection, show }: Navigation & {
-  projects: number; pinned: boolean; show: (name: string) => void
+export function ProfileMenu({ projects, pinned, floatingChat, openSection, show }: Navigation & {
+  projects: number; pinned: boolean; floatingChat?: boolean; show: (name: string) => void
 }) {
   const { user, go } = useApp()
   const [avatarOpen, showAvatar] = useState(false)
@@ -129,6 +129,8 @@ export function ProfileMenu({ projects, pinned, openSection, show }: Navigation 
       <Shortcut icon={House} label="默认首页" value={pinned ? myWork : pages[1]} onClick={() => openSection('settings', 'home')} />
       <Shortcut icon={Sparkles} label="界面动效" value={motion} onClick={() => openSection('settings', 'motion')} />
       <Shortcut icon={Keyboard} label="快捷键" onClick={() => openSection('shortcuts')} />
+      {floatingChat !== undefined && <Shortcut icon={MessagesSquare} label="即时沟通" value={floatingChat ? '常驻悬浮窗' : '页面模式'}
+        onClick={() => openSection('settings', 'chat')} />}
       <Shortcut icon={Aperture} label="朋友圈" value="可见时间" onClick={() => openSection('settings', 'moments')} />
       <Shortcut icon={Mail} label="邮件提醒" onClick={() => show('邮件提醒')} />
     </>,

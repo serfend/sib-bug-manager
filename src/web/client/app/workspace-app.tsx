@@ -86,6 +86,7 @@ import { Today, type TodayMemory } from '../features/today/today'
 import { useHomePreference } from '../features/today/home-preference'
 import { projectLink } from '../features/issues/view-preferences'
 import { useChat } from '../features/chat/use-chat'
+import { ChatWindow, useChatWindow } from '../features/chat/chat-window'
 import { PresenceAvatar, PresenceContext, PresencePicker } from '../features/chat/presence'
 import { useMomentInbox } from '../features/moments/use-inbox'
 
@@ -258,7 +259,11 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     if (dialog && menus.get(dialog)?.disabled) show('')
   }, [dialog, menus])
   const project = visibleProject(projectId)
-  const chat = useChat(project.id, actor, data.members, page === chatPage)
+  const chatWindow = useChatWindow(actor)
+  const [chatRequest, setChatRequest] = useState<typeof screen>()
+  const canFloat = canVisit(project.id, chatPage) && !menus.get(chatPage)?.hidden
+  const floating = canFloat && chatWindow.enabled && page !== chatPage
+  const chat = useChat(project.id, actor, data.members, page === chatPage || (floating && !chatWindow.minimized))
   const momentInbox = useMomentInbox(actor, page === momentsPage, data.members)
   const parent = data.projects.find((p) => p.id === project.parentId)
   const [workMemory] = useState(() => new WeakMap<typeof screen, TodayMemory>())
@@ -499,11 +504,18 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     if (disabled(chatPage)) return toast('即时沟通已禁用')
     const next = destination(project.id, chatPage)
     next.memory.set('chatMember', member)
+    if (floating) {
+      show('')
+      setChatRequest(next)
+      chatWindow.open()
+      return
+    }
     enter(next, true)
   }
   function renderChat(target?: typeof screen, compact?: boolean) {
     return <Suspense fallback={<ChunkSkeleton label={menuLabel(chatPage)} layout="chat" />}>
       <Chat key={project.id + ':' + target?.id} chat={chat} memory={target?.memory} compact={compact}
+        expandChat={floating && chatWindow.recent ? chatWindow.open : undefined}
         visible={!current && !modal && !mobile}
         viewMoments={canVisit(project.id, momentsPage) && !menus.get(momentsPage)?.hidden ? member => {
           const next = destination(project.id, momentsPage)
@@ -530,6 +542,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   function navigate(name: string) {
     expand(false)
     if (!canVisit(project.id, name)) return toast('当前账号没有访问权限')
+    if (name === chatPage && floating) return chatWindow.open()
     if (page === name) return
     if (name === pages[5] || name === reviewPage) return enter(recent(project.id, name) ?? destination(project.id, name))
     if (name === libraryPage || name === baselinePage) {
@@ -544,7 +557,9 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     if (key === capture) return void screenshot.start()
     if (modal || current || canLeaveDialog.current?.() === false) return
     if (key === chatPage) {
+      if (floating) return chatWindow.minimized ? chatWindow.restore() : chatWindow.minimize()
       if (page === chatPage) {
+        if (chatWindow.enabled) chatWindow.minimize()
         return canBack() ? back() : navigate(fallback)
       }
     }
@@ -791,6 +806,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               </Suspense> :
               page === profilePage ? <PersonalProfile rows={rows} jump={jump} show={showDialog} online={online}
                 section={screen.profile} openSection={openProfile} shortcuts={shortcuts}
+                floatingChat={canFloat ? chatWindow.enabled : undefined} setFloatingChat={chatWindow.setEnabled}
                 pinned={pinned} savingHome={savingHome} toggleHome={toggleHome} /> :
               page === projectArchitecture ? <Suspense fallback={<ChunkSkeleton label={menuLabel(page)} layout="projects" />}>
                 <ProjectManagement rows={rows} browse={{ recent: recentProjects(), jump, menus }}
@@ -864,6 +880,9 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
           </main>
           </BrowseMemory.Provider>
         </div>
+        {floating && <ChatWindow state={chatWindow} unread={chat.unread}>
+          {narrow => renderChat(chatRequest?.project === project.id ? chatRequest : undefined, narrow)}
+        </ChatWindow>}
         {current && !modal && <Context.Provider value={detailContext}>
           <Detail key={current.id} issue={current} review={review} close={back} />
         </Context.Provider>}

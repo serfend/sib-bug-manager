@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity as Pulse, Aperture, Bug, CalendarDays, ChevronRight, FolderKanban,
-  House, Inbox, Keyboard, KeyRound, Layers, ListTodo, Mail, ShieldCheck,
+  House, Inbox, Keyboard, KeyRound, Layers, ListTodo, Mail, MessagesSquare, PanelsTopLeft, PictureInPicture2, ShieldCheck,
 } from 'lucide-react'
 import { hasWorkspaceAccess } from '../../../../shared/permissions.mjs'
 import { useBrowse } from '../../core/journey'
@@ -33,6 +33,8 @@ type ProfileProps = {
   pinned: boolean
   savingHome: boolean
   toggleHome: () => void
+  floatingChat?: boolean
+  setFloatingChat: (floating: boolean) => void
   shortcuts: ShortcutPreferences
 }
 
@@ -77,7 +79,7 @@ export function PersonalProfile(props: ProfileProps) {
     </div>
     {!section ? <>
       <ProfileHeatmap key={user.id} rows={rows} visible={visible} jump={jump} />
-      <ProfileMenu projects={visible.size} pinned={pinned} openSection={openSection} show={show} />
+      <ProfileMenu projects={visible.size} pinned={pinned} floatingChat={props.floatingChat} openSection={openSection} show={show} />
     </> :
       section === 'settings' ? <ProfileSettings key={user.id} {...props} /> :
       section === 'shortcuts' ? <ShortcutSettings key={user.id} preferences={props.shortcuts} openSection={openSection} /> :
@@ -89,7 +91,7 @@ export function PersonalProfile(props: ProfileProps) {
   </section>
 }
 
-function ProfileSettings({ pinned, savingHome, toggleHome, show, openSection }: ProfileProps) {
+function ProfileSettings({ pinned, savingHome, toggleHome, show, floatingChat, setFloatingChat, openSection }: ProfileProps) {
   return <div className="profile-settings">
     <section className="profile-start" data-shortcut="home">
       <h3><House size={17} />默认首页</h3>
@@ -108,6 +110,18 @@ function ProfileSettings({ pinned, savingHome, toggleHome, show, openSection }: 
       <h3><Keyboard size={17} />快捷键</h3>
       <button className="btn" onClick={() => openSection('shortcuts')}>设置快捷键<ChevronRight size={15} /></button>
     </section>
+    {floatingChat !== undefined && <section className="profile-chat" data-shortcut="chat">
+      <h3><MessagesSquare size={17} />即时沟通</h3>
+      <SelectionGroup aria-label="即时沟通">
+        {(['页面模式', '常驻悬浮窗'] as const).map((label, index) => {
+          const selected = floatingChat === !!index
+          return <button key={label} className={selected ? 'selected' : ''} aria-pressed={selected}
+            onClick={() => { if (!selected) setFloatingChat(!!index) }}>
+            {index ? <PictureInPicture2 size={16} /> : <PanelsTopLeft size={15} />}{label}
+          </button>
+        })}
+      </SelectionGroup>
+    </section>}
     <MomentHistorySettings />
     <section>
       <h3><Mail size={17} />邮件提醒</h3>
