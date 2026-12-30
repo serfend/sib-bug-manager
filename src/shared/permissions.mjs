@@ -1,9 +1,9 @@
 // @ts-check
-/** @import { Member, Issue, IssueAction, IssueLimit, LibraryAccess, Project } from './workspace-types.js' */
+/** @import { Member, Issue, IssueAction, IssueLimit, LibraryAccess, Project, RoleDefinition, RolePermission, RolePermissions } from './workspace-types.js' */
 /** @typedef {Pick<Issue, 'reporter'> & Partial<Pick<Issue, 'project' | 'owner' | 'owners'>>} IssueTarget */
 import { ownerIds } from './issue-owners.mjs'
 
-// Role strings are persisted in both databases. Keep the four original slots stable.
+// Existing member and invitation records use the original names as stable IDs.
 export const roles = ['项目管理员', '开发工程师', '测试工程师', '产品经理', '观察员']
 export const assignableRoles = roles.slice(1)
 const [admin, developer, tester, product] = roles
@@ -18,6 +18,9 @@ export function accessLevel(role) {
     default: return '只读'
   }
 }
+/** @param {string} id @param {RoleDefinition[]} [catalog] */
+export const assignable = (id, catalog = defaultRoles) =>
+  id !== admin && catalog.some((r) => r.id === id)
 
 /** @param {Member} member */
 export const isAdmin = (member) => member.role === admin
@@ -32,14 +35,25 @@ export const hasWorkspaceAccess = (member) => isAdmin(member) || member.workspac
 export const hasAccess = (member, project) =>
   hasWorkspaceAccess(member) || member.projects?.includes(project) === true
 
+/** @param {Pick<Member, 'role' | 'rolePermissions'>} member @param {'issues' | 'tests'} area */
+export function canWriteArea(member, area) {
+  const permissions = memberPermissions(member)
+  return (area === 'issues' ? issueActionKeys : testPermissions).some((key) => permissions[key] === 'all' || permissions[key] === 'reported')
+}
+
 /** @param {Member} member */
-export const canCollaborate = (member) => accessLevel(member.role) !== '只读'
+export const canCollaborate = (member) => canWriteArea(member, 'issues') || canWriteArea(member, 'tests') ||
+  memberPermissions(member).chat === 'all'
+
+/** @param {Member} member @param {number} project */
+export const canChat = (member, project) => hasAccess(member, project) && memberPermissions(member).chat === 'all' &&
+  (isAdmin(member) || member.readOnly?.[project] !== 'all')
 
 /** Project overrides can only reduce a role's permissions.
  * @param {Member} member @param {number} project @param {'issues' | 'tests'} area
  */
 export function canWrite(member, project, area) {
-  if ((area !== 'issues' && area !== 'tests') || !hasAccess(member, project) || !canCollaborate(member)) return false
+  if ((area !== 'issues' && area !== 'tests') || !hasAccess(member, project) || !canWriteArea(member, area)) return false
   const limit = member.readOnly?.[project]
   return isAdmin(member) || limit === undefined ||
     (area === 'issues' ? limit === 'tests' : limit === 'issues')
@@ -49,7 +63,12 @@ export function canWrite(member, project, area) {
 export const canWriteIssues = (member, project) => canWrite(member, project, 'issues')
 
 /** @param {Member} member @param {number} project */
-export const canWriteTests = (member, project) => canWrite(member, project, 'tests')
+export const canWriteTests = (member, project) =>
+  memberPermissions(member).testPlan === 'all' && canWrite(member, project, 'tests')
+
+/** @param {Member} member @param {number} project */
+export const canWriteBaselines = (member, project) =>
+  memberPermissions(member).baseline === 'all' && canWrite(member, project, 'tests')
 
 /** @param {Member['readOnly']} a @param {Member['readOnly']} b */
 export function sameLimits(a, b) {
@@ -68,11 +87,11 @@ export function libraryAccess(member, project) {
   const grant = project.libraryPolicy?.grants[member.id]
   if (grant === undefined) {
     if (!hasAccess(member, project.id)) return 'none'
-    return canWriteTests(member, project.id) ? 'maintain' : 'read'
+    return memberPermissions(member).testLibrary === 'all' && canWrite(member, project.id, 'tests') ? 'maintain' : 'read'
   }
   if (grant === 'read') return 'read'
   if (grant !== 'maintain') return 'none'
-  return canCollaborate(member) ? 'maintain' : 'read'
+  return memberPermissions(member).testLibrary === 'all' ? 'maintain' : 'read'
 }
 
 // Stable keys are stored as sparse restrictions. An omitted action inherits the role.
@@ -99,6 +118,60 @@ export const issueActions = {
   duplicate: ['归并重复缺陷', '归并与撤销均须有双方的归并权限'],
 }
 export const issueActionKeys = /** @type {IssueAction[]} */ (Object.keys(issueActions))
+
+const testPermissions = /** @type {const} */ (['testPlan', 'baseline', 'testLibrary'])
+/** @type {RolePermission[]} */
+export const permissionKeys = [...issueActionKeys, ...testPermissions, 'chat']
+/** @param {string} key */
+export const scopedPermission = (key) => key === 'assign' || key === 'accept' || key === 'duplicate'
+
+/** @type {RolePermissions} */
+const allPermissions = Object.fromEntries(permissionKeys.map((key) => [key, 'all']))
+/** @type {RolePermissions} */
+const ownIssues = { ...allPermissions, assign: 'reported', accept: 'reported', duplicate: 'reported' }
+/** @type {RoleDefinition[]} */
+export const defaultRoles = roles.map((id) => ({
+  id, name: id, description: '', parentId: null,
+  permissions: id === admin || id === tester ? { ...allPermissions } :
+    id === developer || id === product ? { ...ownIssues } : {},
+}))
+
+/** @param {RoleDefinition[]} catalog @param {string | null} id @returns {RoleDefinition[]} */
+export function roleChain(catalog, id) {
+  /** @type {RoleDefinition[]} */
+  const chain = []
+  while (id !== null) {
+    const role = catalog.find((r) => r.id === id)
+    if (!role || chain.includes(role) || (role.id === admin && chain.length)) return []
+    chain.push(role)
+    id = role.parentId
+  }
+  return chain
+}
+
+// An omitted key follows the parent; an explicit denial survives later parent edits.
+/** @param {RoleDefinition[]} catalog @param {string | null} id @returns {RolePermissions} */
+export function effectivePermissions(catalog, id) {
+  if (id === admin) return allPermissions
+  const result = /** @type {RolePermissions} */ ({})
+  for (const role of roleChain(catalog, id).reverse()) {
+    for (const key of permissionKeys) {
+      const value = role.permissions[key]
+      if (value === 'none') delete result[key]
+      else if (value === 'all' || (value === 'reported' && scopedPermission(key))) result[key] = value
+    }
+  }
+  return result
+}
+
+/** @param {Pick<Member, 'role' | 'rolePermissions'>} member @returns {RolePermissions} */
+export function memberPermissions(member) {
+  if (member.role === admin) return allPermissions
+  return member.rolePermissions ?? defaultRoles.find((r) => r.id === member.role)?.permissions ?? {}
+}
+
+/** @param {RolePermissions | undefined} a @param {RolePermissions | undefined} b */
+export const samePermissions = (a, b) => permissionKeys.every((key) => a?.[key] === b?.[key])
 
 /** @param {string} field @returns {IssueAction} */
 export function issueFieldAction(field) {
@@ -128,13 +201,15 @@ export function sameIssueRules(a, b) {
 /** @param {Member} member @param {IssueAction} action @param {number} [project]
  * @returns {IssueLimit | 'all' | 'both'} */
 export function issueScope(member, action, project) {
-  if (!Object.hasOwn(issueActions, action) || !canCollaborate(member)) return 'none'
+  if (!Object.hasOwn(issueActions, action)) return 'none'
   if (isAdmin(member)) return 'all'
+  const ceiling = memberPermissions(member)[action]
+  if (ceiling !== 'all' && ceiling !== 'reported') return 'none'
   if (project !== undefined && !canWriteIssues(member, project)) return 'none'
   const limit = project === undefined ? undefined : member.issueRules?.[project]?.[action]
   if (limit !== undefined && !issueLimitOptions(action).includes(limit)) return 'none'
   if (limit === 'none') return 'none'
-  if (member.role !== tester && (action === 'assign' || action === 'accept' || action === 'duplicate')) {
+  if (ceiling === 'reported') {
     // A role downgrade must retain an existing assignee restriction as well.
     return limit === 'assigned' ? 'both' : 'reported'
   }
@@ -200,12 +275,13 @@ export function canChange(member, kind, project) {
     case 'comment':
       return issueScope(member, kind, project) !== 'none'
     case 'edit': // Patch permissions depend on the actual fields and issue.
-      return project === undefined ? canCollaborate(member) : canWriteIssues(member, project)
+      return project === undefined ? canWriteArea(member, 'issues') : canWriteIssues(member, project)
     case 'testPlan':
+      return project === undefined ? memberPermissions(member).testPlan === 'all' : canWriteTests(member, project)
     case 'baseline':
-      return project === undefined ? canCollaborate(member) : canWriteTests(member, project)
+      return project === undefined ? memberPermissions(member).baseline === 'all' : canWriteBaselines(member, project)
     case 'testLibrary': // Explicit library grants are independent of project membership.
-      return canCollaborate(member)
+      return memberPermissions(member).testLibrary === 'all'
     case 'tag':
     case 'fault':
     case 'version':

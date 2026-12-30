@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { BookOpen, ShieldCheck } from 'lucide-react'
-import { canCollaborate, hasAccess, isAdmin, libraryAccess } from '../../../../shared/permissions.mjs'
+import { canChange, hasAccess, isAdmin, libraryAccess } from '../../../../shared/permissions.mjs'
 import type { LibraryAccess } from '../../../../shared/workspace-types'
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
 import { useApp, type Project } from '../../core/workspace'
@@ -27,7 +27,7 @@ export function LibraryAccessDialog({ close, project, memberId }: {
   usePageGuard(status)
   const stale = draft && revision !== draft.rev
   const dismiss = () => { if (canDiscard(status)) close() }
-  const blocked = !member || !draft || stale || busy || (draft.access === 'maintain' && !canCollaborate(member))
+  const blocked = !member || !draft || stale || busy || (draft.access === 'maintain' && !canChange(member, 'testLibrary'))
   return <Modal title="库权限" close={dismiss} footer={<>
     <button className="btn" disabled={busy} onClick={dismiss}>取消</button>
     <button className="btn primary" disabled={blocked} onClick={() => {
@@ -42,7 +42,7 @@ export function LibraryAccessDialog({ close, project, memberId }: {
     <div className="library-grants">
       <strong>库 #{project.id} · {project.name}</strong>
       {member ? <>
-        {memberId !== undefined ? <div>授权成员：{member.name} · {member.role}</div> :
+        {memberId !== undefined ? <div>授权成员：{member.name} · {member.roleName ?? member.role}</div> :
         <label className="field">授权成员
           <MemberPicker name="授权成员" options={candidates} value={id} disabled={busy} showRole onChange={(next) => {
             if (!canDiscard(status)) return
@@ -57,7 +57,7 @@ export function LibraryAccessDialog({ close, project, memberId }: {
             setDraft(access === current ? undefined : { access, rev: revision })
           }}>
             {Object.entries(libraryLevels).map(([key, label]) =>
-              <option value={key} disabled={key === 'maintain' && !canCollaborate(member)} key={key}>{label}</option>)}
+              <option value={key} disabled={key === 'maintain' && !canChange(member, 'testLibrary')} key={key}>{label}</option>)}
           </select>
         </label>
         <small>独立授权不改变项目权限。规划和升级需要本库维护权及项目协作权；已规划的版本仍归项目。</small>

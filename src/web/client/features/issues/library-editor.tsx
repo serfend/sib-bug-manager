@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { caseTypes } from '../../../../shared/defect-fields.mjs'
-import { canCollaborate } from '../../../../shared/permissions.mjs'
+import { canChange } from '../../../../shared/permissions.mjs'
 import { priorities } from '../../../../shared/workspace.mjs'
 import type { CaseStep, LibraryFields, LibraryVersion } from '../../../../shared/workspace-types'
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
@@ -92,9 +92,9 @@ export function LibraryEditor({ item, module, modules, close, saved }: {
     setConflict(0)
   }
 
-  const collaborators = members.filter(canCollaborate)
+  const collaborators = members.filter((m) => canChange(m, 'testLibrary'))
   const missing = !collaborators.some((m) => m.id === draft.maintainer)
-  const readonly = !canCollaborate(user)
+  const readonly = !canChange(user, 'testLibrary')
   const disabled = saving || readonly
   const badModule = !!draft.module && draft.module.split('/').some((part) => !part.trim())
   const invalid = disabled || stale || missing || badModule || !status.modified ||

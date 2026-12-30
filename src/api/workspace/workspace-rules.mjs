@@ -1,6 +1,6 @@
 // @ts-check
 /** @import { Member } from '../../shared/workspace-types.js' */
-import { canChange, canIssue, canWrite, isAdmin } from '../../shared/permissions.mjs'
+import { canChange, canIssue, canWriteIssues, canWriteTests, isAdmin } from '../../shared/permissions.mjs'
 export { hasAccess } from '../../shared/permissions.mjs'
 
 /** @param {unknown} ok @param {string} [clientCode] @returns {asserts ok} */
@@ -20,7 +20,7 @@ export function checkChange(member, kind) {
 
 /** @param {Member} member @param {number} project @param {'issues' | 'tests'} [area] */
 export function checkAttachmentWrite(member, project, area = 'issues') {
-  check(canWrite(member, project, area), '当前角色仅可查看和下载附件', 403)
+  check(area === 'tests' ? canWriteTests(member, project) : canWriteIssues(member, project), '当前角色仅可查看和下载附件', 403)
 }
 
 /** @param {Member} member @param {Parameters<typeof canIssue>[2]} issue */

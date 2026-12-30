@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { moveMessages } from '../../shared/workspace.mjs'
 import { api, createIssue, login, password } from './account'
 
 const action = (page: Page, name: string) =>
@@ -99,7 +100,7 @@ test('verification return stays distinct, with acceptance restricted and observe
     await action(dev, '提交验证').click()
     await expect(dev.locator('.flow .status')).toHaveText('待验证')
     await expect(action(dev, '退回待处理')).toHaveCount(0)
-    await expect(action(dev, '确认验收')).toHaveAttribute('title', /测试工程师/)
+    await expect(action(dev, '确认验收')).toHaveAttribute('title', moveMessages.permission)
     await expect(action(dev, '确认验收')).toBeDisabled()
     await expect(action(page, '确认验收')).toHaveAttribute('title', /提交验证方案/)
     await expect(action(page, '确认验收')).toBeDisabled()

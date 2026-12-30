@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { canWriteTests } from '../../../../shared/permissions.mjs'
+import { canWriteBaselines, canWriteTests } from '../../../../shared/permissions.mjs'
 import type { CaseDecision, LibraryVersion, TestBaseline, TestPlan } from '../../../../shared/workspace-types'
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
 import { stamp } from '../../core/time'
@@ -26,11 +26,11 @@ export function FreezeBaseline({ original, plan, close, saved }: Actions & { ori
   const [description, describe] = useState('')
   const [reviewer, assign] = useState(user.id)
   const { saving, save, dismiss } = useBaselineDialog(close, !!name || !!description || reviewer !== user.id)
-  const collaborators = members.filter((m) => canWriteTests(m, project.id))
+  const collaborators = members.filter((m) => canWriteBaselines(m, project.id))
   const unavailable = !collaborators.some((m) => m.id === reviewer)
   const switched = plan?.id !== base.id
   const stale = switched || plan?.rev !== base.rev
-  const readonly = !canWriteTests(user, project.id)
+  const readonly = !canWriteBaselines(user, project.id)
   const error = readonly ? '当前角色只读' : switched ? '当前计划已切换' : freezeError(plan) ||
     (unavailable ? '评审人需要当前项目的协作权限' : '') ||
     (project.baselines?.some((b) => b.name === name.trim()) ? '基线名称已存在' : '')
@@ -86,7 +86,7 @@ export function ReviewCase({ baseline, item, close }: {
   const { saving, save, dismiss } = useBaselineDialog(close, !!result || !!comment)
   const latest = project.baselines?.find((b) => b.id === baseline.id)
   const decision = latest?.decisions.find((d) => d.sourceId === item.id)
-  const canReview = latest && canWriteTests(user, project.id) && user.id === latest.reviewer &&
+  const canReview = latest && canWriteBaselines(user, project.id) && user.id === latest.reviewer &&
     latest.completed == null && !decision
   const stale = latest?.rev !== rev
   const missing = result === '驳回' && !comment.trim()
@@ -154,8 +154,8 @@ export function BaselineAction({ baseline, action, close, saved }: Actions & {
   const { saving, save, dismiss } = useBaselineDialog(close, planning && name !== initial)
   const latest = project.baselines?.find((b) => b.id === baseline.id)
   const stale = latest?.rev !== baseline.rev
-  const allowed = canWriteTests(user, project.id) &&
-    (planning ? approved : ready && !completed && user.id === baseline.reviewer)
+  const allowed = canWriteBaselines(user, project.id) &&
+    (planning ? approved && canWriteTests(user, project.id) : ready && !completed && user.id === baseline.reviewer)
   const duplicate = planning && project.testPlans?.some((p) => p.name === name.trim())
   const disabled = saving || stale || !allowed || duplicate || (planning && !name.trim())
   function submit() {

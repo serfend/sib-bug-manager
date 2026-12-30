@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useBrowse } from '../../core/journey'
 import { SearchForm } from '../../ui/search-form'
 import { Archive, ArchiveRestore, ClipboardCheck, FilePlus2, MessageSquareText, Snowflake } from 'lucide-react'
-import { canWriteTests } from '../../../../shared/permissions.mjs'
+import { canWriteBaselines, canWriteTests } from '../../../../shared/permissions.mjs'
 import type { LibraryVersion, TestBaseline, TestPlan } from '../../../../shared/workspace-types'
 import { stamp } from '../../core/time'
 import { useApp } from '../../core/workspace'
@@ -24,7 +24,7 @@ export function TestBaselines(props: Props) {
 
 function ProjectBaselines({ plan, selectPlan, initialBaseline }: Props) {
   const { project, user, directory } = useApp()
-  const editable = canWriteTests(user, project.id)
+  const editable = canWriteBaselines(user, project.id)
   const all = project.baselines ?? []
   const [dialog, show] = useState<Dialog>()
   const [selected, select] = useBrowse('baseline:id', initialBaseline)
@@ -99,7 +99,7 @@ function BaselineDetail({ baseline, show, selectPlan }: {
   const [filter, setFilter] = useBrowse('baseline:filter:' + baseline.id, '')
   const q = search.trim().toLowerCase()
   const { completed, total, reviewed, passed, rejected, ready, approved, status } = reviewProgress(baseline)
-  const editable = canWriteTests(user, project.id)
+  const editable = canWriteBaselines(user, project.id)
   const reviewer = editable && !completed && baseline.reviewer === user.id
   const decisions = new Map(baseline.decisions.map((d) => [d.sourceId, d]))
   const items = baseline.items.filter((item) =>
@@ -112,7 +112,7 @@ function BaselineDetail({ baseline, show, selectPlan }: {
       <b data-status={status}>{status}</b>
       {reviewer && <button className="btn primary" disabled={!ready}
         onClick={() => show({ kind: 'complete', baseline })}><ClipboardCheck size={16} />完成评审</button>}
-      {approved && editable && <button className="btn primary"
+      {approved && editable && canWriteTests(user, project.id) && <button className="btn primary"
         onClick={() => show({ kind: 'plan', baseline })}><FilePlus2 size={16} />生成新计划</button>}
     </div>
     <div className="baseline-meta">

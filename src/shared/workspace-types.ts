@@ -1,11 +1,22 @@
 export type IssueAction = keyof typeof import('./permissions.mjs').issueActions
 export type IssueLimit = 'reported' | 'assigned' | 'related' | 'none'
 export type IssueRules = Partial<Record<IssueAction, IssueLimit>>
+export type RolePermission = IssueAction | 'testPlan' | 'baseline' | 'testLibrary' | 'chat'
+export type RolePermissions = Partial<Record<RolePermission, 'all' | 'reported' | 'none'>>
+export interface RoleDefinition {
+  id: string
+  name: string
+  parentId: string | null
+  permissions: RolePermissions
+  description: string
+}
 export interface Member {
   id: number
   name: string
   avatar?: string
   role: string
+  roleName?: string
+  rolePermissions?: RolePermissions
   projects?: number[]
   readOnly?: Record<number, 'issues' | 'tests' | 'all'>
   issueRules?: Record<number, IssueRules>

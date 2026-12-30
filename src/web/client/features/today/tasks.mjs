@@ -2,7 +2,7 @@
 /** @import { Issue, Member, Project } from '../../../../shared/workspace-types.js' */
 /** @import { JumpTarget } from '../../core/navigation.js' */
 import { validDate } from '../../../../shared/defect-fields.mjs'
-import { canCollaborate, canWriteIssues, canWriteTests, hasAccess } from '../../../../shared/permissions.mjs'
+import { canCollaborate, canWriteBaselines, canWriteIssues, canWriteTests, hasAccess } from '../../../../shared/permissions.mjs'
 import { acceptanceState, moveBlocker, issueKey, statesFor } from '../../../../shared/workspace.mjs'
 import { ownerIds } from '../../../../shared/issue-owners.mjs'
 
@@ -60,8 +60,7 @@ export function personalWork(user, projects, rows, today = localDay()) {
     })
   }
   for (const project of visible) {
-    if (!canWriteTests(user, project.id)) continue
-    for (const plan of project.testPlans ?? []) {
+    for (const plan of canWriteTests(user, project.id) ? project.testPlans ?? [] : []) {
       if (plan.details?.state === '已完成') continue
       const due = deadline(plan.details?.dueDate)
       for (const item of plan.cases) {
@@ -73,6 +72,7 @@ export function personalWork(user, projects, rows, today = localDay()) {
         })
       }
     }
+    if (!canWriteBaselines(user, project.id)) continue
     for (const b of project.baselines ?? []) {
       if (b.reviewer !== user.id || b.completed != null) continue
       const key = ['baseline', project.id, b.id].join(':')

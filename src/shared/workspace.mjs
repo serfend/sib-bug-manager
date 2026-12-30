@@ -63,7 +63,7 @@ export const issueKey = (id) => 'SIB-' + id
 export const acceptanceState = 3
 export const moveMessages = {
   workflow: '无法移至此状态，请检查处理流程',
-  permission: '仅测试工程师、有协作权限的创建人或项目管理员可以验收，且需具备该缺陷的验收权限',
+  permission: '当前角色或项目权限不允许验收该缺陷',
   assignment: '当前无权限修改负责人',
   transition: '当前无权执行此状态变更',
   plan: '请先提交验证方案，再确认验收',

@@ -1,7 +1,7 @@
 // @ts-check
 /** @import { LibraryResults, LibrarySearch, LibraryVersion, Member, Project } from '../../shared/workspace-types.js' */
 /** @import { Mutation } from './repository.js' */
-import { canCollaborate, canWriteTests, hasAccess, isAdmin, libraryAccess } from '../../shared/permissions.mjs'
+import { canChange, canWriteTests, hasAccess, isAdmin, libraryAccess } from '../../shared/permissions.mjs'
 import { check } from './workspace-rules.mjs'
 
 /** @typedef {Extract<Mutation, { kind: 'testLibrary' }>} LibraryMutation */
@@ -46,7 +46,7 @@ export function setLibraryAccess(project, members, input) {
   check(member && !isAdmin(member), '成员不存在或为管理员')
   const { access } = input
   check(['inherit', 'none', 'read', 'maintain'].includes(access), '库权限无效')
-  check(access !== 'maintain' || canCollaborate(member), '观察员不可维护用例库')
+  check(access !== 'maintain' || canChange(member, 'testLibrary'), '该角色不可维护用例库')
   const policy = project.libraryPolicy ?? { grants: {}, rev: 0 }
   check(input.rev === policy.rev, '库权限已更新，请核对后重试', 409)
   check((policy.grants[member.id] ?? 'inherit') !== access, '库权限未修改')

@@ -2,7 +2,7 @@
 /** @import { LibraryVersion, Member, Project, TestBaseline } from '../../shared/workspace-types.js' */
 /** @import { Mutation, WorkspaceWriter } from './repository.js' */
 /** @typedef {Extract<Mutation, { kind: 'baseline' }>} BaselineChange */
-import { canWriteTests } from '../../shared/permissions.mjs'
+import { canWriteBaselines, canWriteTests } from '../../shared/permissions.mjs'
 import { check, valid } from './workspace-rules.mjs'
 
 const target = ['kind', 'action', 'actor', 'project', 'rev']
@@ -41,7 +41,7 @@ function freeze(project, input, members, owner, time) {
   check(valid(name, 128) && !baselines.some((b) => b.name === name), '基线名称无效或已存在')
   check(typeof input.description === 'string' && input.description.length <= 1000, '基线说明最多 1000 字')
   const reviewer = members.find((m) => m.id === input.reviewer)
-  check(reviewer && canWriteTests(reviewer, project.id), '评审人需要该项目的协作权限')
+  check(reviewer && canWriteBaselines(reviewer, project.id), '评审人需要该项目的基线评审权限')
   /** @type {TestBaseline} */
   const baseline = {
     id: baselines.reduce((max, b) => Math.max(max, b.id), 0) + 1, rev: 1, name,
@@ -112,7 +112,8 @@ function review(baseline, input, time) {
 export function updateBaseline(repository, input, actor, time) {
   const projects = repository.getProjects()
   const project = projects.find((p) => p.id === input.project)
-  check(project && canWriteTests(actor, project.id), '项目不存在或无权修改基线', 403)
+  check(project && canWriteBaselines(actor, project.id), '项目不存在或无权修改基线', 403)
+  check(input.action !== 'plan' || canWriteTests(actor, project.id), '无权修改测试计划', 403)
   check(typeof input.action === 'string' && Object.hasOwn(keys, input.action) &&
     Object.keys(input).every((key) => keys[input.action].includes(key)), '基线操作或字段无效')
   let id
