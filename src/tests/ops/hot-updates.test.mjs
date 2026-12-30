@@ -65,6 +65,8 @@ test('signed releases reject bad assets, downgrades, incompatible hosts, stale c
 })
 
 test('local desktop installs only the reviewed release after shutdown, backup and a final digest check', async t => {
+  // Keep backup logs out of the Node 22 test runner's binary stdout stream.
+  t.mock.method(console, 'log', message => t.diagnostic(message))
   const { root, dist, storage, pack } = fixture(t)
   const filename = join(root, 'workspace')
   const exe = join(dist, 'SibTrack.exe')

@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import { execSync, spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import { cpSync, existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
 import { tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import test from 'node:test'
 import { pathToFileURL } from 'node:url'
@@ -18,17 +18,17 @@ env.PATH = process.env.PATH
 
 // Exercise the release script without writing into the workspace's release/ or .data/.
 function build(dir) {
-  for (const item of ['package.json', 'src/api', 'src/shared', 'node_modules/@types/node',
-    'node_modules/undici-types', 'node_modules/nodemailer']) {
+  for (const item of ['package.json', 'src/api', 'src/shared']) {
     cpSync(join(root, item), join(dir, item), { recursive: true })
   }
-  const modules = join(root, 'node_modules')
-  execSync('npm run build:backend', {
-    cwd: dir,
-    env: { ...env, NODE_PATH: modules, PATH: join(modules, '.bin') + delimiter + env.PATH },
-    stdio: 'pipe',
-    timeout: 30000,
-  })
+  // TypeScript needs the installed dependencies, but the deployed bundle must run without them.
+  const modules = join(dir, 'node_modules')
+  symlinkSync(join(root, 'node_modules'), modules, 'junction')
+  try {
+    execSync('npm run build:backend', { cwd: dir, env, stdio: 'pipe', timeout: 30000 })
+  } finally {
+    unlinkSync(modules)
+  }
   return join(dir, 'release', 'backend', 'server.cjs')
 }
 
