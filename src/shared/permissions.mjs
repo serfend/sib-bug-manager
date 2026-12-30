@@ -88,24 +88,28 @@ export const canDeleteAttachment = (member, file) =>
   canCollaborate(member) && (isAdmin(member) || file.user === member.id)
 
 /**
- * Role gate for /changes. Check project access on each actual target separately,
- * never on the caller-supplied project alone. New mutations require explicit opt-in.
+ * Without a project this checks the role ceiling only. The server still checks
+ * each actual target, never the caller-supplied project alone.
  * @param {Member} member
  * @param {unknown} kind
+ * @param {number} [project]
  */
-export function canChange(member, kind) {
+export function canChange(member, kind, project) {
   switch (kind) {
     case 'seen':
-    case 'watch':
       return true
+    case 'watch':
+      return project === undefined || hasAccess(member, project)
     case 'create':
     case 'edit':
     case 'duplicate':
     case 'archivePlan':
-    case 'testPlan':
-    case 'testLibrary':
-    case 'baseline':
     case 'comment':
+      return project === undefined ? canCollaborate(member) : canWriteIssues(member, project)
+    case 'testPlan':
+    case 'baseline':
+      return project === undefined ? canCollaborate(member) : canWriteTests(member, project)
+    case 'testLibrary': // Explicit library grants are independent of project membership.
       return canCollaborate(member)
     case 'tag':
     case 'project':

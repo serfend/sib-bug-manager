@@ -37,7 +37,7 @@ import { TagManagement, tagManagement } from '../features/issues/tag-management'
 import { ProductModelManagement, modelManagement } from '../features/issues/product-model-management'
 import type { TestLink } from '../../../shared/workspace-types'
 import { projectTree } from '../../../shared/project-tree.mjs'
-import { canChange, canManageProductModels, canWriteIssues, canWriteTests, hasAccess, isAdmin } from '../../../shared/permissions.mjs'
+import { canChange, canManageProductModels, canWriteTests, hasAccess, isAdmin } from '../../../shared/permissions.mjs'
 import { apiFetch, storageKey } from '../core/api'
 import { myWork, profileHash, profilePage, userManagement, pages, pageTitle, personal, libraryPage, baselinePage, type JumpTarget, type PlanArrival } from '../core/navigation'
 import { BrowseMemory, destination, useJourney } from '../core/journey'
@@ -322,10 +322,12 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     visitPlan({ project: next.id, plan: plan.id, caseId, baseline: baseline?.id }, baseline ? baselinePage : pages[5])
   }
   const changeFor = (project: typeof data.projects[number]): React.ContextType<typeof Context>['change'] => async (input, success, onConflict) => {
-    if (!canChange(user, input.kind) ||
-        (['create', 'edit', 'archivePlan', 'duplicate', 'comment'].includes(input.kind) && !canWriteIssues(user, project.id)) ||
-        ((input.kind === 'testPlan' || input.kind === 'baseline' ||
-          (input.kind === 'testLibrary' && input.action === 'plan')) && !canWriteTests(user, project.id)) ||
+    const library = input.kind === 'testLibrary'
+    const target = library && (input.action === 'save' || input.action === 'access') ? input.project ?? project.id : project.id
+    if (!canChange(user, input.kind, target) ||
+        (library && (input.action === 'access' ? !isAdmin(user) :
+          libraryScopes([project], user).get(target)?.access !== 'maintain' ||
+          (input.action === 'plan' && !canWriteTests(user, target)))) ||
         ((input.kind === 'addProductModel' || input.kind === 'manageProductModel') && !canManageProductModels(user))) {
       toast('当前角色无权执行此操作', 'error')
       return
@@ -334,9 +336,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       const result = await apiFetch('changes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...input, actor: user.id,
-          project: input.kind === 'testLibrary' && (input.action === 'save' || input.action === 'access')
-            ? input.project ?? project.id : project.id }),
+        body: JSON.stringify({ ...input, actor: user.id, project: target }),
       })
       const response = await result.json()
       if (!result.ok) {
