@@ -13,6 +13,7 @@ const actions = {
   'admin/mail': ['系统邮箱', '保存邮箱配置'],
   'admin/mail/test': ['系统邮箱', '发送测试邮件'],
   'admin/updates/inspect': ['系统更新', '检查更新包'],
+  'admin/updates/install': ['系统更新', '提交完整升级'],
   'mail/code': ['个人设置', '发送邮箱验证码'],
   mail: ['个人设置', '保存邮件提醒'],
 }

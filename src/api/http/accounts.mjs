@@ -233,6 +233,16 @@ export function installAccounts(router, store, broadcast, updates) {
     check(actor && actor.id === req.sibActor.id && isAdmin(actor), '登录已失效，请重新登录', 401)
     res.json(updates.inspect(req.body, req.sibSession))
   })
+  router.post('/api/admin/updates/install', async (req, res) => {
+    check(req.is('application/octet-stream') && !req.headers['content-encoding'], '请选择完整升级包。')
+    const ready = await updates.install(req, req.headers['x-sib-update'], req.sibSession, async () => {
+      const actor = await current(req)
+      check(actor && isAdmin(actor) && actor.id === req.sibActor.id && actor.id === await accounts.founder(),
+        '登录已失效，请重新登录', 401)
+    })
+    res.status(202).json({ id: ready.id, target: ready.target })
+    ready.start()
+  })
   router.use('/api/admin', (req, _res, next) => {
     if (req.method !== 'GET') check(req.is('application/json') && req.body, '请求格式不正确')
     next()

@@ -21,10 +21,12 @@ export function openUpdates(dist, storage, deployment = 'server') {
     return // Development builds and legacy releases have no pinned publisher.
   }
   const file = join(storage, 'active.sibhot')
-  let active, previous, pending, warning, prepareRoutes
+  let active, previous, pending, warning, prepareRoutes, installer, installing = false
+  const candidates = new Map()
   const version = () => active?.version ?? base.version
   const api = () => active?.api ?? base.api
   const status = () => ({ enabled: true, version: version(), base: base.version, warning,
+    installation: installer?.result, manualReason: installer?.manualReason,
     deployment, apiEnabled: !!base.api && !!prepareRoutes, apiActive: api() !== base.api })
   try {
     const info = statSync(file, { throwIfNoEntry: false })
@@ -51,6 +53,7 @@ export function openUpdates(dist, storage, deployment = 'server') {
   }
 
   function inspect(bytes, session) {
+    check(!installing, '正在完整更新，请稍后再试。', 409)
     let next
     try {
       next = readWebPackage(bytes, base.publicKey)
@@ -63,11 +66,47 @@ export function openUpdates(dist, storage, deployment = 'server') {
       reasons.push('此服务不支持业务接口热更新，请使用完整发布包。')
     const token = reasons.length ? undefined : randomUUID()
     pending = token && { token, session, next, bytes, expires: Date.now() + 600000 }
-    return { ...status(), target: next.version, reasons, token, apiChanged: next.api !== api(),
+    const archive = next.installers?.[deployment]
+    let fullToken
+    const supported = deployment === 'desktop' || (deployment === 'server' && archive?.managed === 1)
+    if (installer?.stage && supported && archive &&
+        archive.size > 0 && archive.size <= 512 * 1024 * 1024 &&
+        next.version.localeCompare(version(), 'en', { numeric: true }) > 0) {
+      // A folder scan can inspect other releases after selecting the best full package.
+      fullToken = randomUUID()
+      if (candidates.size >= 64) candidates.delete(candidates.keys().next().value)
+      candidates.set(fullToken, { session, current: version(), target: next.version, archive,
+        server: next.server, api: next.api, desktop: next.desktop, publicKey: base.publicKey,
+        expires: Date.now() + 600000 })
+    }
+    return { ...status(), target: next.version, reasons, token, fullToken, apiChanged: next.api !== api(),
+      serverChanged: next.server !== base.server, desktopChanged: next.desktop !== base.desktop,
       installers: next.installers }
   }
 
+  async function install(stream, token, session, recheck) {
+    check(!installing, '正在完整更新，请稍后再试。', 409)
+    const candidate = candidates.get(token)
+    const valid = () => check(candidate && candidate.session === session && candidate.current === version() &&
+      candidate.expires > Date.now(), '检查结果已失效，请重新选择更新包。', 409)
+    valid()
+    installing = true
+    try {
+      const ready = await installer.stage(stream, candidate, async () => {
+        await recheck()
+        valid()
+      }, () => { installing = false })
+      candidates.clear()
+      pending = undefined
+      return ready
+    } catch (error) {
+      installing = false
+      throw error
+    }
+  }
+
   function change({ token, current, restore }, session) {
+    check(!installing, '正在完整更新，请稍后再试。', 409)
     check(current === version(), '网页版本已变化，请重新检查。', 409)
     if (restore === true) check(active, '当前已是内置版本。', 409)
     else check(pending && pending.token === token && pending.session === session && pending.expires > Date.now(),
@@ -96,6 +135,7 @@ export function openUpdates(dist, storage, deployment = 'server') {
     }
     previous = active?.files
     active = next
+    candidates.clear()
     pending = warning = undefined
     return status()
   }
@@ -119,5 +159,6 @@ export function openUpdates(dist, storage, deployment = 'server') {
     if (!body) return next()
     res.set('Cache-Control', 'no-cache').type(extname(req.path)).send(body)
   }
-  return { status, inspect, change, serve, bindRoutes, routes: () => active?.router }
+  return { status, inspect, change, serve, bindRoutes, routes: () => active?.router,
+    bindInstaller: value => { installer = value }, install }
 }
