@@ -6,7 +6,7 @@ import { productModelText } from '../../../../shared/product-model.mjs'
 import { canCollaborate } from '../../../../shared/permissions.mjs'
 import { relative, stamp } from '../../core/time'
 import { targets, useApp, type Issue, type Review } from '../../core/workspace'
-import { IconButton, MenuItem, Modal, Popup } from '../../ui/controls'
+import { IconButton, MenuItem, Modal, Popup, SelectionGroup } from '../../ui/controls'
 import { display, fields, Picker, Priority, Status } from '../../ui/issue-fields'
 import { Avatar } from '../../ui/people'
 import { appendMention } from '../notifications/notifications.mjs'
@@ -119,6 +119,7 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
   return (
     <Modal
       drawer
+      step={review?.step}
       title={
         <>
           <span className="review-key">{issueKey(i.id)}</span>
@@ -280,13 +281,13 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
       <SampleChangeDetails value={i.sampleChange} />
       <PlanArchive issue={i} draft={plan} setDraft={setPlan} background={status} canEdit={editable} />
       <Attachments issue={i} queue={queue} />
-      <div className="tabs">
+      <SelectionGroup className="tabs" aria-label="缺陷动态">
         {['全部动态', '评论', '变更记录'].map((t) => (
-          <button key={t} className={tab === t ? 'active' : ''} onClick={() => switchTo(t)}>
+          <button key={t} aria-pressed={tab === t} className={tab === t ? 'active' : ''} onClick={() => switchTo(t)}>
             {t}
           </button>
         ))}
-      </div>
+      </SelectionGroup>
       {!history.length && <div className="empty">暂无{tab}</div>}
       {history.map((h, j) => {
         const member = directory.find((m) => m.id === h.user)

@@ -136,6 +136,17 @@
   --pad: 28px;
   animation: drawer-open var(--slide) var(--ease-move);
 }
+.to-right[data-step],
+.to-right[data-step] > .drawer {
+  animation: none;
+}
+.to-right[data-step] .drawer > .dialog-body {
+  animation: review-step 165ms var(--ease-out);
+}
+.to-right[data-step='-1'] { --step-offset: -9px; }
+@keyframes review-step {
+  from { opacity: .4; translate: var(--step-offset, 9px) 0; }
+}
 .backdrop header,
 .backdrop footer {
   padding: 15px var(--pad);

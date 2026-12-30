@@ -343,6 +343,7 @@ export function Modal({
   children,
   footer,
   drawer = false,
+  step,
   small = false,
 }: {
   title: ReactNode
@@ -350,6 +351,7 @@ export function Modal({
   children: ReactNode
   footer?: ReactNode
   drawer?: boolean
+  step?: -1 | 1
   small?: boolean
 }) {
   const dialog = useRef<HTMLElement>(null)
@@ -358,6 +360,7 @@ export function Modal({
   return (
     <div
       className={'backdrop' + (drawer ? ' to-right' : '')}
+      data-step={step}
       onMouseDown={(e) => {
         if (e.target !== e.currentTarget) return
         e.preventDefault()
