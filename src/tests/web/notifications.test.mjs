@@ -75,6 +75,18 @@ test('direct mode delivers new assignments and mentions, not every subsequent up
   assert.equal(next('direct').issue, assigned)
 })
 
+test('a secondary owner receives direct assignments once and subsequent related activity', (t) => {
+  const { me, other, db, next, comment } = setUp(t)
+  next()
+  const id = db.mutate({ kind: 'create', actor: other.id, project: 2,
+    fields: { title: '联合处理', owners: [other.id, me.id] } })
+  assert.equal(next('direct').issue, id)
+  db.mutate({ kind: 'edit', actor: other.id, targets: [{ id, rev: 1 }], fields: { owners: [me.id, 3] } })
+  assert.equal(next('direct'), undefined)
+  comment(id, '进度')
+  assert.equal(next().issue, id)
+})
+
 test('inbox and direct notifications require a complete, literal mention', (t) => {
   const { me, other, db, next, create, comment } = setUp(t)
   const id = create()

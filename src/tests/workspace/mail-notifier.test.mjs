@@ -26,7 +26,10 @@ function setup(t) {
 }
 
 test('mail combines assignment and state per member, excluding the actor, previous owner and unrelated edits', async (t) => {
-  const { storage, notifier, staged, sent, warnings, change, create } = setup(t)
+  const { store, storage, notifier, staged, sent, warnings, change, create } = setup(t)
+  const people = store.getMembers()
+  people.find((m) => m.id === 4).role = '测试工程师'
+  store.set('members', people)
   const id = create(2)
   const targets = [{ id, rev: 1 }]
   for (const actor of [3, 4, 5, 6]) change({ kind: 'watch', actor, targets, watch: true })
@@ -47,6 +50,23 @@ test('mail combines assignment and state per member, excluding the actor, previo
   assert.ok(sent.every(({ text, revision }) => text.endsWith('https://tracker.test/team#1') && revision === 8))
   assert.doesNotMatch(JSON.stringify([staged, sent]), /私密|成员/)
   assert.deepEqual(warnings, [])
+})
+
+test('only newly added owners receive assignment mail, including when the first owner stays', async (t) => {
+  const { notifier, staged, sent, change } = setup(t)
+  const id = change({ kind: 'create', fields: { title: '多人指派', owners: [1, 2, 3] } })
+  const edit = (rev, fields) => change({ kind: 'edit', targets: [{ id, rev }], fields })
+  edit(1, { owners: [1, 2, 3] })
+  edit(1, { owners: [1, 3, 4], state: 1 })
+  edit(2, { owners: [4, 3] })
+  notifier.enqueue(staged)
+  await tick()
+  assert.deepEqual(sent.map(({ to, subject }) => [to, subject]), [
+    ['2@example.org', 'SibTrack · SIB-1 已指派给你'],
+    ['3@example.org', 'SibTrack · SIB-1 已指派给你'],
+    ['3@example.org', 'SibTrack · SIB-1 状态：待处理 → 处理中'],
+    ['4@example.org', 'SibTrack · SIB-1 已指派给你，状态：待处理 → 处理中'],
+  ])
 })
 
 test('mentions respect the real target project, exact names and separate comments at the same revision', async (t) => {

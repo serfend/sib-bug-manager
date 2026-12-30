@@ -1,11 +1,12 @@
 import { issueKey } from '../../../../shared/workspace.mjs'
+import { assignedIds, ownerIds } from '../../../../shared/issue-owners.mjs'
 import { mentions } from '../../../../shared/mentions.mjs'
 export { appendMention } from '../../../../shared/mentions.mjs'
 
 export function relevance(issue, event, member) {
   if (event.user === member.id) return
   if (mentions(event.text, member.name)) return 'mention'
-  if (issue.owner === member.id || issue.reporter === member.id || issue.followers.includes(member.id)) {
+  if (ownerIds(issue).includes(member.id) || issue.reporter === member.id || issue.followers.includes(member.id)) {
     return 'related'
   }
 }
@@ -31,7 +32,7 @@ export function advance(previous, workspace, member, { mode, preview }) {
       const reason = relevance(issue, event, member)
       if (!reason) continue
       const mentioned = reason === 'mention'
-      const assigned = event.assignedTo === member.id
+      const assigned = assignedIds(event).includes(member.id)
       if (mode === 'direct' && !mentioned && !assigned) continue
       changes.push({ issue, event, mentioned, assigned })
     }

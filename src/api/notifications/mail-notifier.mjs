@@ -5,11 +5,12 @@
 /** @typedef {{ to: string; subject: string; text: string }} Message */
 import { setImmediate as defer } from 'node:timers/promises'
 import { issueKey, statesFor } from '../../shared/workspace.mjs'
+import { assignedIds } from '../../shared/issue-owners.mjs'
 
 /** @param {IssueEvent} event @param {number} member @param {Recipient} recipient @param {string} origin */
 function reminder(event, member, recipient, origin) {
   const actions = []
-  if (recipient.assigned && event.assignedTo === member) actions.push('已指派给你')
+  if (recipient.assigned && assignedIds(event).includes(member)) actions.push('已指派给你')
   if (recipient.mentioned && event.mentioned) actions.push('评论中提到了你')
   const { id, fromState, toState } = event
   if (recipient.status && fromState !== undefined && toState !== undefined) {
@@ -76,7 +77,7 @@ export function createMailNotifier({ storage, mail, warn = console.warn }) {
     if (closed) return
     for (const event of events) {
       const recipients = new Set(event.mentioned ?? event.statusRecipients)
-      if (event.assignedTo) recipients.add(event.assignedTo)
+      for (const id of assignedIds(event)) recipients.add(id)
       if (!recipients.size) continue
       // Distinct comments can have the same revision, even in the same millisecond.
       if (!event.mentioned) {
