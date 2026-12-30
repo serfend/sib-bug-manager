@@ -27,12 +27,13 @@ export function MemberMenu({ name, options, selected, onChoose, searchRef }: Men
   const list = useRef<HTMLDivElement>(null)
   const term = query.trim().toLowerCase()
   const filtered = term ? options.filter((m) =>
-    m.name.toLowerCase().includes(term) || (m.roleName ?? m.role)?.toLowerCase().includes(term)) : options
+    m.name.toLowerCase().includes(term) || (m.role && m.login?.toLowerCase().includes(term)) ||
+    (m.roleName ?? m.role)?.toLowerCase().includes(term)) : options
   return <>
     <div className="member-tools">
       <label className="member-search">
         <Search size={15} aria-hidden="true" />
-        <input type="search" ref={searchRef} aria-label={'搜索' + name} placeholder="搜索姓名或角色" value={query}
+        <input type="search" ref={searchRef} aria-label={'搜索' + name} placeholder="搜索姓名、账号或角色" value={query}
           onChange={(e) => search(e.target.value)}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing || e.key !== 'ArrowDown') return
@@ -46,7 +47,9 @@ export function MemberMenu({ name, options, selected, onChoose, searchRef }: Men
         <MenuItem key={option.id} selected={selected?.includes(option.id)} onClick={() => onChoose(option)}>
           {option.id < 0 ? option.name :
             <PersonLabel member={option.role === undefined ? undefined : option} name={option.name} />}
-          {option.role && <small className="truncate" aria-hidden="true">{option.roleName ?? option.role}</small>}
+          {option.role && <small className="truncate" title={option.login} aria-hidden="true">
+            {option.login && option.login + ' · '}{option.roleName ?? option.role}
+          </small>}
         </MenuItem>
       ))}
       {!filtered.length && <div className="menu-label">没有匹配的项目成员</div>}

@@ -23,7 +23,7 @@ const calendar = new Intl.DateTimeFormat('sv-SE')
 export const date = (time: number) => calendar.format(time)
 
 export function logAccount(row: Entry) {
-  return row.login || (row.actor ? '#' + row.actor : row.ip ? '未验证身份' : '')
+  return row.login || (row.actor ? '未记录账号' : row.ip ? '未验证身份' : '')
 }
 
 export function bounds(range: TimeRange, now: number) {

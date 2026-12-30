@@ -50,6 +50,8 @@ async function loadMenuCatalog(tx) {
 async function snapshot(tx, actor, issues) {
   const definitions = await roleCatalog(tx)
   const users = await members(tx, definitions ?? null)
+  /** @type {{ member: number; login: string }[]} */
+  const accounts = await tx.all('SELECT member,login FROM accounts')
   const items = await projects(tx)
   const seen = await getSeen(tx, actor.id)
   const founderId = isAdmin(actor) ? await founder(tx) : undefined
@@ -61,6 +63,7 @@ async function snapshot(tx, actor, issues) {
     getRoleCatalog: () => definitions,
     getFounder: () => founderId,
     getMembers: () => users,
+    getMemberLogins: () => new Map(accounts.map(row => [row.member, row.login])),
     getProjects: () => items,
     listIssues: () => issues,
   }, actor, { [actor.id]: seen })

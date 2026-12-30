@@ -33,7 +33,6 @@
   border-radius: 5px;
 }
 .detail-meta { color: #62728a; gap: 7px; margin-top: 4px; height: 25px; }
-.detail-meta > span:first-child { padding-right: 10px; margin-right: 3px; border-right: 1px solid var(--edge); }
 .detail-meta .icon-btn { width: 26px; height: 26px; margin-left: -5px; }
 .detail-meta .icon-btn svg { width: 14px; color: #768298; }
 .detail-meta > span:last-child { gap: 5px; white-space: nowrap; }

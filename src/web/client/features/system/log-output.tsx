@@ -20,7 +20,7 @@ const timestamp = (time: number) => date(time) + ' ' + clock(time) + '.' + Strin
 export function logLine(row: Entry, target: string) {
   return [timestamp(row.time), '#' + row.id, '[' + levels[row.level] + ']', row.source,
     row.ip && '发起 IP: ' + row.ip, row.login && '发起账号: ' + row.login,
-    row.actor ? (row.name || '成员') + ' #' + row.actor : row.stream === 'business' ? '未验证身份' : logAccount(row),
+    row.actor ? row.name || '成员' : row.stream === 'business' ? '未验证身份' : logAccount(row),
     row.message, row.source !== 'HTTP' && target, row.source !== 'HTTP' && row.route,
     row.source !== 'HTTP' && row.status && 'HTTP ' + row.status + ' · ' + row.duration + ' ms', row.request,
   ].filter(Boolean).join('  ')

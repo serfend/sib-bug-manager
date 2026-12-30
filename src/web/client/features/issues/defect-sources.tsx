@@ -12,7 +12,7 @@ import { stamp } from '../../core/time'
 import { useApp, type Issue } from '../../core/workspace'
 import { IconButton, SelectionGroup } from '../../ui/controls'
 import { Priority, Status } from '../../ui/issue-fields'
-import { IssueOwners, Person } from '../../ui/people'
+import { IssueOwners, memberTitle, Person } from '../../ui/people'
 import { SearchForm, SearchInput } from '../../ui/search-form'
 import { Editor } from './editor'
 import { SourceForm, SourceLinks } from './source-dialogs'
@@ -54,7 +54,7 @@ function SourceDetail({ item, linked, show, back }: {
     </dl>
     <h3>{labels.detail}</h3>
     <p className="source-description">{item.detail || <span className="dim">暂无{labels.detail}</span>}</p>
-    <small className="source-audit">{author?.name ?? '成员 #' + item.reporter} 登记于 {stamp(item.created)}
+    <small className="source-audit" title={author?.login}>{author?.name ?? '前成员'} 登记于 {stamp(item.created)}
       {item.rev > 1 && ' · 更新于 ' + stamp(item.updated)}</small>
     <div className="source-relations">
       <h3>关联缺陷 <span>{linked.length}</span></h3>
@@ -156,7 +156,7 @@ export default function DefectSources({ type, title }: { type: SourceType; title
         placeholder={'搜索标题、单号、' + labels.subject + '或缺陷编号'} />
       <select className="btn" aria-label="筛选负责人" value={owner} onChange={e => setOwner(+e.target.value)}>
         <option value={0}>全部负责人</option>
-        {members.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
+        {members.map(member => <option key={member.id} value={member.id}>{memberTitle(member)}</option>)}
       </select>
       <select className="btn" aria-label="关联状态" value={relation} onChange={e => setRelation(e.target.value)}>
         <option value="">全部关联状态</option><option value="unlinked">未关联缺陷</option>

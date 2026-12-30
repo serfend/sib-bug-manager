@@ -346,7 +346,10 @@ export function MemberAccess({ rows }: { rows: Issue[] }) {
       {members.map((m) => (
         <div key={m.id} className="access-row">
           <MemberAvatar member={m} size={35} />
-          <strong className="truncate">{m.name}</strong>
+          <div className="access-person grow">
+            <strong className="truncate">{m.name}</strong>
+            {m.login && <small className="truncate" title={m.login}>{m.login}</small>}
+          </div>
           <span className="access-role">{m.roleName ?? m.role}
             {canCollaborate(m) && m.readOnly?.[project.id] ? <span className="access-level">
               {{ issues: '缺陷只读', tests: '测试只读', all: '只读' }[m.readOnly[project.id]]}

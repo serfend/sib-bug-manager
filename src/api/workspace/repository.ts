@@ -40,6 +40,7 @@ interface Directory {
 }
 
 export interface WorkspaceReader extends Directory {
+  getMemberLogins?(): Map<number, string> | undefined
   getRoleCatalog?(): Workspace['roleCatalog']
   listIssues(projectIds?: number[]): Issue[]
 }

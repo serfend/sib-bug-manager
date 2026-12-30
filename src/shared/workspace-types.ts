@@ -13,6 +13,7 @@ export interface RoleDefinition {
 export interface Member {
   id: number
   name: string
+  login?: string
   avatar?: string
   role: string
   roleName?: string

@@ -5,7 +5,16 @@ import { profilePage } from '../core/navigation'
 import { useApp, type Issue, type Member } from '../core/workspace'
 import { ownerIds } from '../../../shared/issue-owners.mjs'
 
-export function Avatar({ member, size = 24, title = member?.name }: { member?: Member; size?: number; title?: string }) {
+export function memberTitle(member: Member) {
+  return member.login ? member.name + ' · ' + member.login : member.name
+}
+
+export function memberCaption(member: Member, alias?: string) {
+  const detail = alias && alias !== member.name ? member.name : member.roleName ?? member.role
+  return member.login ? member.login + ' · ' + detail : detail
+}
+
+export function Avatar({ member, size = 24, title = member && memberTitle(member) }: { member?: Member; size?: number; title?: string }) {
   const style = { width: size, height: size }
   const [failed, fail] = useState<string>()
   if (member?.avatar && failed !== member.avatar) {
@@ -47,7 +56,7 @@ export function PersonLabel({ member, name, size = 24 }: { member?: Member; name
   return (
     <span className="person">
       <Avatar member={member} size={size} />
-      <span className="truncate" title={name}>
+      <span className="truncate" title={member?.login ? name + ' · ' + member.login : name}>
         {name}
       </span>
     </span>

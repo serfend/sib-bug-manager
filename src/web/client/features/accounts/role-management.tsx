@@ -17,7 +17,7 @@ const icons = [ShieldCheck, CodeXml, ClipboardCheck, PanelsTopLeft, Eye]
 type Accounts = Map<number, Account>
 
 function MemberSearch({ label, query, search }: { label: string; query: string; search: (q: string) => void }) {
-  return <SearchInput className="permission-search" aria-label={label} placeholder="搜索姓名、账号或编号"
+  return <SearchInput className="permission-search" aria-label={label} placeholder="搜索姓名、账号或邮箱"
     value={query} onChange={search} />
 }
 

@@ -70,7 +70,7 @@ export function openStore(filename) {
     // Accounts and attachments share this connection and its synchronous transaction.
     return { snapshot: service.snapshot, mutate, wakeSuspensions, testData, libraryPage, librarySearch, close, db, getMembers, getProjects,
       getFounder: repository.getFounder, getFaultCatalog: repository.getFaultCatalog, getRoleCatalog: repository.getRoleCatalog,
-      getMenuCatalog: repository.getMenuCatalog,
+      getMenuCatalog: repository.getMenuCatalog, getMemberLogins: repository.getMemberLogins,
       getSeen, listSeen, getIssue, saveIssue, transaction, get, set }
   } catch (error) {
     close()

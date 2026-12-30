@@ -229,7 +229,7 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
       <h2 className="issue-title">{i.title}</h2>
       <div className="byline">
         <MemberAvatar member={reporter} size={20} />
-        {reporter?.name ?? '成员 #' + i.reporter} 创建于 {stamp(i.created)}
+        <span className="truncate" title={reporter?.login}>{reporter?.name ?? '前成员'}</span> 创建于 {stamp(i.created)}
       </div>
       {i.sourceIds?.map(id => {
         const item = project.defectSources?.find(row => row.id === id)
@@ -295,7 +295,7 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
           <div className="activity" key={j}>
             {h.wake ? <BellRing size={23} color="var(--blue)" /> : <MemberAvatar member={member} size={29} />}
             <div>
-              <strong>{h.wake ? '系统提醒' : member?.name ?? '成员 #' + h.user}</strong> {h.action}
+              <strong title={!h.wake ? member?.login : undefined}>{h.wake ? '系统提醒' : member?.name ?? '前成员'}</strong> {h.action}
               <small title={stamp(h.time)}>{relative(h.time)}</small>
               {h.text && <p>{h.text}</p>}
               {h.flowNote && <p>{h.flowNote}</p>}

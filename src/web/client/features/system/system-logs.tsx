@@ -8,7 +8,7 @@ import { stamp } from '../../core/time'
 import type { Workspace } from '../../core/workspace'
 import { IconButton, Modal, SelectionGroup } from '../../ui/controls'
 import { MemberPicker } from '../../ui/member-picker'
-import { Avatar } from '../../ui/people'
+import { Avatar, memberTitle } from '../../ui/people'
 import { SearchForm, SearchInput } from '../../ui/search-form'
 import { clock, date, defaults, fetchPage, levels, logAccount, LogQueryError, type Entry, type Filters, type Level, type Result, type Stream } from './log-query'
 import { LogTimeRange } from './log-time-range'
@@ -72,8 +72,8 @@ function Badge({ level }: { level: Level }) {
   return <span className="log-badge" data-level={level}><Icon size={14} />{levels[level]}</span>
 }
 
-function LogDetails({ row, target, close, trace }: {
-  row: Entry; target: string; close: () => void; trace: (id: string) => void
+function LogDetails({ row, target, close, trace, currentLogin }: {
+  row: Entry; target: string; close: () => void; trace: (id: string) => void; currentLogin?: string
 }) {
   const [copied, setCopied] = useState(false)
   const { copy, fallback } = useLogCopy()
@@ -96,7 +96,8 @@ function LogDetails({ row, target, close, trace }: {
           <dt>发起账号</dt><dd>{logAccount(row) || '未记录'}</dd>
           <dt>发起 IP</dt><dd><code>{row.ip || '未记录'}</code></dd>
         </>}
-        {(business || row.actor) && <><dt>操作人</dt><dd>{row.actor ? (row.name || '成员') + ' #' + row.actor : '未验证身份'}</dd></>}
+        {(business || row.actor) && <><dt>操作人</dt><dd>{row.actor ? row.name || '成员' : '未验证身份'}</dd></>}
+        {business && currentLogin && <><dt>当前账号</dt><dd>{currentLogin}</dd></>}
         <dt>{business ? '业务模块' : '日志来源'}</dt><dd>{row.source}</dd>
         {target && <><dt>{business ? '操作对象' : '关联操作'}</dt><dd>{target}</dd></>}
         {row.status && failureReasons[row.status] && <><dt>失败分类</dt><dd>{failureReasons[row.status]}</dd></>}
@@ -123,6 +124,7 @@ export default function LogPage({ data, embedded }: { data: Workspace; embedded?
   const filtered = !!(q || level || source || actor || range)
   const { result, loading, updated, error, refresh } = useLogs(data.actor, stream, current, live && !selected)
   const pages = result ? Math.ceil(result.total / result.pageSize) : 0
+  const members = new Map(data.members.map(m => [m.id, m]))
   const options: Level[] = business ? ['success', 'failed'] : ['info', 'warn', 'error', 'debug']
   useEffect(() => { if (body.current) body.current.scrollTop = 0 }, [stream, current])
   function filter(change: Partial<Filters>) {
@@ -140,8 +142,9 @@ export default function LogPage({ data, embedded }: { data: Workspace; embedded?
   }
   function target(row: Entry) {
     return (row.target || '').replace(/(项目|成员) #(\d+)/g, (label, kind, id) => {
-      const items = kind === '项目' ? data.projects : data.members
-      return items.find(item => item.id === Number(id))?.name || label
+      if (kind === '项目') return data.projects.find(item => item.id === Number(id))?.name || label
+      const member = members.get(Number(id))
+      return member ? memberTitle(member) : '前成员'
     })
   }
   return <div className="system-logs" data-stream={stream}>
@@ -204,8 +207,11 @@ export default function LogPage({ data, embedded }: { data: Workspace; embedded?
             onClick={() => select(row)} aria-haspopup="dialog">
             <time dateTime={new Date(row.time).toISOString()}><span>{date(row.time)}</span> {clock(row.time)}</time>
             {business ? <>
-              <span className="person"><Avatar member={data.members.find(m => m.id === row.actor)} size={25} />
-                <span className="truncate">{row.name || '未验证身份'}</span></span>
+              <span className="person"><Avatar member={members.get(row.actor ?? 0)} size={25} />
+                <span className="log-account" title={members.get(row.actor ?? 0)?.login}>
+                  <span className="truncate">{row.name || '未验证身份'}</span>
+                  {row.actor && <small className="truncate">{members.get(row.actor)?.login}</small>}
+                </span></span>
               <span className="log-source truncate">{row.source}</span>
               <strong className="log-message truncate">{row.message}</strong>
               <span className="log-target truncate">{target(row) || '–'}</span>
@@ -232,6 +238,7 @@ export default function LogPage({ data, embedded }: { data: Workspace; embedded?
         </>}
       </div>}
     </div>
-    {selected && <LogDetails row={selected} target={target(selected)} close={() => select(undefined)} trace={trace} />}
+    {selected && <LogDetails row={selected} target={target(selected)} currentLogin={members.get(selected.actor ?? 0)?.login}
+      close={() => select(undefined)} trace={trace} />}
   </div>
 }

@@ -91,6 +91,8 @@ export function readWorkspace(repository, actor, seen) {
     if (index !== -1) directory[index] = { ...directory[index], founder: true, canAddProductModel: true }
   }
   if (actor && scoped) shareLibraries(actor, all, directory)
+  // Only project the login onto visible members, never the account record or private profile.
+  const logins = actor && repository.getMemberLogins?.()
   const faultCatalog = repository.getFaultCatalog?.()
   const roleCatalog = !scoped && repository.getRoleCatalog?.()
   const menuCatalog = repository.getMenuCatalog?.()
@@ -99,7 +101,7 @@ export function readWorkspace(repository, actor, seen) {
     ...(roleCatalog && { roleCatalog }),
     ...(menuCatalog && { menuCatalog: scoped ? memberMenus(menuCatalog) : menuCatalog }),
     ...(faultCatalog && { faultCatalog: scoped ? scopedFaultCatalog(faultCatalog, projects) : faultCatalog }),
-    members: directory,
+    members: logins ? directory.map(m => ({ ...m, login: logins.get(m.id) })) : directory,
     // An independently granted child must not reveal its hidden parent's ID.
     projects: projects.map(({ parentId, ...p }) => {
       const item = actor && scoped ? scopedLibrary(actor, p) : p

@@ -8,6 +8,7 @@ import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
 import { targets, useApp, type Issue } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
 import { Status } from '../../ui/issue-fields'
+import { memberTitle } from '../../ui/people'
 import { SearchInput } from '../../ui/search-form'
 
 function today() {
@@ -18,7 +19,7 @@ function today() {
 export function SourceForm({ type, existing, close, saved }: {
   type: SourceType; existing?: DefectSource; close: () => void; saved: (id: number) => void
 }) {
-  const { user, members, project, change } = useApp()
+  const { user, members, directory, project, change } = useApp()
   const labels = sourceTypes[type]
   const [base] = useState<SourceFields>(() => ({
     title: existing?.title ?? '', subject: existing?.subject ?? '', reference: existing?.reference ?? '',
@@ -33,6 +34,7 @@ export function SourceForm({ type, existing, close, saved }: {
   const dismiss = () => { if (canDiscard(guard)) close() }
   const current = project.defectSources?.find(row => row.id === existing?.id)
   const owners = members.filter(member => canWriteIssues(member, project.id))
+  const previous = directory.find(member => member.id === fields.owner)
   const reference = fields.reference.trim().toLowerCase()
   const duplicate = reference && project.defectSources?.some(row => row.id !== existing?.id &&
     row.type === type && row.reference.toLowerCase() === reference)
@@ -75,8 +77,10 @@ export function SourceForm({ type, existing, close, saved }: {
         </label>
         <label className="field">负责人
           <select value={fields.owner} onChange={e => set({ ...fields, owner: +e.target.value })}>
-            {!owners.some(m => m.id === fields.owner) && <option disabled value={fields.owner}>原负责人 #{fields.owner}</option>}
-            {owners.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
+            {!owners.some(m => m.id === fields.owner) && <option disabled value={fields.owner}>
+              {previous ? memberTitle(previous) : '原负责人'}（不可选）
+            </option>}
+            {owners.map(member => <option key={member.id} value={member.id}>{memberTitle(member)}</option>)}
           </select>
         </label>
       </div>

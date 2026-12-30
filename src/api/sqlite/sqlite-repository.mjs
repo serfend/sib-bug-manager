@@ -128,6 +128,11 @@ function initialize(db, transaction, atomic) {
       const id = db.prepare('SELECT member FROM accounts ORDER BY member LIMIT 1').get()?.member
       return typeof id === 'number' ? id : undefined
     },
+    getMemberLogins() {
+      if (!hasSessions.get()) return
+      const rows = db.prepare('SELECT member,login FROM accounts').all()
+      return new Map(rows.map(row => [Number(row.member), String(row.login)]))
+    },
     saveMembers: (members) => set('members', members),
     getProjects,
     saveProjects: (projects) => set('projects', projects),

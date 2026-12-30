@@ -473,6 +473,7 @@ async function addProjectMembers(client) {
   await admin(path, batch, 409)
   const before = await dev('sync')
   assert.deepEqual(before.projects.map((p) => p.id), [1])
+  assert.ok(!before.members.some(m => m.login === 'reader'))
   await admin('admin/user-status', { actor, id: other, disabled: false })
   const responses = await Promise.all([admin(path, batch, null), admin(path, batch, null)])
   assert.deepEqual(responses.map((r) => r.status).sort(), [200, 409])
@@ -481,6 +482,7 @@ async function addProjectMembers(client) {
   const actorGrants = after.members.find((m) => m.id === id)
   assert.deepEqual(actorGrants, { ...before.members.find((m) => m.id === id), projects: [1, 2], ...limits })
   const added = after.members.find((m) => m.id === other)
+  assert.equal(added.login, 'reader')
   assert.equal(added.role, '观察员')
   assert.deepEqual(added.projects, [2])
   assert.deepEqual(await admin('admin/invites'), [])
@@ -645,7 +647,8 @@ async function manageUsers(client) {
   const { member: id } = await dev('auth/register', { ...credentials, name: '田青', code })
   await other('auth/login', credentials)
   const before = (await dev('sync')).members
-  assert.ok(before.every((m) => !('login' in m || 'disabled' in m)))
+  assert.deepEqual(before.map(m => m.login), [owner.login, credentials.login])
+  assert.ok(before.every(m => !['disabled', 'profile', 'email', 'phone', 'hash', 'salt'].some(key => key in m)))
   const status = { actor, id, disabled: true }
   await dev('admin/users', undefined, 403)
   await dev('admin/user-status', { ...status, actor: id }, 403)

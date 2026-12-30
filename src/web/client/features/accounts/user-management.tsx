@@ -120,7 +120,7 @@ export default function UserManagement({ rows, accounts, active, invites, loadin
     <SearchForm className="user-filters" label={invites ? '邀请筛选' : '用户筛选'}
       onReset={() => setFilters(defaults)} onRefresh={refresh} loading={loading} refreshLabel="刷新用户和邀请">
       <SearchInput aria-label={invites ? '搜索邀请' : '搜索用户'}
-        placeholder={invites ? '搜索姓名、账号、项目或邀请编号' : '搜索姓名、登录账号或编号'}
+        placeholder={invites ? '搜索姓名、账号、项目或邀请编号' : '搜索姓名、账号或邮箱'}
         value={query} onChange={query => filter({ query })} />
       <select aria-label="筛选角色" value={role} onChange={(e) => filter({ role: e.target.value })}>
         <option value="">全部角色</option>

@@ -107,7 +107,7 @@ function MemberPicker({ accounts, selection, select, onPick, refresh, loading }:
     </div>
     <SearchForm className="compact" label="授权用户筛选" onReset={() => select({ id, query: '', role: '' })}
       refreshLabel="刷新角色和权限" onRefresh={refresh} loading={loading}>
-      <SearchInput className="permission-search grow" aria-label="搜索授权用户" placeholder="搜索姓名、账号或编号"
+      <SearchInput className="permission-search grow" aria-label="搜索授权用户" placeholder="搜索姓名、账号或邮箱"
         value={query} onChange={query => select({ ...selection, query })} />
     </SearchForm>
     <div className="permission-people">

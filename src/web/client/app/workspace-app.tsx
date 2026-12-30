@@ -66,7 +66,7 @@ import { relevance } from '../features/notifications/notifications.mjs'
 import { ChunkSkeleton } from '../ui/chunk-skeleton'
 import { IconButton, Popup, MenuItem, useLayer } from '../ui/controls'
 import { MotionSettings } from '../ui/motion'
-import { Avatar, MemberAvatar } from '../ui/people'
+import { Avatar, MemberAvatar, memberCaption } from '../ui/people'
 import { ProjectPages } from './project-pages'
 import type { ReleasePosition } from '../features/release/quality-check'
 import { WorkspaceDialog } from './workspace-dialog'
@@ -578,7 +578,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               </span>
               <span className="truncate">
                 <strong>{user.name}</strong>
-                <small className="truncate">{user.roleName ?? user.role}</small>
+                <small className="truncate" title={memberCaption(user)}>{memberCaption(user)}</small>
               </span>
             </button>
             <Popup

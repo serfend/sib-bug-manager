@@ -522,6 +522,7 @@
 .access-row strong {
   width: 24%;
 }
+.access-person > :is(strong, small) { display: block; width: 100%; }
 .access-row > svg {
   color: var(--muted);
   margin: 8px;

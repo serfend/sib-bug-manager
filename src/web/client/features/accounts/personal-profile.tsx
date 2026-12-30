@@ -64,7 +64,7 @@ export function PersonalProfile(props: ProfileProps) {
           <span><ShieldCheck size={14} />{user.roleName ?? user.role}</span>
         </div>
         <div className="profile-meta">
-          <span>成员 #{user.id}</span>
+          {user.login && <span className="truncate" title={user.login}>{user.login}</span>}
           <Layers size={15} />{hasWorkspaceAccess(user) ? '整个工作区' : visible.size + ' 个授权项目'}
         </div>
       </div>

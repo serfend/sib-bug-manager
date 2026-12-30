@@ -49,6 +49,7 @@
 }
 .member-options small {
   color: var(--muted);
+  max-width: 55%;
 }
 .member-options .menu-item > small + svg:last-child {
   margin-left: 0;

@@ -193,6 +193,7 @@ export function UserDetails({ member, account, accountError, rows, tab, navigate
     setFeed({ ...initialFeed, project, day })
     select('activity')
   }
+  const login = account?.login ?? member.login
   async function copy(login: string) {
     try {
       await navigator.clipboard.writeText(login)
@@ -213,10 +214,9 @@ export function UserDetails({ member, account, accountError, rows, tab, navigate
             {account && !accountError && <LoginStatus disabled={account.disabled} />}
           </div>
           <div className="detail-meta">
-            <span>#{member.id}</span>
-            {account && <>
-              <span className="truncate" title={account.login}>{account.login}</span>
-              <IconButton name="复制登录账号" icon={Copy} onClick={() => copy(account.login)} />
+            {login && <>
+              <span className="truncate" title={login}>{login}</span>
+              <IconButton name="复制登录账号" icon={Copy} onClick={() => copy(login)} />
             </>}
             <span><Layers size={14} />{hasWorkspaceAccess(member) ? '整个工作区' : data.granted.length + ' 个授权项目'}</span>
           </div>
