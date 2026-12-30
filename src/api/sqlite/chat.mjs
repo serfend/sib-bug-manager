@@ -1,6 +1,6 @@
 // @ts-check
 /** @import { ChatInput } from '../workspace/chat.mjs' */
-import { chatAttachmentTable, chatInboxTable, chatMemberSettings, chatTables, chatTransaction, checkChatAccess } from '../workspace/chat.mjs'
+import { chatAnnouncementTable, chatAttachmentTable, chatInboxTable, chatMemberSettings, chatMessageState, chatTables, chatTransaction, checkChatAccess } from '../workspace/chat.mjs'
 import { hasAccess } from '../workspace/workspace-rules.mjs'
 import { chatContactsTable } from '../workspace/chat-contacts.mjs'
 import { friendshipTable } from '../workspace/chat-friends.mjs'
@@ -13,7 +13,7 @@ export function sqliteChat(store, accounts) {
     if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='chat_images'").get())
       db.exec('ALTER TABLE chat_images RENAME TO chat_attachments')
     db.exec(chatTables('sqlite') + chatAttachmentTable + chatMemberSettings + chatInboxTable)
-    db.exec(chatContactsTable + friendshipTable)
+    db.exec(chatContactsTable + friendshipTable + chatMessageState + chatAnnouncementTable)
     const messageColumns = new Set(db.prepare('PRAGMA table_info(chat_messages)').all().map(c => c.name))
     if (!messageColumns.has('page_key')) {
       db.exec('ALTER TABLE chat_messages ADD COLUMN page_key text; ALTER TABLE chat_messages ADD COLUMN markdown integer NOT NULL DEFAULT 0;')
@@ -24,6 +24,9 @@ export function sqliteChat(store, accounts) {
     const memberColumns = new Set(db.prepare('PRAGMA table_info(chat_members)').all().map(c => c.name))
     if (!memberColumns.has('remark')) {
       db.exec("ALTER TABLE chat_members ADD COLUMN remark text NOT NULL DEFAULT ''")
+    }
+    if (!memberColumns.has('confirmed_announcement')) {
+      db.exec('ALTER TABLE chat_members ADD COLUMN confirmed_announcement text')
     }
   })
   const enabled = db.prepare('SELECT member FROM accounts WHERE disabled=0')

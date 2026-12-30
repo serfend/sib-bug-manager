@@ -4,6 +4,8 @@ import { isAttachmentImage } from './attachments.mjs'
 import { pageTitle } from './menu-catalog.mjs'
 
 export const chatLimits = { text: 4000, images: 9, attachments: 10, bytes: 10 * 1024 * 1024 }
+export const messageSelectionLimit = 100
+export const recallWindow = 120000
 export const chatPageKeys = [
   '项目概览', '缺陷管理', '设计变更管理', '客诉管理', '转接预设',
   '测试计划', '测试评审', '用例库', '基线评审', '版本管理', '统计分析', '响应效率', '团队成员',

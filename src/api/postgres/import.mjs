@@ -42,7 +42,10 @@ function chatSources(sqlite) {
       'project,id', 'project,id COLLATE "C"'),
     source('chat_contacts', 'project member rev data', 'project,member', 'project,member'),
     source('chat_friends', 'first_id second_id requester token accepted', 'first_id,second_id', 'first_id,second_id'),
-    source('chat_members', 'project room member seen' + (memberColumns.has('remark') ? ' remark' : ''),
+    source('chat_announcements', 'project room id author created title text', 'project,room', 'project,room COLLATE "C"'),
+    source('chat_members', 'project room member seen' + (memberColumns.has('remark') ? ' remark' : '') +
+      (memberColumns.has('confirmed_announcement') ? ' confirmed_announcement' : '') +
+      (memberColumns.has('delivery') ? ' delivery folded notifications seen_todo' : ''),
     'project,room,member', 'project,room COLLATE "C",member'),
     source('chat_member_settings', 'project room member manager silenced card removed',
       'project,room,member', 'project,room COLLATE "C",member'),
@@ -52,6 +55,8 @@ function chatSources(sqlite) {
       (messageColumns.has('page_key') ? ' page_key markdown' : ''), 'id', 'id', 1),
     source('chat_attachments', 'message position text_offset filename size type width height data',
       'message,position', 'message,position'),
+    source('chat_message_state', 'project room message member version featured todo' +
+      (memberColumns.has('delivery') ? ' todo_version todo_by' : ''), 'message,member', 'message,member'),
   ]
 }
 

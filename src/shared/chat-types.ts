@@ -13,7 +13,15 @@ export type ContactChange =
 type ChatFile = { name: string; size: number; type: string }
 export type ChatAttachment = ChatFile & { position: number; offset: number; width: number; height: number }
 
-export type ChatMessage = {
+export type MessageFilter = 'featured' | 'todo' | 'done'
+export type MessageMark = { featured: boolean } | { todo: 'todo' | 'done' | null }
+export type MessageState = {
+  featured?: boolean
+  todo?: 'todo' | 'done'
+}
+export type MessageChange = MessageState & { id: number; deleted?: boolean; recalled?: boolean }
+
+export type ChatMessage = MessageState & {
   id: number
   sender: number
   clientId: string
@@ -29,18 +37,53 @@ export type ChatMessage = {
   reply?: { id: number; sender: number; text: string; recalled?: boolean }
 }
 
+export type AnnouncementContent = { title: string; text: string }
+export type Announcement = AnnouncementContent & {
+  id: string
+  author: number
+  created: number
+  /** Non-managers receive only their own confirmation. */
+  confirmed: number[]
+}
+export type AnnouncementChange =
+  | ({ kind: 'publish'; id: string | null } & AnnouncementContent)
+  | { kind: 'withdraw' | 'confirm'; id: string }
+
+// Folding retains the previous delivery preference for the "move out" shortcut.
+export type GroupDelivery = { mode: 'notify' | 'silent' | 'blocked'; folded: boolean }
+export type GroupNotifications = { atMe: boolean; atAll: boolean; announcement: boolean; todo: boolean }
+export type GroupPolicyChange = {
+  id: string
+  delivery?: GroupDelivery
+  notifications?: Partial<GroupNotifications>
+}
+export type GroupAlerts = {
+  categorized: number
+  enabled: number
+  extra: number
+  todoVersion: number
+  atMe?: boolean
+  atAll?: boolean
+  todo?: boolean
+}
+
 export type ChatRoom = {
   id: string
   kind: 'project' | 'direct' | 'group'
   name: string
   dismissed?: 'hide' | 'delete'
   clearedThrough?: number
+  messageVersion?: number
   /** Only the requesting member's private group name. */
   remark?: string
+  delivery?: GroupDelivery
+  notifications?: GroupNotifications
+  alerts?: GroupAlerts
   owner?: number
   admins?: number[]
   silenced?: number[]
   cards?: Record<number, string>
+  announcement?: Announcement
   removed?: number[]
   members: number[]
   last?: ChatMessage
@@ -63,4 +106,6 @@ export type ChatPage = { messages: ChatMessage[]; more: boolean; newer?: boolean
 export type ChatProfile = {
   remark?: string
   nickname?: string
+  delivery?: GroupDelivery
+  notifications?: GroupNotifications
 }

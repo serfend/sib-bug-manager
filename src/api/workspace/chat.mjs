@@ -39,6 +39,25 @@ export const chatInboxTable = `
     PRIMARY KEY(project,room,member), FOREIGN KEY(project,room) REFERENCES chat_rooms(project,id)
   );`
 
+// Member 0 is the shared group state (or a recall); positive member IDs are
+// private deletions. Keep only the latest change per message and audience.
+export const chatMessageState = `
+  CREATE TABLE IF NOT EXISTS chat_message_state (
+    project integer NOT NULL, room text NOT NULL,
+    message bigint NOT NULL REFERENCES chat_messages(id) ON DELETE CASCADE,
+    member integer NOT NULL, version bigint NOT NULL,
+    featured integer NOT NULL DEFAULT 0, todo text CHECK(todo IN ('todo','done')),
+    PRIMARY KEY(message,member), UNIQUE(project,room,version)
+  );
+  CREATE INDEX IF NOT EXISTS chat_message_updates ON chat_message_state(project,room,member,version);`
+
+export const chatAnnouncementTable = `
+  CREATE TABLE IF NOT EXISTS chat_announcements (
+    project integer NOT NULL, room text NOT NULL, id text NOT NULL, author integer NOT NULL,
+    created bigint NOT NULL, title text NOT NULL, text text NOT NULL,
+    PRIMARY KEY(project,room), FOREIGN KEY(project,room) REFERENCES chat_rooms(project,id)
+  );`
+
 export const chatMemberSettings = `
   CREATE TABLE IF NOT EXISTS chat_member_settings (
     project integer NOT NULL, room text NOT NULL, member integer NOT NULL,
