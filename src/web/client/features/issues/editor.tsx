@@ -16,6 +16,8 @@ import { evidenceAction, runEvidence } from './run-evidence.mjs'
 import { EvidenceSelection } from './step-evidence'
 import { evidenceCopy, evidenceError, evidencePath, type EvidenceFile } from './step-evidence-api'
 import { gsxDraftError } from './gsx-draft.mjs'
+import { attachmentsChanged } from './draft-store.mjs'
+import { DraftNotice, DraftSave, useIssueDrafts } from './issue-drafts'
 import { issueKey } from '../../../../shared/workspace.mjs'
 import { tagsFor } from '../../../../shared/issue-tags.mjs'
 import { TagField } from './tag-management'
@@ -167,10 +169,10 @@ export function Editor({
   link?: TestLink
   background?: DraftStatus
 }) {
-  const { change, open, issues, project, user, members, directory } = useApp()
+  const { change, open, issues, project, user, members, directory, toast } = useApp()
   const editable = canWriteIssues(user, project.id)
   // Resolve once, never from a later retry or a fallback project with overlapping plan and case IDs.
-  const [origin] = useState(() => ({
+  const [origin, setOrigin] = useState(() => ({
     project: project.id, actor: user.id, link,
     evidence: !existing && editable ? runEvidence(project, link) : undefined,
   }))
@@ -184,7 +186,7 @@ export function Editor({
   const [draft, set] = useState<Draft>(() => ({ ...initialDraft(existing, origin.link), ...origin.evidence?.fields }))
   const [again, setAgain] = useState(false)
   const [sequence, advance] = useState(0)
-  const [saving, save] = useSubmission()
+  const [submitting, save] = useSubmission()
   const queue = useAttachmentQueue()
   const [selectedFiles, selectFiles] = useState<EvidenceFile[]>([])
   const [copyProblem, setCopyProblem] = useState('')
@@ -197,7 +199,17 @@ export function Editor({
   const candidates = useMemo(() => suggest ? duplicateCandidates(issues) : [], [issues, suggest])
   const matches = useMemo(() => duplicateMatches(query, candidates), [query, candidates])
   const action = existing ? '保存修改' : '创建缺陷'
-  const evidence = sequence === 0 ? origin.evidence : undefined
+  const evidence = origin.evidence
+  const content = { draft, pending: queue.pending, selected: selectedFiles, link: origin.link, evidence }
+  const drafts = useIssueDrafts(!existing && editable && !projectChanged && created === undefined, content, (next) => {
+    setOrigin({ ...origin, link: next.link, evidence: next.evidence })
+    set(next.draft)
+    queue.setPending(next.pending)
+    selectFiles(next.selected)
+    setCopyProblem('')
+    advance((n) => n + 1)
+  })
+  const saving = submitting || drafts.busy
   const filesPath = evidence && !evidence.legacy ? evidencePath(origin.project, evidence.link) : undefined
   const combined = [...selectedFiles, ...queue.pending.map(({ file }) => file)]
   const overQuota = combined.length > attachmentLimits.count ||
@@ -206,13 +218,18 @@ export function Editor({
   const links = testLinksOf(draft)
   const detached = evidence && !links.some((l) => sameTestLink(l, evidence.link))
   const nextLink = origin.evidence ? undefined : origin.link
-  const changed = changedKeys(draft, base ?? initialDraft(undefined, sequence ? nextLink : origin.link))
+  const changed = changedKeys(draft, base ?? initialDraft(undefined, origin.link))
   const untouched = evidence && !changedKeys(draft, { ...defaults, ...evidence.fields, testLinks: [evidence.link] }).length
+  const modified = drafts.active
+    ? changedKeys(draft, drafts.active.draft).length > 0 || !sameTestLink(origin.link, drafts.active.link)
+    : changed.length > 0 && !untouched
+  const filesChanged = attachmentsChanged(content, drafts.active)
   const status = {
     busy: saving,
-    modified: created === undefined && changed.length > 0 && !untouched,
-    attachments: queue.pending.length > 0 || selectedFiles.length > 0,
+    modified: created === undefined && (modified || (filesChanged && !combined.length)),
+    attachments: filesChanged && combined.length > 0,
   }
+  // A saved draft can outlive a catalog entry or a member's access. Preserve unchanged historical values.
   const model = productModelText(draft.productModel)
   const modelError = productModelError(draft.productModel ?? '') ||
     (model && model !== productModelText(base?.productModel) && !productModelsFor(project).includes(model)
@@ -283,9 +300,11 @@ export function Editor({
         ))
       if (result === undefined) return
       if (!existing) {
+        const cleanup = created === undefined ? await drafts.created() : undefined
         if (copies.length) selectFiles([])
         const uploaded = (!queue.pending.length && !copies.length) ||
           (writable.current && await queue.upload(result, undefined, copies))
+        if (cleanup && writable.current) toast(cleanup)
         if (!uploaded || !writable.current) {
           setCreated(result)
           return
@@ -295,6 +314,7 @@ export function Editor({
       if (!existing && again) {
         // Reset only after every attachment finished, including retries for a committed issue.
         setCreated(undefined)
+        setOrigin({ ...origin, link: nextLink, evidence: undefined })
         set(initialDraft(undefined, nextLink))
         advance((n) => n + 1)
         return
@@ -304,7 +324,7 @@ export function Editor({
     })
   }
   if (projectChanged || !editable) {
-    if (evidence) return (
+    if (evidence || drafts.active || origin.actor !== user.id) return (
       <Modal title={projectChanged ? '原项目已不可用' : '权限已变为只读'} close={dismiss}>
         <p className="warning" role="alert">项目权限已变更，执行证据与草稿已隐藏，无法继续提交。</p>
       </Modal>
@@ -370,21 +390,23 @@ export function Editor({
               继续新建
             </label>}
           </>}
+          {!existing && <DraftSave drafts={drafts} status={status} hasSource={!!origin.link} />}
           <button className="btn" onClick={dismiss} disabled={saving}>
             取消
           </button>
           <button
             className="btn primary"
             aria-label={action}
-            aria-busy={saving}
+            aria-busy={submitting}
             disabled={submitDisabled}
             onClick={submit}
           >
-            {queue.progress || (saving ? (existing ? '保存中…' : '创建中…') : action)}
+            {queue.progress || (submitting ? (existing ? '保存中…' : '创建中…') : action)}
           </button>
         </>
       }
     >
+      {!existing && <DraftNotice drafts={drafts} status={status} />}
       {!saving && conflict && (
         <Reconcile
           key={latest.rev}
