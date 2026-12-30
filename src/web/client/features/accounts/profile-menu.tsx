@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
-  Activity, ArrowRight, Bell, BriefcaseBusiness, Camera, ChevronRight, FolderKanban, House,
+  Activity, Aperture, ArrowRight, Bell, BriefcaseBusiness, Camera, ChevronRight, FolderKanban, House,
   History, IdCard, KeyRound, ListTodo, Mail, MonitorSmartphone, Plus, ShieldAlert, ShieldCheck,
   SlidersHorizontal, Sparkles, UserRound, type LucideIcon,
 } from 'lucide-react'
@@ -127,6 +127,7 @@ export function ProfileMenu({ projects, pinned, openSection, show }: Navigation 
     settings: <>
       <Shortcut icon={House} label="默认首页" value={pinned ? myWork : pages[1]} onClick={() => openSection('settings', 'home')} />
       <Shortcut icon={Sparkles} label="界面动效" value={motion} onClick={() => openSection('settings', 'motion')} />
+      <Shortcut icon={Aperture} label="朋友圈" value="可见时间" onClick={() => openSection('settings', 'moments')} />
       <Shortcut icon={Mail} label="邮件提醒" onClick={() => show('邮件提醒')} />
     </>,
     account: <>

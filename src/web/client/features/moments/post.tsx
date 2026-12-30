@@ -1,8 +1,8 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  Copy, Ellipsis, Heart, ImageOff, LockKeyhole, MessageCircle, Reply,
-  SendHorizontal, Trash2, UserRound, UsersRound, X,
+  Copy, Ellipsis, Heart, ImageOff, MessageCircle, Reply,
+  SendHorizontal, Trash2, UserRound, X,
 } from 'lucide-react'
 import { useSubmission } from '../../core/draft-guard'
 import { relative, stamp } from '../../core/time'
@@ -12,6 +12,7 @@ import { Avatar } from '../../ui/people'
 import { ImagePreview } from '../issues/attachments'
 import { momentApi, type Moment } from './api'
 import { MomentEmoji } from './composer'
+import { AudienceOptions, AudiencePicker, visibilityOptions } from './audience'
 import './post.css'
 
 export function momentTime(created: number) {
@@ -89,7 +90,8 @@ export function MomentPost({ post, onAuthor, onChange }: {
   const { user, directory, toast } = useApp()
   const api = momentApi(user.id)
   const own = user.id === post.author
-  const privatePost = post.visibility === 'private'
+  const { icon: Audience, label } = visibilityOptions[post.visibility]
+  const [choosing, choose] = useState(false)
   const liked = post.likes.includes(user.id)
   const [busy, run] = useSubmission()
   const [deleting, confirmDelete] = useState<number | 'post'>()
@@ -101,7 +103,7 @@ export function MomentPost({ post, onAuthor, onChange }: {
   const trigger = useRef<HTMLButtonElement>(null)
   const editor = useRef<HTMLTextAreaElement>(null)
   const member = (id: number) => id === user.id ? user : directory.find((m) => m.id === id)
-  const name = (id: number) => member(id)?.name ?? '前成员 #' + id
+  const name = (id: number) => member(id)?.name ?? '前成员'
   const author = member(post.author)
   const commentById = (id: number) => post.comments.find((item) => item.id === id)
   const target = reply === undefined ? undefined : commentById(reply)
@@ -109,7 +111,7 @@ export function MomentPost({ post, onAuthor, onChange }: {
   const canSend = !busy && !!text.trim() && !lostTarget
 
   function person(id: number) {
-    return <button className="moment-person" type="button" onClick={() => onAuthor(id)}>{name(id)}</button>
+    return <button className="moment-person" type="button" title={member(id)?.login} onClick={() => onAuthor(id)}>{name(id)}</button>
   }
   function change(action: () => Promise<Moment | void>, done?: () => void) {
     void run(async () => {
@@ -166,11 +168,12 @@ export function MomentPost({ post, onAuthor, onChange }: {
     <div className="moment-body">
       <div className="moment-head">
         <div className="grow">
-          {person(post.author)}
+          <div className="moment-byline">{person(post.author)}
+            {author?.login && <small className="truncate" title={author.login}>{author.login}</small>}
+          </div>
           <div className="moment-meta">
             <time dateTime={new Date(post.created).toISOString()} title={stamp(post.created)}>{momentTime(post.created)}</time>
-            {privatePost ? <span><LockKeyhole size={12} />仅自己可见</span> :
-              <span title="与作者有共同项目的成员可见"><UsersRound size={13} />团队可见</span>}
+            <span><Audience size={13} />{label}</span>
           </div>
         </div>
         <Popup name="更多操作" tip="更多操作" className="icon-btn" align="right" trigger={<Ellipsis size={20} />}>
@@ -183,14 +186,11 @@ export function MomentPost({ post, onAuthor, onChange }: {
             {own && <>
               <hr />
               <div className="menu-label">谁可以看</div>
-              <MenuItem selected={!privatePost} disabled={busy} onClick={() => {
-                dismiss()
-                if (privatePost) change(() => api.visibility(post.id, 'team'), () => toast('已设为团队可见'))
-              }}><UsersRound size={15} />团队可见</MenuItem>
-              <MenuItem selected={privatePost} disabled={busy} onClick={() => {
-                dismiss()
-                if (!privatePost) change(() => api.visibility(post.id, 'private'), () => toast('已设为仅自己可见'))
-              }}><LockKeyhole size={15} />仅自己可见</MenuItem>
+              <AudienceOptions compact disabled={busy} value={post.visibility} close={dismiss} choose={visibility => {
+                if (visibility === 'custom') choose(true)
+                else if (visibility !== post.visibility) change(() => api.visibility(post.id, { visibility }),
+                  () => toast('已设为' + visibilityOptions[visibility].label))
+              }} />
               <hr />
               <button type="button" className="menu-item moment-delete" disabled={busy}
                 onClick={() => { dismiss(); confirmDelete('post') }}><Trash2 size={15} />删除动态</button>
@@ -198,6 +198,8 @@ export function MomentPost({ post, onAuthor, onChange }: {
           </>}
         </Popup>
       </div>
+      {choosing && <AudiencePicker scope={post} close={() => choose(false)} disabled={busy}
+        save={scope => change(() => api.visibility(post.id, scope), () => { choose(false); toast('可见范围已更新') })} />}
       {post.text && <PostText text={post.text} />}
       {post.images > 0 && <Pictures post={post} />}
       <div className="moment-actions">

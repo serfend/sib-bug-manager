@@ -69,6 +69,7 @@ function momentSources(sqlite) {
     source('moment_audience', 'post kind target', 'post,kind,target'),
     source('moment_group_readers', 'post member group_id', 'post,member,group_id'),
     source('moment_preferences', 'member data', 'member'),
+    source('moment_history_limits', 'member visible_days', 'member'),
     source('moment_images', 'post position data', 'post,position'),
     source('moment_activity', 'id post actor created text reply_to', 'id'),
     source('moment_inbox', 'member activity kind seen', 'member,activity'),

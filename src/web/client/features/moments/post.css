@@ -27,6 +27,8 @@
   gap: 8px;
   line-height: 21px;
 }
+.moment-byline { display: flex; align-items: baseline; gap: 8px; }
+.moment-byline .moment-person { flex: none; }
 .moment-person {
   display: inline;
   max-width: 100%;

@@ -1,23 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronDown, ChevronLeft, ChevronRight, ImagePlus, LockKeyhole, Send, Smile, Trash2, UsersRound, X } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, ImagePlus, Send, Smile, Trash2, X } from 'lucide-react'
 import { storageKey } from '../../core/api'
 import { usePageGuard, useSubmission } from '../../core/draft-guard'
 import { useApp } from '../../core/workspace'
-import { IconButton, MenuItem, Modal, Popup } from '../../ui/controls'
+import { IconButton, Modal, Popup } from '../../ui/controls'
 import { Avatar } from '../../ui/people'
-import type { MomentDraft, MomentVisibility } from './api'
+import type { MomentDraft, MomentScope } from './api'
+import { AudienceNote, AudienceOptions, AudiencePicker, staleSelection, useAudience, visibilityOptions } from './audience'
 import { compressPhoto, imageTypes } from './composer-image'
 import './composer.css'
 
-const emptyDraft: MomentDraft = { text: '', visibility: 'team', images: [] }
+const emptyDraft: MomentDraft = { text: '', visibility: 'default', images: [] }
 const dragType = 'application/x-sib-moment-image'
 const textLimit = 2000
 const photoLimit = 9
-const visibilityOptions = {
-  team: { label: '团队可见', icon: UsersRound },
-  private: { label: '仅自己可见', icon: LockKeyhole },
-}
 const emoji = ['😀', '😄', '😂', '😉', '😊', '🥰', '😎', '🤔', '😅', '🥹', '😮', '😴',
   '👍', '👏', '🙌', '💪', '🤝', '🙏', '❤️', '✨', '🎉', '🚀', '💡', '☕']
 
@@ -67,7 +64,10 @@ export function MomentComposer(props: Props) {
 
 function Editor({ scope, close, publish }: Props & { scope: string }) {
   const { user, toast } = useApp()
-  const [draft, update] = useState(emptyDraft)
+  const source = useAudience()
+  const [editing, update] = useState<MomentDraft>()
+  // A restored draft or an explicit choice takes precedence over later directory refreshes.
+  const draft = editing ?? { ...emptyDraft, ...source.directory?.last }
   const [saved, restore] = useState<Saved>()
   const [loading, load] = useState(true)
   const [error, report] = useState('')
@@ -77,10 +77,18 @@ function Editor({ scope, close, publish }: Props & { scope: string }) {
   const editor = useRef<HTMLTextAreaElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const { text, visibility, images } = draft
+  const [choosing, choose] = useState(false)
+  const pending = (visibility === 'default' || visibility === 'custom') &&
+    (!source.directory || staleSelection(draft, source.directory))
+  function audience(value: MomentScope) {
+    update({ text, images, ...value })
+    report('')
+    choose(false)
+  }
   const previews = useMemo(() => images.map((image) => 'data:image/jpeg;base64,' + image), [images])
   const filled = !!(text.trim() || images.length)
-  const modified = draft !== (saved?.draft ?? emptyDraft) && (filled || !!saved)
-  const disabled = busy || loading
+  const modified = editing !== saved?.draft && (filled || !!saved)
+  const disabled = busy || loading || (!editing && !source.directory && !source.error)
   const { icon: Audience, label } = visibilityOptions[visibility]
   usePageGuard({ busy, modified })
 
@@ -116,15 +124,16 @@ function Editor({ scope, close, publish }: Props & { scope: string }) {
   }
 
   function submit() {
-    if (disabled || !filled || text.length > textLimit) return
+    if (disabled || pending || !filled || text.length > textLimit) return
     void run(async () => {
       report('')
       status('正在发布…')
       try {
-        await publish({ ...draft, text: text.trim() })
+        await publish({ ...draft, text: text.trim(), root: visibility === 'default' ? source.directory?.root : undefined })
         if (saved) await localDraft(scope, { base: saved.revision }).catch(() => toast('动态已发布，本地草稿未清除'))
       } catch (error) {
         report(error instanceof Error ? error.message : '发布失败，请重试')
+        if ((error as { status?: number }).status === 409) source.refresh()
       } finally {
         status('')
       }
@@ -182,7 +191,7 @@ function Editor({ scope, close, publish }: Props & { scope: string }) {
       {(filled || saved) && <IconButton name="放弃草稿" icon={Trash2} disabled={disabled} onClick={() => leave(true)} />}
     </div>
     <button className="btn" disabled={disabled || !filled} onClick={() => leave()}>存草稿</button>
-    <button className="btn primary" disabled={disabled || !filled || text.length > textLimit}
+    <button className="btn primary" disabled={disabled || pending || !filled || text.length > textLimit}
       onClick={submit}><Send size={15} />发布</button>
   </>}>
     <div className="moment-compose" data-over={over === 'files'} aria-busy={disabled}
@@ -207,17 +216,10 @@ function Editor({ scope, close, publish }: Props & { scope: string }) {
       }}>
       <div className="moment-compose-author">
         <Avatar member={user} size={36} /><strong className="truncate grow">{user.name}</strong>
-        <Popup name="谁可以看" disabled={disabled} className="moment-audience" align="right" wide={232}
+        <Popup name="谁可以看" disabled={disabled} className="moment-audience" align="right" wide={290}
           trigger={<><Audience size={15} />{label}<ChevronDown size={14} /></>}>
-          {(close) => <div className="moment-audiences">
-            {(Object.keys(visibilityOptions) as MomentVisibility[]).map((key) => {
-              const { icon: Icon, label } = visibilityOptions[key]
-              return <MenuItem key={key} selected={visibility === key}
-                onClick={() => { update({ ...draft, visibility: key }); close() }}>
-                <Icon size={16} /><span>{label}{key === 'team' && <small>与我有共同项目的成员</small>}</span>
-              </MenuItem>
-            })}
-          </div>}
+          {close => <AudienceOptions value={visibility} close={close}
+            choose={key => key === 'custom' ? choose(true) : audience({ visibility: key })} />}
         </Popup>
       </div>
       <textarea ref={editor} readOnly={disabled} aria-label="动态内容" placeholder="分享这一刻的想法…"
@@ -263,6 +265,9 @@ function Editor({ scope, close, publish }: Props & { scope: string }) {
           </div>}
         </div>)}
       </div>}
+      <AudienceNote scope={draft} source={source} edit={() => !disabled && choose(true)} />
+      {choosing && <AudiencePicker scope={draft} close={() => choose(false)}
+        save={value => { audience(value); source.refresh() }} />}
       <div className="moment-compose-state">
         <small>{saved && !modified && '已恢复本地草稿'}</small>
         <small>{images.length > 0 && images.length + '/9 张 · '}{text.length} / {textLimit}</small>

@@ -170,6 +170,7 @@ const migrations = [
   friendshipTable + momentAudienceTable,
   momentGroupTables,
   chatInboxTable,
+  momentHistoryTable,
 ]
 
 /** @param {import('./transaction.js').Transaction} tx */

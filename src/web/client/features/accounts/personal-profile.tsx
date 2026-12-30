@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Activity as Pulse, Bug, CalendarDays, ChevronRight, FolderKanban,
+  Activity as Pulse, Aperture, Bug, CalendarDays, ChevronRight, FolderKanban,
   House, Inbox, KeyRound, Layers, ListTodo, Mail, ShieldCheck,
 } from 'lucide-react'
 import { hasWorkspaceAccess } from '../../../../shared/permissions.mjs'
@@ -10,6 +10,7 @@ import { useApp, type Issue, type Project } from '../../core/workspace'
 import { SelectionGroup } from '../../ui/controls'
 import { SearchForm } from '../../ui/search-form'
 import { MotionSettings } from '../../ui/motion'
+import { momentApi, type MomentHistoryLimit } from '../moments/api'
 import { EditableAvatar } from './avatar-editor'
 import { localDay } from '../today/tasks.mjs'
 import { ActivityList, dayLabel, issueActivity, More, ProfileIssue, recentDays, Week } from './profile-activity'
@@ -75,7 +76,7 @@ export function PersonalProfile(props: ProfileProps) {
       <ProfileHeatmap key={user.id} rows={rows} visible={visible} jump={jump} />
       <ProfileMenu projects={visible.size} pinned={pinned} openSection={openSection} show={show} />
     </> :
-      section === 'settings' ? <ProfileSettings {...props} /> :
+      section === 'settings' ? <ProfileSettings key={user.id} {...props} /> :
       section === 'login' ? <LoginActivity key={user.id} shortcut={shortcut} /> :
       section === 'account' ? <UserProfile key={user.id} member={user} actions={
         <button className="btn" onClick={() => show('修改密码')}><KeyRound size={15} />修改密码</button>
@@ -99,11 +100,52 @@ function ProfileSettings({ pinned, savingHome, toggleHome, show }: Pick<ProfileP
       </SelectionGroup>
     </section>
     <div data-shortcut="motion"><MotionSettings /></div>
+    <MomentHistorySettings />
     <section>
       <h3><Mail size={17} />邮件提醒</h3>
       <button className="btn" aria-haspopup="dialog" onClick={() => show('邮件提醒')}>设置邮件提醒<ChevronRight size={15} /></button>
     </section>
   </div>
+}
+
+const historyOptions = [[3, '3 天'], [30, '30 天'], [180, '半年'], [0, '全部']] as const
+
+function MomentHistorySettings() {
+  const { user, toast } = useApp()
+  const api = useMemo(() => momentApi(user.id), [user.id])
+  const [limit, setLimit] = useState<MomentHistoryLimit>()
+  const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (failed) return
+    const controller = new AbortController()
+    api.historyLimit(controller.signal).then(value => {
+      if (!controller.signal.aborted) setLimit(value)
+    }).catch(() => {
+      if (!controller.signal.aborted) setFailed(true)
+    })
+    return () => controller.abort()
+  }, [api, failed])
+  async function select(days: MomentHistoryLimit['visibleDays']) {
+    if (!limit || saving || limit.visibleDays === days) return
+    setSaving(true)
+    try {
+      setLimit(await api.saveHistoryLimit(days))
+    } catch (error) {
+      toast((error as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+  return <section className="profile-moments" data-shortcut="moments" tabIndex={-1}>
+    <h3><Aperture size={17} />朋友圈可见时间</h3>
+    {failed ? <button className="link" onClick={() => setFailed(false)}>加载失败，重试</button> :
+      <SelectionGroup aria-label="朋友圈可见时间" aria-busy={!limit || saving}>
+        {historyOptions.map(([days, label]) => <button key={days}
+          className={limit?.visibleDays === days ? 'selected' : ''} aria-pressed={limit?.visibleDays === days}
+          disabled={!limit} aria-disabled={saving} onClick={() => void select(days)}>{label}</button>)}
+      </SelectionGroup>}
+  </section>
 }
 
 function ProfileBusiness({ rows, jump, visible, shortcut }: Pick<ProfileProps, 'rows' | 'jump'> & {

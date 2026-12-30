@@ -4,7 +4,7 @@ import { useSubmission } from '../../core/draft-guard'
 import { stamp } from '../../core/time'
 import { useApp } from '../../core/workspace'
 import { IconButton, Modal } from '../../ui/controls'
-import { Avatar } from '../../ui/people'
+import { Avatar, memberTitle } from '../../ui/people'
 import { momentApi, type MomentNotice, type MomentPage } from './api'
 import { momentTime } from './post'
 import type { MomentInbox } from './use-inbox'
@@ -22,7 +22,7 @@ function Notice({ item, open }: { item: MomentNotice; open: () => void }) {
     <Avatar member={member} size={34} />
     <span className="grow">
       <span className="moment-sender">
-        <strong className="truncate">{member?.name ?? '前成员 #' + item.actor}</strong>
+        <strong className="truncate" title={member?.login}>{member?.name ?? '前成员'}</strong>
         <Icon size={13} data-kind={item.kind} />{label}
         <time title={stamp(item.created)}>{momentTime(item.created)}</time>
       </span>
@@ -41,7 +41,8 @@ export function Connections({ inbox, onAuthor, onPost }: {
   const [older, append] = useState<MomentPage<MomentNotice> & { before: number }>()
   const [busy, run] = useSubmission()
   const people = directory.filter((m) => m.id !== user.id)
-  const matching = people.filter((m) => m.name.toLowerCase().includes(query.trim().toLowerCase()))
+  const term = query.trim().toLowerCase()
+  const matching = people.filter(m => memberTitle(m).toLowerCase().includes(term))
   const { page, error, refresh, read } = inbox
   const unread = page?.unread ?? 0
   const latest = page?.items[0]?.id
@@ -85,12 +86,13 @@ export function Connections({ inbox, onAuthor, onPost }: {
   }
   function members(list: typeof people) {
     return <div className="moment-people">
-      {list.map(m => <button type="button" key={m.id} title={m.name} onClick={() => {
+      {list.map(m => <button type="button" key={m.id} title={memberTitle(m)} aria-label={m.name} onClick={() => {
         close()
         onAuthor(m.id)
       }}>
         <Avatar member={m} size={38} />
         <span className="truncate">{m.name}</span>
+        {m.login && <small className="truncate">{m.login}</small>}
       </button>)}
     </div>
   }
@@ -121,7 +123,7 @@ export function Connections({ inbox, onAuthor, onPost }: {
     {view === 'people' && <Modal title="成员动态" close={close} small>
       <label className="moment-search">
         <Search size={15} />
-        <input type="search" aria-label="搜索成员" placeholder="搜索成员" value={query}
+        <input type="search" aria-label="搜索成员" placeholder="搜索姓名、账号或邮箱" value={query}
           onChange={e => search(e.target.value)} />
       </label>
       {members(matching)}

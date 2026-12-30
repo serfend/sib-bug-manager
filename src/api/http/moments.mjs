@@ -21,13 +21,20 @@ function content(text, max) {
   return text.trim()
 }
 
-function visibility(value) {
-  check(value === 'team' || value === 'private', '请选择可见范围')
-  return value
+function audience({ visibility, friends = [], departments = [], groups = [], root }) {
+  check(['default', 'custom', 'team', 'private'].includes(visibility), '请选择可见范围')
+  const valid = ids => Array.isArray(ids) && ids.every(n => Number.isSafeInteger(n) && n > 0) &&
+    ids.length === new Set(ids).size
+  check(Array.isArray(groups) && groups.length <= 100 && groups.every(id => typeof id === 'string' && id.length === 36) &&
+    groups.length === new Set(groups).size, '请选择有效的联系人分组，最多 100 个')
+  check(valid(friends) && valid(departments) && departments.length <= 500 &&
+    (visibility === 'custom') === (friends.length + departments.length + groups.length > 0), '请选择有效的好友、部门或分组')
+  check(root === undefined || (visibility === 'default' && Number.isSafeInteger(root) && root >= 0), '默认部门无效')
+  return { visibility, friends, departments, groups, root }
 }
 
-async function publish({ text = '', images = [], visibility: scope }) {
-  const audience = visibility(scope)
+async function publish({ text = '', images = [], visibility = 'default', ...fields }) {
+  const scope = audience({ visibility, ...fields })
   const value = content(text, 2000)
   check(Array.isArray(images) && images.length <= 9, '最多添加 9 张图片')
   check(value || images.length, '请填写动态或添加图片')
@@ -40,7 +47,7 @@ async function publish({ text = '', images = [], visibility: scope }) {
     check(width <= 2048 && height <= 2048, '图片最长边不能超过 2048 像素')
     files.push(data)
   }
-  return { text: value, visibility: audience, images: files }
+  return { text: value, ...scope, images: files }
 }
 
 export function mountMoments(router, moments, notify) {
@@ -48,6 +55,8 @@ export function mountMoments(router, moments, notify) {
   function handle(action, parse = () => ({})) {
     return async (req, res) => {
       const writing = req.method === 'POST' || req.method === 'DELETE'
+      if ((action === 'audience' || action === 'photos') && req.headers['x-sib-actor'] !== undefined)
+        check(req.headers['x-sib-actor'] === String(req.sibActor.id), '请确认当前账号', 409)
       if (writing) {
         if (req.method === 'POST') check(req.is('application/json') && req.body && !Array.isArray(req.body), '请求格式不正确')
         const actor = req.sibActor.id
@@ -81,12 +90,19 @@ export function mountMoments(router, moments, notify) {
     check((body.id === undefined) !== (body.through === undefined), '请选择单条通知或已读范围')
     return body.id === undefined ? { through: id(body.through) } : { notice: id(body.id) }
   }))
+  router.get(base + '/audience', handle('audience'))
+  router.get(base + '/photos', handle('photos', req => ({ author: id(req.query.author, 2147483647) })))
+  router.get(base + '/history-limit', handle('historyLimit'))
+  router.post(base + '/history-limit', handle('saveHistoryLimit', ({ body: { visibleDays } }) => {
+    check([3, 30, 180, 0].includes(visibleDays), '请选择朋友圈可见时间')
+    return { visibleDays }
+  }))
   router.get(base + '/:id', handle('detail'))
   router.get(base + '/:id/images/:index', handle('image', ({ params }) => {
     check(/^[0-8]$/.test(params.index), '图片编号无效')
     return { index: Number(params.index) }
   }))
-  router.post(base + '/:id/visibility', handle('visibility', req => ({ visibility: visibility(req.body.visibility) })))
+  router.post(base + '/:id/visibility', handle('visibility', req => audience(req.body)))
   router.post(base + '/:id/like', handle('like', ({ body }) => {
     check(typeof body.liked === 'boolean', '点赞状态无效')
     return { liked: body.liked }

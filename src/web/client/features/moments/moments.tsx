@@ -220,7 +220,8 @@ export default function Moments({ inbox }: { inbox: MomentInbox }) {
         {typeof scope === 'number' ?
           <div className="moment-filter">
             <Avatar member={member} size={25} />
-            <strong className="truncate">{member?.name ?? '前成员 #' + scope}</strong>的动态
+            <strong className="truncate" title={member?.login}>{member?.name ?? '前成员'}</strong>的动态
+            {member?.login && <small className="truncate" title={member.login}>{member.login}</small>}
             <IconButton icon={X} name="清除成员筛选" onClick={() => choose('all')} />
           </div> :
           <SelectionGroup className="moment-tabs" aria-label="动态范围">

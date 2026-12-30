@@ -1,0 +1,91 @@
+.audience-note, .audience-total, .audience-heading, .audience-search, .audience-list label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+}
+.audience-note {
+  color: var(--body);
+  background: var(--subtle);
+  padding: 8px 12px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.audience-note svg, .audience-total { color: var(--blue); }
+.audience-preview { vertical-align: baseline; gap: 2px; color: var(--blue); font-weight: 500; }
+.audience-preview:hover { text-decoration: underline; }
+.audience-people { max-height: min(300px, 40dvh); overflow: auto; scrollbar-width: thin; }
+.audience-people > div:not(.menu-label) { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 13px; }
+.audience-people small { max-width: 46%; }
+.audience-note strong { font-weight: 500; white-space: nowrap; }
+.audience-note .link { flex-shrink: 0; }
+.audience-note .link, .audience-heading .link { margin-left: auto; font-size: 13px; }
+.moment-audiences .menu-item > span { white-space: normal; min-width: 0; }
+.audience-toolbar, .audience-private { display: flex; align-items: center; gap: 14px; }
+.audience-private { gap: 7px; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.audience-private:has(:checked) { color: var(--blue); }
+.audience-search {
+  flex: 1;
+  height: 38px;
+  padding: 0 11px;
+  color: var(--muted);
+  background: var(--subtle);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.audience-search:focus-within { border-color: #709aff; background: white; box-shadow: 0 0 0 3px var(--soft); }
+.audience-search input { flex: 1; padding: 0; min-width: 0; background: transparent; border: none; }
+.dialog:has(.audience-picker) { width: 804px; }
+.audience-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.1fr);
+  min-width: 0;
+  padding: 16px 0;
+  margin: 0 0 10px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+.audience-columns:disabled { opacity: .55; border-bottom: 0; margin: 0; padding-bottom: 0; }
+.audience-columns section + section { border-left: 1px solid var(--line); padding-left: 12px; }
+.audience-columns section:not(:last-child) { padding-right: 12px; }
+.audience-heading { min-height: 28px; font-weight: 600; }
+.audience-heading svg { color: var(--muted); }
+.audience-heading small { font-weight: 400; }
+.audience-list {
+  height: clamp(146px, 32dvh, 284px);
+  overflow: auto;
+  scrollbar-width: thin;
+  margin-top: 6px;
+}
+.audience-list > small { display: block; text-align: center; padding: 28px 0; }
+.audience-list label { padding: 0 10px; height: 42px; border-radius: 5px; cursor: pointer; }
+.audience-list label:hover { background: var(--subtle); }
+.audience-list label:has(:checked) { background: var(--soft); color: var(--blue); }
+.audience-list input, .audience-private input { flex: none; accent-color: var(--blue); width: 15px; height: 15px; }
+.audience-list small { flex: none; }
+.audience-groups label { height: 54px; }
+.audience-list label:has(:disabled) { color: var(--muted); cursor: not-allowed; background: var(--subtle); }
+.audience-groups .truncate { display: block; }
+.audience-groups .grow { min-width: 0; }
+.audience-chips { display: flex; gap: 6px; flex-wrap: wrap; max-height: 96px; overflow: auto; margin-top: 8px; }
+.audience-chips button {
+  color: var(--blue);
+  background: var(--soft);
+  border-radius: 5px;
+  padding: 4px 8px;
+  font-size: 12px;
+  max-width: 100%;
+  gap: 5px;
+}
+.audience-chips button:hover { background: #dce9ff; }
+@media (max-width: 720px) {
+  .audience-search input { font-size: 16px; }
+  .audience-columns { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 10px 0; }
+  .audience-columns section:not(:last-child) { padding: 0; }
+  .audience-columns section + section { border: 0; padding: 0; }
+  .audience-list { height: auto; max-height: max(94px, 21dvh); }
+  .audience-list > small { padding: 10px 0; }
+  .audience-chips { max-height: 62px; }
+  .audience-total { gap: 4px; font-size: 12px; }
+}

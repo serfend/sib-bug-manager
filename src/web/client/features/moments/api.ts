@@ -1,14 +1,21 @@
 import { apiFetch, apiPath } from '../../core/api'
+import type { ContactDirectory, ContactGroup } from '../../../../shared/chat-types'
 
-export type MomentVisibility = 'team' | 'private'
-export type MomentDraft = { text: string; visibility: MomentVisibility; images: string[] }
+export type MomentVisibility = 'default' | 'custom' | 'team' | 'private'
+export type MomentScope = { visibility: MomentVisibility; friends?: number[]; departments?: number[]; groups?: string[]; root?: number }
+export type AudienceDirectory = Pick<ContactDirectory, 'assignments' | 'departments'> & {
+  friends: number[]
+  root: number
+  groups: (ContactGroup & { project: number })[]
+  last?: MomentScope
+}
+export type MomentDraft = MomentScope & { text: string; images: string[] }
 export type MomentComment = { id: number; author: number; created: number; text: string; replyTo?: number }
-export type Moment = {
+export type Moment = MomentScope & {
   id: number
   author: number
   created: number
   text: string
-  visibility: MomentVisibility
   images: number
   likes: number[]
   comments: MomentComment[]
@@ -24,6 +31,7 @@ export type MomentNotice = {
   excerpt: string
 }
 export type MomentPage<T> = { items: T[]; more: boolean; unread: number }
+export type MomentHistoryLimit = { visibleDays: 3 | 30 | 180 | 0 }
 export type MomentQuery = { author?: number; interacted?: boolean; q?: string; before?: number; limit?: number }
 
 function query(options: MomentQuery) {
@@ -52,18 +60,24 @@ export function momentApi(actor: number) {
     return result
   }
   return {
+    historyLimit: (signal?: AbortSignal) => request<MomentHistoryLimit>('/history-limit', 'GET', undefined, signal),
+    saveHistoryLimit: (visibleDays: MomentHistoryLimit['visibleDays']) =>
+      request<MomentHistoryLimit>('/history-limit', 'POST', { visibleDays }),
     list: (options: MomentQuery, signal?: AbortSignal) =>
       request<MomentPage<Moment>>(query(options), 'GET', undefined, signal),
+    photos: (author: number, signal: AbortSignal) =>
+      request<{ id: number; position: number }[]>('/photos' + query({ author }), 'GET', undefined, signal),
     get: (id: number, signal?: AbortSignal) => request<Moment>('/' + id, 'GET', undefined, signal),
     image: (id: number, index: number) => apiPath('moments/' + id + '/images/' + index),
     publish: (draft: MomentDraft) => request<Moment>('', 'POST', draft),
+    audience: (signal: AbortSignal) => request<AudienceDirectory>('/audience', 'GET', undefined, signal),
     like: (id: number, liked: boolean) => request<Moment>('/' + id + '/like', 'POST', { liked }),
     comment: (id: number, text: string, replyTo?: number) =>
       request<Moment>('/' + id + '/comments', 'POST', { text, replyTo }),
     removeComment: (id: number, comment: number) =>
       request<Moment>('/' + id + '/comments/' + comment, 'DELETE'),
-    visibility: (id: number, visibility: MomentVisibility) =>
-      request<Moment>('/' + id + '/visibility', 'POST', { visibility }),
+    visibility: (id: number, scope: MomentScope) =>
+      request<Moment>('/' + id + '/visibility', 'POST', scope),
     remove: (id: number) => request<void>('/' + id, 'DELETE'),
     notices: (limit: number, before?: number, signal?: AbortSignal) =>
       request<MomentPage<MomentNotice>>('/notifications' + query({ limit, before }), 'GET', undefined, signal),
