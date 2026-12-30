@@ -57,9 +57,12 @@ async function exercise(store, clock) {
   const targets = [{ id, rev: 1 }]
   const created = (await member.snapshot()).issues[0]
   assert.deepEqual(created.tags, [2, 0, 2])
+  const tagId = await admin.change({ kind: 'tag', project: 1, action: 'save', rev: 0,
+    fields: { name: '射频', parentId: 6, color: '#008799', description: '天线' } })
+  assert.equal((await member.snapshot()).projects[0].tagCatalog.items.at(-1).id, tagId)
   assert.deepEqual(created.sampleChange, sampleChange)
   await member.change({
-    kind: 'edit', targets, fields: { state: 1, tags: [1, 2], sampleChange: { verification: 'inVivo' } },
+    kind: 'edit', targets, fields: { state: 1, tags: [1, 2, tagId], sampleChange: { verification: 'inVivo' } },
   })
   const through = (await member.snapshot()).issues[0].history.at(-1).time
   await admin.change({ kind: 'comment', targets, text: '新消息' })
@@ -88,6 +91,7 @@ async function exercise(store, clock) {
   assert.deepEqual(view.projects.map((item) => item.id), [1])
   assert.deepEqual(view.issues.map((item) => item.id), [id])
   assert.equal(view.issues[0].rev, 2)
+  assert.deepEqual(view.issues[0].tags, [1, 2, tagId])
   assert.deepEqual(view.issues[0].sampleChange, { verification: 'inVivo' })
   assert.deepEqual(view.issues[0].followers, [admin.id, member.id])
   assert.equal(view.issues[0].history.at(-1).text, '已确认')

@@ -27,8 +27,8 @@ import {
   modules,
   statesFor,
   versions,
-  tags,
 } from '../../../../shared/workspace.mjs'
+import { historical, pageTag, tagGroups, tagPage, tagScope, tagsFor, tagTitle } from '../../../../shared/issue-tags.mjs'
 import { sampleChangeValues } from '../../../../shared/sample-change.mjs'
 import { defectKeys, defectLabels, testLinksOf } from '../../../../shared/defect-fields.mjs'
 import type { TestLink } from '../../../../shared/workspace-types'
@@ -94,7 +94,7 @@ function useExport(data: ReturnType<typeof issueColumns>) {
         ...profileKeys.map((k) => data.text(i, k)),
         i.description,
         data.text(i, 'environment'),
-        i.tags.map((id) => tags[id]).join('、'),
+        data.text(i, 'tags'),
       ]),
     ]
     const csv = rows
@@ -162,13 +162,24 @@ function MoreFilters({ filters, submit }: { filters: Filter; submit: (draft: Fil
 
 function TagOptions({ active, choose }: { active?: number; choose: (id: number) => void }) {
   const [query, search] = useState('')
-  const choices = tags.map((tag, id) => ({ tag, id })).filter(({ tag }) => tag.includes(query.trim()))
+  const { project } = useApp()
+  const tags = tagsFor(project.tagCatalog)
+  const q = query.toLowerCase().trim()
+  const choices = tagGroups(tags).flatMap(({ root, children }) => [root, ...children])
+    .filter(({ name, parentId }) => name.toLowerCase().includes(q) ||
+      (parentId !== undefined && tags[parentId].name.toLowerCase().includes(q)))
+  const previous = tags.filter((t) => historical(t) && t.name.toLowerCase().includes(q))
+  function option({ id, parentId }: typeof tags[number]) {
+    return <MenuItem key={id} selected={active === id} onClick={() => choose(active === id ? -1 : id)}>
+      <span className={parentId === undefined ? 'tag-option' : 'tag-option child'}>{display('tag', id)}</span>
+    </MenuItem>
+  }
   return <>
     <input className="project-search" type="search" placeholder="搜索标签" aria-label="搜索标签"
       value={query} onChange={(e) => search(e.target.value)} />
-    {choices.map(({ tag, id }) => <MenuItem key={tag} selected={active === id}
-      onClick={() => choose(active === id ? -1 : id)}>{tag}</MenuItem>)}
-    {!choices.length && <div className="menu-label">没有匹配的标签</div>}
+    {choices.map(option)}
+    {!!previous.length && <><div className="menu-label">历史标签</div>{previous.map(option)}</>}
+    {!choices.length && !previous.length && <div className="menu-label">没有匹配的标签</div>}
   </>
 }
 
@@ -180,7 +191,9 @@ function IssueList({ model, issues, create }: {
   const { view, patch, navigate, activeId } = model
   const { page, mode, filters, q, sort, asc, size, hidden, compact, scope = '全部', query = '' } = view
   const [editing, edit] = useState<Filter>()
-  const data = useMemo(() => issueColumns(directory, project.testPlans ?? []), [directory, project.testPlans])
+  const tags = useMemo(() => tagsFor(project.tagCatalog), [project.tagCatalog])
+  const title = tagTitle(page, project.tagCatalog)
+  const data = useMemo(() => issueColumns(directory, project.testPlans ?? [], tags), [directory, project.testPlans, tags])
   const pinned = view.pinned ?? []
   const keys = [...pinned, ...(view.order ?? model.columns.sortKeys).filter((k) => !hidden.includes(k) && !pinned.includes(k))]
   const table = useRef<HTMLTableElement>(null)
@@ -210,12 +223,13 @@ function IssueList({ model, issues, create }: {
     const source = personalIndex < 0 ? issues : issues.filter(personalFilters(user.id)[personalIndex])
     const criteria = { ...filters }
     delete criteria.state
-    const rows = filterIssues(source, criteria, q, scope, directory)
+    const rows = filterIssues(source, criteria, q, scope, directory, tags)
     if (!query) return rows
     const parsed = parseQuery(query, project.defectProfile)
     return rows.filter((i) => matchesQuery(parsed, (key) =>
+      key === 'tags' ? tagScope(tags, i.tags).map((id) => tags[id]?.name ?? '') :
       key === 'plan' || key === 'caseCode' ? data.values(i, key) : data.text(i, key)))
-  }, [issues, personalIndex, user.id, filters, q, query, scope, data, directory, project.defectProfile])
+  }, [issues, personalIndex, user.id, filters, q, query, scope, data, directory, project.defectProfile, tags])
   const found = metricIssues
     .filter((i) => filters.state === undefined || (!i.duplicateOf && i.state === filters.state))
     .sort(data.compare(sort, asc))
@@ -244,7 +258,7 @@ function IssueList({ model, issues, create }: {
     jump(1)
   }
   function reset() {
-    if (tags.includes(page)) {
+    if (pageTag(page) >= 0) {
       navigate({ ...view, page: '缺陷管理', filters: {}, q: '', query: '' }, activeId)
       return
     }
@@ -258,8 +272,8 @@ function IssueList({ model, issues, create }: {
     applyFilters(next)
   }
   function applyFilters(next: Filter, expression = query) {
-    if (tags.includes(page) && next.tag !== filters.tag) {
-      navigate({ ...view, page: next.tag == null ? pages[1] : tags[next.tag], filters: next, query: expression }, activeId)
+    if (pageTag(page) >= 0 && next.tag !== filters.tag) {
+      navigate({ ...view, page: next.tag == null ? pages[1] : tagPage(next.tag), filters: next, query: expression }, activeId)
       return
     }
     patch({ filters: next, query: expression })
@@ -311,7 +325,7 @@ function IssueList({ model, issues, create }: {
   return (
     <>
       <div className="heading">
-        {view.planId ? <h3>{issues.length} 个缺陷</h3> : <h1>{page}</h1>}
+        {view.planId ? <h3>{issues.length} 个缺陷</h3> : <h1 className="truncate" title={title}>{title}</h1>}
         <PinView model={model} />
         <div className="grow" />
         <button
@@ -333,15 +347,15 @@ function IssueList({ model, issues, create }: {
       </div>
       {!view.planId && <div className="issue-scopes" role="group" aria-label="项目缺陷范围">
         {[pages[1], ...personal].map((name, index) => <button key={name}
-          aria-pressed={page === name || (!index && tags.includes(page))}
+          aria-pressed={page === name || (!index && pageTag(page) >= 0)}
           onClick={() => { if (page !== name) go(name) }}>
           {index ? name : '全部'}<small>{index ? issues.filter(personalFilters(user.id)[index - 1]).length : issues.length}</small>
         </button>)}
-        <Popup name="标签筛选" className="issue-tags" trigger={<>标签<ChevronDown size={14} /></>}>
+        <Popup name="标签筛选" className="issue-tags" wide={230} align="right" trigger={<>标签<ChevronDown size={14} /></>}>
           {(close) => <TagOptions active={filters.tag} choose={(id) => {
             close()
             if (page === pages[1] && id >= 0)
-              navigate({ ...view, page: tags[id], filters: { ...filters, tag: id } }, activeId)
+              navigate({ ...view, page: tagPage(id), filters: { ...filters, tag: id } }, activeId)
             else filter('tag', id)
           }} />}
         </Popup>
@@ -551,7 +565,7 @@ function IssueList({ model, issues, create }: {
                 '暂无符合条件的缺陷'
               ) : personalIndex >= 0 ? (
                 <>
-                  暂无{page}缺陷
+                  暂无{title}缺陷
                   <button className="link" onClick={() => go('缺陷管理')}>
                     查看全部缺陷
                   </button>

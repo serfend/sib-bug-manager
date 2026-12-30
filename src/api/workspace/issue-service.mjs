@@ -1,7 +1,8 @@
 // @ts-check
 /** @import { Activity, DefectKey, Issue, IssueFields, Member } from '../../shared/workspace-types.js' */
 /** @import { IssueMutation, MutationContext, WorkspaceWriter } from './repository.js' */
-import { statesFor, prioritiesFor, modules, versions, tags, environmentsFor, canMove } from '../../shared/workspace.mjs'
+import { statesFor, prioritiesFor, modules, versions, environmentsFor, canMove } from '../../shared/workspace.mjs'
+import { tagsFor } from '../../shared/issue-tags.mjs'
 import { productModelError, productModelText } from '../../shared/product-model.mjs'
 import { canCollaborate } from '../../shared/permissions.mjs'
 import { mentions } from '../../shared/mentions.mjs'
@@ -100,12 +101,14 @@ function applyFields(issue, fields, members, actor, repository) {
       display = member?.name.replaceAll('，', ',') || '未分配'
     } else if (field === 'tags') {
       const ids = fields.tags
+      const tags = tagsFor(repository.getProjects().find((p) => p.id === issue.project)?.tagCatalog)
       check(
         Array.isArray(ids) &&
           ids.length <= tags.length &&
-          ids.every((id) => Number.isInteger(id) && tags[id]),
+          ids.every((id) => Number.isInteger(id) && tags[id] && (!tags[id].archived || issue.tags.includes(id))),
+        '标签无效或已归档，请重新选择',
       )
-      display = [...new Set(ids)].map((id) => tags[id]).join('、') || '无'
+      display = [...new Set(ids)].map((id) => tags[id].name).join('、') || '无'
     } else {
       const choices = options[field]
       check(typeof value === 'number' && Number.isInteger(value) && choices[value])

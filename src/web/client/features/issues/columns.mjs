@@ -1,6 +1,7 @@
 // @ts-check
 /** @import { Issue, Member, TestPlan } from '../../../../shared/workspace-types.js' */
-import { environmentsFor, issueKey, modules, prioritiesFor, statesFor, tags, versions } from '../../../../shared/workspace.mjs'
+import { environmentsFor, issueKey, modules, prioritiesFor, statesFor, versions } from '../../../../shared/workspace.mjs'
+import { tagsFor } from '../../../../shared/issue-tags.mjs'
 import { defectOptionsFor, testLinksOf } from '../../../../shared/defect-fields.mjs'
 import { sampleChangeValues } from '../../../../shared/sample-change.mjs'
 
@@ -20,7 +21,7 @@ function day(value) {
 }
 
 /** @param {Member[]} directory @param {TestPlan[]} plans */
-export function issueColumns(directory, plans) {
+export function issueColumns(directory, plans, tags = tagsFor()) {
   const names = new Map(directory.map((m) => [m.id, m.name]))
   const planNames = new Map(plans.map((p) => [p.id, p.name]))
   const codes = new Map(plans.map((p) => [p.id, new Map(p.cases.map((c) => [c.id, c.code]))]))
@@ -46,7 +47,7 @@ export function issueColumns(directory, plans) {
       case 'tester': return i.defectProfile === 'gsx' && i.tester ? name(i.tester) : ''
       case 'department': case 'affiliation': return i.defectProfile === 'gsx' ? i[key] ?? '' : ''
       case 'owner': case 'reporter': return name(i[key])
-      case 'tags': return i.tags.map((t) => tags[t]).join('、')
+      case 'tags': return i.tags.map((t) => tags[t]?.name).join('、')
       case 'followers': return i.followers.map(name).join('、')
       case 'created': case 'updated': return day(i[key])
       case 'plan': case 'caseCode': return values(i, key).join('、')

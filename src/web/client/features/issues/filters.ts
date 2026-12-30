@@ -1,4 +1,5 @@
-import { issueKey, modules, statesFor, tags } from '../../../../shared/workspace.mjs'
+import { issueKey, modules, statesFor } from '../../../../shared/workspace.mjs'
+import { tagScope, tagsFor } from '../../../../shared/issue-tags.mjs'
 import { productModelText } from '../../../../shared/product-model.mjs'
 import { sampleChangeValues } from '../../../../shared/sample-change.mjs'
 import type { Issue, Field, Filter, Member } from '../../core/workspace'
@@ -6,7 +7,7 @@ import { sampleFilterOptions } from './views.mjs'
 import type { View } from './view-controls'
 
 export function filterIssues(issues: Issue[], filter: Filter, search: string, scope: View['scope'] = '全部',
-  directory: Member[] = []) {
+  directory: Member[] = [], tags = tagsFor()) {
   const q = search.toLowerCase().trim()
   const key = scope === '标题' ? null : /^(?:sib-|#)(\d+)$/.exec(q)
   const { productModel, sampleChanged, sampleVerification, ...numeric } = filter
@@ -25,7 +26,7 @@ export function filterIssues(issues: Issue[], filter: Filter, search: string, sc
       ) return false
     }
     const matches = criteria.every(([k, v]) =>
-      k === 'tag' ? i.tags.includes(v) : i[k as Field & keyof Issue] === v,
+      k === 'tag' ? tagScope(tags, i.tags).includes(v) : i[k as Field & keyof Issue] === v,
     )
     if (!matches || !q || key) return matches
     if (scope === '标题') return i.title.toLowerCase().includes(q)
@@ -35,7 +36,7 @@ export function filterIssues(issues: Issue[], filter: Filter, search: string, sc
       i.severity, i.frequency, i.category, i.foundVersion, i.fixedVersion]
       .some((text) => text && text.toLowerCase().includes(q))) return true
     return [issueKey(i.id), i.title, i.description, statesFor(i.workflow)[i.state], modules[i.module],
-      ...i.tags.map((t) => tags[t])]
+      ...tagScope(tags, i.tags).map((t) => tags[t]?.name)]
       .join(' ')
       .toLowerCase()
       .includes(q)

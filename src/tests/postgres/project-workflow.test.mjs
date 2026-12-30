@@ -127,6 +127,7 @@ test('upgrading a pre-workflow PostgreSQL schema keeps existing project and issu
     await db.write(async (tx) => {
       await tx.query('ALTER TABLE projects DROP COLUMN workflow, DROP COLUMN "defectProfile", DROP COLUMN baselines')
       await tx.query('ALTER TABLE projects DROP COLUMN "libraryPolicy"')
+      await tx.query('ALTER TABLE projects DROP COLUMN "tagCatalog"')
       await tx.query('DROP TABLE step_evidence,shared_views,mail_preferences')
       await tx.query('ALTER TABLE settings DROP COLUMN mail')
       await tx.query('ALTER TABLE accounts DROP COLUMN disabled')

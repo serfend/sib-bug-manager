@@ -19,8 +19,9 @@ import {
   SlidersHorizontal,
   Trash2,
 } from 'lucide-react'
-import { statesFor, tags } from '../../../../shared/workspace.mjs'
-import type { WorkflowKey } from '../../../../shared/workspace-types'
+import { statesFor } from '../../../../shared/workspace.mjs'
+import { legacyNames, pageTag, tagsFor, tagTitle } from '../../../../shared/issue-tags.mjs'
+import type { Project } from '../../../../shared/workspace-types'
 import { storageKey } from '../../core/api'
 import { pages, personal } from '../../core/navigation'
 import { useApp, type Filter } from '../../core/workspace'
@@ -52,7 +53,7 @@ export type View = {
   size: number
 }
 export type Saved = { id: string; name: string; view: View; scope?: 'personal' | 'team' }
-const sources = [pages[1], pages[5], ...personal, ...tags]
+const sources = [pages[1], pages[5], ...personal, ...legacyNames]
 
 function defaults({ sortKeys, extraKeys }: Columns, page = pages[1], filters: Filter = {}, mode: View['mode'] = '列表'): View {
   return { page, filters, mode, q: '', sort: 'updated', asc: false, hidden: extraKeys, order: sortKeys, compact: false, size: 10 }
@@ -80,7 +81,7 @@ export function useIssueView(page: string, initial: Filter, preferredPlan?: numb
     if (entry) return entry.view
     // A permissions change can remount this page in another project with the old route.
     const filters = route && route.key !== key
-      ? (tags.includes(page) ? { tag: tags.indexOf(page) } : {})
+      ? (pageTag(page) >= 0 ? { tag: pageTag(page) } : {})
       : { ...initial }
     if (page === pages[5]) {
       const only = project.testPlans?.length === 1 ? project.testPlans[0].id : undefined
@@ -131,11 +132,11 @@ export function useIssueView(page: string, initial: Filter, preferredPlan?: numb
 export type ViewModel = ReturnType<typeof useIssueView>
 type Editor = { action: '保存为新视图' } | { action: '重命名视图' | '删除视图'; target: Saved }
 
-function read(key: string, workflow?: WorkflowKey, profile?: 'gsx'): Saved[] {
+function read(key: string, { workflow, defectProfile: profile, tagCatalog }: Project): Saved[] {
   try {
     const { sortKeys, extraKeys } = columnsFor(profile)
     // Normalize the baseline and current view together; old snapshots only knew seven columns.
-    return parseViews(localStorage.getItem(key), sources, workflow, profile).map((record: Saved) => {
+    return parseViews(localStorage.getItem(key), sources, workflow, profile, tagCatalog).map((record: Saved) => {
       const { view } = record
       if (view.order) return record
       const hidden = [...new Set([...view.hidden, ...extraKeys])]
@@ -170,9 +171,10 @@ function useShortcuts() {
     try {
       const ids = JSON.parse(localStorage.getItem(storage) ?? '[]')
       if (!Array.isArray(ids) || !ids.length) return entries
-      const saved = read(key, project.workflow, project.defectProfile)
+      const saved = read(key, project)
       for (const id of ids.slice(0, 2)) {
-        if (personal.includes(id) || tags.includes(id)) entries.set(id, { id, name: id })
+        if (personal.includes(id) || tagsFor(project.tagCatalog)[pageTag(id)])
+          entries.set(id, { id, name: tagTitle(id, project.tagCatalog) })
         else {
           const record = saved.find((s) => s.id === id)
           const plan = record?.view.planId
@@ -200,13 +202,14 @@ function useShortcuts() {
 }
 
 export function PinView({ model }: { model: ViewModel }) {
+  const { project } = useApp()
   const { entries, toggle } = useShortcuts()
   const { view, baseline } = model
   const id = baseline ? !baseline.scope && baseline.id :
-    (personal.includes(view.page) || tags.includes(view.page)) && view.page
+    (personal.includes(view.page) || pageTag(view.page) >= 0) && view.page
   if (!id) return null
   const pinned = entries.has(id)
-  return <IconButton name={(pinned ? '取消固定 ' : '固定到快捷访问 ') + (baseline?.name ?? view.page)}
+  return <IconButton name={(pinned ? '取消固定 ' : '固定到快捷访问 ') + (baseline?.name ?? tagTitle(view.page, project.tagCatalog))}
     icon={pinned ? PinOff : Pin} onClick={() => toggle(id)} aria-pressed={pinned} />
 }
 
@@ -215,7 +218,7 @@ export function ViewShortcuts() {
   const { key, entries, toggle } = useShortcuts()
   if (!entries.size) return null
   function open({ record, id }: Shortcut) {
-    if (!record) return go(id, tags.includes(id) ? { tag: tags.indexOf(id) } : {})
+    if (!record) return go(id, pageTag(id) >= 0 ? { tag: pageTag(id) } : {})
     const filter = { ...record.view.filters }
     routes.set(filter, { key, view: record.view, baseline: record })
     go(record.view.page, filter)
@@ -233,8 +236,8 @@ export function ViewShortcuts() {
 
 export function ViewMenu({ model }: { model: ViewModel }) {
   const { key, view, apply, activeId, baseline, activate } = model
-  const { toast, project: { workflow, defectProfile } } = useApp()
-  const [saved, setSaved] = useState(() => read(key, workflow, defectProfile))
+  const { toast, project } = useApp()
+  const [saved, setSaved] = useState(() => read(key, project))
   const [editor, edit] = useState<Editor>()
   const [name, setName] = useState('')
   const [error, setError] = useState('')
@@ -248,11 +251,11 @@ export function ViewMenu({ model }: { model: ViewModel }) {
 
   useEffect(() => {
     function sync(e: StorageEvent) {
-      if (e.key === key || e.key === null) setSaved(read(key, workflow, defectProfile))
+      if (e.key === key || e.key === null) setSaved(read(key, project))
     }
     window.addEventListener('storage', sync)
     return () => window.removeEventListener('storage', sync)
-  }, [key, workflow, defectProfile])
+  }, [key, project])
 
   function write(next: Saved[], message: string) {
     try {
@@ -273,7 +276,7 @@ export function ViewMenu({ model }: { model: ViewModel }) {
   }
   function update() {
     if (!baseline) return
-    const latest = read(key, workflow, defectProfile)
+    const latest = read(key, project)
     const current = latest.find((v) => v.id === baseline.id)
     if (!current || !sameView(current.view, baseline.view)) {
       setSaved(latest)
@@ -285,7 +288,7 @@ export function ViewMenu({ model }: { model: ViewModel }) {
     if (write(records, '已更新视图')) activate(next)
   }
   function submit() {
-    const latest = read(key, workflow, defectProfile)
+    const latest = read(key, project)
     if (target) {
       const current = latest.find((v) => v.id === target.id)
       if (!current || current.name !== target.name || (deleting && !sameView(current.view, target.view))) {
@@ -375,7 +378,7 @@ export function ViewMenu({ model }: { model: ViewModel }) {
                     <span className="grow">
                       <strong className="truncate">{v.name}</strong>
                       <small>
-                        {v.view.page} · {v.view.mode}
+                        {tagTitle(v.view.page, project.tagCatalog)} · {v.view.mode}
                         {selected && dirty && ' · 未保存'}
                       </small>
                     </span>
@@ -472,7 +475,7 @@ export function ViewMenu({ model }: { model: ViewModel }) {
                       autoFocus
                       maxLength={nameLimit}
                       value={name}
-                      placeholder={'例如：本周' + statesFor(workflow)[2]}
+                      placeholder={'例如：本周' + statesFor(project.workflow)[2]}
                       onChange={(e) => {
                         setName(e.target.value)
                         setError('')
@@ -492,9 +495,10 @@ export function ViewMenu({ model }: { model: ViewModel }) {
 }
 
 function ViewSummary({ view }: { view: View }) {
+  const { project } = useApp()
   return (
     <div className="view-summary">
-      {view.page} · {view.mode} · {columnLabels[view.sort]}
+      {tagTitle(view.page, project.tagCatalog)} · {view.mode} · {columnLabels[view.sort]}
       {view.asc ? '升序' : '降序'}
       {view.q && (
         <div className="truncate" title={view.q}>
@@ -504,7 +508,7 @@ function ViewSummary({ view }: { view: View }) {
       {view.query && <div>{view.query}</div>}
       <div className="view-criteria">
         {(Object.keys(view.filters) as (keyof Filter)[]).map((field) =>
-          field === 'tag' && tags.includes(view.page) ? null : (
+          field === 'tag' && pageTag(view.page) >= 0 ? null : (
             <span key={field}>
               {field === 'productModel' ? (
                 <ModelCriterion value={view.filters[field]!} />

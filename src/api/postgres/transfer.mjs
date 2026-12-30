@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import { isAdmin } from '../../shared/permissions.mjs'
+import { validTagCatalog } from '../../shared/issue-tags.mjs'
 import { projectTree } from '../../shared/project-tree.mjs'
 import { statesFor, versions } from '../../shared/workspace.mjs'
 import { nameError, validSharedView } from '../../shared/view-schema.mjs'
@@ -212,7 +213,8 @@ export function directorySources(sqlite) {
   // Project configuration is stored in columns; issues carry immutable copies in extra.
   const byId = new Map(projects.map((project) => [project.id, project]))
   const memberIds = new Set(members.map((m) => String(m.id)))
-  for (const { workflow, defectProfile, libraryPolicy, testPlans } of projects) {
+  for (const { workflow, defectProfile, libraryPolicy, testPlans, tagCatalog } of projects) {
+    if (tagCatalog !== undefined && !validTagCatalog(tagCatalog)) throw Error('PostgreSQL: 标签目录无效')
     for (const plan of testPlans ?? []) {
       const version = plan.details?.targetVersion
       if (version != null && (!Number.isInteger(version) || !versions[version])) {
@@ -255,9 +257,10 @@ export function directorySources(sqlite) {
   return [
     // Parents may have newer IDs than their children. Insert parent-first across
     // batch boundaries, but compare in the same ID order as the SQL cursor.
-    table('projects', 'id name parentId testPlans libraryRev libraryPolicy workflow defectProfile baselines', (importing) => {
+    table('projects', 'id name parentId testPlans libraryRev libraryPolicy workflow defectProfile baselines tagCatalog', (importing) => {
       const rows = importing ? tree.map(({ project }) => project) : projects
       return rows.map((p) => ({ ...p, parentId: p.parentId ?? null,
+        tagCatalog: p.tagCatalog ? JSON.stringify(p.tagCatalog) : null,
         testPlans: p.testPlans ? JSON.stringify(p.testPlans) : null, libraryRev: p.libraryRev ?? null,
         libraryPolicy: p.libraryPolicy ? JSON.stringify(p.libraryPolicy) : null,
         workflow: p.workflow ?? null, defectProfile: p.defectProfile ?? null,

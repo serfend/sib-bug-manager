@@ -56,7 +56,8 @@ Object.freeze(gsxEnvironments)
 export const prioritiesFor = (profile) => profile === 'gsx' ? gsxPriorities : priorities
 /** @param {'gsx'} [profile] */
 export const environmentsFor = (profile) => profile === 'gsx' ? gsxEnvironments : environments
-export const tags = ['线上问题', '前端', '后端', '移动端', '性能', '兼容性']
+// Compatibility names for the original numeric issue tags.
+export { legacyNames as tags } from './issue-tags.mjs'
 export const issueKey = (id) => 'SIB-' + id
 export const canMove = (issue, state, user) => {
   const flow = lookup(issue?.workflow)

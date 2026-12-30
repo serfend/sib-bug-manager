@@ -71,7 +71,7 @@ test('only changes relative to the merged revision enable save and enter the pat
   const save = button(page, '保存修改')
   await expect(save).toBeDisabled()
   await title(page).fill(' 原始标题 ')
-  const tag = page.locator('.dialog .tags button').first()
+  const tag = page.getByRole('group', { name: '标签', exact: true }).locator('button[aria-pressed]').first()
   await tag.click()
   await expect(save).toBeEnabled()
   await tag.click()

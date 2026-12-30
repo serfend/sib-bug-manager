@@ -3,7 +3,8 @@ import {
   ChevronDown, CircleCheck, CircleDashed, CircleDot, CirclePause, CircleStar, CircleX,
   Clock3, PackageCheck, RotateCcw, type LucideIcon,
 } from 'lucide-react'
-import { statesFor, prioritiesFor, modules, environmentsFor, versions, tags } from '../../../shared/workspace.mjs'
+import { statesFor, prioritiesFor, modules, environmentsFor, versions } from '../../../shared/workspace.mjs'
+import { historical, tagGroups, tagsFor } from '../../../shared/issue-tags.mjs'
 import { canCollaborate } from '../../../shared/permissions.mjs'
 import { useApp, type Field, type FilterField, type Issue } from '../core/workspace'
 import { sampleFilterOptions } from '../features/issues/views.mjs'
@@ -23,7 +24,15 @@ export const fields: Record<FilterField, string> = {
   sampleChanged: '样品是否变更',
   sampleVerification: '验证类型',
 }
-export const tagColors = ['#f26360', '#4387fa', '#9771ef', '#f4a836', '#20b889', '#e967a7']
+function TagText({ id }: { id: number }) {
+  const tags = tagsFor(useApp().project.tagCatalog)
+  const tag = tags[id]
+  if (!tag) return null
+  const title = tag.parentId !== undefined ? tags[tag.parentId].name + ' / ' + tag.name : tag.name
+  return <span className="tag-text" title={title}>
+    <i style={{ background: tag.color }} /><span className="truncate">{tag.name}</span>
+  </span>
+}
 
 const badges: Record<string, { icon: LucideIcon; tone: string }> = {
   重新打开: { icon: RotateCcw, tone: 'reopened' },
@@ -91,12 +100,7 @@ export function display(field: FilterField, v: number, full = false): ReactNode 
     case 'sampleVerification':
       return sampleFilterOptions[field][v]
     case 'tag':
-      return (
-        <span className="tag-text">
-          <i style={{ background: tagColors[v] }} />
-          {tags[v]}
-        </span>
-      )
+      return <TagText id={v} />
   }
 }
 export function Picker({
@@ -130,7 +134,6 @@ export function Picker({
     module: modules,
     version: versions,
     environment: environmentsFor(project.defectProfile),
-    tag: tags,
     ...sampleFilterOptions,
   }
   const options =
@@ -141,7 +144,13 @@ export function Picker({
         : [...(ownerRequired || project.defectProfile === 'gsx' ? [] : [0]), ...members.filter(canCollaborate).map((m) => m.id)]
       : field === 'reporter'
         ? personFilterIds(issues, field)
-        : values[field].map((_, i) => i))
+        : field === 'tag' ? tagChoices() : values[field].map((_, i) => i))
+  function tagChoices() {
+    const tags = tagsFor(project.tagCatalog)
+    const used = new Set(issues.flatMap((i) => i.tags))
+    return [...tagGroups(tags).flatMap(({ root, children }) => [root, ...children]),
+      ...tags.filter((t) => historical(t) && (used.has(t.id) || t.id === value))].map((t) => t.id)
+  }
   return (
     <Popup
       name={label || fields[field]}

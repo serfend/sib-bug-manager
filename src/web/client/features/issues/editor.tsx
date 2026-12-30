@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronRight, ClipboardList, Eraser, Link2, RotateCcw } from 'lucide-react'
+import { ChevronRight, ClipboardList, Eraser, Link2, RotateCcw } from 'lucide-react'
 import { sameSampleChange } from '../../../../shared/sample-change.mjs'
 import {
   caseResults, dateError, defectKeys, defectLabels, gsxFields, sameTestLink, testLinksOf,
@@ -12,7 +12,9 @@ import { evidenceAction, runEvidence } from './run-evidence.mjs'
 import { EvidenceSelection } from './step-evidence'
 import { evidenceCopy, evidenceError, evidencePath, type EvidenceFile } from './step-evidence-api'
 import { gsxDraftError } from './gsx-draft.mjs'
-import { issueKey, tags } from '../../../../shared/workspace.mjs'
+import { issueKey } from '../../../../shared/workspace.mjs'
+import { tagsFor } from '../../../../shared/issue-tags.mjs'
+import { TagField } from './tag-management'
 import { productModelError, productModelText } from '../../../../shared/product-model.mjs'
 import { canCollaborate, hasAccess } from '../../../../shared/permissions.mjs'
 import { stamp } from '../../core/time'
@@ -73,7 +75,7 @@ function changedKeys(draft: Draft, base: Draft) {
   })
 }
 
-function summary(key: DraftKey, draft: Draft, plans: TestPlan[]) {
+function summary(key: DraftKey, draft: Draft, plans: TestPlan[], tags: ReturnType<typeof tagsFor>) {
   if (key === 'testLinks') return testLinksOf(draft).map((link) => testCaption(plans, link)).join('\n') || '未关联'
   if (key === 'tester') return draft.tester ? <Person id={draft.tester} source="directory" /> : '未选择'
   if (key === 'department' || key === 'affiliation') return draft[key]?.trim() || '无'
@@ -82,7 +84,7 @@ function summary(key: DraftKey, draft: Draft, plans: TestPlan[]) {
   if (key === 'productModel') return modelLabel(productModelText(draft[key]))
   const v = draft[key]
   if (typeof v === 'string') return v || '无'
-  if (Array.isArray(v)) return v.map((i) => tags[i]).join('、') || '无'
+  if (Array.isArray(v)) return v.map((i) => tags[i]?.name).join('、') || '无'
   if (v === undefined || key === 'title' || key === 'description' || key === 'tags') return null
   return display(key as keyof typeof fields, v, key === 'priority')
 }
@@ -130,7 +132,7 @@ function Reconcile({
                 onChange={() => pick({ ...choices, [k]: option })}
               />
               {option === 'mine' ? '我的草稿：' : '最新版本：'}
-              {summary(k, option === 'mine' ? draft : latest, project.testPlans ?? [])}
+              {summary(k, option === 'mine' ? draft : latest, project.testPlans ?? [], tagsFor(project.tagCatalog))}
             </label>
           ))}
         </section>
@@ -203,7 +205,11 @@ export function Editor({
   const linkError = testLinkError(project.testPlans ?? [], links) ||
     (detached && (prefill?.clear || selectedFiles.length) ? '预填证据与测试关联不一致' : '')
   const requiredError = gsx ? gsxDraftError(draft, members, base) : ''
-  const submitDisabled = !draft.title.trim() || !!requiredError || !!modelError || sampleContentMissing(draft.sampleChange) ||
+  const tags = tagsFor(project.tagCatalog)
+  const unavailable = draft.tags.filter((id) => !tags[id] || (tags[id].archived && !base?.tags.includes(id)))
+  const submitDisabled = !draft.title.trim() || !!requiredError || !!modelError ||
+    sampleContentMissing(draft.sampleChange) ||
+    !!unavailable.length ||
     saving || overQuota || conflict || !!dateError(draft) || (!!linkError && (!base || changed.includes('testLinks'))) ||
     (!!base && !status.modified)
   usePageGuard({
@@ -439,27 +445,8 @@ export function Editor({
           </label>
           {evidence && <DefectLongField name="steps" value={draft} disabled={saving}
             patch={(next) => set({ ...draft, ...next })} />}
-          <div className="field">
-            标签
-            <div className="tags">
-              {tags.map((t, i) => (
-                <button
-                  key={t}
-                  disabled={saving}
-                  className={draft.tags.includes(i) ? 'active' : ''}
-                  onClick={() =>
-                    set({
-                      ...draft,
-                      tags: draft.tags.includes(i) ? draft.tags.filter((id) => id !== i) : [...draft.tags, i],
-                    })
-                  }
-                >
-                  {display('tag', i)}
-                  {draft.tags.includes(i) && <Check size={13} />}
-                </button>
-              ))}
-            </div>
-          </div>
+          <TagField tags={tags} value={draft.tags} original={base?.tags} unavailable={unavailable} disabled={saving}
+            onChange={(tags) => set({ ...draft, tags })} />
           {!existing && <AttachmentPicker queue={queue} disabled={saving} stored={selectedFiles} />}
         </div>
         <div className="issue-attributes">

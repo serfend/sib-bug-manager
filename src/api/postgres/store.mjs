@@ -75,7 +75,8 @@ async function mutate(tx, input, session, directory, events) {
   checkChange(actor, kind)
   const create = kind === 'create'
   const linking = kind === 'edit' && (input.fields?.testLink !== undefined || input.fields?.testLinks !== undefined)
-  const items = directory || create || linking ? await projects(tx) : []
+  const tagging = kind === 'edit' && input.fields?.tags !== undefined
+  const items = directory || create || linking || tagging ? await projects(tx) : []
   let library
   if (kind === 'testLibrary') {
     const project = items.find((p) => p.id === input.project)
@@ -142,6 +143,8 @@ async function mutate(tx, input, session, directory, events) {
     check(library, '用例库存储不可用', 503)
     await library.flush()
     await tx.query('UPDATE projects SET "libraryRev"=$2 WHERE id=$1', [project.id, project.libraryRev])
+  } else if (project && kind === 'tag') {
+    await tx.query('UPDATE projects SET "tagCatalog"=$2 WHERE id=$1', [project.id, JSON.stringify(project.tagCatalog)])
   } else if (project && kind === 'baseline' && input.action !== 'plan') {
     await tx.query('UPDATE projects SET baselines=$2 WHERE id=$1', [project.id, JSON.stringify(project.baselines)])
   } else if (project && (kind === 'testPlan' || kind === 'testLibrary' || kind === 'baseline')) {
@@ -187,7 +190,7 @@ export async function openTeamPostgres(url) {
       }),
       /** @param {Mutation} input @param {string} session @param {IssueEvent[]} [events] */
       mutate(input, session, events) {
-        const directory = ['project', 'rename', 'testPlan', 'testLibrary', 'baseline'].includes(input.kind)
+        const directory = ['project', 'rename', 'tag', 'testPlan', 'testLibrary', 'baseline'].includes(input.kind)
         return write((tx) => mutate(tx, input, session, directory, events), {
           directory, change: (result) => committedChange(input, result),
         })

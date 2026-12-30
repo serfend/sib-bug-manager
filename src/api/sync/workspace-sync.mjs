@@ -16,6 +16,7 @@ export function committedChange(input, result) {
       return { seen: input.actor }
     case 'project':
     case 'rename':
+    case 'tag':
     case 'testPlan':
     case 'testLibrary':
     case 'baseline':

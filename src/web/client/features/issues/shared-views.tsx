@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Check, CloudUpload, Columns3, Copy, List, Pencil, RefreshCw, Save, Star, Trash2, UsersRound } from 'lucide-react'
 import { isAdmin } from '../../../../shared/permissions.mjs'
 import { validSharedView } from '../../../../shared/view-schema.mjs'
+import { tagTitle } from '../../../../shared/issue-tags.mjs'
 import { useApp, type Project } from '../../core/workspace'
 import { IconButton, MenuItem, Modal } from '../../ui/controls'
 import type { Saved, View, ViewModel } from './view-controls'
@@ -172,7 +173,7 @@ export function useCloudViews(model: ViewModel, summary: (view: View) => ReactNo
                   <Icon size={15} />
                   <span className="grow">
                     <strong className="truncate">{row.name}</strong>
-                    <small>{preferred ? label[scope] + '默认 · ' : ''}{row.view.page} · {row.view.mode}</small>
+                    <small>{preferred ? label[scope] + '默认 · ' : ''}{tagTitle(row.view.page, project.tagCatalog)} · {row.view.mode}</small>
                   </span>
                   {selected && <Check size={14} />}
                 </button>

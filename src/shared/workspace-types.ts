@@ -134,7 +134,11 @@ export type Draft = DefectFields & Pick<
   Issue,
   'title' | 'description' | 'owner' | 'priority' | 'module' | 'version' | 'productModel' | 'environment' | 'tags' | 'sampleChange'
 >
+export type TagFields = { name: string; color: string; description: string; parentId?: number }
+export type IssueTag = TagFields & { id: number; archived?: true }
+export type TagCatalog = { rev: number; items: IssueTag[] }
 export type Project = {
+  tagCatalog?: TagCatalog
   id: number; name: string; parentId?: number; workflow?: WorkflowKey; testPlans?: TestPlan[]; libraryRev?: number
   libraryPolicy?: LibraryPolicy
   libraryAccess?: LibraryAccess
@@ -152,6 +156,8 @@ export interface Workspace {
 export type IssueFields = Partial<Draft & Pick<Issue, 'state'>>
 type Target = Pick<Issue, 'id'> & Partial<Pick<Issue, 'rev'>>
 export type Change =
+  | { kind: 'tag'; action: 'save'; rev: number; id?: number; fields: TagFields }
+  | { kind: 'tag'; action: 'archive' | 'restore'; rev: number; id: number }
   | { kind: 'baseline'; action: 'freeze'; planId: number; rev: number; name: string; description: string; reviewer: number }
   | { kind: 'baseline'; action: 'decide'; baselineId: number; rev: number; sourceId: number;
       result: '通过' | '驳回'; comment: string }

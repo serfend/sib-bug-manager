@@ -3,7 +3,8 @@
 /** @import { JumpTarget } from '../../core/navigation.js' */
 import { hasAccess, hasWorkspaceAccess } from '../../../../shared/permissions.mjs'
 import { caseResults } from '../../../../shared/defect-fields.mjs'
-import { issueKey, modules, statesFor, tags, versions } from '../../../../shared/workspace.mjs'
+import { issueKey, modules, statesFor, versions } from '../../../../shared/workspace.mjs'
+import { tagScope, tagsFor } from '../../../../shared/issue-tags.mjs'
 import { planProgress } from '../issues/plan-metrics.mjs'
 
 export const finderTypes = {
@@ -58,7 +59,7 @@ export function libraryIndex(hits, scopes) {
  */
 export function finderIndex({ projects, rows, user, directory }, reviewProgress) {
   const visible = new Map(projects.filter((p) => hasAccess(user, p.id))
-    .map((project) => [project.id, { project, issues: 0, updated: 0 }]))
+    .map((project) => [project.id, { project, issues: 0, updated: 0, tags: tagsFor(project.tagCatalog) }]))
   const names = new Map(directory
     .filter((m) => hasWorkspaceAccess(m) || m.projects?.some((id) => visible.has(id)))
     .map((m) => [m.id, m.name]))
@@ -79,7 +80,8 @@ export function finderIndex({ projects, rows, user, directory }, reviewProgress)
       detail: person(row.owner) || (row.owner ? '' : '未分配'),
     }, [
       person(row.reporter), modules[row.module], versions[row.version], row.productModel, 'P' + row.priority,
-      ...row.tags.map((id) => tags[id]), row.category, row.severity, row.foundVersion, row.fixedVersion,
+      ...tagScope(scope.tags, row.tags).map((id) => scope.tags[id]?.name),
+      row.category, row.severity, row.foundVersion, row.fixedVersion,
       ...(gsx ? [person(row.tester), row.department, row.affiliation] : []), row.description,
     ]))
   }

@@ -24,6 +24,7 @@ import {
   PinOff,
   Plus,
   Settings,
+  Tags,
   Search,
   Share2,
   BookOpen,
@@ -38,7 +39,8 @@ import {
   Mailbox,
   PackageOpen,
 } from 'lucide-react'
-import { tags } from '../../../shared/workspace.mjs'
+import { pageTag, tagTitle } from '../../../shared/issue-tags.mjs'
+import { TagManagement, tagManagement } from '../features/issues/tag-management'
 import type { TestLink } from '../../../shared/workspace-types'
 import { projectTree } from '../../../shared/project-tree.mjs'
 import { canChange, hasAccess, isAdmin } from '../../../shared/permissions.mjs'
@@ -240,7 +242,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     if (current || pendingLink.current !== selected) pendingLink.current = 0
     if (projectId !== project.id || (selected && !current && !modal && !pendingLink.current)) {
       if (modal && canLeaveDialog.current) return
-      write({ screen: destination(project.id, tags.includes(page) ? pages[1] : page) }, true)
+      write({ screen: destination(project.id, pageTag(page) >= 0 ? pages[1] : page) }, true)
       toast('内容已变更或当前账号没有访问权限')
     }
   }, [projectId, project.id, selected, current?.project, modal])
@@ -340,7 +342,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   const detailContext = !detailProject || detailProject.id === project.id ? context : { ...context,
     project: detailProject, issues: rows.filter((i) => i.project === detailProject.id),
     members: data.members.filter((m) => hasAccess(m, detailProject.id)), change: changeFor(detailProject) }
-  const section = personal.includes(page) || tags.includes(page) ? pages[1] : page
+  const section = personal.includes(page) || pageTag(page) >= 0 ? pages[1] : page
   function navigate(name: string) {
     expand(false)
     if (page === name) return
@@ -430,6 +432,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
           <nav className="project-nav" aria-label="项目导航">
             {item(pages[0], LayoutDashboard)}
             {item(pages[1], Bug)}
+            {item(tagManagement, Tags)}
             <div className="nav-title">测试</div>
             {item(pages[5], ListChecks)}
             {(project.libraryAccess !== 'none' || !!user.libraryShares?.length) && item(libraryPage, BookOpen)}
@@ -544,7 +547,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                 <span className="truncate">{project.name}</span>
               </button>
               <ChevronRight size={14} />
-              <strong>{pageTitle(page)}</strong>
+              <strong className="truncate">{tagTitle(pageTitle(page), project.tagCatalog)}</strong>
             </div>}
             <div className="grow" />
             {!online && (
@@ -573,6 +576,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
           <BrowseMemory.Provider value={screen.memory}>
           <main key={screen.id} ref={main}>
             {page === myWork ? <Today key={screen.id} rows={rows} jump={jump} active={!current} memory={workMemory.get(screen)} /> :
+              page === tagManagement ? <TagManagement /> :
               page === userManagement && isAdmin(user) ? (
                 <Suspense fallback={<div role="status" className="empty">正在加载用户管理…</div>}>
                   <UserManagement key={screen.id} rows={rows} refresh={refresh} />

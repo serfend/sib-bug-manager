@@ -78,6 +78,7 @@ export function canChange(member, kind) {
     case 'baseline':
     case 'comment':
       return canCollaborate(member)
+    case 'tag':
     case 'project':
     case 'rename':
       return isAdmin(member)
