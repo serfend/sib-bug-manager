@@ -36,7 +36,7 @@ import { sampleChangeValues } from '../../../../shared/sample-change.mjs'
 import { traceCsvValues, traceLabels } from '../../../../shared/product-trace.mjs'
 import { defectKeys, defectLabels, testLinksOf } from '../../../../shared/defect-fields.mjs'
 import type { TestLink } from '../../../../shared/workspace-types'
-import { canChange, canCollaborate } from '../../../../shared/permissions.mjs'
+import { canWriteIssues } from '../../../../shared/permissions.mjs'
 import { pages, personal, personalFilters, planPages, type PlanArrival } from '../../core/navigation'
 import { productModelText } from '../../../../shared/product-model.mjs'
 import { relative, stamp } from '../../core/time'
@@ -193,7 +193,7 @@ function IssueList({ model, issues, create }: {
   model: ReturnType<typeof useIssueView>; issues: Issue[]; create: () => void
 }) {
   const { user, change, toast, go, directory, project, open } = useApp()
-  const editable = canCollaborate(user)
+  const editable = canWriteIssues(user, project.id)
   const { view, patch, navigate, activeId } = model
   const { page, mode, filters, q, sort, asc, size, hidden, compact, scope = '全部', query = '' } = view
   const [editing, edit] = useState<Filter>()
@@ -345,7 +345,7 @@ function IssueList({ model, issues, create }: {
           <Download size={16} />
           <span>{exportLabel}</span>
         </button>
-        {canChange(user, 'create') ? (
+        {editable ? (
           <button className="btn primary" onClick={create}>
             <Plus size={18} />
             新建缺陷
@@ -798,7 +798,7 @@ function Row({
                 <Star size={15} />
                 {watching ? '取消关注' : '关注缺陷'}
               </MenuItem>
-              {canCollaborate(user) && i.owner !== user.id && (
+              {canWriteIssues(user, i.project) && i.owner !== user.id && (
                 <MenuItem
                   onClick={() => {
                     close()

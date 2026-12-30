@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Bug, Link2, Unlink } from 'lucide-react'
 import { caseHistory, caseResults, sameTestLink, testLinkKey, testLinksOf } from '../../../../shared/defect-fields.mjs'
-import { canCollaborate, hasAccess } from '../../../../shared/permissions.mjs'
+import { canWriteIssues } from '../../../../shared/permissions.mjs'
 import { issueKey, statesFor } from '../../../../shared/workspace.mjs'
 import type { Issue, TestCase, TestLink, TestPlan } from '../../../../shared/workspace-types'
 import { useApp } from '../../core/workspace'
@@ -19,7 +19,7 @@ export function CaseDefects({ plan, item, close, create, initialRun = 0 }: {
   usePageGuard(busy ? { busy } : undefined)
   const [query, search] = useState('')
   const [run, choose] = useState(initialRun)
-  const editable = canCollaborate(user) && hasAccess(user, project.id)
+  const editable = canWriteIssues(user, project.id)
   const link = { planId: plan.id, caseId: item.id, ...(run && { run }) }
   const history = caseHistory(item)
   const stale = run > 0 && !history[run - 1]?.result

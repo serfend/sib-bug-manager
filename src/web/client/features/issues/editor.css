@@ -13,6 +13,9 @@
 .issue-description .matches a {
   overflow-wrap: anywhere;
 }
+.issue-attributes .owner-error {
+  color: #c03838;
+}
 .issue-attributes > .form-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }

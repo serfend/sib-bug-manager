@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { canCollaborate } from '../../../../shared/permissions.mjs'
+import { canWriteTests } from '../../../../shared/permissions.mjs'
 import type { LibraryVersion, TestPlan } from '../../../../shared/workspace-types'
 import { usePageGuard, useSubmission } from '../../core/draft-guard'
 import { useApp } from '../../core/workspace'
@@ -30,13 +30,13 @@ export function PlanningReview({ review, scope, close, selectPlan, refresh, edit
   review: Review; scope: string; close: () => void; selectPlan: (id: number) => void; refresh: () => void
   editable: boolean
 }) {
-  const { user, change } = useApp()
+  const { user, change, project } = useApp()
   const { plan, rows } = review
   const [busy, submit] = useSubmission()
   const [conflict, setConflict] = useState(false)
   usePageGuard({ busy })
   const stale = conflict || review.scope !== scope
-  const allowed = editable && canCollaborate(user) && rows.length > 0 && rows.length <= 100 && rows.every((r) => !r.reason)
+  const allowed = editable && canWriteTests(user, project.id) && rows.length > 0 && rows.length <= 100 && rows.every((r) => !r.reason)
   const updates = rows.filter((r) => r.source).length
   const dismiss = () => { if (!busy) close() }
   function confirm() {

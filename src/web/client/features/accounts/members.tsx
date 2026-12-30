@@ -4,7 +4,7 @@ import {
   RotateCw, ShieldCheck, UserPlus, UserRound, UserRoundCog, X,
 } from 'lucide-react'
 import { loginHint, loginId, nameHint, validLogin, validName } from '../../../../shared/account-identity.mjs'
-import { accessLevel, canCollaborate, hasAccess, isAdmin, libraryAccess, roles } from '../../../../shared/permissions.mjs'
+import { accessLevel, canCollaborate, canWrite, hasAccess, isAdmin, libraryAccess, roles, sameLimits } from '../../../../shared/permissions.mjs'
 import { useApp, type Issue, type Member } from '../../core/workspace'
 import { userManagement } from '../../core/navigation'
 import { issueKey } from '../../../../shared/workspace.mjs'
@@ -297,7 +297,7 @@ export function InviteDialog({ close, share = false, chooseProject = false, forO
 }
 
 export function MemberAccess({ rows }: { rows: Issue[] }) {
-  const { user, members, go } = useApp()
+  const { user, members, go, project } = useApp()
   const { begin, editor } = useMemberAccess(rows)
   const admin = isAdmin(user)
   return (
@@ -312,6 +312,9 @@ export function MemberAccess({ rows }: { rows: Issue[] }) {
           <Avatar member={m} size={35} />
           <strong className="truncate">{m.name}</strong>
           <span className="access-role">{m.role} <Level role={m.role} /></span>
+          {canCollaborate(m) && m.readOnly?.[project.id] && <span className="access-level">
+            {{ issues: '缺陷只读', tests: '测试只读', all: '缺陷、测试只读' }[m.readOnly[project.id]]}
+          </span>}
           <small>
             {isAdmin(m) ? '全部项目' : m.workspace ? '整个工作区' : (m.projects?.length ?? 1) + ' 个项目'}
           </small>
@@ -338,7 +341,7 @@ export function AssignmentLinks({ issues }: { issues: Issue[] }) {
 export function useMemberAccess(rows: Issue[], saved?: () => void) {
   const { user, projects, directory, toast } = useApp()
   type Draft = Member & {
-    base: { role: string; projects: number[]; workspace?: boolean }
+    base: { role: string; projects: number[]; workspace?: boolean; readOnly?: Member['readOnly'] }
     source: Member[]
     options: typeof projects
   }
@@ -349,7 +352,8 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
   const [query, search] = useState('')
 
   function unchanged(member: Member) {
-    if (!target || target.base.role !== member.role || !!target.base.workspace !== !!member.workspace) return false
+    if (!target || target.base.role !== member.role || !!target.base.workspace !== !!member.workspace ||
+        !sameLimits(target.base.readOnly, member.readOnly)) return false
     if (member.workspace) return true
     const ids = new Set(member.projects)
     return ids.size === target.base.projects.length && target.base.projects.every((id) => ids.has(id))
@@ -372,7 +376,8 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
   const term = query.trim().toLowerCase()
 
   function begin(member: Member, options = projects) {
-    const base = { role: member.role, projects: [...new Set(member.projects)], workspace: member.workspace }
+    const base = { role: member.role, projects: [...new Set(member.projects)], workspace: member.workspace,
+      readOnly: member.readOnly }
     edit({ ...member, ...base, base, source: directory, options })
     search('')
     setConflict('')
@@ -403,7 +408,9 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
       report('')
       try {
         const { id, role, projects, base, workspace } = target
-        await request('admin/member', { actor: user.id, id, role, workspace, projects: workspace ? [] : projects, base })
+        const readOnly = target.readOnly && Object.fromEntries(Object.entries(target.readOnly)
+          .filter(([id]) => hasAccess(target, Number(id))))
+        await request('admin/member', { actor: user.id, id, role, workspace, projects: workspace ? [] : projects, readOnly, base })
         edit(undefined)
         toast('成员权限已更新')
         saved?.()
@@ -465,23 +472,42 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
             <input type="search" aria-label="查找项目" placeholder="查找项目" value={query}
               onChange={(e) => search(e.target.value)} />
           </label>}
-          {projectTree(options).filter(({ project: p }) => p.name.toLowerCase().includes(term)).map(({ project: p, depth }) => (
-            <label key={p.id} className="grant-project" style={{ marginLeft: term ? 0 : Math.min(depth, 6) * 16 }}>
-              <input
-                type="checkbox"
-                disabled={locked || target.workspace}
-                checked={!!target.workspace || !!target.projects?.includes(p.id)}
-                onChange={(e) => {
-                  const ids = target.projects || []
-                  edit({
-                    ...target,
-                    projects: e.target.checked ? [...ids, p.id] : ids.filter((id) => id !== p.id),
-                  })
-                }}
-              />
-              {p.name}
-            </label>
-          ))}
+          <div className="grant-matrix">
+            <div className="grant-columns"><span>项目访问</span><span>缺陷</span><span>测试</span></div>
+            {projectTree(options).filter(({ project: p }) => p.name.toLowerCase().includes(term)).map(({ project: p, depth }) => {
+              const visible = hasAccess(target, p.id)
+              return <div className="grant-columns" key={p.id}>
+                <label className="grant-project" style={{ paddingLeft: term ? 0 : Math.min(depth, 3) * 10 }}>
+                  <input type="checkbox" disabled={locked || target.workspace} checked={visible}
+                    onChange={(e) => {
+                      const ids = target.projects ?? []
+                      edit({ ...target, projects: e.target.checked ? [...ids, p.id] : ids.filter((id) => id !== p.id) })
+                    }} />
+                  <span>{p.name}</span>
+                </label>
+                {(['issues', 'tests'] as const).map((area) => {
+                  const writable = canWrite(target, p.id, area)
+                  return <select key={area} aria-label={p.name + (area === 'issues' ? ' 缺陷权限' : ' 测试权限')}
+                    disabled={!visible || locked || !canCollaborate(target)}
+                    value={!visible ? 'none' : writable ? 'write' : 'read'}
+                    data-writable={writable}
+                    onChange={(e) => {
+                      const other = area === 'issues' ? 'tests' : 'issues'
+                      const readOnly = { ...target.readOnly }
+                      const otherWritable = canWrite(target, p.id, other)
+                      if (e.target.value === 'read') readOnly[p.id] = otherWritable ? area : 'all'
+                      else if (otherWritable) delete readOnly[p.id]
+                      else readOnly[p.id] = other
+                      edit({ ...target, readOnly })
+                    }}>
+                    {!visible && <option value="none">无权</option>}
+                    <option value="read">只读</option>
+                    <option value="write">读写</option>
+                  </select>
+                })}
+              </div>
+            })}
+          </div>
           {term && !options.some((p) => p.name.toLowerCase().includes(term)) && <p>没有匹配的项目</p>}
           {!!retained.length && <p className="warning" role="status">
             移除项目后，仍可访问以下独立授权的用例库：{retained.map((p) => p.name).join('、')}。

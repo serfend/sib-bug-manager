@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { validDate } from '../../../../shared/defect-fields.mjs'
-import { canCollaborate } from '../../../../shared/permissions.mjs'
+import { canWriteTests } from '../../../../shared/permissions.mjs'
 import { versions } from '../../../../shared/workspace.mjs'
 import type { TestPlan, TestPlanDetails } from '../../../../shared/workspace-types'
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
@@ -62,8 +62,8 @@ export function PlanSettings({ plan, mode, close, select }: {
   const copy = mode === 'copy'
   const switched = project.id !== projectId || (mode !== 'create' && (!plan || plan.id !== base?.id))
   const stale = mode !== 'create' && plan?.rev !== base?.rev
-  const readonly = switched || !canCollaborate(user)
-  const collaborators = members.filter(canCollaborate)
+  const readonly = switched || !canWriteTests(user, project.id)
+  const collaborators = members.filter((m) => canWriteTests(m, project.id))
   const unavailable = !collaborators.some((m) => m.id === owner)
   const duplicate = project.testPlans?.some((p) =>
     (mode !== 'settings' || p.id !== base?.id) && p.name === name.trim())

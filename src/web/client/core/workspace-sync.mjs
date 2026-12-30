@@ -1,3 +1,5 @@
+import { sameLimits } from '../../../shared/permissions.mjs'
+
 // Workspace issues are always ordered by descending id, including after replay.
 function merge(data, { issues, projects, members, seen }) {
   if (!issues?.length && !projects && !members && !seen) return data
@@ -29,9 +31,9 @@ function merge(data, { issues, projects, members, seen }) {
 
 function snapshotScope({ actor, members, projects }) {
   if (!actor || !Array.isArray(members) || !Array.isArray(projects)) return
-  const role = members.find((m) => m?.id === actor)?.role
-  if (!role || !projects.every((p) => Number.isSafeInteger(p?.id))) return
-  return { role, visible: new Set(projects.map((p) => p.id)) }
+  const member = members.find((m) => m?.id === actor)
+  if (!member?.role || !projects.every((p) => Number.isSafeInteger(p?.id))) return
+  return { member, visible: new Set(projects.map((p) => p.id)) }
 }
 
 function retainSnapshot(current, next) {
@@ -40,8 +42,9 @@ function retainSnapshot(current, next) {
   const after = snapshotScope(next)
   if (!before || !after || before.visible.size !== after.visible.size) return
   if (!current.projects.every((p) => after.visible.has(p.id))) return
-  // Apply role changes immediately, but never expose the incoming first page.
-  return before.role === after.role ? current : { ...next, issues: current.issues }
+  // Apply permission changes immediately, but never expose the incoming first page.
+  return before.member.role === after.member.role && sameLimits(before.member.readOnly, after.member.readOnly)
+    ? current : { ...next, issues: current.issues }
 }
 
 export function createSyncClient({ request, publish, online, unauthorized }) {

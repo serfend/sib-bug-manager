@@ -123,7 +123,7 @@
   display: grid;
   align-items: center;
   gap: 10px;
-  grid-template-columns: minmax(0, 1.7fr) minmax(80px, .85fr) minmax(124px, 1.15fr) 75px;
+  grid-template-columns: minmax(0, 1.7fr) minmax(72px, .8fr) repeat(2, minmax(42px, .55fr)) minmax(124px, 1.15fr) 75px;
   min-height: 56px;
   padding: 0 14px;
   border-bottom: 1px solid var(--line);
@@ -142,6 +142,7 @@
   min-width: 0;
 }
 .permission-table [role=cell]:first-child { color: var(--ink); }
+.permission-module small { display: none; }
 .permission-table [role=cell]:first-child svg { color: #6e83a5; }
 .permission-table [role=cell]:last-child { color: var(--muted); justify-content: center; }
 .permission-table [role=columnheader]:last-child { text-align: center; }
@@ -201,7 +202,7 @@
 @container directory (max-width: 908px) {
   .permission-layout { --inset: 16px; grid-template-columns: 222px minmax(0, 1fr); }
   .permission-role dl > div { padding-inline: 10px; }
-  .permission-table [role=row] { padding-inline: 8px; grid-template-columns: minmax(0, 1fr) 68px 120px 65px; }
+  .permission-table [role=row] { padding-inline: 8px; gap: 6px; grid-template-columns: minmax(0, 1fr) 68px 38px 38px 120px 65px; }
   .project-permissions .permission-search { width: 125px; }
 }
 @container directory (max-width: 735px) {
@@ -229,14 +230,18 @@
   .permission-table { border-top: 1px solid var(--line); }
   .permission-table [role=row] {
     grid-template-columns: auto 1fr auto;
-    grid-template-areas: "name name edit" "project library library";
+    grid-template-areas: "name name edit" "project library library" "issues tests tests";
     padding: 7px 0 14px;
     gap: 3px 12px;
   }
   .permission-table [role=cell]:first-child { grid-area: name; font-weight: 500; }
   .permission-table [role=cell]:nth-child(2) { grid-area: project; }
-  .permission-table [role=cell]:nth-child(3) { grid-area: library; padding-left: 12px; border-left: 1px solid var(--edge); }
-  .permission-table [role=cell]:nth-child(3)::before { content: '用例库'; color: var(--muted); }
+  .permission-module small { display: inline; }
+  .permission-module:empty { display: none; }
+  .permission-table [role=cell]:nth-child(3) { grid-area: issues; }
+  .permission-table [role=cell]:nth-child(4) { grid-area: tests; }
+  .permission-table [role=cell]:nth-child(5) { grid-area: library; padding-left: 12px; border-left: 1px solid var(--edge); }
+  .permission-table [role=cell]:nth-child(5)::before { content: '用例库'; color: var(--muted); }
   .permission-table [role=cell]:last-child { grid-area: edit; min-height: 32px; }
 }
 @container directory (max-width: 365px) {

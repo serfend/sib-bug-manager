@@ -46,7 +46,7 @@ import { TagManagement, tagManagement } from '../features/issues/tag-management'
 import { ProductModelManagement, modelManagement } from '../features/issues/product-model-management'
 import type { TestLink } from '../../../shared/workspace-types'
 import { projectTree } from '../../../shared/project-tree.mjs'
-import { canChange, canManageProductModels, hasAccess, isAdmin } from '../../../shared/permissions.mjs'
+import { canChange, canManageProductModels, canWriteIssues, canWriteTests, hasAccess, isAdmin } from '../../../shared/permissions.mjs'
 import { apiFetch, storageKey } from '../core/api'
 import { myWork, userManagement, pages, pageTitle, personal, libraryPage, baselinePage, type JumpTarget, type PlanArrival } from '../core/navigation'
 import { BrowseMemory, destination, useJourney } from '../core/journey'
@@ -309,6 +309,9 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   }
   const changeFor = (project: typeof data.projects[number]): React.ContextType<typeof Context>['change'] => async (input, success, onConflict) => {
     if (!canChange(user, input.kind) ||
+        (['create', 'edit', 'archivePlan', 'duplicate', 'comment'].includes(input.kind) && !canWriteIssues(user, project.id)) ||
+        ((input.kind === 'testPlan' || input.kind === 'baseline' ||
+          (input.kind === 'testLibrary' && input.action === 'plan')) && !canWriteTests(user, project.id)) ||
         ((input.kind === 'addProductModel' || input.kind === 'manageProductModel') && !canManageProductModels(user))) {
       toast('当前角色无权执行此操作', 'error')
       return

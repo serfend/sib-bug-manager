@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Bug, CheckCheck } from 'lucide-react'
 import { caseHistory, caseResults } from '../../../../shared/defect-fields.mjs'
-import { canCollaborate, hasAccess } from '../../../../shared/permissions.mjs'
+import { canWriteTests, canWriteIssues } from '../../../../shared/permissions.mjs'
 import { priorities } from '../../../../shared/workspace.mjs'
 import type { CaseRun, CaseStep, LibraryVersion, Member, StepResult, TestCase, TestPlan } from '../../../../shared/workspace-types'
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
@@ -59,7 +59,7 @@ export function CaseHistory({ code, history, source, createDefect, execution }: 
   execution?: { planId: number; caseId: number }
 }) {
   const { user, project } = useApp()
-  const create = canCollaborate(user) && hasAccess(user, project.id) ? createDefect : undefined
+  const create = canWriteIssues(user, project.id) ? createDefect : undefined
   return <section className="case-history" aria-label={code + ' 执行历史'}>
     {source && <details className="case-source-history">
       <summary>计划版本 v{source.version} · {source.steps.length} 步</summary>
@@ -121,7 +121,7 @@ function overallResult(steps: StepResult[]) {
 export function RecordRun({ item, plan, close, saved }: {
   item: TestCase; plan: TestPlan; close: () => void; saved: (item: TestCase, result: number) => void
 }) {
-  const { user, change, directory } = useApp()
+  const { user, change, directory, project } = useApp()
   const [saving, save] = useSubmission()
   const [planId] = useState(plan.id)
   const [rev, setRev] = useState(plan.rev)
@@ -140,7 +140,7 @@ export function RecordRun({ item, plan, close, saved }: {
   const latest = plan.id === planId ? plan.cases.find((c) => c.id === item.id) : undefined
   const stale = plan.rev !== rev
   const changedSource = latest && (latest.source?.id !== source?.id || latest.source?.version !== source?.version)
-  const readonly = !canCollaborate(user) || !latest || !!changedSource
+  const readonly = !canWriteTests(user, project.id) || !latest || !!changedSource
   const trimmed = note.trim()
   const tooLong = trimmed.length > 500
   const disabled = readonly || saving || stale || result === '' || tooLong

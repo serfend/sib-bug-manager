@@ -361,6 +361,44 @@
 .grant-project input {
   flex: none;
 }
+.grant-matrix {
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  overflow: hidden;
+}
+.grant-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 74px 74px;
+  gap: 10px;
+  padding: 6px 10px;
+  align-items: center;
+}
+.grant-columns:first-child {
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--subtle);
+  color: var(--body);
+  padding-block: 8px;
+}
+.grant-columns + .grant-columns { border-top: 1px solid var(--line); }
+.grant-columns .grant-project { padding-block: 6px; gap: 7px; }
+.grant-columns select {
+  font-size: 13px;
+  color: var(--body);
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  height: 31px;
+  padding: 0 5px;
+  min-width: 0;
+}
+.grant-columns select[data-writable=true] { color: #12654e; background: #effaf6; border-color: #c6e8da; }
+.grant-columns select:disabled { background: var(--subtle); color: var(--muted); }
+@media (max-width: 480px) {
+  .grant-columns { grid-template-columns: minmax(0, 1fr) 60px 60px; gap: 6px; padding: 6px; }
+  .grant-columns select { padding: 0 2px; height: 36px; }
+}
 .access-row {
   padding: 14px 4px;
 }

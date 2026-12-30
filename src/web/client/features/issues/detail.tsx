@@ -5,7 +5,7 @@ import {
   acceptanceState, actions, canMove, issueKey, moveBlocker, moveMessages, statesFor, transitionsFor,
 } from '../../../../shared/workspace.mjs'
 import { productModelText } from '../../../../shared/product-model.mjs'
-import { canCollaborate } from '../../../../shared/permissions.mjs'
+import { canWriteIssues } from '../../../../shared/permissions.mjs'
 import { relative, stamp } from '../../core/time'
 import { targets, useApp, type Issue, type Review } from '../../core/workspace'
 import { IconButton, MenuItem, Modal, Popup, SelectionGroup } from '../../ui/controls'
@@ -57,7 +57,7 @@ function Neighbors({ id, review, busy, leave }: {
 
 export function Detail({ issue: i, close, review }: { issue: Issue; close: () => void; review?: Review }) {
   const { project, members, directory, user, change, toast } = useApp()
-  const editable = canCollaborate(user)
+  const editable = canWriteIssues(user, project.id)
   const [edit, start] = useState<Issue>()
   const [plan, setPlan] = useState<PlanDraft>()
   const [tab, switchTo] = useState('全部动态')

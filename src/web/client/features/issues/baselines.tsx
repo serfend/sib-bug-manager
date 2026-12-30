@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useBrowse } from '../../core/journey'
 import { Archive, ArchiveRestore, ClipboardCheck, FilePlus2, MessageSquareText, Snowflake } from 'lucide-react'
-import { canCollaborate } from '../../../../shared/permissions.mjs'
+import { canWriteTests } from '../../../../shared/permissions.mjs'
 import type { LibraryVersion, TestBaseline, TestPlan } from '../../../../shared/workspace-types'
 import { stamp } from '../../core/time'
 import { useApp } from '../../core/workspace'
@@ -23,7 +23,7 @@ export function TestBaselines(props: Props) {
 
 function ProjectBaselines({ plan, selectPlan, initialBaseline }: Props) {
   const { project, user, directory } = useApp()
-  const editable = canCollaborate(user)
+  const editable = canWriteTests(user, project.id)
   const all = project.baselines ?? []
   const [dialog, show] = useState<Dialog>()
   const [selected, select] = useBrowse('baseline:id', initialBaseline)
@@ -96,7 +96,7 @@ function BaselineDetail({ baseline, show, selectPlan }: {
   const [filter, setFilter] = useBrowse('baseline:filter:' + baseline.id, '')
   const q = search.trim().toLowerCase()
   const { completed, total, reviewed, passed, rejected, ready, approved, status } = reviewProgress(baseline)
-  const editable = canCollaborate(user)
+  const editable = canWriteTests(user, project.id)
   const reviewer = editable && !completed && baseline.reviewer === user.id
   const decisions = new Map(baseline.decisions.map((d) => [d.sourceId, d]))
   const items = baseline.items.filter((item) =>

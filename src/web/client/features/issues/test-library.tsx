@@ -3,7 +3,7 @@ import {
   BookOpen, ChevronDown, ChevronRight, Folder, FolderTree, GitCompareArrows, History,
   ListPlus, Pencil, Plus, RefreshCw, X,
 } from 'lucide-react'
-import { isAdmin, libraryAccess } from '../../../../shared/permissions.mjs'
+import { canWriteTests, isAdmin, libraryAccess } from '../../../../shared/permissions.mjs'
 import { priorities } from '../../../../shared/workspace.mjs'
 import type { LibraryQuery, LibraryVersion, TestPlan } from '../../../../shared/workspace-types'
 import { Context, useApp } from '../../core/workspace'
@@ -95,11 +95,12 @@ export function TestLibrary({ initial, heading, ...props }: Props & {
     ...app, members: app.directory.filter((member) => libraryAccess(member, project) === 'maintain'),
   } : app
   return <>
-    {heading(!scope.external && scope.access === 'maintain')}
+    {heading(!scope.external && scope.access === 'maintain' && canWriteTests(user, project.id))}
     <LibrarySwitcher scopes={scopes} selected={scope} choose={(id) => { locate(undefined); choose(id) }} />
     <Context.Provider value={value}>
       <ProjectLibrary key={[scope.id, user.id, scope.access].join(':')} {...props} scopeInfo={scope}
-        plan={scope.external ? undefined : props.plan} history={arrival?.project === scope.id ? arrival.id : undefined}
+        plan={!scope.external && canWriteTests(user, project.id) ? props.plan : undefined}
+        history={arrival?.project === scope.id ? arrival.id : undefined}
         clearArrival={() => locate(undefined)} />
     </Context.Provider>
   </>
@@ -108,7 +109,7 @@ export function TestLibrary({ initial, heading, ...props }: Props & {
 function ProjectLibrary({ plan, selectPlan, scopeInfo, history, clearArrival }: Props & {
   scopeInfo: LibraryScope; history?: number; clearArrival: () => void
 }) {
-  const { project, directory, toast } = useApp()
+  const { project, directory, toast, user } = useApp()
   const editable = scopeInfo.access === 'maintain'
   const key = 'library:' + project.id + ':' + scopeInfo.access
   const [search, setSearch] = useBrowse(key + ':search', '')
@@ -169,7 +170,7 @@ function ProjectLibrary({ plan, selectPlan, scopeInfo, history, clearArrival }: 
       {data && <small role="status">{data.total} 个用例</small>}
       <span className="grow" />
       {editable && <>
-        {!scopeInfo.external && <button className="btn" disabled={!plan || !selected.length}
+        {!scopeInfo.external && canWriteTests(user, project.id) && <button className="btn" disabled={!plan || !selected.length}
           title={plan ? '规划到 ' + plan.name : '暂无测试计划'}
           onClick={() => plan && showReview({ scope, plan, rows: selected })}>
           <ListPlus size={16} />规划用例

@@ -4,7 +4,7 @@ import {
   caseHistory, caseResults, dateError, defectKeys, defectLabels, defectLimit, defectOptionsFor, gsxFields,
   isDateField, isLongField, linkedTest, testLinkKey, testLinksOf,
 } from '../../../../shared/defect-fields.mjs'
-import { canCollaborate } from '../../../../shared/permissions.mjs'
+import { canWriteIssues } from '../../../../shared/permissions.mjs'
 import type { DefectFields, DefectKey, TestLink, TestPlan } from '../../../../shared/workspace-types'
 import { stamp } from '../../core/time'
 import { useApp } from '../../core/workspace'
@@ -112,7 +112,7 @@ export function DefectEditor({ value, disabled, patch, linkError, inlineSteps }:
   const plans = project.testPlans ?? []
   const gsx = project.defectProfile === 'gsx'
   const options = defectOptionsFor(project.defectProfile)
-  const people = members.filter(canCollaborate)
+  const people = members.filter((m) => canWriteIssues(m, project.id))
   const extra = gsx ? defectKeys.filter((k) => !gsxRequired.includes(k) && k !== 'fixedVersion') : defectKeys
   const [expanded, expand] = useState(false)
   const links = testLinksOf(value)

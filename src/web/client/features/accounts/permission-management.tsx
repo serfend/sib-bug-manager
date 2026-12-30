@@ -4,7 +4,7 @@ import {
   ListFilter, LockKeyhole, Search, SlidersHorizontal, UserRoundCog, UsersRound,
 } from 'lucide-react'
 import {
-  canAccept, canChange, canDeleteAttachment, hasAccess, hasWorkspaceAccess, isAdmin, libraryAccess, roles,
+  canAccept, canChange, canDeleteAttachment, canWrite, hasAccess, hasWorkspaceAccess, isAdmin, libraryAccess, roles,
 } from '../../../../shared/permissions.mjs'
 import { projectTree } from '../../../../shared/project-tree.mjs'
 import { useBrowse } from '../../core/journey'
@@ -117,7 +117,8 @@ function ProjectPermissions({ member }: { member: Member }) {
   const term = query.trim().toLowerCase()
   const visible = entries.filter(({ project, allowed, explicit }) =>
     (!term || project.name.toLowerCase().includes(term)) &&
-    (!scope || (scope === 'library' ? explicit : allowed === (scope === 'granted'))))
+    (!scope || (scope === 'library' ? explicit : scope === 'limited' ? allowed &&
+      (!canWrite(member, project.id, 'issues') || !canWrite(member, project.id, 'tests')) : allowed === (scope === 'granted'))))
   return <section className="project-permissions">
     <div className="permission-tools">
       <h3>项目授权</h3>
@@ -131,12 +132,14 @@ function ProjectPermissions({ member }: { member: Member }) {
         <option value="">全部项目</option>
         <option value="granted">已授权项目</option>
         <option value="denied">未授权项目</option>
+        <option value="limited">含只读模块</option>
         <option value="library">独立库权限</option>
       </select>
     </div>
     <div className="permission-table" role="table" aria-label="项目与用例库权限">
       <div role="row" className="permission-columns">
         <span role="columnheader">项目名称</span><span role="columnheader">项目访问</span>
+        <span role="columnheader">缺陷</span><span role="columnheader">测试</span>
         <span role="columnheader">用例库权限</span><span role="columnheader">操作</span>
       </div>
       {visible.map(({ project, depth, allowed, explicit }) => {
@@ -149,6 +152,10 @@ function ProjectPermissions({ member }: { member: Member }) {
           <div role="cell" className={allowed ? 'permitted' : 'dim'}>
             {allowed && <Check size={15} />}{allowed ? '已授权' : '未授权'}
           </div>
+          {(['issues', 'tests'] as const).map((area) => <div role="cell" key={area} className="permission-module">
+            {allowed && <><small>{area === 'issues' ? '缺陷' : '测试'}</small>
+              {canWrite(member, project.id, area) ? <span className="permitted">读写</span> : '只读'}</>}
+          </div>)}
           <div role="cell"><span className={access === 'none' ? 'dim' : ''}>{libraryLevels[access]}</span>
             {explicit ? <small className="explicit-grant">独立授权</small> : !admin && <small>继承项目</small>}
           </div>
@@ -189,7 +196,7 @@ export function PermissionManagement({ accounts, selection, select, edit }: Sele
       {account?.disabled && <p className="permission-disabled">此账号已停用，以下授权在重新启用后生效。</p>}
       <section className="permission-role">
         <div className="permission-tools">
-          <h3>角色权限</h3><span className="user-role">{member.role}<Level role={member.role} /></span>
+          <h3>角色权限上限</h3><span className="user-role">{member.role}<Level role={member.role} /></span>
           <span className="grow" />
           <button className="link" onClick={() => compare(true)}><Columns3 size={15} />角色对比</button>
         </div>

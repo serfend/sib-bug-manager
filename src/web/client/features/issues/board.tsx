@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
 import { CircleCheck, Ban } from 'lucide-react'
 import { issueKey, modules, moveBlocker, moveMessages, statesFor } from '../../../../shared/workspace.mjs'
-import { canCollaborate } from '../../../../shared/permissions.mjs'
+import { canWriteIssues } from '../../../../shared/permissions.mjs'
 import { targets, useApp, type Filter, type Issue } from '../../core/workspace'
 import { Priority, Status } from '../../ui/issue-fields'
 import { Person } from '../../ui/people'
@@ -49,7 +49,7 @@ export function Board({
 }) {
   const { open, user, change, toast, project } = useApp()
   const states = statesFor(project.workflow)
-  const editable = canCollaborate(user)
+  const editable = canWriteIssues(user, project.id)
   const board = useRef<HTMLDivElement>(null)
   const search = useRef<{ filters: Filter; q: string; lane?: number }>({ filters, q })
   const [drag, start] = useState<Issue>()

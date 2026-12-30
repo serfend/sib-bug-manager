@@ -5,7 +5,7 @@ import {
 } from 'lucide-react'
 import { statesFor, prioritiesFor, modules, environmentsFor, versions } from '../../../shared/workspace.mjs'
 import { historical, tagGroups, tagsFor } from '../../../shared/issue-tags.mjs'
-import { canCollaborate } from '../../../shared/permissions.mjs'
+import { canWriteIssues } from '../../../shared/permissions.mjs'
 import { useApp, type Field, type FilterField, type Issue } from '../core/workspace'
 import { sampleFilterOptions } from '../features/issues/views.mjs'
 import { MenuItem, Popup } from './controls'
@@ -128,7 +128,7 @@ export function Picker({
   align?: 'left' | 'right'
 } & ({ field: Field; filter?: boolean } | { field: FilterField; filter: true })) {
   const { members, issues, user, project } = useApp()
-  if (!filter && !canCollaborate(user)) {
+  if (!filter && !canWriteIssues(user, project.id)) {
     return <span className="read-value">{trigger ?? (value !== undefined && display(field, value))}</span>
   }
   const values = {
@@ -144,7 +144,7 @@ export function Picker({
     (field === 'owner'
       ? filter
         ? personFilterIds(issues, field, [0, ...members.map((m) => m.id)])
-        : [...(ownerRequired || project.defectProfile === 'gsx' ? [] : [0]), ...members.filter(canCollaborate).map((m) => m.id)]
+        : [...(ownerRequired || project.defectProfile === 'gsx' ? [] : [0]), ...members.filter((m) => canWriteIssues(m, project.id)).map((m) => m.id)]
       : field === 'reporter'
         ? personFilterIds(issues, field)
         : field === 'tag' ? tagChoices() : values[field].map((_, i) => i))

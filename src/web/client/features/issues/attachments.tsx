@@ -21,7 +21,7 @@ import {
   isAttachmentImage,
 } from '../../../../shared/attachments.mjs'
 import { apiFetch, apiPath } from '../../core/api'
-import { canCollaborate, canDeleteAttachment } from '../../../../shared/permissions.mjs'
+import { canWriteIssues, canDeleteAttachment } from '../../../../shared/permissions.mjs'
 import { useSubmission } from '../../core/draft-guard'
 import { relative, stamp } from '../../core/time'
 import { useApp, type Issue } from '../../core/workspace'
@@ -109,14 +109,14 @@ async function readTextPreview(res: Response, bytes: number) {
 
 // Staged files and failures stay local to the current dialog, never in a workspace change.
 export function useAttachmentQueue() {
-  const { user, toast } = useApp()
+  const { user, toast, project } = useApp()
   const [pending, setPending] = useState<Pending[]>([])
   const [progress, setProgress] = useState('')
   const writable = useRef(false)
   useLayoutEffect(() => {
-    writable.current = canCollaborate(user)
+    writable.current = canWriteIssues(user, project.id)
     return () => { writable.current = false }
-  }, [user.role])
+  }, [user, project.id])
   async function upload(issue: number, added?: Pending[], copies: File[] = []) {
     const batch = added ?? [...pending, ...copies.map((file): Pending => ({ file, kind: generalAttachment }))]
     const failed: Pending[] = []
@@ -161,8 +161,8 @@ export function AttachmentPicker({
   children?: ReactNode
 }) {
   const { pending, setPending, progress, upload } = queue
-  const { toast, user } = useApp()
-  const editable = canCollaborate(user)
+  const { toast, user, project } = useApp()
+  const editable = canWriteIssues(user, project.id)
   const [problem, report] = useState('')
   const busy = !editable || disabled || !!progress
   const count = pending.length + stored.length
@@ -554,7 +554,7 @@ function AttachmentRow({
   download: () => void
   remove: () => Promise<void>
 }) {
-  const { user, members } = useApp()
+  const { user, members, project } = useApp()
   const [broken, fail] = useState(false)
   const author = members.find((m) => m.id === file.user)
   const image = isAttachmentImage(file.type)
@@ -604,13 +604,14 @@ function AttachmentRow({
         </small>
       </div>
       <IconButton name={'下载 ' + file.name} icon={Download} onClick={download} />
-      {file.canDelete && canDeleteAttachment(user, file) && <DeleteAttachment file={file} remove={remove} />}
+      {file.canDelete && canWriteIssues(user, project.id) && canDeleteAttachment(user, file) && <DeleteAttachment file={file} remove={remove} />}
     </div>
   )
 }
 
 export function useIssueAttachments(issue: Issue) {
   const { user, toast } = useApp()
+  const writable = canWriteIssues(user, issue.project)
   const [data, setData] = useState<AttachmentList>()
   const [problem, report] = useState('')
   const [generation, reload] = useState(0)
@@ -640,7 +641,7 @@ export function useIssueAttachments(issue: Issue) {
         report(errorText(err))
       })
     return () => controller.abort()
-  }, [id, user.id, user.role, issue.history.length, generation])
+  }, [id, user.id, user.role, writable, issue.history.length, generation])
 
   async function download(file: Attachment) {
     try {

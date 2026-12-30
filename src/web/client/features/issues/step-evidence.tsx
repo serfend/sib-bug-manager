@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Download, Eye, FileImage, FileText, Paperclip, RotateCw, ShieldCheck, Trash2, Upload } from 'lucide-react'
-import { canCollaborate, canDeleteAttachment, hasAccess } from '../../../../shared/permissions.mjs'
+import { canWriteTests, canDeleteAttachment, hasAccess } from '../../../../shared/permissions.mjs'
 import { caseResults } from '../../../../shared/defect-fields.mjs'
 import { evidenceLimits, maskEvidenceLog } from '../../../../shared/step-evidence.mjs'
 import type { CaseRun } from '../../../../shared/workspace-types'
@@ -43,7 +43,7 @@ function Preview({ file, close }: { file: File; close: () => void }) {
 function EvidenceRows({ path, files, refresh, selection, disabled }: {
   path: string; files: EvidenceFile[]; refresh: () => void; selection?: Selection; disabled: boolean
 }) {
-  const { user, directory, toast } = useApp()
+  const { user, directory, toast, project } = useApp()
   const [preview, setPreview] = useState<File>()
   const [working, run] = useSubmission()
   const active = useRef(false)
@@ -90,7 +90,7 @@ function EvidenceRows({ path, files, refresh, selection, disabled }: {
         <IconButton icon={Eye} name={'预览 ' + file.name} disabled={busy} onClick={() => perform(file, 'preview')} />
         {!selection && <>
           <IconButton icon={Download} name={'下载 ' + file.name} disabled={busy} onClick={() => perform(file, 'download')} />
-          {file.canDelete && canDeleteAttachment(user, file) &&
+          {file.canDelete && canWriteTests(user, project.id) && canDeleteAttachment(user, file) &&
             <IconButton icon={Trash2} name={'删除 ' + file.name} disabled={busy} onClick={() => perform(file, 'remove')} />}
         </>}
       </div>
@@ -145,7 +145,7 @@ function uploadId() {
 function EvidenceDialog({ path, target, run, close }: {
   path: string; target: RunTarget; run: CaseRun; close: () => void
 }) {
-  const { user, toast } = useApp()
+  const { user, toast, project } = useApp()
   const { files, refresh, status } = useFiles(path)
   const [step, setStep] = useState(0)
   const [source, setSource] = useState<EvidenceSource>()
@@ -171,7 +171,7 @@ function EvidenceDialog({ path, target, run, close }: {
     else selectFile.current?.focus()
     return () => { if (source && 'image' in source) source.image.close() }
   }, [source])
-  const writable = canCollaborate(user)
+  const writable = canWriteTests(user, project.id)
   const bytes = files?.reduce((sum, f) => sum + f.size, 0) ?? 0
   const unchanged = source && 'log' in source && log.replace(/\r\n?/g, '\n').trim() === source.log.replace(/\r\n?/g, '\n').trim()
   const exportable = source && ('image' in source ? regions.length > 0 : log.trim() && !unchanged && masked === log)
@@ -297,7 +297,7 @@ export function StepEvidence({ target, run }: { target: RunTarget; run: CaseRun 
   const { user, project } = useApp()
   const [opened, open] = useState('')
   const path = evidencePath(project.id, target)
-  const scope = [path, user.id, user.role].join(':')
+  const scope = [path, user.id, user.role, canWriteTests(user, project.id)].join(':')
   if (!hasAccess(user, project.id) || !run.result || run.legacy) return null
   return <>
     <button type="button" className="link step-file-trigger" aria-label={'第 ' + target.run + ' 条记录的执行附件'}

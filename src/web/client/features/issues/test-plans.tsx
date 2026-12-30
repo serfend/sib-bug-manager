@@ -4,7 +4,7 @@ import { BrowseMemory, useBrowse } from '../../core/journey'
 import { baselinePage, libraryPage } from '../../core/navigation'
 import { isProblemResult } from './run-evidence.mjs'
 import { caseHistory, caseResults, testLinksOf } from '../../../../shared/defect-fields.mjs'
-import { canCollaborate } from '../../../../shared/permissions.mjs'
+import { canWriteIssues, canWriteTests } from '../../../../shared/permissions.mjs'
 import { issueKey, priorities } from '../../../../shared/workspace.mjs'
 import { planProgress } from './plan-metrics.mjs'
 import { PlanReport } from './plan-report'
@@ -34,7 +34,7 @@ const planTabs = ['执行用例', '关联缺陷', '计划报告']
 function CaseForm({ form, plan, close }: {
   form: Form; plan: TestPlan; close: () => void
 }) {
-  const { change, members, directory } = useApp()
+  const { change, members, directory, project } = useApp()
   const [saving, save] = useSubmission()
   const [base, setBase] = useState(form.item)
   const initial = base?.title ?? ''
@@ -45,7 +45,7 @@ function CaseForm({ form, plan, close }: {
   const [priority, setPriority] = useState(base?.priority ?? null)
   const [planId] = useState(plan.id)
   const [rev, setRev] = useState(plan.rev)
-  const collaborators = members.filter(canCollaborate)
+  const collaborators = members.filter((m) => canWriteTests(m, project.id))
   const unavailable = assignee !== null && !collaborators.some((m) => m.id === assignee)
   const reassigned = assignee !== (base?.assignee ?? null)
   const reprioritized = priority !== (base?.priority ?? null)
@@ -129,7 +129,8 @@ function Runs({ plan, issues, edit, create, focusCase, clearFocus, arrival, repo
   focusCase?: number; clearFocus: () => void; arrival?: PlanArrival; report: () => void
 }) {
   const { user, change, directory, members, open, visitPlan, project } = useApp()
-  const editable = canCollaborate(user)
+  const editable = canWriteTests(user, project.id)
+  const issueWriter = canWriteIssues(user, project.id)
   const key = 'execution:' + plan.id + ':'
   const [q, search] = useBrowse(key + 'query', '')
   const [result, filter] = useBrowse(key + 'result', arrival?.result == null ? '' : String(arrival.result))
@@ -162,7 +163,7 @@ function Runs({ plan, issues, edit, create, focusCase, clearFocus, arrival, repo
   const [busy, run] = useSubmission()
   usePageGuard(busy ? { busy } : undefined)
   const modules = executionModules(plan.cases)
-  const assignees = new Set(members.filter(canCollaborate).map((m) => m.id))
+  const assignees = new Set(members.filter((m) => canWriteTests(m, project.id)).map((m) => m.id))
   for (const item of plan.cases) if (item.assignee != null) assignees.add(item.assignee)
   const module = modules.includes(moduleFilter) ? moduleFilter : ''
   const assignee = assigneeFilter === 'none' || assignees.has(+assigneeFilter) ? assigneeFilter : ''
@@ -220,10 +221,10 @@ function Runs({ plan, issues, edit, create, focusCase, clearFocus, arrival, repo
           {confirmed?.executor === user.id && confirmed.result === receipt.result ? <>
             {related?.length ? related.map((i) => <button className="link" key={i.id}
               onClick={() => open(i.id)}>已关联 {issueKey(i.id)}</button>) :
-              <button className="btn primary" onClick={() => create({ planId: plan.id, caseId: last.id, run: receipt.run })}>
+              issueWriter && <button className="btn primary" onClick={() => create({ planId: plan.id, caseId: last.id, run: receipt.run })}>
                 <Bug size={15} />为本轮提缺陷</button>}
-            <button className="btn" onClick={() => { chooseRun(receipt.run); link(last.id) }}>
-              <Link2 size={15} />关联已有缺陷</button>
+            {issueWriter && <button className="btn" onClick={() => { chooseRun(receipt.run); link(last.id) }}>
+              <Link2 size={15} />关联已有缺陷</button>}
           </> : <button className="link" onClick={() => visitPlan({ project: project.id, plan: plan.id, caseId: last.id, run: receipt.run })}>
             核对执行历史</button>}
           <button className="link" onClick={() => { setReceipt(undefined); if (next) record(next); else report() }}>
@@ -295,7 +296,7 @@ function Runs({ plan, issues, edit, create, focusCase, clearFocus, arrival, repo
         }}>清空用例筛选</button>}
       </div>}
       {view.table && cases.length > 0 ? <ExecutionTable {...display} rows={cases} data={data} planId={plan.id}
-        editable={editable} busy={busy} selected={selected} toggleCase={toggleCase} execute={execute}
+        editable={editable} issueWriter={issueWriter} busy={busy} selected={selected} toggleCase={toggleCase} execute={execute}
         record={record} link={link} edit={(item) => edit({ type: '编辑用例', item })}
         create={(item, run) => create({ planId: plan.id, caseId: item.id, ...(run && { run }) })} /> : cases.map((item) => {
         const key = plan.id + ':' + item.id
@@ -327,24 +328,23 @@ function Runs({ plan, issues, edit, create, focusCase, clearFocus, arrival, repo
               aria-expanded={expanded === key} onClick={() => expand(expanded === key ? '' : key)}>
               <History size={16} />{history.length}
             </button>
-            {editable && <>
-              <IconButton className="icon-btn wide-action" name={'编辑用例 ' + item.code} icon={Pencil} disabled={busy}
-                onClick={() => edit({ type: '编辑用例', item })} />
-              <IconButton className="icon-btn wide-action" name={'为 ' + item.code + ' 新建缺陷'} icon={Bug} disabled={busy}
-                onClick={() => create({ planId: plan.id, caseId: item.id })} />
+            {editable && <IconButton className="icon-btn wide-action" name={'编辑用例 ' + item.code} icon={Pencil} disabled={busy}
+              onClick={() => edit({ type: '编辑用例', item })} />}
+            {issueWriter && <IconButton className="icon-btn wide-action" name={'为 ' + item.code + ' 新建缺陷'} icon={Bug} disabled={busy}
+              onClick={() => create({ planId: plan.id, caseId: item.id })} />}
+            {(editable || issueWriter) &&
               <Popup className="icon-btn narrow-action" name={'用例操作 ' + item.code} tip="用例操作"
                 trigger={<Ellipsis size={18} />} align="right" disabled={busy}>
                 {(close) => <>
                   <MenuItem onClick={() => { close(); link(item.id) }}><Link2 size={16} />关联缺陷</MenuItem>
-                  <MenuItem onClick={() => { close(); create({ planId: plan.id, caseId: item.id }) }}><Bug size={16} />新建缺陷</MenuItem>
-                  <MenuItem onClick={() => { close(); edit({ type: '编辑用例', item }) }}><Pencil size={16} />编辑用例</MenuItem>
+                  {issueWriter && <MenuItem onClick={() => { close(); create({ planId: plan.id, caseId: item.id }) }}><Bug size={16} />新建缺陷</MenuItem>}
+                  {editable && <MenuItem onClick={() => { close(); edit({ type: '编辑用例', item }) }}><Pencil size={16} />编辑用例</MenuItem>}
                 </>}
-              </Popup>
-            </>}
+              </Popup>}
           </div>
           {expanded === key && <CaseHistory code={item.code} source={item.source} history={history}
             execution={{ planId: plan.id, caseId: item.id }}
-            createDefect={editable && !busy ? (run) => create({ planId: plan.id, caseId: item.id, run }) : undefined} />}
+            createDefect={issueWriter && !busy ? (run) => create({ planId: plan.id, caseId: item.id, run }) : undefined} />}
         </article>
       })}
       {recording && <RecordRun item={recording} plan={plan} saved={saved} close={() => record(undefined)} />}
@@ -370,7 +370,7 @@ export function TestPlans({ page, plan, issues, select, create, children, saved,
   const [form, edit] = useState<Form>()
   const [mode, configure] = useState<'create' | 'settings' | 'copy'>()
   const [freezing, freeze] = useState<TestPlan>()
-  const editable = canCollaborate(user)
+  const editable = canWriteTests(user, project.id)
   const plans = project.testPlans ?? []
   const [listing, list] = useBrowse('listing', !plan && plans.length > 1)
   useLayoutEffect(() => {

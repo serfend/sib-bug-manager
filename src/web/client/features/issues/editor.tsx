@@ -20,7 +20,7 @@ import { issueKey } from '../../../../shared/workspace.mjs'
 import { tagsFor } from '../../../../shared/issue-tags.mjs'
 import { TagField } from './tag-management'
 import { productModelError, productModelsFor, productModelText } from '../../../../shared/product-model.mjs'
-import { canCollaborate, hasAccess } from '../../../../shared/permissions.mjs'
+import { canWriteIssues } from '../../../../shared/permissions.mjs'
 import { stamp } from '../../core/time'
 import { targets, useApp, type Draft, type Issue } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
@@ -168,7 +168,7 @@ export function Editor({
   background?: DraftStatus
 }) {
   const { change, open, issues, project, user, members, directory } = useApp()
-  const editable = canCollaborate(user) && hasAccess(user, project.id)
+  const editable = canWriteIssues(user, project.id)
   // Resolve once, never from a later retry or a fallback project with overlapping plan and case IDs.
   const [origin] = useState(() => ({
     project: project.id, actor: user.id, link,
@@ -217,12 +217,14 @@ export function Editor({
   const modelError = productModelError(draft.productModel ?? '') ||
     (model && model !== productModelText(base?.productModel) && !productModelsFor(project).includes(model)
       ? '型号已不在当前项目目录，请重新选择或清空' : '')
+  const ownerUnavailable = !gsx && draft.owner !== 0 && draft.owner !== base?.owner &&
+    !members.some((member) => member.id === draft.owner && canWriteIssues(member, project.id))
   const linkError = testLinkError(project.testPlans ?? [], links) ||
     (detached && (prefill?.clear || selectedFiles.length) ? '预填证据与测试关联不一致' : '')
-  const requiredError = gsx ? gsxDraftError(draft, members, base) : ''
+  const requiredError = gsx ? gsxDraftError(draft, members.filter((m) => canWriteIssues(m, project.id)), base) : ''
   const tags = tagsFor(project.tagCatalog)
   const unavailable = draft.tags.filter((id) => !tags[id] || (tags[id].archived && !base?.tags.includes(id)))
-  const submitDisabled = !draft.title.trim() || !!requiredError || !!modelError ||
+  const submitDisabled = !draft.title.trim() || !!requiredError || !!modelError || ownerUnavailable ||
     sampleContentMissing(draft.sampleChange) ||
     !!unavailable.length ||
     traceKeys.some((key) => traceError(key, draft[key] ?? '')) ||
@@ -486,6 +488,8 @@ export function Editor({
                   ownerRequired={latest?.state === 1}
                   onChange={(v) => !saving && set({ ...draft, [k]: v })}
                 />
+                {k === 'owner' && ownerUnavailable &&
+                  <small className="owner-error" role="alert">负责人已无项目协作权限，请重新选择</small>}
               </div>
             ))}
             <ProductModelInput

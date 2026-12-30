@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { caseResults } from '../../../../shared/defect-fields.mjs'
-import { canCollaborate } from '../../../../shared/permissions.mjs'
+import { canWriteTests } from '../../../../shared/permissions.mjs'
 import { priorities } from '../../../../shared/workspace.mjs'
 import type { TestCase, TestPlan } from '../../../../shared/workspace-types'
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
@@ -12,15 +12,15 @@ import './bulk-cases.css'
 export function BulkCases({ plan, rev, targets, close }: {
   plan: TestPlan; rev: number; targets: TestCase[]; close: (saved?: boolean) => void
 }) {
-  const { user, members, directory, change } = useApp()
+  const { user, members, directory, change, project } = useApp()
   const [saving, save] = useSubmission()
   const [assignee, assign] = useState('')
   const [priority, prioritize] = useState('')
   const [result, choose] = useState('')
   const [note, write] = useState('')
-  const collaborators = members.filter(canCollaborate)
+  const collaborators = members.filter((m) => canWriteTests(m, project.id))
   const unavailable = assignee !== '' && assignee !== 'none' && !collaborators.some((m) => m.id === +assignee)
-  const readonly = !canCollaborate(user)
+  const readonly = !canWriteTests(user, project.id)
   const stale = rev !== plan.rev
   const modified = assignee !== '' || priority !== '' || result !== ''
   const status = { busy: saving, modified }

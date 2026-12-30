@@ -19,6 +19,7 @@ export function CaseResultSelect({ item, disabled, execute }: { item: TestCase; 
 
 type TableProps = ExecutionDisplay & {
   planId: number
+  issueWriter: boolean
   rows: TestCase[]; data: ReturnType<typeof executionData>; editable: boolean; busy: boolean
   selected: Set<number>; toggleCase: (id: number, checked: boolean) => void
   execute: Execute; record: (item: TestCase) => void; link: (id: number) => void
@@ -39,7 +40,7 @@ function cellText(key: ExecutionKey, value?: number | string) {
 
 export function ExecutionTable({
   planId,
-  rows, data, view, update, editable, busy, selected, toggleCase, execute, record, link, edit, create,
+  rows, data, view, update, editable, issueWriter, busy, selected, toggleCase, execute, record, link, edit, create,
 }: TableProps) {
   const [historyId, inspect] = useState<number>()
   const current = rows.find((item) => item.id === historyId)
@@ -54,7 +55,7 @@ export function ExecutionTable({
     return () => observer.disconnect()
   }, [])
   const checkWidth = editable ? 42 : 0
-  const actionsWidth = editable ? 154 : 58
+  const actionsWidth = (editable ? 122 : 58) + (issueWriter ? 32 : 0)
   const columns = executionColumns(view.layout, width, checkWidth)
   const tableWidth = columns.reduce((sum, col) => sum + col.size, checkWidth + actionsWidth)
   const fixedWidth = columns.reduce((sum, col) => sum + (col.left == null ? 0 : col.size), checkWidth)
@@ -106,8 +107,8 @@ export function ExecutionTable({
             {editable && <>
               <IconButton name={'记录执行 ' + item.code} icon={ClipboardPenLine} disabled={busy} onClick={() => record(item)} />
               <IconButton name={'编辑用例 ' + item.code} icon={Pencil} disabled={busy} onClick={() => edit(item)} />
-              <IconButton name={'为 ' + item.code + ' 新建缺陷'} icon={Bug} disabled={busy} onClick={() => create(item)} />
             </>}
+            {issueWriter && <IconButton name={'为 ' + item.code + ' 新建缺陷'} icon={Bug} disabled={busy} onClick={() => create(item)} />}
           </div></td>
         </tr>)}</tbody>
       </table>
@@ -116,7 +117,7 @@ export function ExecutionTable({
       <h3 className="execution-caption">{current.code} · {current.title}</h3>
       <CaseHistory code={current.code} source={current.source} history={caseHistory(current)}
         execution={{ planId, caseId: current.id }}
-        createDefect={editable && !busy ? (run) => { inspect(undefined); create(current, run) } : undefined} />
+        createDefect={issueWriter && !busy ? (run) => { inspect(undefined); create(current, run) } : undefined} />
     </Modal>}
   </>
 }
