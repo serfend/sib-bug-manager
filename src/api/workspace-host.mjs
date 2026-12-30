@@ -12,6 +12,8 @@ import { startSuspensionScheduler } from './notifications/suspension-scheduler.m
 import { sqliteViews } from './sqlite/shared-views.mjs'
 import { sqliteTools } from './sqlite/team-tools.mjs'
 import { sqliteChat } from './sqlite/chat.mjs'
+import { sqliteCalendar, sqliteHolidays } from './sqlite/calendar.mjs'
+import { createHolidayService } from './workspace/holiday-service.mjs'
 import { sqliteMoments } from './sqlite/moments.mjs'
 import { sqliteAttachments } from './sqlite/sqlite-attachments.mjs'
 import { sqliteStepEvidence } from './sqlite/step-evidence.mjs'
@@ -21,7 +23,7 @@ import { createEventStreams } from './http/event-streams.mjs'
 import { createResourceMonitor } from './monitor/resources.mjs'
 import { sqliteHistory } from './monitor/history.mjs'
 
-export async function mountWorkspace(app, store, transport, issueNotifications, updates, { key, send, logs, directory }) {
+export async function mountWorkspace(app, store, transport, issueNotifications, updates, { key, send, logs, directory, syncHolidays, holidayFetch }) {
   const router = express.Router()
   const sync = createWorkspaceSync(store.sync ? null : sqliteSyncSource(store))
   const broadcast = (change) => {
@@ -56,13 +58,16 @@ export async function mountWorkspace(app, store, transport, issueNotifications, 
   })
 
   // Own database adapters, authorization, live sessions and streams across route swaps.
+  const holidays = createHolidayService(store.holidays ?? sqliteHolidays(store, accounts), holidayFetch)
   const context = {
+    holidays,
     notifyMoments: streams.moments,
     notifyChat: (...args) => events.chat(...args),
     store: {
       ...store,
       teamTools: store.teamTools ?? sqliteTools(store, accounts),
       chat: store.chat ?? sqliteChat(store, accounts),
+      calendar: store.calendar ?? sqliteCalendar(store, accounts),
       moments: store.moments ?? sqliteMoments(store, accounts),
       attachments: store.attachments ?? sqliteAttachments(store),
       stepEvidence: store.stepEvidence ?? sqliteStepEvidence(store),
@@ -90,10 +95,11 @@ export async function mountWorkspace(app, store, transport, issueNotifications, 
   })
   const resources = createResourceMonitor(directory, store.resourceHistory ?? sqliteHistory(store.db))
   const stopReminders = startSuspensionScheduler(store, broadcast)
+  if (syncHolidays) holidays.start()
   return {
     endStreams: streams.endStreams,
     close() {
-      const saving = Promise.all([stopReminders(), resources.close()])
+      const saving = Promise.all([stopReminders(), resources.close(), holidays.close()])
       streams.endStreams()
       issueNotifications?.close()
       reminders?.close()

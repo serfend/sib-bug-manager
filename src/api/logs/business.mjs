@@ -79,6 +79,16 @@ export function businessEvent(path, { method, body, sibResult }) {
   const data = body ?? {}
   if (method === 'POST') {
     if (path === 'changes') return change(data, sibResult)
+    if (path === 'admin/calendar') {
+      const label = lookup({
+        sync: sibResult?.error ? '日历同步失败' : sibResult?.missing ? '未找到年度通知' : '同步年度安排',
+        automatic: data.enabled ? '开启日历自动同步' : '关闭日历自动同步',
+        adjust: data.work ? '设置上班日' : '设置休息日', restore: '恢复默认安排',
+      }, data.action)
+      const target = Number.isInteger(data.year) ? String(data.year) :
+        typeof data.date === 'string' && /^\d{4}-\d\d-\d\d$/.test(data.date) ? data.date : ''
+      return ['日历配置', label ?? '修改日历配置', target]
+    }
     if (path === 'test-data/import') return [
       lookup({ library: '用例库', plans: '测试计划', baselines: '测试基线' }, data.data?.module) ?? '工作区',
       '导入测试数据', ref('项目', data.project),

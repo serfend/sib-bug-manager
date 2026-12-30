@@ -89,6 +89,7 @@ function momentSources(sqlite) {
 
 function sources(sqlite) {
   const calendar = sqlite.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='calendar_events'").get()
+  const calendarSettings = sqlite.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='calendar_settings'").get()
   const sql = (name, columns, order = 'issue_id,position', start) =>
     table(name, columns, () => sqlite.prepare('SELECT * FROM ' + name + ' ORDER BY ' + order).iterate(), order, start)
   return [
@@ -104,6 +105,8 @@ function sources(sqlite) {
     ...momentSources(sqlite),
     table('calendar_events', 'member id rev first_day last_day data', () => calendar ?
       sqlite.prepare('SELECT * FROM calendar_events ORDER BY member,id').iterate() : [], 'member,id COLLATE "C"'),
+    table('calendar_settings', 'id data', () => calendarSettings ?
+      sqlite.prepare('SELECT * FROM calendar_settings').iterate() : [], 'id'),
   ]
 }
 

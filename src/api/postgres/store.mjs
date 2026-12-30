@@ -17,6 +17,7 @@ import { postgresHistory } from '../monitor/history.mjs'
 import { postgresSharedViews } from './shared-views.mjs'
 import { postgresTools } from './team-tools.mjs'
 import { postgresChat } from './chat.mjs'
+import { postgresCalendar, postgresHolidays } from './calendar.mjs'
 import { postgresMoments } from './moments.mjs'
 import { postgresAttachments } from './attachments.mjs'
 import { postgresStepEvidence } from './step-evidence.mjs'
@@ -228,6 +229,8 @@ export async function openTeamPostgres(url) {
       sharedViews: postgresSharedViews(db),
       teamTools: postgresTools(db),
       chat: postgresChat(db),
+      calendar: postgresCalendar(db),
+      holidays: postgresHolidays(db),
       moments: postgresMoments(db),
       attachments: await postgresAttachments(db),
       stepEvidence: postgresStepEvidence(db),
