@@ -107,7 +107,7 @@
 }
 .profile-event { position: relative; align-items: flex-start; padding-left: 0; }
 .profile-event:hover, .profile-issue:hover, .profile-projects button:hover { background: #f7f9fc; }
-.profile-event::after {
+.profile-feed > div:has(+ div > .profile-event:first-child) .profile-event::after {
   content: '';
   position: absolute;
   top: 48px;
@@ -116,7 +116,6 @@
   width: 1px;
   background: var(--line);
 }
-.profile-feed > div:not(:has(+ div > .profile-event:first-child)) .profile-event::after { display: none; }
 .profile-symbol, .profile-projects button > span:first-child {
   display: grid;
   place-items: center;
@@ -169,6 +168,7 @@
 .profile-side section + section { border-top: 1px solid var(--line); padding-top: 21px; }
 .profile-week h3 { justify-content: space-between; }
 .profile-bars {
+  --bar-height: 74px;
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   align-items: stretch;
@@ -187,6 +187,7 @@
 }
 .profile-bars i {
   width: 54%;
+  min-height: 3px;
   max-width: 24px;
   border-radius: 4px 4px 2px 2px;
   background: #aec9fc;
@@ -219,8 +220,7 @@
   .profile-body { display: flex; flex-direction: column; }
   .profile-side { display: contents; }
   .profile-side .profile-week { order: -1; padding: 0 0 12px; }
-  .profile-bars { height: 116px; margin-top: 6px; }
-  .profile-bars i { max-height: 60px; }
+  .profile-bars { --bar-height: 60px; height: 116px; margin-top: 6px; }
   .profile-feed { padding-bottom: 18px; }
   .profile-feed .empty { padding: 38px 0; }
 }

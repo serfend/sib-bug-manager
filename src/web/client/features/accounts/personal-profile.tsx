@@ -80,7 +80,7 @@ function Week({ days, today, active, select }: {
           disabled={!length && day !== active} data-today={day === today}
           onClick={() => select(day === active ? '' : day)}>
           <span>{length}</span>
-          <i style={{ height: Math.max(3, Math.round(74 * length / max)) }} />
+          <i style={{ height: 'calc(var(--bar-height) * ' + length / max + ')' }} />
           <small>{day === today ? '今天' : Number(day.slice(5, 7)) + '/' + Number(day.slice(8))}</small>
         </button>
       })}
@@ -166,17 +166,17 @@ export function PersonalProfile({ rows, jump, show, online, pinned, savingHome, 
             <button className="link" onClick={() => go(myWork)}>前往{myWork}<ChevronRight size={14} /></button>}
         </div>}
         {list ? list.slice(0, limit).map((issue) => {
-          const owner = visible.get(issue.project)!
+          const source = visible.get(issue.project)!
           return <button className="profile-issue" key={issue.id} onClick={() => jump({ kind: 'issue', id: issue.id })}>
             <Bug size={17} />
             <span className="grow">
               <strong className="truncate" title={issue.title}>{issue.title}</strong>
               <span className="profile-issue-info"><span>{issueKey(issue.id)}</span>
-                <span className="truncate" title={owner.name}>{owner.name}</span>
+                <span className="truncate" title={source.name}>{source.name}</span>
                 <time title={stamp(issue.updated)}>{relative(issue.updated)}更新</time>
               </span>
             </span>
-            <Status value={issue.state} workflow={issue.workflow ?? owner.workflow ?? 'legacy'} />
+            <Status value={issue.state} workflow={issue.workflow ?? source.workflow ?? 'legacy'} />
           </button>
         }) : recent.map(({ entry, date }, index) => <div key={entry.issue.id + ':' + entry.index}>
           {!active && recent[index - 1]?.date !== date &&
