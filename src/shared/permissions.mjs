@@ -37,7 +37,7 @@ export const canCollaborate = (member) => accessLevel(member.role) !== '只读'
  * @param {Member} member @param {number} project @param {'issues' | 'tests'} area
  */
 export function canWrite(member, project, area) {
-  if (!hasAccess(member, project) || !canCollaborate(member)) return false
+  if ((area !== 'issues' && area !== 'tests') || !hasAccess(member, project) || !canCollaborate(member)) return false
   const limit = member.readOnly?.[project]
   return isAdmin(member) || limit === undefined ||
     (area === 'issues' ? limit === 'tests' : limit === 'issues')
