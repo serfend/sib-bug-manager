@@ -70,7 +70,7 @@ test('the first detail in the only visible project preserves personal scope and 
   await page.evaluate(() => (location.hash = '11'))
   await expect(page.locator('.issue-title')).toHaveText('客户端超时')
   await expect(page.locator('.crumbs')).toContainText('客户端')
-  await expect(page.locator('h1')).toHaveText('缺陷管理')
+  await expect(page.locator('h1')).toHaveText('缺陷管理 · 客户端')
 })
 
 test('an unavailable remembered project is replaced without resetting analytics on detail open', async ({ page }) => {

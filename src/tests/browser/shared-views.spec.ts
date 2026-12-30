@@ -92,7 +92,7 @@ test('shared definitions, personal copy and cross-device home respect actor and 
     await expect(peer.locator('.issue-title')).toHaveText('验收新界面')
     await login(other)
     await other.reload()
-    await expect(other.locator('h1')).toHaveText('缺陷管理')
+    await expect(other.locator('h1')).toHaveText('缺陷管理 · 客户端')
     await expect(button(other, '恢复缺陷管理首页')).toHaveCount(0)
   } finally {
     await peer.close()

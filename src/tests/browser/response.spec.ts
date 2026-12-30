@@ -32,6 +32,7 @@ async function launch(page: Page, gsx = true) {
   })
   await page.goto('/')
   await button(page, '响应效率').click()
+  await expect(page.locator('h1')).toHaveText('缺陷管理 · 客户端')
   await expect(page.locator('.re-indicators strong')).toHaveText(['3', '2小时', '50%', '1', '—'])
 }
 

@@ -8,7 +8,7 @@ function btn(page: Page, name: string) {
 async function start(page: Page, account = 'wuli') {
   await login(page, account)
   await page.goto('/')
-  await expect(page.locator('h1')).toHaveText('缺陷管理')
+  await expect(page.locator('h1')).toHaveText('缺陷管理 · 客户端')
   await page.evaluate(() => document.fonts.ready)
 }
 

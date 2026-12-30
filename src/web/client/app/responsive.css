@@ -659,6 +659,14 @@
   }
 }
 @media (max-width: 480px) {
+  .project-heading span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--muted);
+  }
   .message-head .search {
     flex-basis: 100%;
   }

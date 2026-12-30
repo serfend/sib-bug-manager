@@ -9,6 +9,7 @@ import { MemberAccess } from '../features/accounts/members'
 import { Metrics } from '../features/analytics/metrics'
 import { Priority, Status } from '../ui/issue-fields'
 import { IssueOwners } from '../ui/people'
+import { ProjectHeading } from '../ui/project-heading'
 import { WorkflowRules } from '../ui/workflow-field'
 
 type SubprojectProps = { rows: Issue[]; switchProject: (id: number) => void }
@@ -61,7 +62,7 @@ export function ProjectPages({ page, show, rows, switchProject, jump, position }
   return (
     <section className="secondary">
       <div className="heading">
-        <h1>{pageTitle(page)}</h1>
+        {page === '项目概览' ? <ProjectHeading label="项目总览" /> : <h1>{pageTitle(page)}</h1>}
         <div className="grow" />
         {page === pages[2] && (
           <button className="btn primary" aria-haspopup="dialog" onClick={() => show('版本管理')}>

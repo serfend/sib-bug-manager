@@ -28,7 +28,7 @@ test.beforeEach(async ({ page }) => {
     return route.abort()
   })
   await page.goto('/')
-  await expect(page.locator('h1')).toHaveText('缺陷管理')
+  await expect(page.locator('h1')).toHaveText('缺陷管理 · 客户端')
 })
 
 test('mobile navigation traps focus, unwinds a nested menu and releases the page on resize', async ({ page }) => {

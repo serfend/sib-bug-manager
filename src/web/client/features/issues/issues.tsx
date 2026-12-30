@@ -47,6 +47,7 @@ import { targets, useApp, type Filter, type FilterField, type Issue, type Field 
 import { IconButton, MenuItem, Popup, SelectionGroup } from '../../ui/controls'
 import { display, fields, Picker } from '../../ui/issue-fields'
 import { OwnerPicker } from '../../ui/owner-picker'
+import { ProjectHeading } from '../../ui/project-heading'
 import { SearchForm } from '../../ui/search-form'
 import { Metrics } from '../analytics/metrics'
 import { Board } from './board'
@@ -359,7 +360,8 @@ function IssueList({ model, issues, create }: {
   return (
     <>
       <div className="heading">
-        {view.planId ? <h3>{issues.length} 个缺陷</h3> : <h1 className="truncate" title={title}>{title}</h1>}
+        {view.planId ? <h3>{issues.length} 个缺陷</h3> : page === pages[1] ? <ProjectHeading label="缺陷管理" /> :
+          <h1 className="truncate" title={title}>{title}</h1>}
         <PinView model={model} />
         <div className="grow" />
         <button

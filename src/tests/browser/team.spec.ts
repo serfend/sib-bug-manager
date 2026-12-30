@@ -25,7 +25,7 @@ test('empty team, one-time invite, project access and sign out', async ({ page, 
   await expect(button(page, '创建项目')).toBeDisabled()
   await page.getByLabel('项目名称').fill(' 客户端 ')
   await button(page, '创建项目').click()
-  await expect(page.locator('h1')).toHaveText('缺陷管理')
+  await expect(page.locator('h1')).toHaveText('缺陷管理 · 客户端')
   await expect(button(page, '切换项目')).toHaveText('客户端')
   await expect(page.locator('tbody tr')).toHaveCount(0)
   await expect(button(page, '切换成员')).toHaveCount(0)

@@ -86,7 +86,7 @@ async function setup(page: Page, sample: 'recent' | 'empty' | 'year' = 'recent')
     return route.abort()
   })
   await page.goto('/')
-  await expect(page.locator('h1')).toHaveText('缺陷管理')
+  await expect(page.locator('h1')).toHaveText('缺陷管理 · 移动客户端')
 }
 
 test('own avatar opens the personal profile, filters authorized work and restores the return path', async ({ page }, info) => {

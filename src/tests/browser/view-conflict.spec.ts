@@ -84,7 +84,7 @@ test('rename and tag navigation preserve the baseline until the latest view is a
   await button(page, '保存').click()
   await expect(views(page)).toHaveAttribute('title', '待跟进（有更新）')
   await button(page, '清空筛选').click()
-  await expect(page.locator('h1')).toHaveText('缺陷管理')
+  await expect(page.locator('h1')).toHaveText('缺陷管理 · 客户端')
   await expect(views(page)).toHaveAttribute('title', '待跟进（未保存）')
   await choose(page, '更新当前视图')
   await expect(page.locator('.toast')).toContainText('重新应用最新视图')

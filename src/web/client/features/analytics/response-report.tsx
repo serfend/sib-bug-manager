@@ -4,6 +4,7 @@ import { canCreateIssue, canWriteIssues } from '../../../../shared/permissions.m
 import { storageKey } from '../../core/api'
 import { useBrowse } from '../../core/journey'
 import { useApp } from '../../core/workspace'
+import { ProjectHeading } from '../../ui/project-heading'
 import { dayStart } from './analytics.mjs'
 import { byDepartment, hour, responseRows, summarize } from './response.mjs'
 import { Charts, Indicators } from './response-charts'
@@ -84,7 +85,7 @@ export default function ResponseReport({ create, children }: { create: () => voi
   }
   return <>
     <div className="heading">
-      <h1>缺陷管理</h1>
+      <ProjectHeading label="缺陷管理" />
       <div className="grow" />
       <button className="btn export" aria-label={label} title={label + '为 CSV'}
         disabled={!(drill ? details : rows).length} onClick={download}>

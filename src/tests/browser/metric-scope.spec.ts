@@ -117,7 +117,7 @@ test('board metrics retain the tag and combined filters until explicitly cleared
 
   await metric(page, '待处理').click()
   await page.getByRole('button', { name: '清空筛选' }).click()
-  await expect(page.locator('h1')).toHaveText('缺陷管理')
+  await expect(page.locator('h1')).toHaveText('缺陷管理 · 客户端')
   await expect(search(page)).toHaveValue('')
   await expect(page.locator('.applied')).toHaveCount(0)
   await expect(titles).toHaveCount(7)

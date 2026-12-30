@@ -19,7 +19,7 @@ test('workspace users link grants, open assignments and login suspension across 
     const title = '跨项目权限变更前需要转交'
     await createIssue(page, title, { owner: member }, project)
     await peer.goto('/team')
-    await expect(peer.locator('h1')).toHaveText('缺陷管理')
+    await expect(peer.locator('h1')).toHaveText('缺陷管理 · 权限联调项目')
     await button(peer, '业务管理').click()
     await expect(button(peer, '业务配置')).toBeVisible()
     await expect(button(peer, '系统管理')).toHaveCount(0)

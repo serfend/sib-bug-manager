@@ -7,7 +7,7 @@ const dialog = (page: Page, name: string) => page.getByRole('dialog', { name, ex
 test.beforeEach(async ({ page }) => {
   await login(page)
   await page.goto('/')
-  await expect(page.locator('h1')).toHaveText('缺陷管理')
+  await expect(page.locator('h1')).toHaveText('缺陷管理 · 客户端')
 })
 
 test('the editor honors autofocus, wraps Tab and dismisses only the active picker on Escape', async ({
