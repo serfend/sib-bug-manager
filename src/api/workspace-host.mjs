@@ -10,6 +10,7 @@ import { createMailNotifier } from './notifications/mail-notifier.mjs'
 import { sqliteViews } from './sqlite/shared-views.mjs'
 import { sqliteTools } from './sqlite/team-tools.mjs'
 import { sqliteChat } from './sqlite/chat.mjs'
+import { sqliteMoments } from './sqlite/moments.mjs'
 import { sqliteAttachments } from './sqlite/sqlite-attachments.mjs'
 import { sqliteStepEvidence } from './sqlite/step-evidence.mjs'
 import { mountRoutes } from './http/workspace-routes.mjs'
@@ -52,11 +53,13 @@ export async function mountWorkspace(app, store, transport, issueNotifications, 
 
   // Own database adapters, authorization, live sessions and streams across route swaps.
   const context = {
+    notifyMoments: streams.moments,
     notifyChat: (...args) => events.chat(...args),
     store: {
       ...store,
       teamTools: store.teamTools ?? sqliteTools(store, accounts),
       chat: store.chat ?? sqliteChat(store, accounts),
+      moments: store.moments ?? sqliteMoments(store, accounts),
       attachments: store.attachments ?? sqliteAttachments(store),
       stepEvidence: store.stepEvidence ?? sqliteStepEvidence(store),
     },

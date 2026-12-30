@@ -35,6 +35,22 @@ function chatSources(sqlite) {
   ]
 }
 
+function momentSources(sqlite) {
+  const exists = sqlite.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='moments'").get()
+  function source(name, columns, order) {
+    // Preserve the high-water marks of deleted posts and notifications too.
+    const last = exists && order === 'id' && sqlite.prepare('SELECT seq FROM sqlite_sequence WHERE name=?').get(name)
+    const rows = () => exists ? sqlite.prepare('SELECT * FROM ' + name + ' ORDER BY ' + order).iterate() : []
+    return table(name, columns, rows, order, order === 'id' ? (last?.seq ?? 0) + 1 : undefined)
+  }
+  return [
+    source('moments', 'id author created text visibility images', 'id'),
+    source('moment_images', 'post position data', 'post,position'),
+    source('moment_activity', 'id post actor created text reply_to', 'id'),
+    source('moment_inbox', 'member activity kind seen', 'member,activity'),
+  ]
+}
+
 function sources(sqlite) {
   const sql = (name, columns, order = 'issue_id,position', start) =>
     table(name, columns, () => sqlite.prepare('SELECT * FROM ' + name + ' ORDER BY ' + order).iterate(), order, start)
@@ -48,6 +64,7 @@ function sources(sqlite) {
     stepEvidenceSource(sqlite),
     toolSource(sqlite),
     ...chatSources(sqlite),
+    ...momentSources(sqlite),
   ]
 }
 

@@ -5,6 +5,7 @@ import { stepEvidenceSchema } from './step-evidence.mjs'
 import { sharedViewsSchema } from './shared-views.mjs'
 import { toolsTable } from '../workspace/team-tools.mjs'
 import { chatTables } from '../workspace/chat.mjs'
+import { momentTables } from '../workspace/moments.mjs'
 import { postgresLogsSchema } from '../logs/storage.mjs'
 import { postgresLoginSchema } from '../workspace/login-activity.mjs'
 import { collectLegacyModel } from '../workspace/product-models.mjs'
@@ -141,6 +142,7 @@ const migrations = [
   'ALTER TABLE system_logs ADD COLUMN ip text, ADD COLUMN login text;',
   postgresLoginSchema,
   chatTables('postgres'),
+  momentTables('postgres'),
 ]
 
 /** @param {import('./transaction.js').Transaction} tx */

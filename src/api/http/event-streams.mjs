@@ -73,5 +73,9 @@ export function createEventStreams(accounts, audience) {
     const frame = 'event: chat\ndata: ' + JSON.stringify({ project, recalled }) + '\n\n'
     await deliver(frame, undefined, undefined, project, members && new Set(members))
   }
-  return { connect, endStreams, chat, notify: (before, through) => deliver(sync, before, through) }
+  async function moments(members, feedOnly) {
+    const frame = 'event: moments\ndata: ' + (feedOnly ? 'feed' : 'refresh') + '\n\n'
+    await deliver(frame, undefined, undefined, undefined, members)
+  }
+  return { connect, endStreams, chat, moments, notify: (before, through) => deliver(sync, before, through) }
 }

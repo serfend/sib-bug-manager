@@ -58,7 +58,10 @@ export async function startService({
   app.use('/team/api', (req, res, next) => logs.middleware(req, res, next))
   // A full 50-step case can exceed 128 KB with multi-byte descriptions and expectations.
   app.post('/team/api/changes', express.json({ limit: '640kb' }))
-  app.use(express.json({ limit: '128kb' }))
+  const parseJson = express.json({ limit: '128kb' })
+  // Defer larger payloads until after authentication.
+  app.use((req, res, next) => req.method === 'POST' && /^\/team\/api\/moments\/?$/i.test(req.path)
+    ? next() : parseJson(req, res, next))
   app.get('/api/health', (_, res) =>
     res.json({ service: 'SibTrack', protocol: 1, teamOnly: true, frontend: !!frontend }),
   )

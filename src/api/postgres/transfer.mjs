@@ -39,7 +39,7 @@ async function compare(tx, source, records) {
 
 async function scan(tx, source, importing) {
   const batch = []
-  const batchSize = ['attachments', 'step_evidence', 'team_tools', 'chat_messages'].includes(source.name) ? 1 : 200
+  const batchSize = ['attachments', 'step_evidence', 'team_tools', 'chat_messages', 'moment_images'].includes(source.name) ? 1 : 200
   let count = 0
   if (!importing) {
     await tx.query(`DECLARE verification NO SCROLL CURSOR FOR
