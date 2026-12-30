@@ -1,0 +1,42 @@
+.chat-inbox .chat-views button { padding: 0; flex: 1 0 auto; }
+.friend-list section + section {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.friend-list h3 {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 4px 8px;
+}
+.friend-list [data-status=incoming] h3 { color: var(--blue); }
+.friend-row, .friend-row > button.grow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.friend-row {
+  padding-right: 6px;
+  border-radius: 6px;
+}
+.friend-row:hover { background: var(--subtle); }
+.friend-row > button.grow {
+  text-align: left;
+  height: 56px;
+  padding: 4px 0 4px 8px;
+  gap: 10px;
+}
+.friend-row > button.grow:disabled { opacity: 1; cursor: default; }
+.friend-row strong, .friend-row small { display: block; }
+.friend-row strong { color: var(--ink); font-size: 14px; font-weight: 500; }
+.friend-row small { margin-top: 2px; }
+.friend-row > button.grow > svg { color: var(--muted); margin-right: 2px; }
+.friend-row .btn, .friend-row .link { height: 28px; font-size: 13px; padding: 0 9px; }
+.friend-row .friend-add, .chat-heading .friend-add { background: var(--soft); color: var(--blue); }
+.icon-btn.friend-status.accepted { color: #088469; }
+.icon-btn.friend-status.incoming { color: var(--blue); background: var(--soft); }
+.friend-row .icon-btn { width: 30px; height: 30px; }
