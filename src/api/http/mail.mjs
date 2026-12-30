@@ -13,7 +13,7 @@ export function mountAdminMail(router, mail, accounts) {
   router.get('/api/admin/mail', async (_req, res) => res.json(await mail.settings()))
   router.post('/api/admin/mail', async (req, res) => res.json(await mail.save(req.sibSession, req.body)))
   router.post('/api/admin/mail/test', async (req, res) => {
-    await mail.test(req.body.to, req.body.revision)
-    res.json({ ok: true })
+    const result = await mail.test(req.body.to, req.body.revision, req.body.scene, req.body.target)
+    res.json({ ok: true, ...result })
   })
 }

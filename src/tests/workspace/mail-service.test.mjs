@@ -4,6 +4,8 @@ import { createServer } from 'node:net'
 import test from 'node:test'
 import nodemailer from 'nodemailer'
 import { createMailService, isMailAddress } from '../../api/notifications/mail.mjs'
+import { codeMail, defaultPolicies, sampleMail } from '../../shared/mail-policies.mjs'
+import { mailAvailable } from '../../api/notifications/mail.mjs'
 
 const input = {
   enabled: false, host: 'smtp.example.org', port: 465, secure: true, user: 'sender',
@@ -11,6 +13,16 @@ const input = {
   password: 'fake-smtp-password', revision: 0,
 }
 const message = { to: 'notify+test@example.org', subject: 'SibTrack 通知', text: '测试' }
+
+const secondary = {
+  id: 'a-backup', name: '备用账号', enabled: true, host: 'backup.example.org', port: 587, secure: false,
+  user: 'backup', from: 'backup@example.org', password: 'second-password', senderName: '备用发件人',
+}
+const routing = {
+  primaryEnabled: true, accounts: [secondary],
+  pools: [{ id: 'p-notices', name: '通知池', members: ['primary', secondary.id] }],
+  routes: { default: 'p-notices', codes: secondary.id, login: 'primary', assigned: secondary.id },
+}
 
 function fixture() {
   let saved
@@ -91,6 +103,48 @@ test('concurrent saves use the same base revision and only one configuration tak
   assert.equal((await peer.settings()).revision, 1)
 })
 
+test('templates can be saved before SMTP and survive legacy updates, restart and scene tests', async () => {
+  const { mail, options, sent } = fixture()
+  const policies = structuredClone(defaultPolicies)
+  policies.status.subject = '{{发件人}}：{{缺陷编号}} → {{新状态}}'
+  policies.status.body = '从 {{原状态}} 变更为 {{新状态}}'
+  policies.status.trigger = 'accept'
+  policies.login.body = '来自 {{发件人}}'
+  const draft = await mail.save('admin', { policies, revision: 0 })
+  assert.equal(draft.hasPassword, false)
+  assert.equal(draft.enabled, false)
+  await assert.rejects(mail.test(message.to, 1, 'status'), { status: 409 })
+  await mail.save('admin', { ...input, revision: 1 })
+  const restored = await createMailService(options).settings()
+  assert.deepEqual(restored.policies, policies)
+  await assert.rejects(mail.test(message.to, 2, 'other'), { status: 400 })
+  await mail.test(message.to, 2, 'status')
+  const example = sampleMail('status', restored)
+  assert.equal(sent[0].mail.subject, '【测试】SibTrack 测试：SIB-42 → 已关闭')
+  assert.ok(sent[0].mail.text.startsWith(example.text))
+  await mail.test(message.to, 2, 'login')
+  assert.match(sent[1].mail.text, /000000，5 分钟内有效.*请勿向任何人透露。.*\n\n来自 SibTrack 测试/)
+  const real = codeMail('login', '012345', restored)
+  assert.match(real.text, /012345，5 分钟内有效/)
+  assert.doesNotMatch(real.subject, /012345/)
+})
+
+test('invalid templates, unknown triggers, header injection and code interpolation are rejected atomically', async () => {
+  const { mail } = fixture()
+  for (const [key, edit] of [
+    ['assigned', { subject: 'hi\r\nBcc: other@example.org' }], ['assigned', { body: '{{新状态}}' }],
+    ['mentioned', { enabled: 1 }], ['mentioned', { trigger: 'create' }], ['status', { trigger: 'constructor' }],
+    ['status', { body: '   ' }], ['status', { body: 'x'.repeat(2001) }], ['assigned', { link: 'no' }],
+    ['login', { enabled: false }], ['login', { subject: '{{验证码}}' }], ['verify', { body: '{{code}}' }],
+    ['assigned', { body: '{{缺陷编号}' }], ['status', { recipients: ['other@example.org'] }],
+  ]) {
+    const policies = structuredClone(defaultPolicies)
+    Object.assign(policies[key], edit)
+    await assert.rejects(mail.save('admin', { ...input, policies }), { status: 400 })
+  }
+  assert.equal((await mail.settings()).revision, 0)
+})
+
 test('test email rate limit includes failures; shared SMTP errors never echo server replies', async () => {
   const { options } = fixture()
   const mail = createMailService({ ...options, send: async () => {
@@ -140,4 +194,104 @@ test('SMTP refuses plaintext delivery when a local server rejects STARTTLS', asy
   await mail.save('admin', { ...input, host: '127.0.0.1', port: server.address().port, secure: false })
   await assert.rejects(mail.test(message.to, 1), { status: 502 })
   assert.deepEqual(commands, ['EHLO', 'STARTTLS'])
+})
+
+test('per-account secrets are private, bound to identity and endpoint, and survive legacy saves', async () => {
+  const { mail, storage, options } = fixture()
+  const saved = await mail.save('admin', { ...input, enabled: true, routing })
+  assert.doesNotMatch(JSON.stringify(saved), /password"|second-password|credential|fake-smtp/)
+  assert.doesNotMatch(JSON.stringify(await storage.config()), /second-password|fake-smtp/)
+  assert.ok(saved.routing.accounts[0].hasPassword)
+  for (const edit of [{ host: 'changed.example.org' }, { port: 465 }, { user: 'other' }, { secure: true }]) {
+    const next = structuredClone(saved)
+    Object.assign(next.routing.accounts[0], edit)
+    await assert.rejects(mail.save('admin', next), { status: 400 })
+  }
+  const clone = structuredClone(saved)
+  clone.routing.accounts.push({ ...clone.routing.accounts[0], id: 'a-other', name: '另一账号' })
+  await assert.rejects(mail.save('admin', clone), { status: 400 })
+  const next = await mail.save('admin', { ...input, enabled: true, revision: 1 })
+  assert.deepEqual(next.routing, saved.routing)
+  const restored = await createMailService(options).settings()
+  assert.equal(mailAvailable(restored, 'verify'), true)
+  assert.equal(mailAvailable({ ...restored, hasPassword: false }, 'login'), false)
+  assert.equal(mailAvailable({ ...restored, hasPassword: false }, 'mentioned'), true)
+})
+
+test('routing rejects dangling, empty, cyclic and duplicate account pools, invalid scopes and disabled targets', async () => {
+  const { mail } = fixture()
+  for (const mutate of [
+    r => { r.pools[0].members = [] }, r => { r.pools[0].members = ['p-notices'] },
+    r => { r.pools[0].members = ['primary', 'primary'] }, r => { r.pools[0].members = ['unknown'] },
+    r => { r.accounts.push(secondary) }, r => { r.accounts[0].enabled = false },
+    r => { r.accounts[0].name = '主账号' }, r => { r.routes.unknown = 'primary' },
+    r => { r.routes.assigned = 'missing' }, r => { r.primaryEnabled = false },
+    r => { r.routes = null }, r => { r.accounts = [] },
+  ]) {
+    const bad = structuredClone(routing)
+    mutate(bad)
+    await assert.rejects(mail.save('admin', { ...input, routing: bad }), { status: 400 })
+  }
+  assert.equal((await mail.settings()).revision, 0)
+})
+
+test('delivery observes scene, group and default routes, re-renders on fallback and skips disabled accounts', async () => {
+  const { options } = fixture()
+  const attempts = []
+  const mail = createMailService({ ...options, send: async (smtp, msg) => {
+    assert.equal(smtp.password, smtp.user === 'backup' ? secondary.password : input.password)
+    attempts.push([smtp.user, msg.subject])
+    if (smtp.user === 'sender') throw Object.assign(Error('private error'), { code: 'EAUTH' })
+  } })
+  const saved = await mail.save('admin', { ...input, enabled: true, routing })
+  const outgoing = scene => ({ to: message.to, scene, render: ctx => ({ subject: ctx.senderName, text: 'body' }) })
+  await mail.send(outgoing('mentioned'), 1)
+  await mail.send(outgoing('verify'), 1)
+  await mail.send(outgoing('assigned'), 1)
+  await assert.rejects(mail.send(outgoing('login'), 1), { status: 502 })
+  assert.deepEqual(attempts, [
+    ['sender', input.senderName], ['backup', secondary.senderName], ['backup', secondary.senderName],
+    ['backup', secondary.senderName], ['sender', input.senderName],
+  ])
+  const result = await mail.test(message.to, 1, undefined, 'p-notices')
+  assert.deepEqual(result, { account: '备用账号', fallback: true })
+  await assert.rejects(mail.test(message.to, 1, 'login', secondary.id), { status: 400 })
+  await assert.rejects(mail.test(message.to, 1, undefined, 'missing'), { status: 400 })
+  const next = structuredClone(saved)
+  delete next.routing.routes.login
+  next.routing.primaryEnabled = false
+  await mail.save('admin', next)
+  attempts.length = 0
+  await mail.send(outgoing('login'), 2)
+  assert.deepEqual(attempts, [['backup', secondary.senderName]])
+})
+
+test('only a definite failure advances the pool; ambiguous SMTP, permanent recipient errors and stale revisions stop', async () => {
+  const { options, mail } = fixture()
+  const saved = await mail.save('admin', { ...input, enabled: true, routing })
+  for (const [failure, retries] of [
+    [{ code: 'ETIMEDOUT', timeoutType: 'CONNECT_TIMEOUT' }, true],
+    [{ code: 'ESOCKET', originalCode: 'ECONNREFUSED' }, true],
+    [{ code: 'EMESSAGE', responseCode: 451 }, true],
+    [{ code: 'ECONNECTION', command: 'CONN' }, false],
+    [{ code: 'ETIMEDOUT', timeoutType: 'SOCKET_TIMEOUT' }, false],
+    [{ code: 'EENVELOPE', responseCode: 550, command: 'RCPT TO' }, false],
+    [{ code: 'EABORT' }, false], [{}, false],
+  ]) {
+    let count = 0
+    const sender = createMailService({ ...options, send: async () => {
+      count++
+      throw Object.assign(Error('confidential'), failure)
+    } })
+    await assert.rejects(sender.send(message, 1), error => !error.message.includes('confidential'))
+    assert.equal(count, retries ? 2 : 1)
+  }
+  let calls = 0
+  const sender = createMailService({ ...options, send: async () => {
+    calls++
+    await mail.save('admin', { ...saved, enabled: false })
+    throw Object.assign(Error('denied'), { code: 'EAUTH' })
+  } })
+  await assert.rejects(sender.send(message, 1), { status: 409 })
+  assert.equal(calls, 1)
 })
