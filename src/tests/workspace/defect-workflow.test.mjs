@@ -36,7 +36,7 @@ test('legacy keeps persisted positions, primary actions and six edges', () => {
   checkMatrix('legacy', ['pending', 'in_progress', 'awaiting_verification', 'closed'], legacyLabels, legacy, 6)
   assert.deepEqual(states, legacyLabels)
   assert.deepEqual(transitions, [[1], [0, 2], [1, 3], [0]])
-  assert.deepEqual(actions, ['开始处理', '提交验证', '验证通过', '重新打开'])
+  assert.deepEqual(actions, ['开始处理', '提交验证', '确认验收', '重新打开'])
 })
 
 test('Kanban has 18 edges and no closed state', () => {
@@ -83,6 +83,8 @@ test('persisted indices preserve each template, including acceptance and reporte
           ['开发工程师', 3, false, true], ['产品经理', 4, true, true], ['观察员', 4, false, false],
         ]) {
           assert.equal(canMove({ workflow, state, reporter: 4 }, target, { role, id }),
+            allowed && write && target !== 3, workflow + ': no plan ' + role + ' ' + state + ' -> ' + target)
+          assert.equal(canMove({ workflow, state, reporter: 4, planVersion: 1 }, target, { role, id }),
             allowed && write && (target !== 3 || accept), workflow + ': ' + role + ' ' + state + ' -> ' + target)
         }
       }
@@ -126,7 +128,7 @@ test('legacy role and reporter permissions apply to every state pair', () => {
     for (const [reporter, matrix] of [[1, own], [2, other]]) {
       for (let state = 0; state < 4; state++) {
         for (let to = 0; to < 4; to++) {
-          const actual = canMove({ state, reporter }, to, { id: 1, role })
+          const actual = canMove({ state, reporter, planVersion: 2 }, to, { id: 1, role })
           assert.equal(actual, matrix[state][to] === '1', role + ' reporter=' + reporter + ': ' + state + ' -> ' + to)
         }
       }

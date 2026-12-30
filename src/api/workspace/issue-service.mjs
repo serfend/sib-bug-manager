@@ -1,7 +1,9 @@
 // @ts-check
 /** @import { Activity, DefectKey, Issue, IssueFields, Member } from '../../shared/workspace-types.js' */
 /** @import { IssueMutation, MutationContext, WorkspaceWriter } from './repository.js' */
-import { statesFor, prioritiesFor, modules, versions, environmentsFor, canMove } from '../../shared/workspace.mjs'
+import {
+  statesFor, prioritiesFor, modules, versions, environmentsFor, issueKey, moveBlocker, moveMessages,
+} from '../../shared/workspace.mjs'
 import { tagsFor } from '../../shared/issue-tags.mjs'
 import { productModelError, productModelsFor, productModelText } from '../../shared/product-model.mjs'
 import { canCollaborate } from '../../shared/permissions.mjs'
@@ -119,7 +121,8 @@ function applyFields(issue, fields, members, actor, repository) {
     }
     if (JSON.stringify(issue[field]) === JSON.stringify(value)) continue
     if (field === 'state') {
-      check(canMove(issue, value, actor), '无法进行此状态变更，请检查流程与验收权限', 403)
+      const blocker = moveBlocker(issue, value, actor)
+      if (blocker) check(false, issueKey(issue.id) + '：' + moveMessages[blocker], blocker === 'plan' ? 400 : 403)
       if (legacy && issue.state === 2 && value === 1) display += '（验证未通过）'
       if (legacy && issue.state === 3) display += '（重新打开）'
     }

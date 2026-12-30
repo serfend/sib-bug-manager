@@ -1,4 +1,4 @@
-import { statesFor, transitionsFor } from '../../../shared/workspace.mjs'
+import { acceptanceState, statesFor, transitionsFor } from '../../../shared/workspace.mjs'
 import type { WorkflowKey } from '../../../shared/workspace-types'
 import './workflow-field.css'
 
@@ -32,7 +32,8 @@ export function WorkflowRules({ value }: { value: WorkflowKey }) {
   const states = statesFor(value)
   const transitions = transitionsFor(value)
   return <details className="workflow-rules">
-    <summary>{names[value]} · {transitions.flat().length} 条流转 · 验收态：{states[3]}</summary>
+    <summary>{names[value]} · {transitions.flat().length} 条流转 · 验收态：{states[acceptanceState]}</summary>
+    <p>确认验收前，须至少提交一版验证方案。</p>
     <dl>{states.map((state, i) => <div key={state}>
       <dt>{state}</dt>
       <dd>{transitions[i].map((id) => states[id]).join('、')}</dd>

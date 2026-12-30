@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fixtureStore } from '../fixtures/store.mjs'
+import { archiveInput } from '../fixtures/verification-plan.mjs'
 
 function workspace(t) {
   const db = fixtureStore()
@@ -13,7 +14,7 @@ function workspace(t) {
 }
 
 test('unassigned work, review, rejection, sign-off and reopening', (t) => {
-  const { create, edit, find } = workspace(t)
+  const { db, create, edit, find } = workspace(t)
   const id = create()
   const move = (actor, state) => edit(actor, [find(id)], { state })
   assert.throws(() => move(2, 2), { status: 403 })
@@ -24,10 +25,12 @@ test('unassigned work, review, rejection, sign-off and reopening', (t) => {
   assert.throws(() => move(2, 3), { status: 403 })
   move(6, 1)
   move(2, 2)
+  assert.throws(() => move(8, 3), { status: 400, message: /提交验证方案/ })
+  db.mutate(archiveInput(id, find(id).rev, 2))
   move(8, 3)
   move(1, 0)
   assert.equal(find(id).state, 0)
-  assert.equal(find(id).history.length, 7)
+  assert.equal(find(id).history.length, 8)
 })
 
 test('a stale batch rolls back, while independent comments can append', (t) => {

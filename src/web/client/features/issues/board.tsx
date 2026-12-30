@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
 import { CircleCheck, Ban } from 'lucide-react'
-import { canMove, issueKey, modules, statesFor } from '../../../../shared/workspace.mjs'
+import { issueKey, modules, moveBlocker, moveMessages, statesFor } from '../../../../shared/workspace.mjs'
 import { canCollaborate } from '../../../../shared/permissions.mjs'
 import { targets, useApp, type Filter, type Issue } from '../../core/workspace'
 import { Priority, Status } from '../../ui/issue-fields'
@@ -74,8 +74,9 @@ export function Board({
       toast('缺陷已更新，请重新选择')
       return
     }
-    if (!canMove(current, s, user)) {
-      toast('无法移至此状态，请检查处理流程和验收权限')
+    const blocker = moveBlocker(current, s, user)
+    if (blocker) {
+      toast(moveMessages[blocker])
       return
     }
     const result = await change({ kind: 'edit', targets: targets([current]), fields: { state: s } })
@@ -100,7 +101,8 @@ export function Board({
         const rows = items.filter((i) => i.state === s)
         const duplicates = rows.filter((i) => i.duplicateOf).length
         const destination = current && current.state !== s
-        const allowed = destination && canMove(current, s, user)
+        const blocker = destination ? moveBlocker(current, s, user) : undefined
+        const allowed = destination && !blocker
         return (
           <section
             key={s}
@@ -125,6 +127,7 @@ export function Board({
                 ? <CircleCheck size={16} aria-label="可移入" />
                 : <Ban size={16} aria-label="不可移入" />)}
             </h3>
+            {blocker === 'plan' && <small>{moveMessages.plan}</small>}
             {rows.map((i) => (
               <button
                 draggable={editable}

@@ -1,5 +1,30 @@
 .plan-archive {
-  margin-top: 20px;
+  margin-bottom: 12px;
+}
+.plan-heading {
+  justify-content: space-between;
+}
+.plan-heading > div {
+  display: flex;
+  align-items: center;
+  flex: 1 1 145px;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.plan-heading small {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+.plan-heading .plan-submitted {
+  color: #087354;
+}
+.plan-heading .btn {
+  min-height: 32px;
+  padding-inline: 10px;
+  font-size: 13px;
+  color: var(--blue);
 }
 .plan-tools,
 .plan-tools label,

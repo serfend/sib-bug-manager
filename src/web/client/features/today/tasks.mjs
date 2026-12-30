@@ -3,7 +3,7 @@
 /** @import { JumpTarget } from '../../core/navigation.js' */
 import { validDate } from '../../../../shared/defect-fields.mjs'
 import { canCollaborate, hasAccess } from '../../../../shared/permissions.mjs'
-import { canMove, issueKey, statesFor } from '../../../../shared/workspace.mjs'
+import { acceptanceState, moveBlocker, issueKey, statesFor } from '../../../../shared/workspace.mjs'
 
 /**
  * @typedef {'owned' | 'verify' | 'test' | 'review'} Category
@@ -42,16 +42,18 @@ export function personalWork(user, projects, rows, today = localDay()) {
 
   for (const issue of rows) {
     const project = allowed.get(issue.project)
-    if (!project || issue.duplicateOf || issue.state === 3) continue
+    if (!project || issue.duplicateOf || issue.state === acceptanceState) continue
     const mine = issue.owner === user.id
     const workflow = issue.workflow ?? project.workflow
-    const verify = issue.state === 2 && (mine || issue.reporter === user.id || issue.tester === user.id) &&
-      canMove({ workflow, state: issue.state, reporter: issue.reporter }, 3, user)
+    // A missing plan needs attention and must not hide the verification task.
+    const related = issue.state === 2 && (mine || issue.reporter === user.id || issue.tester === user.id)
+    const blocker = related ? moveBlocker({ ...issue, workflow }, acceptanceState, user) : undefined
+    const verify = related && (!blocker || blocker === 'plan')
     if (!mine && !verify) continue
     const key = issueKey(issue.id)
     tasks.set(key, {
       key, project, category: verify ? 'verify' : 'owned', target: { kind: 'issue', id: issue.id },
-      title: issue.title, code: key, detail: statesFor(workflow)[issue.state],
+      title: issue.title, code: key, detail: statesFor(workflow)[issue.state] + (blocker === 'plan' ? ' · 待提交方案' : ''),
       contact: verify ? issue.owner : issue.reporter, priority: issue.priority, ...deadline(issue.dueDate),
     })
   }

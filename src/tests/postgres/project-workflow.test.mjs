@@ -8,6 +8,7 @@ import { openTeamPostgres } from '../../api/postgres/store.mjs'
 import { openPostgres } from '../../api/postgres/connection.mjs'
 import { migrateTeam } from '../../api/postgres/import.mjs'
 import { isolated, temporaryCluster } from '../fixtures/postgres-cluster.mjs'
+import { archiveInput } from '../fixtures/verification-plan.mjs'
 
 // Independent v1 fixture in persisted index order (not the template's display order).
 const legacy = {
@@ -54,12 +55,22 @@ async function exercise(store) {
       }
       let rev = 1
       for (const state of path) {
+        if (state === 3) {
+          for (const id of ids) await change(archiveInput(id, rev))
+          rev++
+        }
         await change({ kind: 'edit', targets: ids.map((id) => ({ id, rev })), fields: { state } })
         rev++
       }
       for (const [to, id] of ids.entries()) {
         const events = []
-        const move = () => change({ kind: 'edit', project: 1, targets: [{ id, rev }], fields: { state: to } }, events)
+        const target = { id, rev }
+        const move = () => change({ kind: 'edit', project: 1, targets: [target], fields: { state: to } }, events)
+        if (to === 3 && next[from].includes(to)) {
+          await assert.rejects(move(), { status: 400, message: /提交验证方案/ })
+          await change(archiveInput(id, rev))
+          target.rev++
+        }
         if (from === to || next[from].includes(to)) await move()
         else await assert.rejects(move(), { status: 403 }, key + ':' + from + '->' + to)
         if (next[from].includes(to)) {
@@ -76,7 +87,7 @@ async function exercise(store) {
         const changed = next[from].includes(to)
         assert.equal(issue.workflow, workflow)
         assert.equal(issue.state, changed ? to : from)
-        assert.equal(issue.rev, rev + Number(changed))
+        assert.equal(issue.rev, rev + Number(changed) + Number(changed && to === 3))
         assert.equal(issue.history.length, issue.rev)
         assert.equal(issue.owner, owner)
         if (!changed) continue
@@ -171,7 +182,8 @@ test('team migration preserves workflow keys, rejects mismatches and rechecks ow
     for (const project of [scrum, kanbanId]) {
       const id = await change({ kind: 'create', project, fields: { title: '待重开', owner } })
       await change({ kind: 'edit', targets: [{ id, rev: 1 }], fields: { state: 2 } })
-      await change({ kind: 'edit', targets: [{ id, rev: 2 }], fields: { state: 3 } })
+      await change(archiveInput(id, 2))
+      await change({ kind: 'edit', targets: [{ id, rev: 3 }], fields: { state: 3 } })
     }
     expected = await snapshot()
     const issue = source.getIssue(2)
@@ -191,15 +203,15 @@ test('team migration preserves workflow keys, rejects mismatches and rechecks ow
     assert.deepEqual(await snapshot(), expected)
     await target.accounts.changeMember('admin', () => ({ id: owner, role: '开发工程师', projects: [kanbanId] }))
     const edit = (targets, fields) => target.mutate({ actor: login.member, kind: 'edit', targets, fields }, 'admin')
-    await assert.rejects(edit([{ id: 2, rev: 3 }, { id: 3, rev: 2 }], { state: 4 }), { status: 409 })
+    await assert.rejects(edit([{ id: 2, rev: 4 }, { id: 3, rev: 3 }], { state: 4 }), { status: 409 })
     assert.deepEqual((await snapshot()).issues, expected.issues)
-    await edit([{ id: 2, rev: 3 }, { id: 3, rev: 3 }], { state: 4 })
+    await edit([{ id: 2, rev: 4 }, { id: 3, rev: 4 }], { state: 4 })
     const view = await snapshot()
     const reopened = view.issues.find((issue) => issue.project === scrum)
     assert.equal(reopened.owner, 0)
     assert.equal(view.issues.find((issue) => issue.project === kanbanId).owner, owner)
     assert.match(reopened.history.at(-1).action, /重新打开.*未分配/)
-    await edit([{ id: 2, rev: 4 }], { state: 1 })
+    await edit([{ id: 2, rev: 5 }], { state: 1 })
     assert.equal((await snapshot()).issues.find((issue) => issue.id === 2).owner, login.member)
   } finally {
     await target.close()

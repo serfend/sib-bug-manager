@@ -3,6 +3,7 @@ import test from 'node:test'
 import { setImmediate } from 'node:timers/promises'
 import { createFeishuNotifier } from '../../api/notifications/feishu.mjs'
 import { fixtureStore } from '../fixtures/store.mjs'
+import { archiveInput } from '../fixtures/verification-plan.mjs'
 
 function setup(t) {
   const store = fixtureStore()
@@ -18,7 +19,8 @@ function setup(t) {
   const edit = (id, fields, actor = 1, events) => store.mutate({
     kind: 'edit', actor, project: 1, targets: [{ id, rev: store.getIssue(id).rev }], fields,
   }, undefined, events)
-  return { store, project, create, edit, read: store.getIssue }
+  const archive = (id) => store.mutate(archiveInput(id, store.getIssue(id).rev, 1))
+  return { store, project, create, edit, archive, read: store.getIssue }
 }
 
 test('only project creation accepts a workflow; legacy rows remain absent and child projects choose independently', (t) => {
@@ -54,7 +56,7 @@ test('only project creation accepts a workflow; legacy rows remain absent and ch
 })
 
 test('acceptance at index 3 requires tester, reporter or admin; observers and invalid mixed batches cannot move', (t) => {
-  const { store, project, create, edit, read } = setup(t)
+  const { store, project, create, edit, archive, read } = setup(t)
   for (const workflow of ['scrum', 'waterfall', 'hybrid', 'kanban']) {
     const pid = project(workflow, workflow)
     for (const actor of [1, 2, 6]) {
@@ -63,7 +65,10 @@ test('acceptance at index 3 requires tester, reporter or admin; observers and in
       const fixed = read(id)
       assert.throws(() => edit(id, { state: 3 }, 3), { status: 403 })
       assert.throws(() => edit(id, { state: 4 }, 4), { status: 403 })
+      assert.throws(() => edit(id, { state: 3 }, actor), { status: 400, message: /提交验证方案/ })
       assert.deepEqual(read(id), fixed)
+      archive(id)
+      assert.throws(() => edit(id, { state: 3 }, 3), { status: 403 })
       edit(id, { state: 3 }, actor)
       assert.equal(read(id).state, 3)
       assert.equal(read(id).history.at(-1).action, workflow === 'kanban' ? '将状态修改为 已发布' : '将状态修改为 关闭')
@@ -71,9 +76,10 @@ test('acceptance at index 3 requires tester, reporter or admin; observers and in
   }
   const a = create(project('敏捷', 'scrum'))
   const b = create(project('看板', 'kanban'))
+  archive(a)
   const before = [read(a), read(b)]
   const batch = (rev, state) => store.mutate({ kind: 'edit', actor: 1, project: 1, fields: { state },
-    targets: [{ id: a, rev: 1 }, { id: b, rev }] })
+    targets: [{ id: a, rev: before[0].rev }, { id: b, rev }] })
   assert.throws(() => batch(1, 3), { status: 403 })
   assert.throws(() => batch(1, 7), { status: 400 })
   assert.throws(() => batch(2, 6), { status: 409 })
@@ -84,10 +90,13 @@ test('acceptance at index 3 requires tester, reporter or admin; observers and in
 })
 
 test('new workflows recheck stale owners on open transitions without losing eligible assignments or legacy semantics', (t) => {
-  const { store, project, create, edit, read } = setup(t)
+  const { store, project, create, edit, archive, read } = setup(t)
   const pid = project('瀑布', 'waterfall')
   const ids = Array.from({ length: 6 }, () => create(pid, 1, { owner: 2 }))
-  for (const id of ids.slice(0, 5)) edit(id, { state: 3 })
+  for (const id of ids.slice(0, 5)) {
+    archive(id)
+    edit(id, { state: 3 })
+  }
   edit(ids[0], { state: 7 })
   assert.equal(read(ids[0]).owner, 2)
   const members = store.getMembers()
@@ -111,12 +120,13 @@ test('new workflows recheck stale owners on open transitions without losing elig
 })
 
 test('Feishu renders staged numeric transitions with each issue workflow, without forwarding issue text', async (t) => {
-  const { project, create, edit } = setup(t)
+  const { project, create, edit, archive } = setup(t)
   const kanban = project('看板', 'kanban')
   const scrum = project('敏捷', 'scrum')
   const events = []
   for (const [projectId, path] of [[1, [1, 2, 3]], [kanban, [6, 3, 4]], [scrum, [7, 5, 3]]]) {
     const id = create(projectId)
+    archive(id)
     for (const state of path) edit(id, { state }, 1, events)
   }
   const sent = []

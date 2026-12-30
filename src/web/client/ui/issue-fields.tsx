@@ -111,6 +111,7 @@ export function Picker({
   trigger,
   className,
   choices,
+  menuEnd,
   ownerRequired,
   label,
   align,
@@ -120,6 +121,7 @@ export function Picker({
   trigger?: ReactNode
   className?: string
   choices?: number[]
+  menuEnd?: (close: () => void) => ReactNode
   ownerRequired?: boolean
   label?: string
   align?: 'left' | 'right'
@@ -193,6 +195,7 @@ export function Picker({
               {display(field, v, true)}
             </MenuItem>
           ))}
+          {menuEnd?.(close)}
         </>
       )}
     </Popup>

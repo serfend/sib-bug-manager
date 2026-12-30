@@ -1,7 +1,9 @@
 import { useLayoutEffect, useState, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowRight, AtSign, ChevronLeft, ChevronRight, Link, Pencil, RotateCcw, Send, Star } from 'lucide-react'
-import { actions, canMove, issueKey, statesFor, transitionsFor } from '../../../../shared/workspace.mjs'
+import {
+  acceptanceState, actions, canMove, issueKey, moveBlocker, moveMessages, statesFor, transitionsFor,
+} from '../../../../shared/workspace.mjs'
 import { productModelText } from '../../../../shared/product-model.mjs'
 import { canCollaborate } from '../../../../shared/permissions.mjs'
 import { relative, stamp } from '../../core/time'
@@ -78,8 +80,9 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
   const destinations = transitionsFor(i.workflow)[i.state] ?? []
   // Only the four-state workflow assigns meanings to the last two edges.
   const back = legacy ? destinations.at(-2) : undefined
-  const next = legacy ? destinations.at(-1) : undefined
-  const allowed = next !== undefined && canMove(i, next, user)
+  const forward = legacy ? destinations.slice(-1) : destinations
+  const acceptLabel = i.workflow === 'kanban' ? '确认验收并发布' : '确认验收并关闭'
+  const acceptanceBlocker = moveBlocker(i, acceptanceState, user)
   const history = i.history
     .filter((h) => tab === '全部动态' || (tab === '评论' ? !!h.text : !h.text))
     .slice()
@@ -226,27 +229,20 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
               {back === 0 ? '退回待处理' : '退回'}
             </button>
           )}
-          {!editable ? <span className="access-level">只读</span> : next !== undefined ? (
-            <button
-              className="btn primary"
-              disabled={moving || !allowed}
-              title={!allowed ? '仅测试、可协作的创建人或管理员可以验收' : ''}
-              onClick={() => changeState(next)}
-            >
-              {actions[i.state]}
-              <ArrowRight size={15} />
-            </button>
-          ) : destinations.map((state) => {
-            const permitted = canMove(i, state, user)
-            return <button key={state} className="btn" disabled={moving || !permitted}
-              title={permitted ? undefined : '仅测试、可协作的创建人或管理员可以验收'}
+          {!editable ? <span className="access-level">只读</span> : forward.map((state) => {
+            const accepting = state === acceptanceState
+            const blocker = accepting ? acceptanceBlocker : moveBlocker(i, state, user)
+            const label = legacy ? actions[i.state] : accepting ? acceptLabel : '转为' + states[state]
+            return <button key={state} className={legacy || accepting ? 'btn primary' : 'btn'}
+              disabled={moving || !!blocker} title={blocker ? moveMessages[blocker] : undefined}
               onClick={() => changeState(state)}>
-              <ArrowRight size={15} />转为{states[state]}
+              {label}<ArrowRight size={15} />
             </button>
           })}
         </div>
       </div>
-      {editable && next !== undefined && !allowed && <small>等待测试工程师、有协作权限的创建人或项目管理员验收</small>}
+      {editable && acceptanceBlocker === 'permission' && <small>{moveMessages.permission}</small>}
+      <PlanArchive issue={i} draft={plan} setDraft={setPlan} background={status} canEdit={editable} />
       <div className="properties">
         {(['priority', 'owner', 'module', 'version', 'environment'] as const).map((k) => (
           <div key={k}>
@@ -279,7 +275,6 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
       <p className="description">{i.description || '暂无描述'}</p>
       <DefectDetails value={i} />
       <SampleChangeDetails value={i.sampleChange} />
-      <PlanArchive issue={i} draft={plan} setDraft={setPlan} background={status} canEdit={editable} />
       <Attachments issue={i} queue={queue} />
       <SelectionGroup className="tabs" aria-label="缺陷动态">
         {['全部动态', '评论', '变更记录'].map((t) => (

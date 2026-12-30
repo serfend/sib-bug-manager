@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { openStore } from '../../api/store.mjs'
 import { sqliteAccounts } from '../../api/sqlite/sqlite-accounts.mjs'
 import { roles } from '../../shared/workspace.mjs'
+import { archiveInput } from '../fixtures/verification-plan.mjs'
 
 function fixture(t) {
   const store = openStore(':memory:')
@@ -21,6 +22,7 @@ function fixture(t) {
     const id = mutate({ actor: 1, kind: 'create', project, fields: { title: '示例', owner } })
     edit(owner, [getIssue(id)], { state: 1 })
     edit(owner, [getIssue(id)], { state: 2 })
+    mutate(archiveInput(id, getIssue(id).rev, owner))
     edit(3, [getIssue(id)], { state: 3 })
     return getIssue(id)
   }

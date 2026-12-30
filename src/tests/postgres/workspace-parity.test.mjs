@@ -105,22 +105,24 @@ async function exercise(store, clock) {
     return (await admin.snapshot()).issues.find((item) => item.id === id)
   }
   assert.equal((await transition(2, 2)).owner, member.id)
-  await transition(3, 3)
+  await assert.rejects(transition(3, 3), { status: 400, message: /提交验证方案/ })
+  const plan = { name: '标识复核', steps: '核对记录', expected: '记录一致', conclusion: '' }
+  await member.change({ kind: 'archivePlan', targets: [{ id, rev: 3 }], plan })
+  await transition(4, 3)
   // A state-only write must check the assignee even when the actor is someone else.
-  assert.equal((await transition(4, 0)).owner, member.id)
-  assert.equal((await transition(5, 1)).owner, member.id)
-  await transition(6, 2)
-  await transition(7, 3)
+  assert.equal((await transition(5, 0)).owner, member.id)
+  assert.equal((await transition(6, 1)).owner, member.id)
+  await transition(7, 2)
+  await transition(8, 3)
   await accounts.changeMember('admin', () => ({ id: member.id, role: roles[1], projects: [project] }))
-  await admin.change({ kind: 'edit', targets: [{ id, rev: 8 }], fields: { title: 'A1 revised' } })
+  await admin.change({ kind: 'edit', targets: [{ id, rev: 9 }], fields: { title: 'A1 revised' } })
   assert.equal((await admin.snapshot()).issues.find((item) => item.id === id).owner, member.id)
-  const reopened = await transition(9, 0)
+  const reopened = await transition(10, 0)
   assert.equal(reopened.owner, 0)
-  const claimed = await transition(10, 1)
+  const claimed = await transition(11, 1)
   assert.equal(claimed.owner, admin.id)
   // The issue and its history use separate extension fields in both stores.
-  const plan = { name: '标识复核', steps: '核对记录', expected: '记录一致', conclusion: '' }
-  await admin.change({ kind: 'archivePlan', targets: [{ id, rev: claimed.rev }], plan })
+  assert.equal(claimed.planVersion, 1)
   // Simulate a slow upload: the role changes between authorization and storage.
   const attachments = store.attachments ?? sqliteAttachments(store)
   const ctx = { issue: other, session: 'member', recheck: () => accounts.current('member') }
@@ -131,16 +133,16 @@ async function exercise(store, clock) {
     { status: 403 },
   )
   assert.deepEqual((await attachments.list(ctx)).files, [])
-  const latest = [{ id, rev: claimed.rev + 1 }]
+  const latest = [{ id, rev: claimed.rev }]
   await assert.rejects(member.change({ kind: 'archivePlan', targets: latest, plan }), { status: 403 })
-  await assert.rejects(admin.change({ kind: 'archivePlan', targets: [{ id, rev: claimed.rev }], plan }), { status: 409 })
+  await assert.rejects(admin.change({ kind: 'archivePlan', targets: [{ id, rev: reopened.rev }], plan }), { status: 409 })
   await admin.change({ kind: 'archivePlan', targets: latest, plan: { ...plan, conclusion: '一致' }, basedOn: 1 })
-  await admin.change({ kind: 'edit', targets: [{ id, rev: claimed.rev + 2 }], fields: { priority: 1 } })
+  await admin.change({ kind: 'edit', targets: [{ id, rev: claimed.rev + 1 }], fields: { priority: 1 } })
   const archived = (await admin.snapshot()).issues.find((item) => item.id === id)
   assert.equal(archived.productModel, 'A-01')
   assert.deepEqual(archived.sampleChange, { verification: 'inVivo' })
   assert.equal(archived.planVersion, 2)
-  assert.deepEqual(archived.history.slice(-3, -1).map((event) => event.archivedPlan), [
+  assert.deepEqual(archived.history.flatMap((event) => event.archivedPlan ?? []), [
     { ...plan, version: 1 }, { ...plan, version: 2, basedOn: 1, conclusion: '一致' },
   ])
   await accounts.createInvite('admin', { code: 'all', role: '观察员', project: null, expires })

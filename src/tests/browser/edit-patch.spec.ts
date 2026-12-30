@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { Change, IssueFields, Workspace } from '../../shared/workspace-types'
 import { api, createIssue, login } from './account'
+import { archiveInput } from '../fixtures/verification-plan.mjs'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const title = (page: Page) => page.getByPlaceholder('简要描述遇到的问题')
@@ -34,9 +35,10 @@ test('editing a closed issue preserves a former owner until explicitly reassigne
   const id = await createIssue(page, '历史负责人', {}, project)
   await edit(page, project, id, 1, { state: 1 })
   await edit(page, project, id, 2, { state: 2 })
+  expect((await page.request.post(api + 'changes', { data: archiveInput(id, 3) })).ok()).toBeTruthy()
   try {
     await grant([...member.projects!, project])
-    await edit(page, project, id, 3, { state: 3, owner: member.id })
+    await edit(page, project, id, 4, { state: 3, owner: member.id })
   } finally {
     await grant(member.projects!)
   }
@@ -57,8 +59,8 @@ test('editing a closed issue preserves a former owner until explicitly reassigne
   await button(page, '保存修改').click()
   await expect(owner).toContainText('吴丽')
   expect(writes).toEqual([
-    { kind: 'edit', actor, project, targets: [{ id, rev: 4 }], fields: { title: '补充历史标题' } },
-    { kind: 'edit', actor, project, targets: [{ id, rev: 5 }], fields: { owner: actor } },
+    { kind: 'edit', actor, project, targets: [{ id, rev: 5 }], fields: { title: '补充历史标题' } },
+    { kind: 'edit', actor, project, targets: [{ id, rev: 6 }], fields: { owner: actor } },
   ])
 })
 

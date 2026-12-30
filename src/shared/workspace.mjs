@@ -1,5 +1,6 @@
 import { canAccept, canCollaborate } from './permissions.mjs'
 import { allowsDefectTransition, defectWorkflows } from './defect-workflow.mjs'
+import { hasSubmittedPlan } from './verification-plan.mjs'
 export { roles } from './permissions.mjs'
 
 /** @typedef {import('./workspace-types.js').WorkflowKey} WorkflowKey */
@@ -34,7 +35,7 @@ export const statesFor = (workflow) => lookup(workflow)?.labels ?? []
 export const transitionsFor = (workflow) => lookup(workflow)?.transitions ?? []
 export const states = statesFor()
 export const transitions = transitionsFor()
-export const actions = ['开始处理', '提交验证', '验证通过', '重新打开']
+export const actions = ['开始处理', '提交验证', '确认验收', '重新打开']
 export const priorities = ['紧急', '高', '中', '低']
 export const modules = [
   '订单管理',
@@ -59,10 +60,21 @@ export const environmentsFor = (profile) => profile === 'gsx' ? gsxEnvironments 
 // Compatibility names for the original numeric issue tags.
 export { legacyNames as tags } from './issue-tags.mjs'
 export const issueKey = (id) => 'SIB-' + id
-export const canMove = (issue, state, user) => {
-  const flow = lookup(issue?.workflow)
-  if (!flow || !Number.isInteger(issue?.state) || !Number.isInteger(state)) return false
-  return canCollaborate(user) &&
-    allowsDefectTransition(flow.key, flow.version, flow.keys[issue.state], flow.keys[state]) &&
-    (state !== 3 || canAccept(user, issue))
+export const acceptanceState = 3
+export const moveMessages = {
+  workflow: '无法移至此状态，请检查处理流程',
+  permission: '仅测试工程师、有协作权限的创建人或项目管理员可以验收',
+  plan: '请先提交验证方案，再确认验收',
 }
+
+/** @returns {keyof typeof moveMessages | undefined} */
+export const moveBlocker = (issue, state, user) => {
+  const flow = lookup(issue?.workflow)
+  if (!flow || !Number.isInteger(issue?.state) || !Number.isInteger(state) ||
+      !canCollaborate(user) ||
+      !allowsDefectTransition(flow.key, flow.version, flow.keys[issue.state], flow.keys[state])) return 'workflow'
+  if (state !== acceptanceState) return
+  if (!canAccept(user, issue)) return 'permission'
+  if (!hasSubmittedPlan(issue)) return 'plan'
+}
+export const canMove = (issue, state, user) => !moveBlocker(issue, state, user)

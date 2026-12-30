@@ -6,6 +6,7 @@ import {
   accessLevel, assignableRoles, canChange, canCollaborate, canDeleteAttachment, hasAccess,
 } from '../../shared/permissions.mjs'
 import { isolated, temporaryCluster } from '../fixtures/postgres-cluster.mjs'
+import { archiveInput } from '../fixtures/verification-plan.mjs'
 import { createSyncClient } from '../../web/client/core/workspace-sync.mjs'
 
 test('a paged role reset immediately locks existing drafts, but a grant change clears old data', async (t) => {
@@ -57,14 +58,15 @@ test('legacy roles keep their workflow; read-only reporters and unknown operatio
     assert.equal(canCollaborate(member), writable)
     assert.equal(canDeleteAttachment(member, { user: 1 }), writable)
     assert.equal(canDeleteAttachment(member, { user: 2 }), level === '管理')
-    for (const kind of ['create', 'edit', 'comment']) assert.equal(canChange(member, kind), writable)
+    for (const kind of ['create', 'edit', 'comment', 'archivePlan']) assert.equal(canChange(member, kind), writable)
     for (const kind of ['project', 'rename']) assert.equal(canChange(member, kind), level === '管理')
     for (const kind of ['futureWrite', 'member', 'constructor', undefined]) assert.equal(canChange(member, kind), false)
     for (const [state, next] of [[0, 1], [1, 2], [2, 1], [3, 0]]) {
       assert.equal(canMove({ state, reporter: 1 }, next, member), writable)
     }
-    assert.equal(canMove({ state: 2, reporter: 1 }, 3, member), writable)
-    assert.equal(canMove({ state: 2, reporter: 2 }, 3, member), ['管理', '验收'].includes(level))
+    assert.equal(canMove({ state: 2, reporter: 1 }, 3, member), false)
+    assert.equal(canMove({ state: 2, reporter: 1, planVersion: 1 }, 3, member), writable)
+    assert.equal(canMove({ state: 2, reporter: 2, planVersion: 1 }, 3, member), ['管理', '验收'].includes(level))
     assert.equal(canMove({ state: 0, reporter: 1 }, 3, member), false)
   }
 })
@@ -141,7 +143,7 @@ async function exercise(service) {
     assert.deepEqual(scoped.issues, reset.issues)
     assert.equal(scoped.members.find((m) => m.id === member).role, '观察员')
     for (const input of [
-      create('不允许'), edit(id, 3, { state: 3 }), edit(id, 3, { state: 1 }),
+      create('不允许'), archiveInput(id, 3), edit(id, 3, { state: 3 }), edit(id, 3, { state: 1 }),
       edit(id, 3, { owner: member }), edit(id, 3, { title: '不允许' }),
       { ...edit(id, 3, { priority: 0 }), targets: [{ id, rev: 3 }, { id: second, rev: 1 }] },
       { kind: 'comment', targets: [{ id }], text: '不允许' },
@@ -173,16 +175,21 @@ async function exercise(service) {
   assert.deepEqual(delta.issues.map((i) => i.id), [second])
   assert.ok(delta.issues[0].followers.includes(observer))
   await admin('admin/member', setRole('产品经理', readonly))
-  await reporter('changes', edit(id, 3, { state: 3 }))
+  const blocked = await reporter('changes', { ...edit(id, 3, { state: 3 }), planVersion: 1 }, 400)
+  assert.match(blocked.message, /提交验证方案/)
+  await reporter('changes', archiveInput(id, 3))
+  await reporter('changes', edit(id, 4, { state: 3 }))
   await reporter('changes', { kind: 'comment', targets, text: '协作已恢复' })
   await reporter(files(id) + '/' + file.id, undefined, 204, 'DELETE')
   await admin('changes', edit(second, 1, { state: 1 }))
   await admin('changes', edit(second, 2, { state: 2 }))
   await reporter('changes', edit(second, 3, { state: 3 }), 403)
+  await reporter('changes', archiveInput(second, 3))
+  await reporter('changes', edit(second, 4, { state: 3 }), 403)
   await admin('admin/member', setRole('测试工程师'))
-  await reporter('changes', edit(second, 3, { state: 3 }))
+  await reporter('changes', edit(second, 4, { state: 3 }))
   await admin('admin/member', setRole('观察员'))
-  await admin('changes', edit(id, 4, { state: 0 }))
+  await admin('changes', edit(id, 5, { state: 0 }))
   assert.equal((await viewer('workspace')).issues.find((i) => i.id === id).owner, 0)
 }
 

@@ -12,6 +12,7 @@ import {
   Download,
   Ellipsis,
   ExternalLink,
+  FilePlus2,
   Funnel,
   Inbox,
   List,
@@ -22,9 +23,11 @@ import {
   X,
 } from 'lucide-react'
 import {
+  acceptanceState,
   canMove,
   issueKey,
   modules,
+  moveBlocker,
   statesFor,
   versions,
 } from '../../../../shared/workspace.mjs'
@@ -186,7 +189,7 @@ function TagOptions({ active, choose }: { active?: number; choose: (id: number) 
 function IssueList({ model, issues, create }: {
   model: ReturnType<typeof useIssueView>; issues: Issue[]; create: () => void
 }) {
-  const { user, change, toast, go, directory, project } = useApp()
+  const { user, change, toast, go, directory, project, open } = useApp()
   const editable = canCollaborate(user)
   const { view, patch, navigate, activeId } = model
   const { page, mode, filters, q, sort, asc, size, hidden, compact, scope = '全部', query = '' } = view
@@ -246,6 +249,7 @@ function IssueList({ model, issues, create }: {
       (v) =>
         selection.some((i) => i.state !== v) && selection.every((i) => i.state === v || canMove(i, v, user)),
     )
+  const pendingPlans = selection.filter((i) => moveBlocker(i, acceptanceState, user) === 'plan')
   const ownerRequired = selection.some((i) => i.state === 1)
   useEffect(() => {
     if (selection.length !== selectedIds.length) select(selection.map((i) => i.id))
@@ -489,6 +493,11 @@ function IssueList({ model, issues, create }: {
                 onChange={(v) => batch(k, v)}
               />
             ),
+          )}
+          {!!pendingPlans.length && (
+            <button className="link" onClick={() => open(pendingPlans[0].id, { order: pendingPlans.map((i) => i.id) })}>
+              <FilePlus2 size={15} />{pendingPlans.length} 条待提交方案
+            </button>
           )}
           <div className="grow" />
           <IconButton name="取消选择" icon={X} onClick={() => select([])} />
@@ -735,6 +744,11 @@ function Row({
                 className="quick"
                 onChange={(v) => update(k, v)}
                 label={issueKey(i.id) + ' ' + fields[k]}
+                menuEnd={k === 'state' && moveBlocker(i, acceptanceState, user) === 'plan' ? (close) => (
+                  <MenuItem onClick={() => { close(); openRow() }}>
+                    <FilePlus2 size={15} />验收前先提交方案
+                  </MenuItem>
+                ) : undefined}
                 ownerRequired={i.state === 1}
                 choices={
                   k === 'state'

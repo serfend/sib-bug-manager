@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { api, createIssue, login } from './account'
+import { archiveInput } from '../fixtures/verification-plan.mjs'
 
 test('synthetic GS3 counts reconcile across the execution list, defects and report', async ({ page }, info) => {
   await login(page)
@@ -22,7 +23,9 @@ test('synthetic GS3 counts reconcile across the execution list, defects and repo
   await plan({ planId, action: 'execute', rev: 123, caseId: 40, result: 2 })
   for (let i = 0; i < 9; i++) {
     const id = await createIssue(page, '合成缺陷 ' + i, { testLinks: [{ planId, caseId: i + 1 }] }, project)
-    if (i >= 2) await change({ kind: 'edit', project, targets: [{ id, rev: 1 }], fields: { state: i < 4 ? 6 : 3 } })
+    if (i < 2) continue
+    if (i >= 4) await change(archiveInput(id, 1))
+    await change({ kind: 'edit', project, targets: [{ id, rev: i < 4 ? 1 : 2 }], fields: { state: i < 4 ? 6 : 3 } })
   }
   await createIssue(page, '非计划对照项', {}, project)
   await page.goto('/#project=' + project)

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { fixtureStore } from '../fixtures/store.mjs'
+import { archiveInput } from '../fixtures/verification-plan.mjs'
 
 const plan = { planId: 1 }
 const otherPlan = { planId: 2 }
@@ -148,9 +149,11 @@ test('link edits check actual target projects, state permissions and revisions f
   edit(id, 2, { state: 2 }, 2)
   const pending = read(id)
   assert.throws(() => edit(id, 3, { testLinks: [], state: 3 }, 2), { status: 403 })
+  assert.throws(() => edit(id, 3, { testLinks: [passed], state: 3 }), { status: 400, message: /提交验证方案/ })
   assert.throws(() => edit(id, 2, { testLinks: null }), { status: 409 })
   assert.deepEqual(read(id), pending)
-  edit(id, 3, { testLinks: [passed], state: 3 })
+  store.mutate(archiveInput(id, 3, 2))
+  edit(id, 4, { testLinks: [passed], state: 3 })
   assert.equal(read(id).state, 3)
   assert.deepEqual(read(id).testLink, passed)
 })

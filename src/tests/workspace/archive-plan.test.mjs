@@ -1,11 +1,19 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { fixtureStore } from '../fixtures/store.mjs'
+import { moveBlocker } from '../../shared/workspace.mjs'
 import { sqliteSyncSource } from '../../api/sqlite/sync-source.mjs'
 import { committedChange, createWorkspaceSync } from '../../api/sync/workspace-sync.mjs'
 
 const plan = { name: '文档 A', steps: '第一行\n第二行', expected: '预期文本', conclusion: '' }
 const archive = { kind: 'archivePlan', actor: 2, project: 1, targets: [{ id: 1, rev: 1 }], plan }
+
+test('neither a draft nor a malformed counter unlocks acceptance, even for an admin', () => {
+  const user = { id: 1, role: '项目管理员' }
+  for (const planVersion of [undefined, 0, -1, '1', false, true, 1.5, Number.MAX_SAFE_INTEGER + 1, NaN, Infinity]) {
+    assert.equal(moveBlocker({ state: 2, planVersion, plan }, 3, user), 'plan')
+  }
+})
 
 function fixture(t) {
   const store = fixtureStore(':memory:', 2)
@@ -15,6 +23,54 @@ function fixture(t) {
   store.set('members', members)
   return store
 }
+
+test('historical closed issues can still be edited and reopened without backfilling an archive', (t) => {
+  const store = fixture(t)
+  store.saveIssue({ ...store.getIssue(1), state: 3 })
+  const edit = (fields) => store.mutate({
+    actor: 1, kind: 'edit', fields, targets: [{ id: 1, rev: store.getIssue(1).rev }],
+  })
+  edit({ state: 3, title: '补充历史标题' })
+  assert.equal(store.getIssue(1).title, '补充历史标题')
+  for (const state of [0, 1, 2]) edit({ state })
+  assert.throws(() => edit({ state: 3 }), { status: 400, message: /提交验证方案/ })
+  assert.equal(store.getIssue(1).state, 2)
+})
+
+test('acceptance requires an earlier, committed archive on each issue, including mixed batch edits', (t) => {
+  const store = fixture(t)
+  const ids = [1, 2]
+  const target = (id) => ({ id, rev: store.getIssue(id).rev })
+  const edit = (state, extra = {}) => ({
+    actor: 1, kind: 'edit', fields: { state, ...extra }, targets: ids.map(target),
+  })
+  store.mutate(edit(1))
+  store.mutate(edit(2))
+  store.mutate({ ...archive, targets: [target(1)] })
+  store.mutate({ kind: 'comment', actor: 1, text: '归档了验证方案 V1', targets: [target(2)] })
+  const before = store.snapshot()
+  const close = edit(3, { priority: 0 })
+  const missing = { status: 400, message: /SIB-2.*提交验证方案/ }
+  assert.throws(() => store.mutate(close), missing)
+  assert.throws(() => store.mutate({
+    ...close, plan, planVersion: 1, targets: [{ ...target(2), planVersion: 1, archivedPlan: plan }],
+  }), missing)
+  for (const fields of [{ planVersion: 1 }, { archivedPlan: plan }, { history: store.getIssue(1).history }]) {
+    assert.throws(() => store.mutate({ ...close, fields: { ...fields, state: 3 } }), { status: 400 })
+  }
+  assert.deepEqual(store.snapshot(), before)
+  store.mutate({ ...archive, actor: 1, project: 2, targets: [target(2)] })
+  assert.equal(store.getIssue(2).state, 2)
+  assert.throws(() => store.mutate(close), { status: 409 })
+  store.mutate(edit(3))
+  for (const id of ids) {
+    const issue = store.getIssue(id)
+    assert.equal(issue.history.at(-2).archivedPlan.version, 1)
+    assert.equal(issue.history.at(-1).toState, 3)
+  }
+  for (const state of [0, 1, 2, 3]) store.mutate(edit(state))
+  assert.equal(store.getIssue(1).planVersion, 1)
+})
 
 test('plan versions append to partial histories and survive ordinary edits, comments and watches', (t) => {
   const store = fixture(t)

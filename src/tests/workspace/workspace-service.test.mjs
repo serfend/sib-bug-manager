@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { roles } from '../../shared/workspace.mjs'
 import { projectTree } from '../../shared/project-tree.mjs'
 import { createWorkspaceService } from '../../api/workspace/workspace-service.mjs'
+import { archiveInput } from '../fixtures/verification-plan.mjs'
 
 // Deliberately no db, SQL, key/value API or store imports.
 function fixture() {
@@ -159,14 +160,15 @@ test('transition history, sign-off, comments and watch have distinct revision an
   const move = (actor, state) => edit(actor, [getIssue(id)], { state })
   move(2, 2)
   assert.throws(() => move(2, 3), { status: 403 })
+  mutate(archiveInput(id, getIssue(id).rev, 2))
   move(3, 3)
   move(1, 0)
   assert.match(getIssue(id).history.at(-1).action, /重新打开/)
   mutate({ actor: 2, kind: 'comment', targets: [target], text: ' 确认 ' })
   const commented = getIssue(id)
-  assert.equal(commented.rev, 5)
-  assert.deepEqual(commented.history.at(-1), { user: 2, time: 108, text: '确认' })
-  assert.equal(commented.updated, 108)
+  assert.equal(commented.rev, 6)
+  assert.deepEqual(commented.history.at(-1), { user: 2, time: 109, text: '确认' })
+  assert.equal(commented.updated, 109)
   mutate({ actor: 2, kind: 'watch', targets: [target], watch: true })
   assert.deepEqual(getIssue(id), { ...commented, followers: [1, 2] })
 })

@@ -1,7 +1,8 @@
 import { useId, useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { Archive, ChevronDown, CopyPlus, FileText, Plus } from 'lucide-react'
-import { planFields } from '../../../../shared/verification-plan.mjs'
+import { Archive, CheckCircle2, ChevronDown, CopyPlus, FileText, LockKeyhole, Plus } from 'lucide-react'
+import { hasSubmittedPlan, planFields } from '../../../../shared/verification-plan.mjs'
+import { acceptanceState } from '../../../../shared/workspace.mjs'
 import type { ArchivedPlan, PlanFields } from '../../../../shared/workspace-types'
 import { canDiscard, usePageGuard, useSubmission, type DraftStatus } from '../../core/draft-guard'
 import { stamp } from '../../core/time'
@@ -87,6 +88,8 @@ export function PlanArchive({ issue, draft, setDraft, background, canEdit }: Arc
   const section = useRef<HTMLElement>(null)
   const [expanded, expand] = useState(false)
   const [version, select] = useState<number>()
+  const submitted = hasSubmittedPlan(issue)
+  const pending = !submitted && issue.state !== acceptanceState
   const events = issue.history.filter(hasPlan).reverse()
   const latest = events[0]
   const selected = events.find((e) => e.archivedPlan.version === version) ?? latest
@@ -109,13 +112,17 @@ export function PlanArchive({ issue, draft, setDraft, background, canEdit }: Arc
   }
   return (
     <section ref={section} className="plan-archive" aria-label="验证方案">
-      <div className="plan-tools">
-        <h3>验证方案</h3>
-        {!latest && <small>尚未归档</small>}
-        <div className="grow" />
+      <div className="plan-tools plan-heading">
+        <div>
+          <h3>验证方案</h3>
+          <small role="status" className={submitted ? 'plan-submitted' : ''}>
+            {submitted ? <><CheckCircle2 size={14} />已提交 V{issue.planVersion}</>
+              : pending ? <><LockKeyhole size={14} />提交方案后才可确认验收</> : '无归档记录'}
+          </small>
+        </div>
         {canEdit && (
-          <button className="link" disabled={background.busy} onClick={() => start()}>
-            <Plus size={15} />新建方案
+          <button className={pending ? 'btn' : 'link'} disabled={background.busy} onClick={() => start()}>
+            <Plus size={15} />{submitted ? '新建方案' : '提交方案'}
           </button>
         )}
       </div>
@@ -209,7 +216,7 @@ function PlanForm({ issue, draft, background, canEdit, latest, close }: FormProp
     return save(async () => {
       const result = await change(
         { kind: 'archivePlan', targets: [{ id: issue.id, rev }], plan, basedOn: source?.version },
-        '验证方案已归档',
+        '验证方案已提交并归档',
         () => reject(true),
       )
       if (result !== undefined) close(true)
@@ -223,7 +230,7 @@ function PlanForm({ issue, draft, background, canEdit, latest, close }: FormProp
         <>
           <button className="btn" disabled={busy} onClick={dismiss}>取消</button>
           <button className="btn primary" form={form} disabled={disabled} aria-busy={busy}>
-            <Archive size={15} />{busy ? '归档中…' : latest ? '归档新版' : '归档方案'}
+            <Archive size={15} />{busy ? '提交中…' : latest ? '提交并归档新版' : '提交并归档'}
           </button>
         </>
       }

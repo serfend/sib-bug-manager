@@ -32,10 +32,10 @@ test('verification needs both a direct relationship and acceptance rights, and s
 test('project workflows keep distinct labels and local completion states, with one target per issue', () => {
   const a = issue(1, { state: 2, workflow: 'kanban' })
   const rows = [a, a, issue(2, { state: 3, workflow: 'kanban' }), issue(3, { project: 2, state: 5 }),
-    issue(4, { project: 2, state: 3 }), issue(5, { state: 2 })]
+    issue(4, { project: 2, state: 3 }), issue(5, { state: 2, planVersion: 1 })]
   const { tasks } = personalWork(user, projects, rows, today)
   assert.deepEqual(tasks.map((t) => [t.target, t.detail]), [
-    [{ kind: 'issue', id: 1 }, '已修复'], [{ kind: 'issue', id: 3 }, '已发布'],
+    [{ kind: 'issue', id: 1 }, '已修复 · 待提交方案'], [{ kind: 'issue', id: 3 }, '已发布'],
     [{ kind: 'issue', id: 5 }, '待验证'],
   ])
 })
