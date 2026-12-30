@@ -54,7 +54,7 @@ export function createWorkspaceSync(defaultSource, { historyLimit = 1024 } = {})
     const size = Math.min(200, Math.max(1, Number.parseInt(limit, 10) || 100))
     // The authenticated principal, never a value from the URL, determines visibility.
     const scope = JSON.stringify(actor
-      ? [actor.id, actor.role, actor.workspace === true, actor.projects, actor.readOnly, actor.issueRules] : null)
+      ? [actor.id, actor.role, actor.workspace === true, actor.projects, actor.readOnly, actor.issueRules, actor.rolePermissions] : null)
     function token(sequence, before = 0) {
       const prefix = sequence + '.' + before + '.'
       return prefix + createHmac('sha256', secret).update(prefix + scope).digest('base64url')
@@ -99,8 +99,8 @@ export function createWorkspaceSync(defaultSource, { historyLimit = 1024 } = {})
     }
     const result = { type: 'delta', cursor: token(upper) }
     if (directory) {
-      const { members, projects, faultCatalog } = await source.metadata(actor)
-      Object.assign(result, { members, projects, ...(faultCatalog && { faultCatalog }) })
+      const { members, projects, faultCatalog, roleCatalog } = await source.metadata(actor)
+      Object.assign(result, { members, projects, ...(faultCatalog && { faultCatalog }), ...(roleCatalog && { roleCatalog }) })
     }
     for (const id of seen) (result.seen ??= {})[id] = await source.getSeen(id)
     if (!ids.size) return result

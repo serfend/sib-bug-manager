@@ -35,7 +35,7 @@ import { pageTag, tagTitle } from '../../../shared/issue-tags.mjs'
 import { BusinessManagement } from './business-management'
 import type { TestLink } from '../../../shared/workspace-types'
 import { projectTree } from '../../../shared/project-tree.mjs'
-import { canChange, canManageProductModels, canWriteTests, hasAccess, isAdmin } from '../../../shared/permissions.mjs'
+import { canChange, canManageProductModels, canWriteTests, defaultRoles, hasAccess, isAdmin } from '../../../shared/permissions.mjs'
 import { apiFetch, storageKey } from '../core/api'
 import {
   myWork, profilePage, profileRoute, profileSections, type ProfileSection,
@@ -387,6 +387,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     else show(name)
   }
   const context = { user, project, issues, members, directory: data.members, projects: data.projects,
+    roleCatalog: data.roleCatalog ?? defaultRoles,
     faultCatalog: data.faultCatalog ?? initialFaultCatalog,
     canLeaveDialog, refresh, change: changeFor(project), toast, open, go, visitPlan, changePlanTab }
   const detailProject = current && visibleProject(current.project)
@@ -483,7 +484,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               </span>
               <span className="truncate">
                 <strong>{user.name}</strong>
-                <small>{user.role}</small>
+                <small className="truncate">{user.roleName ?? user.role}</small>
               </span>
             </button>
             <Popup

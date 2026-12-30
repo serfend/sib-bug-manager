@@ -209,6 +209,7 @@ export type Project = {
   baselines?: TestBaseline[]
 }
 export interface Workspace {
+  roleCatalog?: RoleDefinition[]
   actor: number
   faultCatalog?: FaultCatalog
   issues: Issue[]

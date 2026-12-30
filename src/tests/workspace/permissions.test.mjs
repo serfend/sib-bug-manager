@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { startService } from '../../api/service.mjs'
+import { readRoleCatalog, resolveRoles, validRoleCatalog } from '../../api/workspace/roles.mjs'
 import { canMove, roles } from '../../shared/workspace.mjs'
 import {
-  accessLevel, assignableRoles, canChange, canCollaborate, canDeleteAttachment, canIssue, hasAccess,
+  assignableRoles, canChange, canChat, canCollaborate, canDeleteAttachment, canIssue, defaultRoles, hasAccess,
+  canWriteBaselines, canWriteTests, effectivePermissions, libraryAccess,
   issueActionKeys, issueScope,
 } from '../../shared/permissions.mjs'
 import { isolated, temporaryCluster } from '../fixtures/postgres-cluster.mjs'
@@ -53,7 +55,6 @@ test('legacy roles keep their workflow; read-only reporters and unknown operatio
   ]) {
     const member = { id: 1, role, projects: [1] }
     const writable = level !== '只读'
-    assert.equal(accessLevel(role), level)
     assert.equal(hasAccess(member, 1), true)
     assert.equal(hasAccess(member, 2), level === '管理')
     assert.equal(canCollaborate(member), writable)
@@ -70,6 +71,44 @@ test('legacy roles keep their workflow; read-only reporters and unknown operatio
     assert.equal(canMove({ state: 2, reporter: 2, planVersion: 1 }, 3, member), ['管理', '验收'].includes(level))
     assert.equal(canMove({ state: 0, reporter: 1 }, 3, member), false)
   }
+})
+
+test('saved legacy roles retain their names and actual permissions independently of their IDs', () => {
+  const saved = [
+    { id: roles[0], name: '管理员', level: '管理', description: '' },
+    { id: roles[2], name: '复核', level: '协作', description: '' },
+    { id: 'old', name: '评审组', level: '验收', description: '' },
+    { id: roles[1], name: '查看组', level: '只读', description: '' },
+  ]
+  const catalog = readRoleCatalog(JSON.stringify(saved))
+  const members = saved.map(({ id }, i) => ({ id: i + 1, role: id, projects: [1] }))
+  assert.ok(validRoleCatalog(catalog, members))
+  assert.ok(catalog.every((r) => !('level' in r)))
+  const [, own, all, read] = resolveRoles(members, catalog)
+  assert.equal(own.roleName, '复核')
+  assert.equal(issueScope(own, 'accept'), 'reported')
+  assert.equal(issueScope(all, 'accept'), 'all')
+  assert.equal(canCollaborate(read), false)
+})
+
+test('permissions combine through multiple parents without bypassing project limits or other modules', () => {
+  const catalog = [
+    ...defaultRoles,
+    { id: 'a', parentId: '观察员', permissions: { edit: 'all', accept: 'reported', testLibrary: 'all' } },
+    { id: 'b', parentId: 'a', permissions: { edit: 'none', baseline: 'all' } },
+    { id: 'c', parentId: 'b', permissions: { comment: 'all' } },
+  ]
+  const m = { id: 7, role: 'c', projects: [1], rolePermissions: effectivePermissions(catalog, 'c') }
+  assert.equal(issueScope(m, 'edit'), 'none')
+  assert.equal(issueScope(m, 'comment'), 'all')
+  assert.equal(issueScope({ ...m, issueRules: { 1: { accept: 'assigned' } } }, 'accept', 1), 'both')
+  assert.equal(canWriteTests(m, 1), false)
+  assert.equal(canChat(m, 1), false)
+  assert.equal(canWriteBaselines(m, 1), true)
+  assert.equal(libraryAccess(m, { id: 1 }), 'maintain')
+  assert.equal(libraryAccess({ ...m, rolePermissions: { comment: 'all' } }, { id: 1, libraryPolicy: { grants: { 7: 'maintain' } } }), 'read')
+  assert.equal(canWriteBaselines({ ...m, readOnly: { 1: 'tests' } }, 1), false)
+  assert.equal(canChange(m, 'project'), false)
 })
 
 test('action restrictions narrow roles and cover every workflow without conflating release and acceptance', () => {
@@ -350,6 +389,70 @@ async function exercise(service) {
   await reporter('changes', edit(newId, 1, { title: '不能修改' }), 403)
   await admin('admin/member', { ...grant, issueRules: {} })
   await reporter('changes', edit(newId, 1, { title: '解除限制' }))
+  await exerciseRoles(service, admin, owner, reporter, grant)
+}
+
+async function exerciseRoles(service, admin, owner, reporter, grant) {
+  const dev = grant.id
+  const write = (input, status) => admin('admin/roles', { actor: owner, ...input }, status)
+  const add = { action: 'create', name: '联合验收', parentId: '产品经理',
+    permissions: { accept: 'all', edit: 'none', testPlan: 'none' } }
+  await reporter('admin/roles', { actor: dev, ...add }, 403)
+  await write({ ...add, parentId: roles[0] }, 403)
+  await write({ ...add, parentId: 'missing' }, 409)
+  await write({ ...add, level: '管理' }, 400)
+  for (const permissions of [{ admin: 'all' }, { edit: 'reported' }, { edit: 'yes' }, [], null])
+    await write({ ...add, permissions }, 400)
+  await write({ ...add, name: '   ' }, 400)
+  await write({ ...add, name: ' 产品经理 ' }, 409)
+  const [root, , tester, product] = defaultRoles
+  await write({ ...root, action: 'delete', base: root }, 403)
+  await write({ ...root, action: 'update', permissions: {}, base: root }, 403)
+  await write({ ...root, action: 'update', name: '团队管理员', base: root })
+  await write({ ...tester, action: 'update', base: tester, name: '核对员', permissions: {} })
+  await write({ ...tester, action: 'update', base: tester }, 409)
+  await reporter('changes', create('降级后不可新建'), 403)
+  const team = await admin('sync')
+  assert.equal(team.members.find((m) => m.id === dev).roleName, '核对员')
+  assert.equal(team.members.find((m) => m.id === owner).roleName, '团队管理员')
+  const { id } = await write(add)
+  const delta = await admin('sync?cursor=' + encodeURIComponent(team.cursor))
+  const base = delta.roleCatalog.find((r) => r.id === id)
+  assert.deepEqual(base.permissions, add.permissions)
+  await write({ ...base, action: 'update', base, parentId: id }, 400)
+  await write({ ...product, action: 'update', base: product, parentId: id }, 400)
+  await write({ action: 'delete', base: product, id: product.id }, 409)
+  const { code } = await admin('admin/invites', { project: 1, role: id })
+  await write({ action: 'delete', id, base }, 409)
+  const updatedRole = { ...base, name: '交付验收', description: '负责交付前核对' }
+  await write({ ...updatedRole, action: 'update', base })
+  const invited = client(service)
+  assert.equal((await invited('auth/invite', { code })).roleName, updatedRole.name)
+  const { member } = await invited('auth/register', { name: '罗青', login: 'acceptor', code, password })
+  await write({ action: 'delete', id, base: updatedRole }, 409)
+  const { result } = await invited('changes', create('继承新建权限'))
+  await invited('changes', edit(result, 1, { title: '独立禁用编辑' }), 403)
+  const info = (await invited('workspace')).members.find((m) => m.id === member)
+  assert.ok(canIssue(info, 'accept', { reporter: dev, project: 1 }))
+  await admin('admin/member', { ...grant, role: id, readOnly: { 1: 'issues' } })
+  await reporter('changes', create('独立限制仍然生效'), 403)
+  await reporter('changes', create('可在其他项目新建', 2))
+  const before = await invited('sync')
+  const restricted = { ...product, permissions: { comment: 'all', edit: 'all' } }
+  await write({ ...restricted, action: 'update', base: product })
+  const after = await invited('sync?cursor=' + encodeURIComponent(before.cursor))
+  assert.equal(after.type, 'reset')
+  assert.deepEqual(after.members.find((m) => m.id === member).rolePermissions, { comment: 'all', accept: 'all' })
+  await invited('changes', create('父角色已撤销新建权限'), 403)
+  await invited('changes', edit(result, 1, { title: '仍然禁止编辑' }), 403)
+  await invited('changes', { kind: 'comment', targets: [{ id: result }], text: '继承评论权限' })
+  await admin('admin/member', grant)
+  await admin('admin/member', { id: member, role: '观察员', projects: [1] })
+  await write({ action: 'delete', id, base: updatedRole })
+  await admin('admin/invites', { project: 1, role: id }, 400)
+  await admin('admin/member', { ...grant, role: id }, 403)
+  await write({ action: 'delete', id: product.id, base: restricted })
+  assert.ok(!(await admin('workspace')).roleCatalog.some((r) => r.id === id || r.id === product.id))
 }
 
 test('SQLite HTTP: observer invitation, live role changes, project scope and write gates', async (t) => {

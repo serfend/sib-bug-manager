@@ -39,6 +39,7 @@ interface Directory {
 }
 
 export interface WorkspaceReader extends Directory {
+  getRoleCatalog?(): Workspace['roleCatalog']
   listIssues(projectIds?: number[]): Issue[]
 }
 

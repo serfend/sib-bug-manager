@@ -74,7 +74,21 @@
   box-shadow: inset 3px 0 var(--blue);
 }
 .permission-people [aria-pressed=true] strong.truncate { color: #2355ca; }
-.permission-people [aria-pressed=true] .access-level[data-level='协作'] { background: #dae7ff; }
+.role-in-picker { max-width: 38%; color: var(--muted); }
+.role-permission-summary, .role-permission-summary span, .role-permission-summary .link {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.role-permission-summary {
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 13px;
+  gap: 4px 14px;
+  margin: 4px 0 10px;
+  overflow-wrap: anywhere;
+}
+.role-permission-summary .link { min-height: 26px; }
 .permission-people .user-identity { gap: 9px; }
 .dialog-body .permission-people .user-identity :is(strong.truncate, small.truncate) { white-space: nowrap; }
 .permission-people .user-identity strong.truncate { font-weight: 500; }
@@ -151,7 +165,13 @@
 .permission-table .rule-link { white-space: nowrap; gap: 4px; font-size: 13px; }
 .explicit-grant { background: #f0eaff; color: #7145ac; padding: 1px 5px; border-radius: 4px; }
 .dialog:has(.role-comparison) { width: 770px; }
-.role-comparison { margin-bottom: 12px; }
+.role-comparison { margin-bottom: 12px; overflow: auto; max-height: 65dvh; }
+.role-comparison thead th:not(:first-child) { white-space: normal; overflow-wrap: anywhere; }
+.permission-tools .permission-filter { min-width: 0; max-width: 55%; }
+@media (min-width: 721px) {
+  .role-comparison thead th:not(:first-child) { min-width: 108px; max-width: 154px; }
+  .role-comparison th:first-child { position: sticky; left: 0; }
+}
 .role-comparison .field { display: none; }
 .role-comparison table {
   width: 100%;
@@ -180,7 +200,7 @@
 .dialog-body .grant-all + .permission-search { margin: 10px 0 4px; }
 @media (max-width: 720px) {
   .role-comparison .field { display: flex; align-items: center; gap: 10px; }
-  .role-comparison .field select { flex: 1; margin: 0; }
+  .role-comparison .field select { flex: 1; min-width: 0; margin: 0; }
   .role-comparison :is(table, thead, tbody) { display: block; }
   .role-comparison table tr {
     display: grid;

@@ -97,7 +97,7 @@ test('an owner invitation is scoped to this project and requires acceptance befo
   const invite = page.getByRole('dialog', { name: '新增负责人' })
   await expect(invite).toContainText('集成测试')
   await expect(invite.getByRole('group', { name: '分享范围' })).toHaveCount(0)
-  await expect(invite.locator('option')).toHaveText(['开发工程师 · 协作', '测试工程师 · 验收', '产品经理 · 协作'])
+  await expect(invite.locator('option')).toHaveText(['开发工程师', '测试工程师', '产品经理'])
   await invite.getByLabel('姓名', { exact: true }).fill('小宇')
   await invite.getByLabel('登录账号').fill('guest@example.test')
   await invite.getByRole('button', { name: '生成邀请' }).click()

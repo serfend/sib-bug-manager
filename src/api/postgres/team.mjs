@@ -1,20 +1,27 @@
-/** @import { Member, Project } from '../../shared/workspace-types.js' */
+/** @import { Member, Project, RoleDefinition } from '../../shared/workspace-types.js' */
 /** @import { Transaction, TeamWriter } from './transaction.js' */
 import { check, hasAccess } from '../workspace/workspace-rules.mjs'
+import { readRoleCatalog, resolveRoles } from '../workspace/roles.mjs'
 
 const memberFields = `
   m.id, m.name, m.role, m.workspace, m."readOnly", m."issueRules",
   ARRAY(SELECT project FROM member_projects WHERE member=m.id ORDER BY position) AS projects`
 
-/** @param {Transaction} tx @returns {Promise<Member[]>} */
-export async function members(tx) {
+/** @param {Transaction} tx @returns {Promise<RoleDefinition[] | undefined>} */
+export async function roleCatalog(tx) {
+  const row = await tx.one('SELECT data FROM role_catalog')
+  return row && readRoleCatalog(row.data)
+}
+
+/** @param {Transaction} tx @param {RoleDefinition[] | null} [catalog] @returns {Promise<Member[]>} */
+export async function members(tx, catalog) {
   const rows = await tx.all('SELECT ' + memberFields + ',m.avatar FROM members m ORDER BY m.id')
   for (const row of rows) {
     if (!row.avatar) delete row.avatar
     if (!row.readOnly) delete row.readOnly
     if (!row.issueRules) delete row.issueRules
   }
-  return rows
+  return resolveRoles(rows, catalog === undefined ? await roleCatalog(tx) : catalog)
 }
 /** @param {Transaction} tx */
 export async function founder(tx) {
@@ -43,10 +50,14 @@ export async function projects(tx) {
 
 /** @param {Transaction} tx @param {string} digest @returns {Promise<Member | undefined>} */
 export async function current(tx, digest) {
-  const actor = await tx.one(`SELECT ${memberFields} FROM members m JOIN sessions s ON m.id=s.member
+  const actor = await tx.one(`SELECT ${memberFields}, (SELECT data FROM role_catalog) AS catalog
+    FROM members m JOIN sessions s ON m.id=s.member
     WHERE s.digest=$1 AND s.expires>$2`, [digest, Date.now()])
-  if (actor && !actor.readOnly) delete actor.readOnly
-  if (actor && !actor.issueRules) delete actor.issueRules
+  if (!actor) return
+  if (actor.catalog) resolveRoles([actor], readRoleCatalog(actor.catalog))
+  delete actor.catalog
+  if (!actor.readOnly) delete actor.readOnly
+  if (!actor.issueRules) delete actor.issueRules
   return actor
 }
 

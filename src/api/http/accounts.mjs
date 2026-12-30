@@ -6,7 +6,7 @@ import { loginId, validLogin, validName, loginHint, nameHint } from '../../share
 import { avatarSide, profileError, profileFields } from '../../shared/user-profile.mjs'
 import { validPngIcon } from '../attachments/attachment-validation.mjs'
 import {
-  assignableRoles, hasAccess, hasWorkspaceAccess, isAdmin, issueActions, issueLimitOptions, sameIssueRules, sameLimits,
+  assignable, hasAccess, hasWorkspaceAccess, isAdmin, issueActions, issueLimitOptions, sameIssueRules, sameLimits,
 } from '../../shared/permissions.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 import { sqliteAccounts } from '../sqlite/sqlite-accounts.mjs'
@@ -116,8 +116,8 @@ export function installAccounts(router, store, broadcast, updates) {
     check(row, '邀请无效、已使用或已过期', 403)
     const { project, role, name, expires } = row
     const actor = req.sibActor
-    res.json({ project, role, name, expires, preset: preset(row), account: actor && {
-      id: actor.id, name: actor.name, role: actor.role,
+    res.json({ project, role, roleName: row.roleName, name, expires, preset: preset(row), account: actor && {
+      id: actor.id, name: actor.name, role: actor.role, roleName: actor.roleName,
       authorized: project === null ? hasWorkspaceAccess(actor) : hasAccess(actor, project),
     } })
   })
@@ -367,7 +367,6 @@ export function installAccounts(router, store, broadcast, updates) {
   router.post('/api/admin/invites', async (req, res) => {
     res.set('Cache-Control', 'no-store')
     const { project, role, scope = 'project', name = '', login: rawLogin = '' } = req.body
-    check(assignableRoles.includes(role), '请选择可邀请的成员角色')
     check(scope === 'workspace' ? project === undefined : scope === 'project' && Number.isSafeInteger(project),
       '请选择有效的分享范围')
     const login = loginId(rawLogin)
@@ -387,15 +386,21 @@ export function installAccounts(router, store, broadcast, updates) {
     await accounts.revoke(req.sibSession, req.body.id)
     res.json({ ok: true })
   })
+  router.post('/api/admin/roles', async (req, res) => {
+    check(req.body.actor === req.sibActor.id, '登录身份已变化，请刷新页面', 409)
+    const id = await accounts.changeRole(req.sibSession, req.body)
+    res.json({ id })
+    broadcast()
+  })
   router.post('/api/admin/member', async (req, res) => {
     const { id, role, projects, base, workspace = false, readOnly, issueRules } = req.body
-    await accounts.changeMember(req.sibSession, (members, items) => {
+    await accounts.changeMember(req.sibSession, (members, items, catalog) => {
       const target = members.find((m) => m.id === id)
-      check(target && !isAdmin(target) && assignableRoles.includes(role), '不能更改管理员权限或授予无效角色', 403)
+      check(target && !isAdmin(target) && assignable(role, catalog), '不能更改管理员权限或授予无效角色', 403)
       const allowed = new Set(items.map((p) => p.id))
       if (base !== undefined) {
         check(
-          assignableRoles.includes(base?.role) && (base.workspace === undefined || typeof base.workspace === 'boolean') &&
+          assignable(base?.role, catalog) && (base.workspace === undefined || typeof base.workspace === 'boolean') &&
             Array.isArray(base.projects) &&
             base.projects.every(Number.isSafeInteger) && validLimits(base.readOnly, allowed) &&
             validLimits(base.issueRules, allowed, validIssueRules),

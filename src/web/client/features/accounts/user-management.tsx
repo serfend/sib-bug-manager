@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import {
   Ban, ChevronLeft, ChevronRight, CircleCheck, FolderKanban, Layers, Mail, MailX,
-  Search, ShieldCheck, UserRoundCog,
+  ShieldCheck, UserRoundCog,
 } from 'lucide-react'
 import { hasAccess, hasWorkspaceAccess, isAdmin, roles } from '../../../../shared/permissions.mjs'
 import { ownerIds } from '../../../../shared/issue-owners.mjs'
@@ -10,8 +10,8 @@ import { useBrowse } from '../../core/journey'
 import { usePageGuard, useSubmission } from '../../core/draft-guard'
 import { useApp, type Issue, type Member } from '../../core/workspace'
 import { IconButton, Modal } from '../../ui/controls'
+import { SearchForm, SearchInput } from '../../ui/search-form'
 import { recipient, type Invite } from './members'
-import { Level } from './role-picker'
 import { request } from './session'
 import { UserDetails, type DetailTab } from './user-details'
 import { LoginStatus, matchesUser, UserIdentity, type Account } from './user-identity'
@@ -23,7 +23,7 @@ const pageSize = 20
 function ConfirmAction({ action, count, close, reload }: {
   action: Confirmation; count: number; close: () => void; reload: () => void
 }) {
-  const { user, toast } = useApp()
+  const { user, toast, roleCatalog } = useApp()
   const [busy, run] = useSubmission()
   const [error, report] = useState('')
   usePageGuard(busy ? { busy } : undefined)
@@ -55,7 +55,7 @@ function ConfirmAction({ action, count, close, reload }: {
   </>}>
     {'invite' in action ? <>
       {action.invite.preset && <strong className="invite-recipient">{recipient(action.invite.preset)}</strong>}
-      <p>撤销「{action.scope}」的{action.invite.role}邀请（#{action.invite.id}）后，原链接将立即失效{action.invite.preset && '，预留资料将释放'}。</p>
+      <p>撤销「{action.scope}」的{roleCatalog.find((r) => r.id === action.invite.role)?.name}邀请（#{action.invite.id}）后，原链接将立即失效{action.invite.preset && '，预留资料将释放'}。</p>
     </> : <>
       <UserIdentity member={action.member} account={action.account} />
       <p>{enabling ? '启用后，该用户可重新登录，按当前角色和授权范围访问工作区。' :
@@ -66,13 +66,14 @@ function ConfirmAction({ action, count, close, reload }: {
   </Modal>
 }
 
-export default function UserManagement({ rows, accounts, active, invites, loading, error, reload,
+export default function UserManagement({ rows, accounts, active, invites, loading, error, reload, refresh,
   begin, visitProject, visitPermissions }: {
   rows: Issue[]; accounts: Map<number, Account>; active?: Invite[]; invites: boolean
+  refresh: () => Promise<void>
   loading: boolean; error: string; reload: () => void; begin: (member: Member, project?: number) => void
   visitProject: (id: number) => void; visitPermissions: (id: number) => void
 }) {
-  const { directory, projects } = useApp()
+  const { directory, projects, roleCatalog } = useApp()
   const userFilters = useBrowse('userFilters', defaults)
   const inviteFilters = useBrowse('inviteFilters', defaults)
   const [filters, setFilters] = invites ? inviteFilters : userFilters
@@ -90,7 +91,8 @@ export default function UserManagement({ rows, accounts, active, invites, loadin
     }
     return byOwner
   }, [rows])
-  const { query, role, scope, status } = filters
+  const { query, scope, status } = filters
+  const role = roleCatalog.some((r) => r.id === filters.role) ? filters.role : ''
   const term = query.trim().toLowerCase()
   const projectName = (id: number | null) => id === null ? '整个工作区' : names.get(id) ?? '项目 #' + id
   const matches = invites ? [] : directory.filter((m) => {
@@ -115,13 +117,14 @@ export default function UserManagement({ rows, accounts, active, invites, loadin
     setFilters({ ...filters, page: 1, ...values })
   }
   return <>
-    <div className="user-filters">
-      <label><Search size={16} /><input type="search" aria-label={invites ? '搜索邀请' : '搜索用户'}
+    <SearchForm className="user-filters" label={invites ? '邀请筛选' : '用户筛选'}
+      onReset={() => setFilters(defaults)} onRefresh={refresh} loading={loading} refreshLabel="刷新用户和邀请">
+      <SearchInput aria-label={invites ? '搜索邀请' : '搜索用户'}
         placeholder={invites ? '搜索姓名、账号、项目或邀请编号' : '搜索姓名、登录账号或编号'}
-        value={query} onChange={(e) => filter({ query: e.target.value })} /></label>
+        value={query} onChange={query => filter({ query })} />
       <select aria-label="筛选角色" value={role} onChange={(e) => filter({ role: e.target.value })}>
         <option value="">全部角色</option>
-        {roles.slice(invites ? 1 : 0).map((r) => <option key={r}>{r}</option>)}
+        {roleCatalog.filter((r) => !invites || r.id !== roles[0]).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
       </select>
       <select aria-label="筛选授权范围" value={scope} onChange={(e) => filter({ scope: e.target.value })}>
         <option value="">全部范围</option><option value="workspace">整个工作区</option>
@@ -133,8 +136,7 @@ export default function UserManagement({ rows, accounts, active, invites, loadin
       {!invites && <select aria-label="筛选账号状态" value={status} onChange={(e) => filter({ status: e.target.value })}>
         <option value="">全部状态</option><option value="enabled">正常</option><option value="disabled">已停用</option>
       </select>}
-      {filtered && <button className="link" onClick={() => setFilters(defaults)}>重置</button>}
-    </div>
+    </SearchForm>
     {invites ? <div role="table" aria-label="待接受邀请" className="user-table pending-list">
       <div role="row" className="user-headers">
         {['受邀用户 / 编号', '成员角色', '授权范围', '到期时间', '操作'].map((s) => <span key={s} role="columnheader">{s}</span>)}
@@ -149,7 +151,7 @@ export default function UserManagement({ rows, accounts, active, invites, loadin
             {i.preset?.login && <small className="truncate" title={i.preset.login}>{i.preset.login}</small>}
           </div>
         </div>
-        <div role="cell" className="user-role">{i.role}<Level role={i.role} /></div>
+        <div role="cell" className="user-role">{roleCatalog.find((r) => r.id === i.role)?.name}</div>
         <div role="cell" className="user-scope">{i.project === null ? <Layers size={15} /> : <FolderKanban size={15} />}
           <span className="truncate" title={projectName(i.project)}>{projectName(i.project)}</span></div>
         <div role="cell" className="user-expiry">{new Date(i.expires).toLocaleString('zh-CN', { hour12: false })}</div>
@@ -172,7 +174,7 @@ export default function UserManagement({ rows, accounts, active, invites, loadin
           <div role="cell" className="user-info">
             <UserIdentity member={m} account={account} inspect={() => inspect({ id: m.id, tab: 'home' })} />
           </div>
-          <div role="cell" className="user-role">{m.role}<Level role={m.role} /></div>
+          <div role="cell" className="user-role">{m.roleName ?? m.role}</div>
           <div role="cell" className="user-scope">
             {!all && !granted.length ? <small>未分配项目</small> :
               <button title={all ? '整个工作区' : granted.join('、')} aria-label={'查看 ' + m.name + ' 的授权项目'}

@@ -124,7 +124,7 @@
 .user-identity[data-tone="4"] .avatar { color: #116d88; background: #dff4fa; }
 .user-info button:hover strong, .user-scope button:hover { color: var(--blue); }
 .user-filters svg, .user-scope svg, .invite-no svg { color: var(--muted); }
-.user-role { white-space: nowrap; }
+.user-role { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
 .user-scope button { min-width: 0; max-width: 100%; min-height: 32px; }
 .user-scope small:not(:only-child) { color: #536688; background: #eef2f8; padding: 2px 5px; border-radius: 4px; }
 .user-count { color: var(--muted); font-variant-numeric: tabular-nums; }

@@ -5,7 +5,8 @@ import {
 } from 'lucide-react'
 import { loginHint, loginId, nameHint, validLogin, validName } from '../../../../shared/account-identity.mjs'
 import {
-  accessLevel, canCollaborate, canWrite, hasAccess, isAdmin, libraryAccess, roles, sameIssueRules, sameLimits,
+  canCollaborate, canWrite, canWriteArea, effectivePermissions, hasAccess, isAdmin, libraryAccess,
+  roles, sameIssueRules, sameLimits, samePermissions,
 } from '../../../../shared/permissions.mjs'
 import { IssuePermissions } from './issue-permissions'
 import { useApp, type Issue, type Member } from '../../core/workspace'
@@ -17,7 +18,7 @@ import { IconButton, Modal, SelectionGroup } from '../../ui/controls'
 import { MemberAvatar } from '../../ui/people'
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
 import { request } from './session'
-import { AccessGuide, Level, RolePicker } from './role-picker'
+import { roleChoices, RolePicker } from './role-picker'
 import { useProjectPicker } from './project-picker'
 
 export type InvitePreset = { name?: string; login?: string }
@@ -91,13 +92,18 @@ function ShareLink({ label, link, busy }: { label: string; link: string; busy: b
 export function InviteDialog({ close, share = false, chooseProject = false, forOwner = false }: {
   close: () => void; share?: boolean; chooseProject?: boolean; forOwner?: boolean
 }) {
-  const { project, projects, user, toast, directory } = useApp()
+  const { project, projects, user, toast, directory, roleCatalog } = useApp()
   const [projectId, setProject] = useState(project.id)
   const admin = isAdmin(user)
   const [authorizing, authorize] = useState(!share)
   const grant = admin && authorizing
   const [workspace, setWorkspace] = useState(false)
-  const [role, setRole] = useState(share ? '观察员' : roles[1])
+  const choices = roleChoices(roleCatalog, forOwner)
+  const [role, setRole] = useState(() => share
+    ? choices.find((r) => !Object.keys(effectivePermissions(roleCatalog, r.id)).length)?.id ?? ''
+    : choices.find((r) => r.id === roles[1])?.id ?? choices[0]?.id ?? '')
+  const selectedRole = choices.find((r) => r.id === role)
+  const roleInfo = (id: string) => roleCatalog.find((r) => r.id === id)
   const [identity, setIdentity] = useState({ name: '', login: '' })
   const [formError, setFormError] = useState<InviteError>()
   const showList = !chooseProject && !forOwner
@@ -151,7 +157,7 @@ export function InviteDialog({ close, share = false, chooseProject = false, forO
     setFormError(undefined)
   }
   function submit(id?: number) {
-    if (!grant || !pending || locked) return
+    if (!grant || !pending || locked || (!id && !selectedRole)) return
     const name = identity.name.trim()
     const login = loginId(identity.login)
     if (!id && name && !validName(name)) return setFormError({ code: 'name', message: nameHint })
@@ -214,7 +220,7 @@ export function InviteDialog({ close, share = false, chooseProject = false, forO
         <dl>
           <dt>受邀用户</dt><dd>{recipient(created.preset)}</dd>
           <dt>授权范围</dt><dd>{workspace ? '整个工作区' : projects.find((p) => p.id === projectId)?.name}</dd>
-          <dt>成员角色</dt><dd>{created.role} <Level role={created.role} /></dd>
+          <dt>成员角色</dt><dd>{roleInfo(created.role)?.name}</dd>
           <dt>到期时间</dt><dd>{new Date(created.expires).toLocaleString('zh-CN', { hour12: false })}</dd>
         </dl>
         <ShareLink label="邀请链接" link={team + '#invite=' + created.code} busy={locked} />
@@ -239,7 +245,7 @@ export function InviteDialog({ close, share = false, chooseProject = false, forO
             </button>
           )}
           {grant && !created && (
-            <button className="btn primary" form="invite-details" disabled={!pending || locked}>
+            <button className="btn primary" form="invite-details" disabled={!pending || locked || !selectedRole}>
               <KeyRound size={15} />
               生成邀请
             </button>
@@ -275,7 +281,7 @@ export function InviteDialog({ close, share = false, chooseProject = false, forO
           {created ? (
             <>
               {created.preset && <div className="field invite-recipient">受邀用户　{recipient(created.preset)}</div>}
-              <div className="field">成员角色　{created.role} <Level role={created.role} /></div>
+              <div className="field">成员角色　{roleInfo(created.role)?.name}</div>
               <ShareLink key={created.id} label="邀请链接" link={team + '#invite=' + created.code} busy={locked} />
             </>
           ) : (
@@ -316,7 +322,7 @@ export function InviteDialog({ close, share = false, chooseProject = false, forO
         <div className="invite-row" key={i.id}>
           <div className="grow">
             {i.preset && <strong className="truncate" title={recipient(i.preset)}>{recipient(i.preset)}</strong>}
-            <span title={accessLevel(i.role)}>{i.role}</span>
+            <span>{roleInfo(i.role)?.name}</span>
           </div>
           <small>{new Date(i.expires).toLocaleString('zh-CN', { hour12: false })} 到期</small>
           <IconButton icon={X} name="撤销邀请" disabled={locked} onClick={() => submit(i.id)} />
@@ -332,7 +338,6 @@ export function MemberAccess({ rows }: { rows: Issue[] }) {
   const admin = isAdmin(user)
   return (
     <>
-      <AccessGuide />
       {admin && <div className="user-meta">
         <strong>本项目 · {members.length}</strong><div className="grow" />
         <button className="link" onClick={() => go(userManagement)}>工作区账号与权限<ArrowUpRight size={15} /></button>
@@ -341,10 +346,10 @@ export function MemberAccess({ rows }: { rows: Issue[] }) {
         <div key={m.id} className="access-row">
           <MemberAvatar member={m} size={35} />
           <strong className="truncate">{m.name}</strong>
-          <span className="access-role">{m.role}
+          <span className="access-role">{m.roleName ?? m.role}
             {canCollaborate(m) && m.readOnly?.[project.id] ? <span className="access-level">
               {{ issues: '缺陷只读', tests: '测试只读', all: '只读' }[m.readOnly[project.id]]}
-            </span> : <Level role={m.role} />}
+            </span> : null}
           </span>
           <small>
             {isAdmin(m) ? '全部项目' : m.workspace ? '整个工作区' : (m.projects?.length ?? 1) + ' 个项目'}
@@ -370,7 +375,12 @@ export function AssignmentLinks({ issues }: { issues: Issue[] }) {
 }
 
 export function useMemberAccess(rows: Issue[], saved?: () => void) {
-  const { user, projects, directory, toast } = useApp()
+  const { user, projects, directory, toast, roleCatalog } = useApp()
+  const roleInfo = (id: string) => roleCatalog.find((r) => r.id === id)
+  function roleFields(id: string) {
+    const role = roleInfo(id)
+    return { role: id, roleName: role?.name, rolePermissions: effectivePermissions(roleCatalog, id) }
+  }
   type Draft = Member & {
     base: Pick<Member, 'role' | 'workspace' | 'readOnly' | 'issueRules'> & { projects: number[] }
     roleOnly: boolean
@@ -394,7 +404,8 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
   }
   const latest = target && directory.find((m) => m.id === target.id)
   // A manual reload after a 409 can be ahead of the directory received by the sync client.
-  const changed = target && target.source !== directory && (!latest || !unchanged(latest))
+  const changed = target && target.source !== directory && (!latest || !unchanged(latest) ||
+    !roleInfo(target.role) || !samePermissions(target.rolePermissions, effectivePermissions(roleCatalog, target.role)))
   const staleMessage = '成员权限已变更，请重新载入最新权限'
   const warning = changed ? staleMessage : conflict
   const locked = busy || !!warning
@@ -416,7 +427,7 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
       readOnly: member.readOnly, issueRules: member.issueRules }
     configure(projectId)
     edit({ ...member, ...base, base, source: directory, options,
-      roleOnly: nextRole !== undefined, role: nextRole ?? member.role })
+      roleOnly: nextRole !== undefined, ...roleFields(nextRole ?? member.role) })
     search('')
     setConflict('')
     report('')
@@ -457,7 +468,7 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
         await request('admin/member', { actor: user.id, id, role, workspace, projects: workspace ? [] : projects,
           readOnly, issueRules, base })
         edit(undefined)
-        toast(target.roleOnly ? target.name + ' 的角色已调整为' + role : '成员权限已更新')
+        toast(target.roleOnly ? target.name + ' 的角色已调整为' + roleInfo(role)?.name : '成员权限已更新')
         saved?.()
       } catch (e) {
         // Open assignments also return 409, but do not invalidate this draft.
@@ -500,7 +511,7 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
               edit({ ...target, issueRules })
             }} /> : <>
           {target.roleOnly && <div className="role-current">
-            <span className="user-role">当前角色：{target.base.role}<Level role={target.base.role} /></span>
+            <span className="user-role">当前角色：{roleInfo(target.base.role)?.name}</span>
             <span className="user-scope">{target.workspace ? <><Layers size={15} />整个工作区</> :
               <><FolderKanban size={15} />{target.base.projects.length} 个项目</>}</span>
           </div>}
@@ -508,7 +519,7 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
             label="工作空间角色"
             disabled={locked}
             role={target.role}
-            onChange={(role) => edit({ ...target, role })}
+            onChange={(role) => edit({ ...target, ...roleFields(role) })}
           />
           {!canCollaborate(target) && target.base.role !== target.role && (
             <p className="warning" role="status">
@@ -546,13 +557,13 @@ export function useMemberAccess(rows: Issue[], saved?: () => void) {
                 {(['issues', 'tests'] as const).map((area) => {
                   const writable = canWrite(target, p.id, area)
                   return <select key={area} aria-label={p.name + (area === 'issues' ? ' 缺陷权限' : ' 测试权限')}
-                    disabled={!visible || locked || !canCollaborate(target)}
+                    disabled={!visible || locked || !canWriteArea(target, area)}
                     value={!visible ? 'none' : writable ? 'write' : 'read'}
                     data-writable={writable}
                     onChange={(e) => {
                       const other = area === 'issues' ? 'tests' : 'issues'
                       const readOnly = { ...target.readOnly }
-                      const otherWritable = canWrite(target, p.id, other)
+                      const otherWritable = readOnly[p.id] !== 'all' && readOnly[p.id] !== other
                       if (e.target.value === 'read') readOnly[p.id] = otherWritable ? area : 'all'
                       else if (otherWritable) delete readOnly[p.id]
                       else readOnly[p.id] = other

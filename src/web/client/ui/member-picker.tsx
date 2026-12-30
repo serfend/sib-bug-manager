@@ -6,7 +6,7 @@ import { PersonLabel } from './people'
 import './member-picker.css'
 
 // Non-member choices use 0 for an empty assignment and -1 for "all" or "unchanged".
-type Option = Member | { id: number; name: string; role?: never }
+type Option = Member | { id: number; name: string; role?: never; roleName?: never }
 
 // Filters may include historical IDs that are no longer assignable.
 export function memberOptions(members: Member[], ids: Iterable<number>, missing = '前成员 #'): Option[] {
@@ -27,7 +27,7 @@ export function MemberMenu({ name, options, selected, onChoose, searchRef }: Men
   const list = useRef<HTMLDivElement>(null)
   const term = query.trim().toLowerCase()
   const filtered = term ? options.filter((m) =>
-    m.name.toLowerCase().includes(term) || m.role?.toLowerCase().includes(term)) : options
+    m.name.toLowerCase().includes(term) || (m.roleName ?? m.role)?.toLowerCase().includes(term)) : options
   return <>
     <div className="member-tools">
       <label className="member-search">
@@ -46,7 +46,7 @@ export function MemberMenu({ name, options, selected, onChoose, searchRef }: Men
         <MenuItem key={option.id} selected={selected?.includes(option.id)} onClick={() => onChoose(option)}>
           {option.id < 0 ? option.name :
             <PersonLabel member={option.role === undefined ? undefined : option} name={option.name} />}
-          {option.role && <small aria-hidden="true">{option.role}</small>}
+          {option.role && <small className="truncate" aria-hidden="true">{option.roleName ?? option.role}</small>}
         </MenuItem>
       ))}
       {!filtered.length && <div className="menu-label">没有匹配的项目成员</div>}
@@ -65,7 +65,7 @@ export function MemberPicker({ name, options, value, onChange, disabled, unavail
   showRole?: boolean
 }) {
   const current = options.find((m) => m.id === value)
-  const label = current ? current.name + (showRole && current.role ? ' · ' + current.role : '') :
+  const label = current ? current.name + (showRole && current.role ? ' · ' + (current.roleName ?? current.role) : '') :
     unavailable ?? '成员 #' + value + '（不可选）'
   return <Popup name={name} disabled={disabled} wide={300} className={compact ? 'member-picker' : 'select member-picker'}
     trigger={<>

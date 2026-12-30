@@ -2,15 +2,15 @@ import { useEffect, useState } from 'react'
 import { ArrowRight, UserPlus } from 'lucide-react'
 import { useSubmission } from '../../core/draft-guard'
 import type { InvitePreset } from './members'
-import { Level } from './role-picker'
 import { request } from './session'
 
 type Preview = {
   project: number | null
   name: string | null
   role: string
+  roleName?: string
   preset?: InvitePreset
-  account?: { id: number; name: string; role: string; authorized: boolean }
+  account?: { id: number; name: string; role: string; roleName?: string; authorized: boolean }
 }
 
 export function useInvitePreview(code: string, member?: number): {
@@ -39,7 +39,7 @@ export function InviteSummary({ preview }: { preview: Preview }) {
   return (
     <p className="invite-summary">
       <strong>{preview.project === null ? '整个工作区（含今后新建的项目）' : preview.name}</strong>
-      {preview.role} <Level role={preview.role} />
+      {preview.roleName ?? preview.role}
     </p>
   )
 }
@@ -84,7 +84,7 @@ export function AcceptInvite({ preview, code, entering, enter, switchAccount }: 
     <>
       <h1>{preview.project === null ? '工作区邀请' : '项目邀请'}</h1>
       <InviteSummary preview={preview} />
-      <p>当前账号：{name} · {role}</p>
+      <p>当前账号：{name} · {preview.account?.roleName ?? role}</p>
       {authorized && <p>已有访问权限，无需使用邀请。</p>}
       {mismatch && <p role="alert">邀请角色与当前账号不一致，请联系管理员调整权限。</p>}
       {error && <p role="alert">{error}</p>}

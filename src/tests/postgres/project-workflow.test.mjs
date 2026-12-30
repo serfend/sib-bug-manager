@@ -141,6 +141,7 @@ test('upgrading a pre-workflow PostgreSQL schema keeps existing project and issu
       await tx.query('ALTER TABLE projects DROP COLUMN "tagCatalog", DROP COLUMN "productModels"')
       await tx.query('ALTER TABLE projects DROP COLUMN "productModelProfiles", DROP COLUMN "versionCatalog"')
       await tx.query('DROP TABLE fault_catalog')
+      await tx.query('DROP TABLE role_catalog')
       await tx.query('ALTER TABLE members DROP COLUMN "readOnly"')
       await tx.query('ALTER TABLE members DROP COLUMN "issueRules", DROP COLUMN avatar')
       await tx.query('ALTER TABLE invites DROP COLUMN invitee, DROP COLUMN login')

@@ -30,7 +30,7 @@ export function openStore(filename) {
     }
     // Accounts and attachments share this connection and its synchronous transaction.
     return { snapshot: service.snapshot, mutate, libraryPage, librarySearch, close, db, getMembers, getProjects,
-      getFounder: repository.getFounder, getFaultCatalog: repository.getFaultCatalog,
+      getFounder: repository.getFounder, getFaultCatalog: repository.getFaultCatalog, getRoleCatalog: repository.getRoleCatalog,
       getSeen, listSeen, getIssue, saveIssue, transaction, get, set }
   } catch (error) {
     close()

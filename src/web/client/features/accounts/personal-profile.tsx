@@ -61,7 +61,7 @@ export function PersonalProfile(props: ProfileProps) {
       <div className="grow">
         <div className="profile-name">
           <h1 className="truncate" title={user.name}>{user.name}</h1>
-          <span><ShieldCheck size={14} />{user.role}</span>
+          <span><ShieldCheck size={14} />{user.roleName ?? user.role}</span>
         </div>
         <div className="profile-meta">
           <span>成员 #{user.id}</span>

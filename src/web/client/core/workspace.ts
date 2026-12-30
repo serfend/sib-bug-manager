@@ -1,8 +1,8 @@
 import { createContext, useContext } from 'react'
-import type { Change, FaultCatalog, Issue, Member, Project } from '../../../shared/workspace-types'
+import type { Change, FaultCatalog, Issue, Member, Project, RoleDefinition } from '../../../shared/workspace-types'
 import type { PlanArrival } from './navigation'
 
-export type { Activity, Draft, Issue, Member, Project, Workspace } from '../../../shared/workspace-types'
+export type { Activity, Draft, Issue, Member, Project, RoleDefinition, Workspace } from '../../../shared/workspace-types'
 export type Field = 'state' | 'priority' | 'owner' | 'module' | 'version' | 'tag' | 'environment' | 'reporter'
 export type FilterField = Field | 'sampleChanged' | 'sampleVerification'
 export type Filter = Partial<Record<FilterField, number>> & { productModel?: string }
@@ -13,6 +13,7 @@ export const Context = createContext<{
   user: Member
   members: Member[]
   directory: Member[]
+  roleCatalog: RoleDefinition[]
   projects: Project[]
   faultCatalog: FaultCatalog
   project: Project

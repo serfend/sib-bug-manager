@@ -9,7 +9,7 @@ import { check, checkChange } from '../workspace/workspace-rules.mjs'
 import { isAdmin } from '../../shared/permissions.mjs'
 import { requireLibrary } from '../workspace/library-access.mjs'
 import { openPostgres } from './connection.mjs'
-import { eventTransport, founder, members, projects, requireSession, teamWriter } from './team.mjs'
+import { eventTransport, founder, members, projects, requireSession, roleCatalog, teamWriter } from './team.mjs'
 import { postgresAccounts } from './accounts.mjs'
 import { postgresMail } from './mail.mjs'
 import { postgresLogs } from '../logs/storage.mjs'
@@ -38,13 +38,15 @@ async function loadFaultCatalog(tx) {
 
 /** @param {Transaction} tx @param {Member} actor @param {Issue[]} issues */
 async function snapshot(tx, actor, issues) {
-  const users = await members(tx)
+  const definitions = await roleCatalog(tx)
+  const users = await members(tx, definitions ?? null)
   const items = await projects(tx)
   const seen = await getSeen(tx, actor.id)
   const founderId = isAdmin(actor) ? await founder(tx) : undefined
   const catalog = await loadFaultCatalog(tx)
   return readWorkspace({
     getFaultCatalog: () => catalog,
+    getRoleCatalog: () => definitions,
     getFounder: () => founderId,
     getMembers: () => users,
     getProjects: () => items,

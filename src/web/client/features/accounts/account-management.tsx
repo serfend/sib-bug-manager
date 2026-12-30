@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ContactRound, Mail, RotateCw, ShieldCheck, UserPlus, UsersRound } from 'lucide-react'
+import { ContactRound, Mail, ShieldCheck, UserPlus, UsersRound } from 'lucide-react'
 import { useBrowse } from '../../core/journey'
 import { permissionManagement, userManagement } from '../../core/navigation'
 import { useApp, type Issue } from '../../core/workspace'
-import { IconButton, SelectionGroup } from '../../ui/controls'
+import { SelectionGroup } from '../../ui/controls'
 import { InviteDialog, useMemberAccess, type Invite } from './members'
 import { PermissionManagement, type PermissionSelection } from './permission-management'
 import { RoleManagement } from './role-management'
@@ -41,6 +41,10 @@ export default function AccountManagement({ users, rows, refresh, visitProject, 
   function reload() {
     update((n) => n + 1)
   }
+  function refreshAccounts() {
+    reload()
+    return refresh()
+  }
   useEffect(() => {
     window.addEventListener('focus', reload)
     return () => window.removeEventListener('focus', reload)
@@ -53,8 +57,6 @@ export default function AccountManagement({ users, rows, refresh, visitProject, 
   return <section className="user-management">
     <div className="heading">
       <h1>{title}</h1><div className="grow" />
-      <IconButton name={users ? '刷新用户和邀请' : '刷新角色和权限'} icon={RotateCw}
-        disabled={logins.loading || pending.loading} onClick={() => { reload(); void refresh() }} />
       {users && <button className="btn primary" onClick={() => invite(true)}><UserPlus size={16} />邀请用户</button>}
     </div>
     <SelectionGroup className="tabs user-tabs" role="tablist" aria-label={title}>
@@ -70,14 +72,15 @@ export default function AccountManagement({ users, rows, refresh, visitProject, 
         {tab === 'invites' ? '邀请列表' : '登录信息'}{current.error}
       </div>}
       {users ? <UserManagement rows={rows} accounts={accounts} invites={tab === 'invites'} active={active}
-        loading={current.loading} error={current.error} reload={reload} begin={begin}
+        loading={current.loading} error={current.error} reload={reload} refresh={refreshAccounts} begin={begin}
         visitProject={visitProject} visitPermissions={visitPermissions} /> :
-        tab === 'roles' ? <RoleManagement accounts={accounts} edit={beginRole} view={(id) => {
+        tab === 'roles' ? <RoleManagement accounts={accounts} refresh={refreshAccounts} loading={logins.loading} edit={beginRole} view={(id) => {
           selectMember({ id, query: '', role: '' })
           switchTab('permissions')
           document.getElementById('tab-permissions')?.focus()
         }} /> :
-        <PermissionManagement accounts={accounts} selection={selection} select={selectMember} edit={begin} />}
+        <PermissionManagement accounts={accounts} refresh={refreshAccounts} loading={logins.loading}
+          selection={selection} select={selectMember} edit={begin} />}
     </div>
     {inviting && <InviteDialog chooseProject close={() => { invite(false); reload() }} />}
     {editor}

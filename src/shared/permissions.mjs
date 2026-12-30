@@ -8,16 +8,6 @@ export const roles = ['项目管理员', '开发工程师', '测试工程师', '
 export const assignableRoles = roles.slice(1)
 const [admin, developer, tester, product] = roles
 
-/** @param {string} role */
-export function accessLevel(role) {
-  switch (role) {
-    case admin: return '管理'
-    case tester: return '验收'
-    case developer:
-    case product: return '协作'
-    default: return '只读'
-  }
-}
 /** @param {string} id @param {RoleDefinition[]} [catalog] */
 export const assignable = (id, catalog = defaultRoles) =>
   id !== admin && catalog.some((r) => r.id === id)

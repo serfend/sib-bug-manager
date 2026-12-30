@@ -209,7 +209,7 @@ export function UserDetails({ member, account, accountError, rows, tab, navigate
         <div className="grow">
           <div className="detail-name">
             <strong className="truncate" title={member.name}>{member.name}</strong>
-            <span><ShieldCheck size={14} />{member.role}</span>
+            <span><ShieldCheck size={14} />{member.roleName ?? member.role}</span>
             {account && !accountError && <LoginStatus disabled={account.disabled} />}
           </div>
           <div className="detail-meta">

@@ -189,7 +189,7 @@
   .invite-grant-fields div.field { display: contents; }
   .invite-grant-fields label { margin-bottom: 0; min-width: 0; }
   .invite-grant-fields select { text-overflow: ellipsis; }
-  .invite-grant-fields .access-hint { grid-column: 1 / -1; }
+  .invite-grant-fields :is(.access-hint, .role-grants) { grid-column: 1 / -1; }
 }
 .invite-lifetime svg { flex: none; }
 .invite-result h3 { color: #087655; }
@@ -300,27 +300,21 @@
 .access-row small {
   margin-left: auto;
 }
-.access-guide {
+.role-grants {
   font-size: 13px;
   color: var(--body);
   line-height: 1.65;
-  margin-bottom: 14px;
+  margin: 6px 0 14px;
 }
-.access-guide summary {
+.role-grants summary {
   width: fit-content;
   cursor: pointer;
   color: var(--blue);
 }
-.access-guide > div,
 .access-role {
   display: flex;
-  align-items: baseline;
   gap: 10px;
-}
-.access-guide > div {
-  margin-top: 8px;
-}
-.access-role {
+  overflow-wrap: anywhere;
   min-width: 10em;
   justify-content: space-between;
   align-items: center;
@@ -335,18 +329,6 @@
   line-height: 1.6;
   color: #41526b;
   background: #eef1f5;
-}
-.access-level[data-level='协作'] {
-  color: #2254c2;
-  background: var(--soft);
-}
-.access-level[data-level='验收'] {
-  color: #09674b;
-  background: #e2f7ef;
-}
-.access-level[data-level='管理'] {
-  color: #81450d;
-  background: #fff1d9;
 }
 .dialog-body .access-hint {
   font-weight: 400;

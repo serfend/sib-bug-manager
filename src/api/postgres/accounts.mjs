@@ -1,8 +1,9 @@
-import { roles } from '../../shared/workspace.mjs'
+import { assignable, roles } from '../../shared/permissions.mjs'
+import { changeRole } from '../workspace/roles.mjs'
 import { checkIdentityAvailable, inviteAccess, projectInvitees } from '../workspace/invites.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
-import { current, founder, members, projects, requireSession, teamWriter } from './team.mjs'
 import { loginPage, loginValues, revokeQuery, sessionValues } from '../workspace/login-activity.mjs'
+import { current, founder, members, projects, requireSession, roleCatalog, teamWriter } from './team.mjs'
 
 const initialized = async (tx) => !!await tx.one('SELECT 1 FROM accounts LIMIT 1')
 const users = (tx) => tx.all('SELECT member AS id,login,disabled FROM accounts ORDER BY member')
@@ -78,9 +79,14 @@ export function postgresAccounts(db) {
       }, { directory: true })
     },
     invite: (digest) => db.read((tx) => invite(tx, digest)),
-    preview: (digest) => db.read((tx) => tx.one(`SELECT i.project,i.role,i.expires,i.invitee,i.login,p.name
-      FROM invites i LEFT JOIN projects p ON p.id=i.project
-      WHERE i.digest=$1 AND i.expires>$2`, [digest, Date.now()])),
+    preview: (digest) => db.read(async (tx) => {
+      const row = await tx.one(`SELECT i.project,i.role,i.expires,i.invitee,i.login,p.name
+        FROM invites i LEFT JOIN projects p ON p.id=i.project
+        WHERE i.digest=$1 AND i.expires>$2`, [digest, Date.now()])
+      if (!row) return
+      const definition = (await roleCatalog(tx))?.find((r) => r.id === row.role)
+      return { ...row, roleName: definition?.name }
+    }),
     byLogin: (login) => db.read((tx) => tx.one('SELECT member,salt,hash,disabled FROM accounts WHERE login=$1', [login])),
     byMember: (member) => db.read((tx) => tx.one('SELECT salt,hash FROM accounts WHERE member=$1', [member])),
     readAvatar: (id, version) => db.read((tx) => tx.one(`SELECT a.avatar_png AS data,m.role,m.workspace,
@@ -112,7 +118,7 @@ export function postgresAccounts(db) {
       return write(async (tx) => {
         if (first) check(!await initialized(tx), '团队已初始化，请登录', 409)
         const row = first ? null : await invite(tx, code)
-        const access = first ? null : inviteAccess(row, null, { name, login })
+        const access = first ? null : inviteAccess(row, null, { name, login }, await roleCatalog(tx))
         await checkIdentity(tx, name, login, row?.id)
         if (first && project) await tx.query('INSERT INTO projects(name) VALUES ($1)', [project])
         const { id } = await tx.one('INSERT INTO members(name,role) VALUES ($1,$2) RETURNING id',
@@ -131,7 +137,7 @@ export function postgresAccounts(db) {
       return write(async (tx) => {
         const actor = await requireSession(tx, digest)
         const row = await invite(tx, code)
-        const access = inviteAccess(row, actor)
+        const access = inviteAccess(row, actor, undefined, await roleCatalog(tx))
         await setAccess(tx, actor.id, { role: actor.role, readOnly: actor.readOnly, issueRules: actor.issueRules, ...access })
         await tx.query('DELETE FROM invites WHERE id=$1', [row.id])
         return row.project
@@ -166,7 +172,8 @@ export function postgresAccounts(db) {
     addProjectMembers(digest, project, ids) {
       return admin(digest, async (tx) => {
         check(await tx.one('SELECT 1 FROM projects WHERE id=$1', [project]), '项目不存在', 404)
-        projectInvitees(project, ids, await members(tx), await users(tx))
+        const catalog = await roleCatalog(tx)
+        projectInvitees(project, ids, await members(tx, catalog ?? null), await users(tx), catalog)
         await tx.query(`INSERT INTO member_projects(member,project,position)
           SELECT m.id, $1, coalesce(max(p.position) + 1, 0)
           FROM unnest($2::int[]) AS m(id) LEFT JOIN member_projects p ON p.member=m.id
@@ -192,6 +199,7 @@ export function postgresAccounts(db) {
     },
     createInvite(digest, { code, project, role, expires, invitee = null, login = null }) {
       return admin(digest, async (tx) => {
+        check(assignable(role, await roleCatalog(tx)), '请选择可邀请的成员角色')
         check(project === null || (await projects(tx)).some((p) => p.id === project))
         await tx.query('DELETE FROM invites WHERE expires<=$1', [Date.now()])
         if (invitee || login) await checkIdentity(tx, invitee, login)
@@ -203,9 +211,21 @@ export function postgresAccounts(db) {
     revoke(digest, id) {
       return admin(digest, (tx) => tx.query('DELETE FROM invites WHERE id=$1', [id]))
     },
+    changeRole(digest, input) {
+      return admin(digest, async (tx) => {
+        const removing = input.action === 'delete' && typeof input.id === 'string'
+        const { catalog, id } = changeRole(await roleCatalog(tx), input,
+          removing && await tx.one('SELECT 1 FROM members WHERE role=$1', [input.id]),
+          removing && await tx.one('SELECT 1 FROM invites WHERE role=$1 AND expires>$2', [input.id, Date.now()]))
+        await tx.query('INSERT INTO role_catalog(data) VALUES ($1) ON CONFLICT(singleton) DO UPDATE SET data=excluded.data',
+          [JSON.stringify(catalog)])
+        return id
+      }, true)
+    },
     changeMember(digest, change) {
       return admin(digest, async (tx) => {
-        const access = change(await members(tx), await projects(tx))
+        const catalog = await roleCatalog(tx)
+        const access = change(await members(tx, catalog ?? null), await projects(tx), catalog)
         const { id, workspace, projects: allowed } = access
         check(workspace || !await tx.one(`SELECT 1 FROM issues WHERE state<>3 AND
           (owner=$1 OR (extra::json->'owners')::jsonb @> jsonb_build_array($1::int)) AND

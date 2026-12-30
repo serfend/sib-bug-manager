@@ -74,6 +74,8 @@ export function businessEvent(path, { method, body, sibResult }) {
     if (path === 'changes') return change(data, sibResult)
     if (path === 'auth/profile') return ['成员', '修改用户资料', ref('成员', data.id)]
     if (path === 'auth/avatar') return ['成员', data.png === null ? '恢复默认头像' : '修改头像', ref('成员', data.id)]
+    if (path === 'admin/roles') return ['成员', data.action === 'create' ? '新增角色' :
+      data.action === 'delete' ? '删除角色' : '编辑角色', '']
     if (path === 'admin/user-status') return ['成员', data.disabled ? '停用账号' : '启用账号', ref('成员', data.id)]
     if (path === 'admin/project-members') return ['成员', '添加项目成员', join(ref('项目', data.project),
       Array.isArray(data.ids) && data.ids.slice(0, 8).map((id) => ref('成员', id)).filter(Boolean).join('、'))]

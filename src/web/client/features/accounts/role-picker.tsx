@@ -1,35 +1,26 @@
 import { useId } from 'react'
-import { accessLevel, assignableRoles, roles } from '../../../../shared/permissions.mjs'
+import { canWriteArea, effectivePermissions, issueActions, roles } from '../../../../shared/permissions.mjs'
+import type { RolePermission, RolePermissions } from '../../../../shared/workspace-types'
+import { useApp, type RoleDefinition } from '../../core/workspace'
 
-export const descriptions = {
-  只读: '可查看缺陷和归档方案、下载附件、关注和标记已读。不能修改项目内容或验收。',
-  协作: '可维护缺陷和测试计划、归档验证方案。仅可指派、验收和归并本人创建的缺陷，删除本人上传的附件。',
-  验收: '拥有协作权限，还可指派、验收和归并授权项目中其他成员创建的缺陷。',
-  管理: '可在全部项目中协作和验收，管理项目、成员、邀请及所有附件。管理员角色不可转授。',
+export const permissionLabels = {
+  ...issueActions,
+  testPlan: ['测试计划维护', '维护计划、测试用例与执行记录'],
+  baseline: ['基线评审', '冻结基线、评审和完成评审'],
+  testLibrary: ['用例库维护', '维护用例库及版本，仍需具备对应库的维护权限'],
+  chat: ['发送消息', '发起会话、管理群成员和发送项目消息'],
 }
 
-export function Level({ role }: { role: string }) {
-  const level = accessLevel(role)
-  return <span className="access-level" data-level={level} title={descriptions[level]}>{level}</span>
+export function roleChoices(catalog: RoleDefinition[], forOwner: boolean) {
+  return catalog.filter((r) => r.id !== roles[0] && (!forOwner ||
+    canWriteArea({ role: r.id, rolePermissions: effectivePermissions(catalog, r.id) }, 'issues')))
 }
 
-export function AccessGuide() {
-  return (
-    <details className="access-guide">
-      <summary>权限等级说明</summary>
-      {Object.entries(descriptions).map(([level, description]) => {
-        const names = roles.filter((role) => accessLevel(role) === level)
-        return (
-          <div key={level}>
-            <Level role={names[0]} />
-            <div>
-              <strong>{names.join('、')}</strong> · {description}
-            </div>
-          </div>
-        )
-      })}
-    </details>
-  )
+export function permissionSummary(permissions: RolePermissions) {
+  const enabled = (Object.keys(permissions) as RolePermission[]).filter((key) => permissions[key] !== 'none')
+  if (!enabled.length) return '仅可查看、关注和下载附件'
+  return enabled.map((key) => permissionLabels[key][0] +
+    (permissions[key] === 'reported' ? '（仅本人创建）' : '')).join('、')
 }
 
 export function RolePicker({ label, role, disabled, onChange, collaboratorsOnly = false }: {
@@ -40,18 +31,24 @@ export function RolePicker({ label, role, disabled, onChange, collaboratorsOnly 
   collaboratorsOnly?: boolean
 }) {
   const hint = useId()
-  const choices = collaboratorsOnly ? assignableRoles.filter((r) => accessLevel(r) !== '只读') : assignableRoles
+  const { roleCatalog } = useApp()
+  const choices = roleChoices(roleCatalog, collaboratorsOnly)
+  const current = choices.find((r) => r.id === role)
+  const permissions = effectivePermissions(roleCatalog, role)
+  const count = Object.keys(permissions).length
   return (
     <div className="field">
       <label>
         {label}
-        <select disabled={disabled} value={role} aria-describedby={hint} onChange={(e) => onChange(e.target.value)}>
-          {choices.map((r) => (
-            <option key={r} value={r}>{r} · {accessLevel(r)}</option>
-          ))}
+        <select disabled={disabled || !choices.length} value={current?.id ?? ''} aria-describedby={hint} onChange={(e) => onChange(e.target.value)}>
+          {!current && <option value="" disabled>{choices.length ? '请选择角色' : '暂无可用角色'}</option>}
+          {choices.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
         </select>
       </label>
-      <p id={hint} className="access-hint" aria-live="polite">{descriptions[accessLevel(role)]}</p>
+      {current && (count > 0 ? <details className="role-grants" key={role}>
+        <summary id={hint}>已授权 {count} 项操作</summary>
+        <p>{permissionSummary(permissions)}</p>
+      </details> : <p className="access-hint" id={hint}>{permissionSummary(permissions)}</p>)}
     </div>
   )
 }

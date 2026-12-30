@@ -150,6 +150,7 @@ const migrations = [
   momentTables('postgres'),
   `ALTER TABLE team_tools DROP CONSTRAINT team_tools_check,
     ADD COLUMN url text NOT NULL DEFAULT '', ADD CONSTRAINT team_tools_source ${toolSourceCheck}`,
+  'CREATE TABLE role_catalog (singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton), data text NOT NULL);',
 ]
 
 /** @param {import('./transaction.js').Transaction} tx */

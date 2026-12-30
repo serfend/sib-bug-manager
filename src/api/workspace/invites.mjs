@@ -1,13 +1,13 @@
-import { assignableRoles, hasAccess, hasWorkspaceAccess } from '../../shared/permissions.mjs'
+import { assignable, hasAccess, hasWorkspaceAccess } from '../../shared/permissions.mjs'
 import { check } from './workspace-rules.mjs'
 
 // Resolve the entire batch against the same account directory as User Management, inside the write.
-export function projectInvitees(project, ids, members, accounts) {
+export function projectInvitees(project, ids, members, accounts, catalog) {
   const directory = new Map(members.map((m) => [m.id, m]))
   const enabled = new Set(accounts.filter((a) => !a.disabled).map((a) => a.id))
   return ids.map((id) => {
     const member = directory.get(id)
-    check(member && enabled.has(id) && assignableRoles.includes(member.role) && !hasAccess(member, project),
+    check(member && enabled.has(id) && assignable(member.role, catalog) && !hasAccess(member, project),
       '部分用户已加入项目或账号不可用，本次未添加任何成员。请重新确认名单。', 409, 'PROJECT_MEMBERS_CHANGED')
     return member
   })
@@ -15,8 +15,8 @@ export function projectInvitees(project, ids, members, accounts) {
 
 // Only an explicitly issued workspace invite has a NULL project. A missing
 // invite or a missing project field must never grant workspace access.
-export function inviteAccess(invite, member, registration) {
-  check(invite && assignableRoles.includes(invite.role) &&
+export function inviteAccess(invite, member, registration, catalog) {
+  check(invite && assignable(invite.role, catalog) &&
     (invite.project === null || Number.isSafeInteger(invite.project)), '邀请无效、已使用或已过期', 403)
   const workspace = invite.project === null
   if (member) {

@@ -90,8 +90,10 @@ export function readWorkspace(repository, actor, seen) {
   }
   if (actor && scoped) shareLibraries(actor, all, directory)
   const faultCatalog = repository.getFaultCatalog?.()
+  const roleCatalog = !scoped && repository.getRoleCatalog?.()
   return {
     actor: actor?.id,
+    ...(roleCatalog && { roleCatalog }),
     ...(faultCatalog && { faultCatalog: scoped ? scopedFaultCatalog(faultCatalog, projects) : faultCatalog }),
     members: directory,
     // An independently granted child must not reveal its hidden parent's ID.

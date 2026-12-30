@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Check, Plus } from 'lucide-react'
-import { accessLevel, isAdmin } from '../../../shared/permissions.mjs'
+import { isAdmin } from '../../../shared/permissions.mjs'
 import { projectTree } from '../../../shared/project-tree.mjs'
 import type { WorkflowKey } from '../../../shared/workspace-types'
 import { ProfileField, WorkflowField, WorkflowRules } from '../ui/workflow-field'
@@ -62,7 +62,7 @@ export function WorkspaceDialog({
         <h3>流转与验收</h3>
         {project.workflow && project.workflow !== 'legacy' ? <WorkflowRules value={project.workflow} /> :
           <p>待处理 → 处理中 → 待验证 → 已关闭。验证不通过时退回处理中，已关闭的缺陷可重新打开。</p>}
-        <p>测试工程师和项目管理员可验收所有可见缺陷。协作成员可验收自己创建的缺陷，观察员不能验收。</p>
+        <p>缺陷验收范围由角色和项目权限共同决定。</p>
         {!project.defectProfile && <p>未分配的缺陷开始处理时由操作人领取。</p>}
         <h3>项目范围</h3>
         <p>只有已获授权的项目成员可以查看缺陷与附件。管理员在项目成员中管理项目权限。</p>
@@ -234,7 +234,7 @@ function ProjectDialog({ title, close, switchProject }: ProjectDialogProps) {
         <ProfileField value={defectProfile} select={selectProfile} disabled={settings || locked} />
         {(settings || workflow !== 'legacy') && <WorkflowRules value={workflow} />}
       </form>
-      {settings && <p>当前角色：{user.role} · {accessLevel(user.role)}</p>}
+      {title === '项目设置' && <p>当前角色：{user.roleName ?? user.role}</p>}
     </Modal>
   )
 }

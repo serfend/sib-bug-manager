@@ -4,7 +4,7 @@ import { issueActions, issueActionKeys, issueLimitOptions, issueScope } from '..
 import type { IssueAction, IssueLimit, IssueRules, Member, Project } from '../../../../shared/workspace-types'
 import './issue-permissions.css'
 
-const groups: { name: string; actions: IssueAction[] }[] = [
+export const groups: { name: string; actions: IssueAction[] }[] = [
   { name: '缺陷内容', actions: ['create', 'edit', 'priority', 'tags', 'assign'] },
   { name: '状态流转', actions: ['progress', 'resolve', 'return', 'accept', 'reopen', 'reject', 'suspend', 'release'] },
   { name: '评论附件', actions: ['comment', 'upload', 'deleteAttachment'] },
@@ -30,7 +30,7 @@ export function IssuePermissions({ member, project, locked, update, back }: {
   return <div className="issue-permissions">
     <div className="rule-context">
       <button className="link" onClick={back}><ArrowLeft size={15} />项目授权</button>
-      <span className="user-role">{member.role}</span>
+      <span className="user-role">{member.roleName ?? member.role}</span>
     </div>
     <div className="rule-project">
       <FolderKanban size={18} /><strong>{project.name}</strong>
@@ -47,12 +47,12 @@ export function IssuePermissions({ member, project, locked, update, back }: {
       {group.actions.map((action) => {
         const [label, help] = issueActions[action]
         const ceiling = issueScope(member, action)
-        const defaultText = ceiling === 'reported' ? scopes.reported : action === 'deleteAttachment'
+        const defaultText = ceiling === 'none' ? '角色未授权' : ceiling === 'reported' ? scopes.reported : action === 'deleteAttachment'
           ? '仅本人上传' : action === 'create' ? '允许' : '全部缺陷'
         const inactive = unused(action)
         return <div className="rule-item" key={action}>
           <div><strong>{label}</strong><small>{inactive ? '当前流程无此状态' : help}</small></div>
-          <select aria-label={label + '范围'} disabled={locked || inactive} value={rules[action] ?? ''}
+          <select aria-label={label + '范围'} disabled={locked || inactive || ceiling === 'none'} value={ceiling === 'none' ? '' : rules[action] ?? ''}
             data-limit={rules[action]} onChange={(e) => set(action, e.target.value)}>
             <option value="">{inactive ? '不适用' : '默认 · ' + defaultText}</option>
             {issueLimitOptions(action).map((limit) => {
@@ -66,7 +66,7 @@ export function IssuePermissions({ member, project, locked, update, back }: {
       })}
     </div>
     <div className="rule-context rule-presets">
-      <button className="link" disabled={locked} onClick={() => update(Object.fromEntries(
+      <button className="link" disabled={locked || issueScope(member, 'comment') === 'none'} onClick={() => update(Object.fromEntries(
         issueActionKeys.filter((key) => key !== 'comment' && !unused(key)).map((key) => [key, 'none']),
       ))}>仅允许评论</button>
       <button className="link" disabled={locked || !count} onClick={() => update({})}>

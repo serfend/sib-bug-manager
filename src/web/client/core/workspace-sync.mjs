@@ -1,10 +1,11 @@
-import { sameIssueRules, sameLimits } from '../../../shared/permissions.mjs'
+import { memberPermissions, sameIssueRules, sameLimits, samePermissions } from '../../../shared/permissions.mjs'
 
 // Workspace issues are always ordered by descending id, including after replay.
-function merge(data, { issues, projects, members, seen, faultCatalog }) {
+function merge(data, { issues, projects, members, seen, faultCatalog, roleCatalog }) {
   if (!issues?.length && !projects && !members && !seen) return data
   const next = { ...data }
   if (members) next.members = members
+  if (roleCatalog) next.roleCatalog = roleCatalog
   if (faultCatalog) next.faultCatalog = faultCatalog
   if (seen) next.seen = { ...data.seen, ...seen }
   if (issues?.length) {
@@ -44,7 +45,8 @@ function retainSnapshot(current, next) {
   if (!before || !after || before.visible.size !== after.visible.size) return
   if (!current.projects.every((p) => after.visible.has(p.id))) return
   // Apply permission changes immediately, but never expose the incoming first page.
-  return before.member.role === after.member.role && sameLimits(before.member.readOnly, after.member.readOnly)
+  return before.member.role === after.member.role && samePermissions(memberPermissions(before.member), memberPermissions(after.member))
+    && sameLimits(before.member.readOnly, after.member.readOnly)
     && sameIssueRules(before.member.issueRules, after.member.issueRules)
     ? current : { ...next, issues: current.issues }
 }

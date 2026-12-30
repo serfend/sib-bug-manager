@@ -5,6 +5,7 @@ import { migrateIssues } from './issue-migration.mjs'
 import { createIssueStorage } from './issue-storage.mjs'
 import { sqliteLibrary } from './library.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
+import { readRoleCatalog, resolveRoles } from '../workspace/roles.mjs'
 import { readableLibraries, requireLibrary } from '../workspace/library-access.mjs'
 
 /** @param {string} filename @param {(repository: SqliteRepository) => void} [bootstrap] */
@@ -85,8 +86,12 @@ function initialize(db, transaction, atomic) {
   /** @type {SqliteRepository['set']} */
   const set = (key, value) => writeKey.run(key, JSON.stringify(value))
 
+  function getRoleCatalog() {
+    const data = readKey.get('roleCatalog')?.data
+    return typeof data === 'string' ? readRoleCatalog(data) : undefined
+  }
   /** @type {SqliteRepository['getMembers']} */
-  const getMembers = () => get('members')
+  const getMembers = () => resolveRoles(get('members'), getRoleCatalog())
   /** @type {SqliteRepository['getProjects']} */
   const getProjects = () => get('projects')
   /** @param {number} id @param {string} [session] */
@@ -116,6 +121,7 @@ function initialize(db, transaction, atomic) {
       return false
     },
     getMembers,
+    getRoleCatalog,
     requireMember,
     getFounder() {
       if (!hasSessions.get()) return

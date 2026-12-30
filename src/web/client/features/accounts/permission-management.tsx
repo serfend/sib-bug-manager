@@ -1,18 +1,18 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import {
-  Check, CircleCheck, CircleMinus, Columns3, CornerDownRight, FolderKanban,
-  ListFilter, LockKeyhole, Search, SlidersHorizontal, UserRoundCog, UsersRound,
+  Check, ChevronDown, ChevronUp, CircleCheck, CircleMinus, Columns3, CornerDownRight, FolderKanban, GitFork,
+  ListFilter, LockKeyhole, SlidersHorizontal, UserRoundCog, UsersRound,
 } from 'lucide-react'
 import {
-  accessLevel, canChange, canDeleteAttachment, canWrite, hasAccess, hasWorkspaceAccess, isAdmin, issueActionKeys,
-  issueActions, issueScope, libraryAccess, roles,
+  canChange, canDeleteAttachment, canWrite, hasAccess, hasWorkspaceAccess, isAdmin, issueActionKeys,
+  effectivePermissions, issueActions, issueScope, libraryAccess, memberPermissions,
 } from '../../../../shared/permissions.mjs'
 import { projectTree } from '../../../../shared/project-tree.mjs'
 import { useBrowse } from '../../core/journey'
-import { useApp, type Member } from '../../core/workspace'
+import { SearchForm, SearchInput } from '../../ui/search-form'
+import { useApp, type Member, type RoleDefinition } from '../../core/workspace'
 import { MenuItem, Modal, Popup } from '../../ui/controls'
 import { LibraryAccessDialog, libraryLevels } from '../issues/library-access'
-import { descriptions, Level } from './role-picker'
 import { LoginStatus, matchesUser, UserIdentity, type Account } from './user-identity'
 
 // Evaluate the same ownership checks as the issue and attachment controls.
@@ -26,10 +26,14 @@ const issueCapabilities = issueActionKeys.map((key) => ({
 }))
 const management = [
   { name: '测试计划维护', value: (m: Member) => canChange(m, 'testPlan') },
+  { name: '用例库维护', value: (m: Member) => canChange(m, 'testLibrary') },
+  { name: '基线评审', value: (m: Member) => canChange(m, 'baseline') },
+  { name: '发送消息', value: (m: Member) => memberPermissions(m).chat === 'all' },
   { name: '项目管理', value: (m: Member) => canChange(m, 'project') },
   { name: '用户与权限管理', value: isAdmin },
 ]
-const capabilities = [...issueCapabilities.filter(({ key }) => ['edit', 'assign', 'accept'].includes(key)), ...management]
+const capabilities = [...issueCapabilities.filter(({ key }) => ['edit', 'assign', 'accept'].includes(key)), ...management.slice(0, 3)]
+const allCapabilities = [...issueCapabilities, ...management]
 
 function Capability({ value }: { value: boolean | string }) {
   if (typeof value === 'string') return <span className="capability limited">{value}</span>
@@ -38,47 +42,55 @@ function Capability({ value }: { value: boolean | string }) {
 }
 
 // Role ceilings are independent of project grants, including for roles with no members.
-const subject = (role: string): Member => ({ id: 0, name: '', role })
+const subject = (catalog: RoleDefinition[], role: RoleDefinition): Member =>
+  ({ id: 0, name: '', role: role.id, rolePermissions: effectivePermissions(catalog, role.id) })
 
 function RoleComparison({ current, close }: { current: string; close: () => void }) {
-  const alternatives = roles.filter((role) => role !== current)
-  const [comparison, compare] = useState(alternatives[0])
+  const { roleCatalog } = useApp()
+  const alternatives = roleCatalog.filter((role) => role.id !== current)
+  const subjects = roleCatalog.map((r) => subject(roleCatalog, r))
+  const [selected, compare] = useState('')
+  const comparison = alternatives.find((r) => r.id === selected)?.id ?? alternatives[0]?.id
   return <Modal title="角色权限对比" close={close}>
     <div className="role-comparison">
       <label className="field">对比角色
         <select value={comparison} onChange={(e) => compare(e.target.value)}>
-          {alternatives.map((role) => <option key={role}>{role}</option>)}
+          {alternatives.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}
         </select>
       </label>
       <table aria-label="角色权限对比">
         <thead><tr><th scope="col">权限项</th>
-          {roles.map((role) => <th key={role} scope="col" data-current={role === current} data-compare={role === comparison}>
-            {role}<div><Level role={role} /></div>
+          {roleCatalog.map(({ id, name }) => <th key={id} scope="col" data-current={id === current} data-compare={id === comparison}>
+            {name}
           </th>)}
         </tr></thead>
         <tbody>{[
           { name: '查看与关注', value: (m: Member) => canChange(m, 'watch') },
-          ...issueCapabilities,
-          ...management,
+          ...allCapabilities,
         ].map(({ name, value }) => <tr key={name}>
           <th scope="row">{name}</th>
-          {roles.map((role) => <td key={role} data-current={role === current} data-compare={role === comparison}>
-            <Capability value={value(subject(role))} />
+          {subjects.map((member) => <td key={member.role} data-current={member.role === current} data-compare={member.role === comparison}>
+            <Capability value={value(member)} />
           </td>)}
         </tr>)}</tbody>
       </table>
     </div>
-    <small>角色权限适用于已授权的项目。用例库可独立授权，观察员最多只读。管理员角色不可转授。</small>
+    <small>角色权限适用于已授权的项目。用例库可独立授权，仍受角色权限上限约束。管理员角色不可转授。</small>
   </Modal>
 }
 
 type Accounts = Map<number, Account>
 export type PermissionSelection = { id?: number; query: string; role: string }
-type Selection = { accounts: Accounts; selection: PermissionSelection; select: (next: PermissionSelection) => void }
+type Selection = {
+  accounts: Accounts; selection: PermissionSelection; select: (next: PermissionSelection) => void
+  refresh: () => Promise<void>; loading: boolean
+}
 
-function MemberPicker({ accounts, selection, select, onPick }: Selection & { onPick: () => void }) {
-  const { directory } = useApp()
-  const { query, role, id } = selection
+function MemberPicker({ accounts, selection, select, onPick, refresh, loading }: Selection & { onPick: () => void }) {
+  const { directory, roleCatalog } = useApp()
+  const { query, id } = selection
+  const selected = roleCatalog.find((r) => r.id === selection.role)
+  const role = selected?.id ?? ''
   const active = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => { active.current?.scrollIntoView({ block: 'nearest' }) }, [id])
   const term = query.trim().toLowerCase()
@@ -87,21 +99,23 @@ function MemberPicker({ accounts, selection, select, onPick }: Selection & { onP
     <div className="permission-tools">
       <strong>工作区用户</strong><small>{matches.length}</small>
       <span className="grow" />
-      <Popup trigger={<>{role || '全部角色'}<ListFilter size={15} /></>} name="按角色筛选用户"
+      <Popup trigger={<><span className="truncate">{selected?.name ?? '全部角色'}</span><ListFilter size={15} /></>} name="按角色筛选用户"
         align="right" className={'permission-filter' + (role ? ' filtered' : '')}>
-        {(close) => ['', ...roles].map((r) => <MenuItem key={r} selected={r === role}
-          onClick={() => { select({ ...selection, role: r }); close() }}>{r || '全部角色'}</MenuItem>)}
+        {(close) => [{ id: '', name: '全部角色' }, ...roleCatalog].map((r) => <MenuItem key={r.id} selected={r.id === role}
+          onClick={() => { select({ ...selection, role: r.id }); close() }}>{r.name}</MenuItem>)}
       </Popup>
     </div>
-    <label className="permission-search"><Search size={16} />
-      <input type="search" aria-label="搜索授权用户" placeholder="搜索姓名、账号或编号"
-        value={query} onChange={(e) => select({ ...selection, query: e.target.value })} />
-    </label>
+    <SearchForm className="compact" label="授权用户筛选" onReset={() => select({ id, query: '', role: '' })}
+      refreshLabel="刷新角色和权限" onRefresh={refresh} loading={loading}>
+      <SearchInput className="permission-search grow" aria-label="搜索授权用户" placeholder="搜索姓名、账号或编号"
+        value={query} onChange={query => select({ ...selection, query })} />
+    </SearchForm>
     <div className="permission-people">
       {matches.map((m) => <button key={m.id} aria-pressed={id === m.id} ref={id === m.id ? active : undefined}
         aria-label={'查看 ' + m.name + ' 的权限'} onClick={() => { select({ ...selection, id: m.id }); onPick() }}>
         <UserIdentity member={m} account={accounts.get(m.id)} size={32} picker />
-        {accounts.get(m.id)?.disabled ? <LoginStatus disabled /> : <Level role={m.role} />}
+        {accounts.get(m.id)?.disabled ? <LoginStatus disabled /> :
+          <small className="role-in-picker truncate" title={m.roleName ?? m.role}>{m.roleName ?? m.role}</small>}
       </button>)}
       {!matches.length && <div className="empty" role="status">没有匹配的用户
         <button className="link" onClick={() => select({ id, query: '', role: '' })}>清空筛选</button>
@@ -130,14 +144,12 @@ function ProjectPermissions({ member, editRules }: { member: Member; editRules: 
     (!scope || (scope === 'rules' ? !!member.issueRules?.[project.id] : scope === 'library' ? explicit : scope === 'limited' ? allowed &&
       (!canWrite(member, project.id, 'issues') || !canWrite(member, project.id, 'tests')) : allowed === (scope === 'granted'))))
   return <section className="project-permissions">
-    <div className="permission-tools">
+    <SearchForm className="permission-tools" label="项目授权筛选" onReset={() => { filter(''); search('') }}>
       <h3>项目授权</h3>
       <small>{hasWorkspaceAccess(member) ? '整个工作区' : '指定项目'} · {count} / {projects.length}</small>
       <span className="grow" />
-      {projects.length > 6 && <label className="permission-search"><Search size={15} />
-        <input type="search" aria-label="搜索授权项目" placeholder="搜索项目" value={query}
-          onChange={(e) => search(e.target.value)} />
-      </label>}
+      {projects.length > 6 && <SearchInput className="permission-search" aria-label="搜索授权项目"
+        placeholder="搜索项目" value={query} onChange={search} />}
       <select aria-label="筛选项目权限" value={scope} onChange={(e) => filter(e.target.value)}>
         <option value="">全部项目</option>
         <option value="granted">已授权项目</option>
@@ -146,7 +158,7 @@ function ProjectPermissions({ member, editRules }: { member: Member; editRules: 
         <option value="rules">自定义缺陷权限</option>
         <option value="library">独立库权限</option>
       </select>
-    </div>
+    </SearchForm>
     <div className="permission-table" role="table" aria-label="项目与用例库权限">
       <div role="row" className="permission-columns">
         <span role="columnheader">项目名称</span><span role="columnheader">项目访问</span>
@@ -190,18 +202,31 @@ function ProjectPermissions({ member, editRules }: { member: Member; editRules: 
   </section>
 }
 
-export function RoleOverview({ role, standalone = false }: { role: string; standalone?: boolean }) {
+export function RoleOverview({ role, actions }: { role: string; actions?: React.ReactNode }) {
+  const { roleCatalog } = useApp()
   const [comparing, compare] = useState(false)
-  const member = subject(role)
+  const [expanded, expand] = useState(false)
+  const definition = roleCatalog.find((r) => r.id === role)
+  if (!definition) return null
+  const member = subject(roleCatalog, definition)
+  const parent = roleCatalog.find((r) => r.id === definition.parentId)
   return <section className="permission-role">
     <div className="permission-tools">
-      {standalone ? <><h2>{role}</h2><Level role={role} /></> :
-        <><h3>角色权限上限</h3><span className="user-role">{role}<Level role={role} /></span></>}
+      {actions ? <h2>{definition.name}</h2> :
+        <><h3>角色权限上限</h3><span className="user-role">{definition.name}</span></>}
       <span className="grow" />
-      <button className="link" onClick={() => compare(true)}><Columns3 size={15} />角色对比</button>
+      {roleCatalog.length > 1 && <button className="link" onClick={() => compare(true)}><Columns3 size={15} />角色对比</button>}
+      {actions}
     </div>
-    {standalone && <p>{descriptions[accessLevel(role)]}</p>}
-    <dl>{capabilities.map(({ name, value }) => <div key={name}>
+    {actions && definition.description && <p>{definition.description}</p>}
+    <div className="role-permission-summary">
+      {parent && <span><GitFork size={14} />继承自 {parent.name}</span>}
+      <span>{isAdmin(member) ? '管理员全部权限' : '已授权 ' + Object.keys(memberPermissions(member)).length + ' 项操作'}</span>
+      <button className="link" aria-expanded={expanded} onClick={() => expand(!expanded)}>
+        {expanded ? <>收起权限<ChevronUp size={14} /></> : <>全部权限<ChevronDown size={14} /></>}
+      </button>
+    </div>
+    <dl>{(expanded ? allCapabilities : capabilities).map(({ name, value }) => <div key={name}>
       <dt>{name}</dt><dd><Capability value={value(member)} /></dd>
     </div>)}</dl>
     {comparing && <RoleComparison current={role} close={() => compare(false)} />}
@@ -216,13 +241,13 @@ export function MemberPermissions({ member, account, editRules }: { member: Memb
   </>
 }
 
-export function PermissionManagement({ accounts, selection, select, edit }: Selection & { edit: (m: Member, project?: number) => void }) {
+export function PermissionManagement({ accounts, selection, select, edit, refresh, loading }: Selection & { edit: (m: Member, project?: number) => void }) {
   const { directory } = useApp()
   const [choosing, choose] = useState(false)
   const member = directory.find((m) => m.id === selection.id) ?? directory.find((m) => !isAdmin(m)) ?? directory[0]
   const account = accounts.get(member.id)
   const picker = <MemberPicker accounts={accounts} selection={{ ...selection, id: member.id }}
-    select={select} onPick={() => choose(false)} />
+    select={select} refresh={refresh} loading={loading} onPick={() => choose(false)} />
   return <div className="permission-layout">
     <div className="permission-sidebar">{!choosing && picker}</div>
     <div className="permission-detail">

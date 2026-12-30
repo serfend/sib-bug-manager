@@ -1,13 +1,14 @@
 import { randomBytes } from 'node:crypto'
 import { roles } from '../../shared/workspace.mjs'
-import { isAdmin } from '../../shared/permissions.mjs'
+import { assignable, isAdmin } from '../../shared/permissions.mjs'
+import { changeRole } from '../workspace/roles.mjs'
 import { ownerIds } from '../../shared/issue-owners.mjs'
 import { checkIdentityAvailable, inviteAccess, projectInvitees } from '../workspace/invites.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 import { loginPage, loginValues, revokeQuery, sessionValues, sqliteLoginSchema } from '../workspace/login-activity.mjs'
 
 // All callbacks passed to the SQLite transaction must finish synchronously.
-export function sqliteAccounts({ db, getMembers, getFounder, transaction, get, set, snapshot }) {
+export function sqliteAccounts({ db, getMembers, getFounder, getRoleCatalog, transaction, get, set, snapshot }) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS accounts (
       member INTEGER PRIMARY KEY, login TEXT UNIQUE NOT NULL, salt TEXT NOT NULL, hash BLOB NOT NULL
@@ -111,7 +112,8 @@ export function sqliteAccounts({ db, getMembers, getFounder, transaction, get, s
       if (!row) return
       const { project, role, expires, invitee, login } = row
       const name = project === null ? null : get('projects').find((p) => p.id === project)?.name
-      return { project, role, expires, name, invitee, login }
+      const definition = getRoleCatalog()?.find((r) => r.id === role)
+      return { project, role, expires, name, invitee, login, roleName: definition?.name }
     },
     byLogin: (login) => db.prepare('SELECT member,salt,hash,disabled FROM accounts WHERE login=?').get(login),
     byMember: (id) => db.prepare('SELECT salt,hash FROM accounts WHERE member=?').get(id),
@@ -123,7 +125,7 @@ export function sqliteAccounts({ db, getMembers, getFounder, transaction, get, s
       transaction(() => {
         const actor = current(digest)
         check(actor && (actor.id === id || isAdmin(actor)), '无权修改此用户头像', 403)
-        const members = getMembers()
+        const members = get('members')
         const member = members.find((m) => m.id === id)
         check(member && (member.avatar ?? null) === base, '头像已变更，请重新打开后再试', 409, 'AVATAR_CHANGED')
         if (avatar) member.avatar = avatar
@@ -150,8 +152,8 @@ export function sqliteAccounts({ db, getMembers, getFounder, transaction, get, s
       return transaction(() => {
         if (first) check(!initialized(), '团队已初始化，请登录', 409)
         const row = first ? null : invite(code)
-        const access = first ? { workspace: false, projects: [] } : inviteAccess(row, null, { name, login })
-        const members = getMembers()
+        const access = first ? { workspace: false, projects: [] } : inviteAccess(row, null, { name, login }, getRoleCatalog())
+        const members = get('members')
         checkIdentity(members, name, login, row?.id)
         const id = 100001 + members.length
         set('members', [
@@ -170,8 +172,8 @@ export function sqliteAccounts({ db, getMembers, getFounder, transaction, get, s
         const actor = current(digest)
         check(actor, '登录已失效，请重新登录', 401)
         const row = invite(code)
-        const access = inviteAccess(row, actor)
-        const members = getMembers()
+        const access = inviteAccess(row, actor, undefined, getRoleCatalog())
+        const members = get('members')
         Object.assign(members.find((m) => m.id === actor.id), access)
         set('members', members)
         db.prepare('DELETE FROM invites WHERE id=?').run(row.id)
@@ -202,8 +204,8 @@ export function sqliteAccounts({ db, getMembers, getFounder, transaction, get, s
       transaction(() => {
         const accounts = users(digest)
         check(get('projects').some((p) => p.id === project), '项目不存在', 404)
-        const members = getMembers()
-        for (const member of projectInvitees(project, ids, members, accounts)) {
+        const members = get('members')
+        for (const member of projectInvitees(project, ids, members, accounts, getRoleCatalog())) {
           member.projects = [...(member.projects ?? []), project]
         }
         set('members', members)
@@ -226,6 +228,7 @@ export function sqliteAccounts({ db, getMembers, getFounder, transaction, get, s
     },
     createInvite(_digest, { code, project, role, expires, invitee = null, login = null }) {
       return transaction(() => {
+        check(assignable(role, getRoleCatalog()), '请选择可邀请的成员角色')
         check(project === null || get('projects').some((p) => p.id === project))
         const id = Math.max(0, get('lastInviteId'), maxInviteId()) + 1
         check(Number.isInteger(id) && id <= 2_147_483_647, '邀请编号已用尽', 409)
@@ -240,10 +243,21 @@ export function sqliteAccounts({ db, getMembers, getFounder, transaction, get, s
     revoke(_digest, id) {
       db.prepare('DELETE FROM invites WHERE id=?').run(id)
     },
+    changeRole(digest, input) {
+      return transaction(() => {
+        check(current(digest)?.role === roles[0], '需要管理员权限', 403)
+        const removing = input.action === 'delete' && typeof input.id === 'string'
+        const { catalog, id } = changeRole(getRoleCatalog(), input,
+          removing && get('members').some((m) => m.role === input.id),
+          removing && db.prepare('SELECT 1 FROM invites WHERE role=? AND expires>?').get(input.id, Date.now()))
+        set('roleCatalog', catalog)
+        return id
+      })
+    },
     changeMember(_digest, change) {
       transaction(() => {
-        const members = getMembers()
-        const { id, role, projects, workspace = false, readOnly, issueRules } = change(members, get('projects'))
+        const members = get('members')
+        const { id, role, projects, workspace = false, readOnly, issueRules } = change(members, get('projects'), getRoleCatalog())
         const openIssue = !workspace && snapshot().issues.some((i) =>
           i.state !== 3 && !projects.includes(i.project) && ownerIds(i).includes(id))
         check(!openIssue, '请先转交该成员在移除项目中的未关闭缺陷', 409)

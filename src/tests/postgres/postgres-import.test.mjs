@@ -49,7 +49,9 @@ test('collaboration data survives team import, re-login and undo after retest', 
     const change = (input) => call('changes', { project: 1, ...input })
     actor = (await call('auth/register', owner)).member
     const { result: version } = await change({ kind: 'version', action: 'save', rev: 0, name: 'v3.0' })
-    const { code } = await call('admin/invites', { project: 1, role: '测试工程师' })
+    const { id: role } = await call('admin/roles', { actor, action: 'create', name: '发布审核员',
+      parentId: '测试工程师', permissions: { comment: 'none' } })
+    const { code } = await call('admin/invites', { project: 1, role })
     const { member } = await request(source)('auth/register', { ...viewer, code })
     profile = await call('auth/profile', { actor, id: member, rev: 0,
       fields: { department: '研发', position: '测试', email: 'work@example.org', phone: '', bio: '' } })
@@ -92,6 +94,8 @@ test('collaboration data survives team import, re-login and undo after retest', 
       damaged.exec(sql)
       await assert.rejects(migrate(true), expectedError)
     }
+    await rejectChange("UPDATE workspace SET data='[]' WHERE key='roleCatalog'", /角色配置/)
+    damaged.prepare("UPDATE workspace SET data=? WHERE key='roleCatalog'").run(JSON.stringify(expected.roleCatalog))
     await rejectChange("UPDATE issues SET extra=json_remove(extra,'$.duplicateSources') WHERE id=2", /归并/)
     damaged.prepare("UPDATE issues SET extra=json_set(extra,'$.duplicateSources',json('[1]')) WHERE id=2").run()
     await rejectChange('UPDATE step_evidence SET run=2', /执行历史/)

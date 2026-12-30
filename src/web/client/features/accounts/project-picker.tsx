@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { hasAccess, roles } from '../../../../shared/permissions.mjs'
 import { FolderKanban, ShieldCheck, X } from 'lucide-react'
+import { hasAccess } from '../../../../shared/permissions.mjs'
 import { useApp } from '../../core/workspace'
 import { SearchForm, SearchInput } from '../../ui/search-form'
 import { request } from './session'
@@ -9,7 +9,7 @@ import { matchesUser, UserIdentity, type Account } from './user-identity'
 import './project-picker.css'
 
 export function useProjectPicker(active: boolean, busy: boolean) {
-  const { directory, project, user, refresh, toast } = useApp()
+  const { directory, project, user, refresh, toast, roleCatalog } = useApp()
   const [revision, reload] = useState(0)
   const [query, search] = useState('')
   const [role, filter] = useState('')
@@ -72,7 +72,7 @@ export function useProjectPicker(active: boolean, busy: boolean) {
         value={query} onChange={search} />
       <select aria-label="筛选用户角色" value={role} onChange={(e) => filter(e.target.value)}>
         <option value="">全部角色</option>
-        {roles.map((r) => <option key={r}>{r}</option>)}
+        {roleCatalog.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
       </select>
     </SearchForm>
     <div className="picker-people" role="group" aria-label="用户管理" aria-busy={loading} key={term + ':' + role}
@@ -88,7 +88,7 @@ export function useProjectPicker(active: boolean, busy: boolean) {
             checked={checked.has(member.id)} disabled={!!reason || busy || loading}
             onChange={(e) => update(e.target.checked ? [...selection, member.id] : selection.filter((id) => id !== member.id))} />
           <UserIdentity member={member} account={account} picker size={34} />
-          <span className="user-role">{member.role}{reason ? <small>{reason}</small> : <Level role={member.role} />}</span>
+          <span className="user-role">{member.roleName ?? member.role}{reason && <small>{reason}</small>}</span>
         </label>
       ))}
     </div>
