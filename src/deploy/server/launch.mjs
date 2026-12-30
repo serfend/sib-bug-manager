@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parseEnv } from 'node:util'
 import { serve } from '../../api/serve.mjs'
 import { localOrigin, runningVersion } from './running.mjs'
+import { checkWeb } from './stage.mjs'
 
 const settings = new Set([
   'HOST', 'PORT', 'SIB_NO_BROWSER', 'SIB_DB', 'SIB_ATTACHMENT_ROOT', 'SIB_SETUP_KEY',
@@ -28,22 +29,6 @@ function configure(root) {
     const legacy = join(root, '.data/sib.sqlite')
     env.SIB_DB = existsSync(legacy + '.team') || !env.LOCALAPPDATA
       ? legacy : join(env.LOCALAPPDATA, 'SibTrack/Server/sib.sqlite')
-  }
-}
-
-function checkWeb(dist) {
-  try {
-    const { version } = JSON.parse(readFileSync(join(dist, 'version.json'), 'utf8'))
-    const html = readFileSync(join(dist, 'index.html'), 'utf8')
-    const assets = [...html.matchAll(/(?:src|href)="\/(assets\/[^"]+)"/g)].map((match) => match[1])
-    if (!version || !assets.some((name) => name.endsWith('.js'))) throw Error()
-    for (const name of ['config.js', ...assets]) {
-      const file = statSync(join(dist, name))
-      if (!file.isFile() || !file.size) throw Error()
-    }
-    return version
-  } catch {
-    throw Error('dist 网页文件缺失或损坏，请重新完整解压服务端 ZIP。')
   }
 }
 

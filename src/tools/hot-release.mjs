@@ -81,7 +81,7 @@ export function prepareHotPackage(stage, version, { dist = 'dist', key = signing
   const metadata = {
     format: 1, version, api: digest(routes),
     server: fingerprint(['api', 'shared', 'deploy/server'], ['web/host.mjs', 'web/packaged.mjs'],
-      [pkg.engines, ...['express', 'pg', 'nodemailer'].map(name => lock['node_modules/' + name]?.version)], replaced),
+      [pkg.engines, ...['express', 'pg', 'nodemailer', 'yauzl'].map(name => lock['node_modules/' + name]?.version)], replaced),
     desktop: fingerprint(['desktop'], [], [pkg.main, pkg.build, lock['node_modules/electron']?.version]),
   }
   const files = filesIn(dist).filter(name => !['config.js', 'version.json'].includes(name)).map(name => {
@@ -95,6 +95,7 @@ export function prepareHotPackage(stage, version, { dist = 'dist', key = signing
     for (const [kind, path] of Object.entries(paths)) {
       const bytes = readFileSync(path)
       installers[kind] = { size: bytes.length, sha256: digest(bytes) }
+      if (kind === 'server') installers[kind].managed = 1
     }
     const payload = gzipSync(JSON.stringify({ ...metadata, routes, files, installers }))
     const bytes = Buffer.concat([magic, sign(null, payload, key), payload])
