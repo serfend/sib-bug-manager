@@ -12,7 +12,7 @@ import { IconButton, MenuItem, Modal, Popup, SelectionGroup } from '../../ui/con
 import { display, fields, Picker, Priority, Status } from '../../ui/issue-fields'
 import { Avatar } from '../../ui/people'
 import { appendMention } from '../notifications/notifications.mjs'
-import { Attachments, useAttachmentQueue } from './attachments'
+import { Attachments, useAttachmentQueue, useIssueAttachments } from './attachments'
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
 import { Editor } from './editor'
 import { DefectDetails } from './defect-fields'
@@ -66,6 +66,7 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
   const [merging, merge] = useSubmission()
   const content = useRef<HTMLTextAreaElement>(null)
   const queue = useAttachmentQueue()
+  const attachments = useIssueAttachments(i)
   const hasComment = !!text.trim()
   const status = {
     busy: sending || moving || merging || !!queue.progress,
@@ -242,7 +243,8 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
         </div>
       </div>
       {editable && acceptanceBlocker === 'permission' && <small>{moveMessages.permission}</small>}
-      <PlanArchive issue={i} draft={plan} setDraft={setPlan} background={status} canEdit={editable} />
+      <PlanArchive issue={i} draft={plan} setDraft={setPlan} background={status} canEdit={editable}
+        attachments={attachments} />
       <div className="properties">
         {(['priority', 'owner', 'module', 'version', 'environment'] as const).map((k) => (
           <div key={k}>
@@ -275,7 +277,7 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
       <p className="description">{i.description || '暂无描述'}</p>
       <DefectDetails value={i} />
       <SampleChangeDetails value={i.sampleChange} />
-      <Attachments issue={i} queue={queue} />
+      <Attachments list={attachments} queue={queue} />
       <SelectionGroup className="tabs" aria-label="缺陷动态">
         {['全部动态', '评论', '变更记录'].map((t) => (
           <button key={t} aria-pressed={tab === t} className={tab === t ? 'active' : ''} onClick={() => switchTo(t)}>

@@ -9,7 +9,9 @@ export interface Member {
   // Only on the signed-in member. No project metadata for independently shared libraries.
   libraryShares?: LibraryShare[]
 }
-export type PlanFields = Record<(typeof import('./verification-plan.mjs').planFields)[number]['key'], string>
+type PlanKey = (typeof import('./verification-plan.mjs').planFields)[number]['key']
+export type PlanFields = Record<'name' | 'steps' | 'expected' | 'conclusion', string>
+  & Partial<Record<PlanKey, string>>
   & { productModel?: string }
 export type ArchivedPlan = PlanFields & { version: number; basedOn?: number }
 export interface Activity {

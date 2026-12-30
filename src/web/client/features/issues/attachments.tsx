@@ -28,7 +28,7 @@ import { useApp, type Issue } from '../../core/workspace'
 import { IconButton } from '../../ui/controls'
 import { AttachmentInputs, type AttachmentKind } from './attachment-inputs'
 
-type Attachment = {
+export type Attachment = {
   id: number
   name: string
   size: number
@@ -46,7 +46,7 @@ const textLimit = 64 * 1024
 export const attachmentLimits = { count: 10, file: 5 * MB, total: 20 * MB }
 type AttachmentList = { attachments: Attachment[]; limits: typeof attachmentLimits }
 const path = (id: number, suffix = '') => 'issues/' + id + '/attachments' + suffix
-const previewUrl = (issue: number, file: Attachment, actor: number) =>
+export const previewUrl = (issue: number, file: Attachment, actor: number) =>
   apiPath(path(issue, '/' + file.id + '?preview=1&actor=' + actor))
 const size = (n: number) =>
   n >= MB ? +(n / MB).toFixed(1) + ' MB' : n >= 1024 ? +(n / 1024).toFixed(1) + ' KB' : n + ' B'
@@ -73,6 +73,19 @@ async function request(url: string, actor: number, options: RequestInit = {}) {
 
 function requestFile(issue: number, id: number, actor: number, signal?: AbortSignal) {
   return request(path(issue, '/' + id), actor, { signal })
+}
+
+export async function uploadAttachment(issue: number, actor: number, file: File, kind: AttachmentKind = generalAttachment): Promise<Attachment> {
+  const response = await request(path(issue), actor, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/octet-stream',
+      'X-Sib-Filename': encodeURIComponent(file.name),
+      ...(kind === currentOutput && { [attachmentKindHeader]: kind }),
+    },
+    body: file,
+  })
+  return response.json()
 }
 
 async function readTextPreview(res: Response, bytes: number) {
@@ -113,15 +126,7 @@ export function useAttachmentQueue() {
       }
       setProgress(`正在上传${attachmentLabel(kind)} ${index + 1}/${batch.length}`)
       try {
-        await request(path(issue), user.id, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/octet-stream',
-            'X-Sib-Filename': encodeURIComponent(file.name),
-            ...(kind === currentOutput && { [attachmentKindHeader]: kind }),
-          },
-          body: file,
-        })
+        await uploadAttachment(issue, user.id, file, kind)
       } catch (err) {
         failed.push({ file, kind, error: errorText(err) })
       }
@@ -599,7 +604,7 @@ function AttachmentRow({
   )
 }
 
-export function Attachments({ issue, queue }: { issue: Issue; queue: ReturnType<typeof useAttachmentQueue> }) {
+export function useIssueAttachments(issue: Issue) {
   const { user, toast } = useApp()
   const [data, setData] = useState<AttachmentList>()
   const [problem, report] = useState('')
@@ -609,8 +614,6 @@ export function Attachments({ issue, queue }: { issue: Issue; queue: ReturnType<
   const id = issue.id
   const files = data?.attachments ?? []
   const images = files.filter((f) => isAttachmentImage(f.type))
-  const preview = images.find((f) => f.id === selected)
-  const text = files.find((f) => f.id === selected && f.type === 'text/plain')
   useLayoutEffect(() => select(undefined), [id, user.id, user.role])
   useEffect(() => {
     const controller = new AbortController()
@@ -656,6 +659,16 @@ export function Attachments({ issue, queue }: { issue: Issue; queue: ReturnType<
     toast('已删除' + attachmentLabel(file.kind))
     refresh()
   }
+  return { id, files, images, selected, select, data, problem, refresh, download, remove }
+}
+
+export function Attachments({ list, queue }: {
+  list: ReturnType<typeof useIssueAttachments>
+  queue: ReturnType<typeof useAttachmentQueue>
+}) {
+  const { id, files, images, selected, select, data, problem, refresh, download, remove } = list
+  const preview = images.find((f) => f.id === selected)
+  const text = files.find((f) => f.id === selected && f.type === 'text/plain')
   return (
     <AttachmentPicker
       queue={queue}

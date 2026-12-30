@@ -1,18 +1,25 @@
-import { useId, useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Archive, CheckCircle2, ChevronDown, CopyPlus, FileText, LockKeyhole, Plus } from 'lucide-react'
-import { hasSubmittedPlan, planFields } from '../../../../shared/verification-plan.mjs'
-import { acceptanceState } from '../../../../shared/workspace.mjs'
+import { hasSubmittedPlan, isMediaLink, planFields, planScreenshot } from '../../../../shared/verification-plan.mjs'
+import { acceptanceState, issueKey } from '../../../../shared/workspace.mjs'
 import type { ArchivedPlan, PlanFields } from '../../../../shared/workspace-types'
 import { canDiscard, usePageGuard, useSubmission, type DraftStatus } from '../../core/draft-guard'
 import { stamp } from '../../core/time'
 import { useApp, type Activity, type Issue } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
+import { uploadAttachment, type useIssueAttachments } from './attachments'
+import { PlanAttachments, PlanEvidence } from './plan-evidence'
+import { PlanInputs } from './plan-fields'
+
+const documentFields = planFields
+const requiredFields = planFields.filter((field) => field.required)
 
 type PlanEvent = Activity & { archivedPlan: ArchivedPlan }
 export type PlanDraft = { rev: number; source?: ArchivedPlan }
 type ArchiveProps = {
   issue: Issue
+  attachments: ReturnType<typeof useIssueAttachments>
   draft?: PlanDraft
   setDraft: (draft?: PlanDraft) => void
   background: DraftStatus
@@ -23,7 +30,14 @@ function hasPlan(event: Activity): event is PlanEvent {
   const plan = event.archivedPlan
   return !!plan && Number.isSafeInteger(plan.version) && plan.version > 0 &&
     (plan.basedOn === undefined || Number.isSafeInteger(plan.basedOn)) &&
-    planFields.every(({ key }) => typeof plan[key] === 'string')
+    documentFields.every(({ key }) => typeof plan[key] === 'string' ||
+      (plan[key] === undefined && !['name', 'steps', 'expected', 'conclusion'].includes(key)))
+}
+
+function fieldValue(plan: ArchivedPlan, key: keyof PlanFields, empty = '未填写') {
+  const value = plan[key]
+  if (!value) return <span className="dim">{empty}</span>
+  return key === 'evidence' ? <PlanEvidence value={value} /> : value
 }
 
 function PlanComparison({ plan, events }: { plan: ArchivedPlan; events: PlanEvent[] }) {
@@ -32,7 +46,7 @@ function PlanComparison({ plan, events }: { plan: ArchivedPlan; events: PlanEven
   const before = (source ?? older[0])?.archivedPlan
   if (!before) return <div><small>暂无可对比的上一版</small></div>
 
-  const changes = planFields.filter(({ key }) => before[key] !== plan[key])
+  const changes = documentFields.filter(({ key }) => (before[key] ?? '') !== (plan[key] ?? ''))
   return (
     <details className="plan-comparison">
       <summary tabIndex={0}>
@@ -46,11 +60,11 @@ function PlanComparison({ plan, events }: { plan: ArchivedPlan; events: PlanEven
               <dt>{label} · {!before[key] ? '新增' : !plan[key] ? '清空' : '修改'}</dt>
               <dd>
                 <small>变更前 · V{before.version}</small>
-                {before[key] || <span className="dim">未填写</span>}
+                {fieldValue(before, key)}
               </dd>
               <dd>
                 <small>变更后 · V{plan.version}</small>
-                {plan[key] || <span className="dim">已清空</span>}
+                {fieldValue(plan, key, '已清空')}
               </dd>
             </div>
           ))}
@@ -71,11 +85,11 @@ function PlanContent({ event, events }: { event: PlanEvent; events?: PlanEvent[]
         {plan.basedOn && ' · 基于 V' + plan.basedOn}
       </small>
       {events && <PlanComparison plan={plan} events={events} />}
-      <dl>
-        {planFields.map(({ key, label }) => (
-          <div key={key}>
-            <dt>{label}</dt>
-            <dd>{plan[key] || <span className="dim">未填写</span>}</dd>
+      <dl className="plan-document">
+        {documentFields.map((field) => (
+          <div key={field.key} className={'kind' in field && ['multiline', 'media'].includes(field.kind) ? 'plan-wide' : ''}>
+            <dt>{field.label}</dt>
+            <dd>{fieldValue(plan, field.key)}</dd>
           </div>
         ))}
       </dl>
@@ -83,7 +97,7 @@ function PlanContent({ event, events }: { event: PlanEvent; events?: PlanEvent[]
   )
 }
 
-export function PlanArchive({ issue, draft, setDraft, background, canEdit }: ArchiveProps) {
+export function PlanArchive({ issue, draft, setDraft, background, canEdit, attachments }: ArchiveProps) {
   const panel = useId()
   const section = useRef<HTMLElement>(null)
   const [expanded, expand] = useState(false)
@@ -111,6 +125,7 @@ export function PlanArchive({ issue, draft, setDraft, background, canEdit }: Arc
     }
   }
   return (
+    <PlanAttachments.Provider value={attachments}>
     <section ref={section} className="plan-archive" aria-label="验证方案">
       <div className="plan-tools plan-heading">
         <div>
@@ -176,6 +191,7 @@ export function PlanArchive({ issue, draft, setDraft, background, canEdit }: Arc
         <div onPaste={(event) => event.stopPropagation()}>
           <PlanForm
             issue={issue}
+            attachments={attachments}
             draft={draft}
             background={background}
             canEdit={canEdit}
@@ -185,6 +201,7 @@ export function PlanArchive({ issue, draft, setDraft, background, canEdit }: Arc
         </div>, document.body,
       )}
     </section>
+    </PlanAttachments.Provider>
   )
 }
 
@@ -194,19 +211,27 @@ type FormProps = Omit<ArchiveProps, 'setDraft' | 'draft'> & {
   close: (saved?: boolean) => void
 }
 
-function PlanForm({ issue, draft, background, canEdit, latest, close }: FormProps) {
-  const { change } = useApp()
+function PlanForm({ issue, draft, background, canEdit, latest, close, attachments }: FormProps) {
+  const { change, user, toast } = useApp()
   const form = useId()
   const { source } = draft
-  const { name = '', steps = '', expected = '', conclusion = '' } = source ?? {}
-  const [plan, set] = useState<PlanFields>({ name, steps, expected, conclusion })
+  const [plan, set] = useState<PlanFields>(() => ({
+    name: '', steps: '', expected: '', conclusion: '',
+    ...Object.fromEntries(planFields.map(({ key }) => [key, source?.[key] ?? ''])),
+  }))
+  const [file, setFile] = useState<File>()
   const [rev, rebase] = useState(draft.rev)
   const [rejected, reject] = useState(false)
   const [busy, save] = useSubmission()
-  const modified = planFields.some(({ key }) => plan[key] !== (source?.[key] ?? ''))
+  const modified = !!file ||
+    planFields.some(({ key }) => plan[key] !== (source?.[key] ?? ''))
   const conflict = rev !== issue.rev || rejected
-  const disabled = !canEdit || busy || conflict || !plan.name.trim() || !plan.steps.trim()
-  usePageGuard({ ...background, busy: busy || background.busy, modified })
+  const media = plan.evidence?.trim()
+  const invalidMedia = !!media && !planScreenshot(media) && !isMediaLink(media)
+  const missing = requiredFields.filter(({ key }) => !plan[key].trim())
+  const disabled = !canEdit || busy || conflict || invalidMedia || !!missing.length
+  const status = { ...background, busy: busy || background.busy, modified }
+  usePageGuard(status)
   function dismiss() {
     if (canDiscard({ busy, modified })) close()
   }
@@ -214,8 +239,22 @@ function PlanForm({ issue, draft, background, canEdit, latest, close }: FormProp
     event.preventDefault()
     if (disabled) return
     return save(async () => {
+      let payload = plan
+      if (file) {
+        try {
+          const image = await uploadAttachment(issue.id, user.id, file)
+          // A subsequent revision conflict must not upload the same file twice.
+          payload = { ...plan, evidence: 'attachment:' + image.id }
+          set(payload)
+          setFile(undefined)
+          attachments.refresh()
+        } catch (error) {
+          toast(error instanceof Error ? error.message : '截图上传失败，请重试')
+          return
+        }
+      }
       const result = await change(
-        { kind: 'archivePlan', targets: [{ id: issue.id, rev }], plan, basedOn: source?.version },
+        { kind: 'archivePlan', targets: [{ id: issue.id, rev }], plan: payload, basedOn: source?.version },
         '验证方案已提交并归档',
         () => reject(true),
       )
@@ -224,10 +263,25 @@ function PlanForm({ issue, draft, background, canEdit, latest, close }: FormProp
   }
   return (
     <Modal
-      title={source ? '另存为新版 · 基于 V' + source.version : '新建验证方案'}
+      title={<>
+        {source ? '另存为新版 · 基于 V' + source.version : '新建验证方案'}
+        <span className="plan-context" aria-hidden="true">
+          {issueKey(issue.id)}<span className="truncate" title={issue.title}>{issue.title}</span>
+        </span>
+      </>}
       close={dismiss}
       footer={
         <>
+          <div className="plan-progress-note grow" aria-live="polite">
+            {missing.length ? (
+              <button type="button" className="link" disabled={busy || !canEdit}
+                onClick={() => document.getElementById(form + missing[0].key)?.focus()}>
+                <span>必填 {requiredFields.length - missing.length}/{requiredFields.length}</span>
+                <span>待填：{missing[0].label}</span>
+              </button>
+            ) : invalidMedia ? <span className="plan-error">链接无效</span> :
+              <span><CheckCircle2 size={15} />必填已完成</span>}
+          </div>
           <button className="btn" disabled={busy} onClick={dismiss}>取消</button>
           <button className="btn primary" form={form} disabled={disabled} aria-busy={busy}>
             <Archive size={15} />{busy ? '提交中…' : latest ? '提交并归档新版' : '提交并归档'}
@@ -255,22 +309,9 @@ function PlanForm({ issue, draft, background, canEdit, latest, close }: FormProp
           )}
         </div>
       )}
-      <form id={form} onSubmit={submit}>
-        {planFields.map(({ key, label, max, required }) => {
-          const props = {
-            required, maxLength: max, value: plan[key], readOnly: busy || !canEdit,
-            'aria-label': label, 'aria-describedby': form + key,
-            onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-              set({ ...plan, [key]: e.target.value }),
-          }
-          return (
-            <label className="field plan-field" key={key}>
-              {label} {required && <em aria-hidden="true">*</em>}
-              <small id={form + key}>{plan[key].length} / {max}</small>
-              {key === 'name' ? <input {...props} /> : <textarea {...props} rows={key === 'steps' ? 4 : 2} />}
-            </label>
-          )
-        })}
+      <form id={form} className="archive-form" onSubmit={submit}>
+        <PlanInputs id={form} issue={issue} plan={plan} set={set} file={file} setFile={setFile} disabled={busy || !canEdit}
+          model={null} />
       </form>
     </Modal>
   )

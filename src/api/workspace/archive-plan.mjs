@@ -1,22 +1,34 @@
 // @ts-check
 /** @import { Issue, PlanFields, ArchivedPlan } from '../../shared/workspace-types.js' */
 /** @import { IssueMutation, MutationContext } from './repository.js' */
-import { planFields } from '../../shared/verification-plan.mjs'
+import { discoveryStages, isMediaLink, mainlineChoices, planFields, planScreenshot } from '../../shared/verification-plan.mjs'
+import { modules } from '../../shared/workspace.mjs'
+import { defectOptionsFor } from '../../shared/defect-fields.mjs'
 import { check } from './workspace-rules.mjs'
 
 /** @param {PlanFields} plan @returns {PlanFields} */
 function documentFields(plan) {
   check(plan && typeof plan === 'object' && !Array.isArray(plan), '验证方案格式不正确')
   check(Object.keys(plan).every((key) => planFields.some((field) => field.key === key)), '验证方案包含未知字段')
+  /** @type {PlanFields} */
   const fields = { name: '', steps: '', expected: '', conclusion: '' }
-  for (const { key, label, max, required } of planFields) {
+  for (const { key, label, max, required, kind } of planFields) {
     const value = plan[key]
     if (value === undefined && !required) continue
     check(typeof value === 'string' && value.length <= max, label + '应为不超过 ' + max + ' 个字符的文本')
     check(!required || value.trim(), '请填写' + label)
     check(value.isWellFormed() && !value.includes('\0'), label + '含有无效字符')
-    if (key === 'name') check(!/[\r\n]/.test(value), '方案名称不能换行')
-    fields[key] = value.trim()
+    if (kind !== 'multiline') check(!/[\r\n]/.test(value), label + '不能换行')
+    const text = value.trim()
+    if (!text) continue
+    if (key === 'mainline') check(mainlineChoices.includes(text), label + '选项无效')
+    if (key === 'stage') check(discoveryStages.includes(text), label + '选项无效')
+    if (key === 'module') check(modules.includes(text), label + '选项无效')
+    if (key === 'issueType') {
+      check(defectOptionsFor().category?.includes(text) || defectOptionsFor('gsx').category?.includes(text), label + '选项无效')
+    }
+    if (key === 'evidence') check(planScreenshot(text) || isMediaLink(text), '截图或视频链接无效')
+    fields[key] = text
   }
   return fields
 }

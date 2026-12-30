@@ -112,6 +112,30 @@ test('plan versions append to partial histories and survive ordinary edits, comm
   assert.equal(store.getIssue(2).planVersion, undefined)
 })
 
+test('structured verification fields are validated and stored on the archived version only', (t) => {
+  const store = fixture(t)
+  const fields = {
+    ...plan, faultGroup: '显示故障', faultDetail: '亮度异常', description: '唤醒设备\n亮度未恢复',
+    evidence: 'https://example.org/video/42', mainline: '否', cause: '恢复参数错误',
+    module: '系统设置', issueType: '功能', stage: '回归测试',
+  }
+  store.mutate({ ...archive, plan: { ...fields, cause: ' 恢复参数错误 ' } })
+  const first = store.getIssue(1)
+  assert.deepEqual(first.history.at(-1).archivedPlan, { ...fields, version: 1 })
+  const next = { ...archive, targets: [{ id: 1, rev: first.rev }], basedOn: 1 }
+  for (const patch of [
+    { faultGroup: 'x'.repeat(121) }, { faultDetail: 'a\nb' }, { description: false }, { cause: '\0' },
+    { stage: '未知阶段' }, { mainline: 1 }, { mainline: '未知' }, { issueType: '无效' }, { module: [] },
+    { evidence: 'javascript:alert(1)' }, { evidence: 'attachment:-1' }, { evidence: 'attachment:1/2' },
+    { evidence: 'https://user:pass@example.org/video' },
+  ]) {
+    assert.throws(() => store.mutate({ ...next, plan: { ...fields, ...patch } }), { status: 400 })
+  }
+  assert.deepEqual(store.getIssue(1), first)
+  store.mutate({ ...next, plan: { ...plan, faultGroup: '  ', stage: '' } })
+  assert.deepEqual(store.getIssue(1).history.at(-1).archivedPlan, { ...plan, version: 2, basedOn: 1 })
+})
+
 test('invalid fields, invented provenance, bulk archives and history injection cannot modify the issue', (t) => {
   const store = fixture(t)
   store.mutate(archive)
