@@ -18,7 +18,7 @@ export default defineConfig({
   },
   webServer: {
     command: 'node ../web/server.mjs',
-    env: { PORT: new URL(apiHost).port, SIB_DB: ':memory:' },
+    env: { PORT: new URL(apiHost).port, SIB_DB: ':memory:', SIB_CHAT_ICE_SERVERS: '[]' },
     url: apiHost + '/api/health',
   },
 })

@@ -4,6 +4,7 @@ import { chatAnnouncementTable, chatAttachmentTable, chatCardColumns, chatInboxT
 import { hasAccess } from '../workspace/workspace-rules.mjs'
 import { chatContactsTable } from '../workspace/chat-contacts.mjs'
 import { friendshipTable } from '../workspace/chat-friends.mjs'
+import { assistanceTable } from '../workspace/chat-assist.mjs'
 import { contactProfileTable } from '../workspace/contact-profiles.mjs'
 
 /** @param {ReturnType<typeof import('../store.mjs').openStore>} store
@@ -14,6 +15,7 @@ export function sqliteChat(store, accounts) {
     if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='chat_images'").get())
       db.exec('ALTER TABLE chat_images RENAME TO chat_attachments')
     db.exec(chatTables('sqlite') + chatAttachmentTable + chatMemberSettings + chatInboxTable)
+    db.exec(assistanceTable)
     db.exec(chatContactsTable + friendshipTable + chatMessageState + chatAnnouncementTable + contactProfileTable)
     const messageColumns = new Set(db.prepare('PRAGMA table_info(chat_messages)').all().map(c => c.name))
     if (!messageColumns.has('card_kind')) db.exec(chatCardColumns)

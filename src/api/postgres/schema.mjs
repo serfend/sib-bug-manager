@@ -8,6 +8,7 @@ import { chatAnnouncementTable, chatAttachmentTable, chatCardColumns, chatInboxT
 import { momentTables } from '../workspace/moments.mjs'
 import { momentAudienceTable, momentGroupTables, momentHistoryTable } from '../workspace/moment-audience.mjs'
 import { friendshipTable } from '../workspace/chat-friends.mjs'
+import { assistanceTable } from '../workspace/chat-assist.mjs'
 import { contactProfileTable } from '../workspace/contact-profiles.mjs'
 import { chatContactsTable } from '../workspace/chat-contacts.mjs'
 import { postgresLogsSchema } from '../logs/storage.mjs'
@@ -176,6 +177,7 @@ const migrations = [
   chatAnnouncementTable + 'ALTER TABLE chat_members ADD COLUMN IF NOT EXISTS confirmed_announcement text;',
   contactProfileTable,
   chatCardColumns,
+  assistanceTable,
 ]
 
 /** @param {import('./transaction.js').Transaction} tx */

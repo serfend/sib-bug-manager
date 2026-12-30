@@ -1,0 +1,233 @@
+.composer-grid button[data-tool="assist"] {
+  --ink-color: #285dbd;
+  --wash: #e8f0ff;
+  grid-column: 1 / -1;
+  flex-direction: row;
+  justify-content: flex-start;
+  padding: 0 14px;
+  margin: 2px 6px;
+  height: 48px;
+  gap: 12px;
+  background: #f5f8fe;
+}
+.composer-grid [data-tool="assist"] span { width: 32px; height: 32px; }
+.composer-grid [data-tool="assist"] > svg { margin-left: auto; color: var(--muted); }
+.assist-invite, .assist-modes, .assist-card { display: flex; flex-direction: column; gap: 10px; }
+.assist-invite { gap: 19px; }
+.assist-invite small, .assist-card small {
+  display: block;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--muted);
+  font-weight: 400;
+  margin-top: 3px;
+}
+.assist-person, .assist-summary, .assist-actions, .assist-status, .assist-valid, .assist-bar, .assist-privacy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.assist-valid, .assist-privacy { color: var(--muted); font-size: 12px; line-height: 19px; gap: 6px; }
+.assist-privacy { align-items: flex-start; }
+.assist-privacy svg { flex: none; color: #13816a; margin-top: 2px; }
+.assist-invite .grow, .assist-summary .grow { min-width: 0; }
+.assist-person strong { display: block; }
+.assist-modes button {
+  display: flex;
+  gap: 12px;
+  text-align: left;
+  padding: 13px;
+  font-size: 14px;
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+}
+.assist-modes button:enabled:hover { border-color: #9dbdf8; }
+.assist-modes button[aria-pressed="true"] { background: #f3f7ff; border-color: var(--blue); color: var(--blue); }
+.assist-modes button > svg { flex: none; }
+.assist-symbol {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  background: #e6efff;
+  color: #245bc8;
+  border-radius: 7px;
+}
+.assist-modes button + button .assist-symbol { background: #e0f6f1; color: #077967; }
+.thread-message .thread-bubble:has(> .assist-card:only-child) { padding: 0; background: white; border-color: #d7e2f3; }
+.assist-card {
+  width: 288px;
+  max-width: 100%;
+  padding: 14px;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 19px;
+}
+.assist-status {
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  font-size: 12px;
+  gap: 5px;
+}
+.assist-card[data-state="pending"] .assist-status { color: #975809; }
+.assist-card:is([data-state="accepted"],[data-state="live"]) .assist-status { color: #087758; }
+.assist-status time { font-variant-numeric: tabular-nums; }
+.assist-status .link { margin-left: auto; }
+.assist-actions .btn { flex: 1; padding: 0 6px; font-size: 13px; min-height: 32px; }
+.assist-actions .primary { flex: 1.6; }
+.assist-session {
+  background: #15191e;
+  flex: none;
+  color: #f6f8fb;
+  container: remote / inline-size;
+}
+.assist-session[data-expanded="true"] {
+  position: fixed;
+  inset: 0;
+  z-index: 24;
+  display: flex;
+  flex-direction: column;
+}
+.assist-bar, .assist-tools {
+  display: flex;
+  align-items: center;
+  padding: 6px 12px;
+  gap: 5px;
+  font-size: 13px;
+  background: #222830;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.assist-bar { border-bottom: 1px solid #ffffff0d; }
+.assist-bar > svg { flex: none; color: #ffcd73; margin-right: 3px; }
+.assist-bar[data-active="true"] > svg, .assist-quality svg { color: #51e0b8; }
+.assist-bar strong { font-weight: 500; }
+.assist-bar time { margin-left: 4px; font-size: 12px; color: #b6c1ce; }
+.assist-bar button, .assist-tools button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  color: #edf2f8;
+  height: 32px;
+  border-radius: 5px;
+}
+.assist-tools .icon-btn, .assist-bar .icon-btn { width: 32px; }
+.assist-session button:enabled:hover, .assist-quality[aria-expanded="true"] { background: #ffffff1c; color: white; }
+.assist-session button:disabled { opacity: .37; }
+.assist-bar .assist-stop { background: #cb3345; padding: 0 11px; margin-left: 4px; color: white; font-size: 12px; }
+.assist-bar .assist-stop:hover { background: #e33950; }
+.assist-bar .assist-quality { font-size: 12px; padding: 0 8px; background: #ffffff0c; }
+.assist-quality small { font-size: 12px; color: #b6c1ce; }
+.assist-quality svg[data-weak="true"] { color: #ffcd73; }
+.assist-network {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #087758;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 9px 12px 6px;
+}
+.assist-network[data-weak="true"] { color: #a15b00; }
+.assist-network span { margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 400; }
+.assist-metrics dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 6px 12px 12px;
+  margin: 0;
+  gap: 10px 20px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--line);
+}
+.assist-metrics dl:last-child { border: 0; padding-bottom: 8px; }
+.assist-metrics dt { font-size: 12px; color: var(--muted); }
+.assist-metrics dd { margin: 2px 0 0; font-weight: 550; font-variant-numeric: tabular-nums; }
+.assist-metrics small { color: var(--muted); font-size: 12px; margin-left: auto; }
+.assist-screen:not([hidden]) {
+  display: grid;
+  place-items: center;
+  position: relative;
+  container-type: size;
+  height: min(35dvh, 440px);
+  overflow: hidden;
+  min-height: 0;
+}
+.assist-session[data-expanded="true"] .assist-screen { flex: 1; }
+.assist-frame { position: relative; touch-action: none; user-select: none; }
+.assist-frame video, .assist-ink { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.assist-ink { pointer-events: none; }
+.assist-frame video[data-viewer="true"] { cursor: crosshair; }
+.assist-frame[data-zoomed="true"][data-pen="false"] video { cursor: grab; }
+.assist-frame[data-zoomed="true"][data-pen="false"] video:active { cursor: grabbing; }
+.assist-pointer {
+  position: absolute;
+  pointer-events: none;
+  color: white;
+  filter: drop-shadow(0 1px 3px #161b2366);
+  transform-origin: top left;
+}
+.assist-pointer svg { fill: #ed334e; }
+.assist-cover {
+  position: absolute;
+  inset: 0;
+  background: #15191e;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  font-size: 14px;
+  color: #d4dbe5;
+}
+.assist-tools { justify-content: center; border-top: 1px solid #ffffff0d; padding: 4px 8px; }
+.assist-tools .icon-btn[aria-pressed="true"] { background: #35556e; color: #ace4ff; }
+.assist-tools .assist-fit { width: 50px; font-size: 12px; }
+.assist-split { width: 1px; height: 17px; background: #ffffff35; margin: 0 6px; }
+.assist-swatches { display: flex; align-items: center; }
+.assist-swatches button { width: 26px; }
+.assist-swatches button::before {
+  content: '';
+  width: 13px;
+  height: 13px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.assist-swatches button[aria-pressed="true"]::before { outline: 1.5px solid white; outline-offset: 2px; }
+@container remote (max-width: 540px) {
+  .assist-bar { padding: 5px 8px; gap: 2px; }
+  .assist-bar time, .assist-quality small, .assist-stop span { display: none; }
+  .assist-bar .assist-stop { padding: 0 9px; }
+  .assist-screen:not([hidden]) { height: 27dvh; }
+}
+@container remote (max-width: 420px) {
+  .assist-quality span { display: none; }
+  .assist-tools { gap: 1px; padding-inline: 2px; }
+  .assist-split { margin: 0 2px; }
+  .assist-swatches button { width: 22px; }
+}
+@container remote (max-width: 365px) {
+  .assist-tools .icon-btn, .assist-bar .icon-btn { width: 28px; }
+  .assist-bar > svg { display: none; }
+  .assist-tools .assist-fit { width: 42px; }
+}
+@container remote (max-width: 320px) {
+  .assist-tools { gap: 0; }
+  .assist-swatches button { width: 20px; }
+}
+@media (max-height: 540px) {
+  .assist-session:not([data-expanded="true"]) .assist-screen:not([hidden]) { height: min(25dvh, 110px); }
+  .assist-tools { padding-block: 2px; }
+  .assist-bar { padding-block: 4px; }
+}
+@container timeline (max-width: 336px) {
+  .thread-tools [aria-label="发起远程协助"] { display: none; }
+  .assist-card { padding: 10px; }
+  .assist-symbol { width: 32px; height: 32px; }
+}
+@media (max-width: 370px) {
+  .assist-valid { display: none; }
+}

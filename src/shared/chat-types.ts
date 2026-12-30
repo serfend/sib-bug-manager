@@ -33,9 +33,17 @@ export type MessageState = {
   featured?: boolean
   todo?: 'todo' | 'done'
 }
-export type MessageChange = MessageState & { id: number; deleted?: boolean; recalled?: boolean }
+export type Assistance = {
+  sharer: number
+  state: 'pending' | 'accepted' | 'live' | 'cancelled' | 'declined' | 'expired' | 'ended'
+  expires: number
+}
+export type AssistCommand = 'accept' | 'decline' | 'cancel' | 'offer' | 'answer' | 'connected' | 'end'
+export type AssistCandidate = { candidate: string; sdpMLineIndex: number }
+export type MessageChange = MessageState & { id: number; deleted?: boolean; recalled?: boolean; assist?: Assistance }
 
 export type ChatMessage = MessageState & {
+  assist?: Assistance
   id: number
   sender: number
   clientId: string

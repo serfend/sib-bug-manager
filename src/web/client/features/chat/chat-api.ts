@@ -1,4 +1,6 @@
 import { apiFetch } from '../../core/api'
+import type { Assistance, AssistCandidate, AssistCommand } from '../../../../shared/chat-types'
+import type { MessageChange, MessageFilter, MessageMark } from '../../../../shared/chat-types'
 import type { ChatMessage, ChatPage, ChatRoom, Outgoing } from './chat-model'
 
 export function chatApi(project: number, actor: number) {
@@ -10,6 +12,7 @@ export function chatApi(project: number, actor: number) {
     if (body && !(body instanceof FormData)) headers.set('Content-Type', 'application/json')
     const response = await apiFetch(root + path, {
       headers, method: body ? 'POST' : 'GET',
+      keepalive: !!body && ((path === '/presence' && 'leave' in body) || ('command' in body && body.command === 'end')),
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       body: body instanceof FormData ? body : JSON.stringify(body),
     }).catch(() => { throw Error('网络连接中断，请重试') })
@@ -26,6 +29,15 @@ export function chatApi(project: number, actor: number) {
     project, actor,
     list: (signal: AbortSignal) => json<{ rooms: ChatRoom[] }>('', undefined, signal),
     create: (members: number[], name?: string) => json<ChatRoom>('', { members, name }),
+    inviteAssist: (key: string, share: boolean, clientId: string) =>
+      json<ChatMessage>(room(key) + '/assist', { share, clientId }),
+    assist: (key: string, id: number, command: AssistCommand, sdp?: string) =>
+      json<MessageChange>(room(key) + '/assist/' + id, { command, sdp }),
+    assistIce: (key: string, id: number, candidates: AssistCandidate[], signal: AbortSignal) =>
+      json<MessageChange>(room(key) + '/assist/' + id, { command: 'ice', candidates }, signal),
+    assistStatus: (key: string, id: number, signal: AbortSignal) =>
+      json<Assistance & { sdp?: string; iceServers?: RTCIceServer[]; candidates?: AssistCandidate[]; trickle?: boolean }>(
+        room(key) + '/assist/' + id, undefined, signal),
     add: (id: string, members: number[]) => json<ChatRoom>(room(id) + '/members', { members }),
     history(id: string, params: { before?: number; around?: number; q?: string; sender?: number }, signal: AbortSignal) {
       const query = new URLSearchParams()
