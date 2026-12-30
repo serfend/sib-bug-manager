@@ -4,9 +4,41 @@
 /** @import { Transaction } from './transaction.js' */
 import { libraryResults, readableLibraries, requireLibrary, searchTerms } from '../workspace/library-access.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
-import { requireSession } from './team.mjs'
+import { projects, requireSession } from './team.mjs'
+import { prepareTestImport, stageTestImport } from '../workspace/test-data.mjs'
 
 const current = 'FROM library_cases c JOIN library_versions v USING (project,id,version)'
+
+/** @param {Transaction} tx @param {Member} actor @param {import('../../shared/workspace-types.js').TestImport} input
+ * @param {string} session @param {boolean} commit */
+export async function testData(tx, actor, input, session, commit) {
+  const member = await libraryMember(tx, actor, session)
+  const target = (await projects(tx)).find(p => p.id === input.project)
+  const prepared = prepareTestImport(member, target, input)
+  /** @type {{data: string}[]} */
+  const rows = await tx.all(`SELECT v.data ${current} WHERE c.project=$1 AND c.code=ANY($2::text[])`,
+    [input.project, prepared.codes])
+  /** @type {Map<string, LibraryVersion>} */
+  const heads = new Map(rows.map(({ data }) => {
+    const item = JSON.parse(data)
+    return [item.code.toLowerCase(), item]
+  }))
+  const { project, additions, summary } = stageTestImport(prepared, code => heads.get(code.toLowerCase()), input.revision, commit)
+  if (!commit) return summary
+  if (additions.length) {
+    await tx.query(`INSERT INTO library_versions(project,id,version,data)
+      SELECT $1,id,1,data FROM unnest($2::bigint[], $3::text[]) AS incoming(id,data)`,
+    [project.id, additions.map(v => v.id), additions.map(v => JSON.stringify(v))])
+    await tx.query(`INSERT INTO library_cases(project,id,version,code,title,module)
+      SELECT $1,id,1,code,title,module FROM unnest($2::bigint[], $3::text[], $4::text[], $5::text[])
+        AS incoming(id,code,title,module)`, [project.id, additions.map(v => v.id), additions.map(v => v.code.toLowerCase()),
+      additions.map(v => v.title.toLowerCase()), additions.map(v => v.module)])
+  }
+  await tx.query(`UPDATE projects SET "libraryRev"=$2, "testPlans"=coalesce($3,"testPlans"),
+    baselines=coalesce($4,baselines) WHERE id=$1`, [project.id, project.libraryRev ?? null,
+    summary.plans ? JSON.stringify(project.testPlans) : null, summary.baselines ? JSON.stringify(project.baselines) : null])
+  return summary
+}
 
 /** @param {Transaction} tx @param {Member} actor @param {string | undefined} session */
 async function libraryMember(tx, actor, session) {
@@ -18,10 +50,10 @@ async function libraryMember(tx, actor, session) {
 
 /** @param {Transaction} tx @param {number} [project] */
 async function scopes(tx, project) {
-  /** @type {{ id: number; libraryPolicy: string | null }[]} */
-  const rows = await tx.all('SELECT id,"libraryPolicy" FROM projects' +
+  /** @type {{ id: number; libraryRev: number | null; libraryPolicy: string | null }[]} */
+  const rows = await tx.all('SELECT id,"libraryPolicy","libraryRev" FROM projects' +
     (project === undefined ? '' : ' WHERE id=$1::bigint'), project === undefined ? [] : [project])
-  return rows.map(({ id, libraryPolicy }) => ({ id, libraryPolicy: libraryPolicy ? JSON.parse(libraryPolicy) : undefined }))
+  return rows.map(({ id, libraryPolicy, libraryRev }) => ({ id, libraryRev, libraryPolicy: libraryPolicy ? JSON.parse(libraryPolicy) : undefined }))
 }
 
 /** @param {Transaction} tx @param {Member} actor @param {LibrarySearch} query @param {string} [session] */
@@ -81,9 +113,11 @@ export async function loadLibrary(tx, project, input) {
 }
 
 /** @param {Transaction} tx @param {Member} actor @param {LibraryQuery} query @param {string} [session] @returns {Promise<LibraryPage>} */
-export async function libraryPage(tx, actor, { project, id, q, module, children, page, size }, session) {
+export async function libraryPage(tx, actor, { project, id, q, module, children, page, size, revision }, session) {
   const member = await libraryMember(tx, actor, session)
-  requireLibrary(member, (await scopes(tx, project))[0])
+  const scope = (await scopes(tx, project))[0]
+  requireLibrary(member, scope)
+  check(revision === undefined || revision === (scope?.libraryRev ?? 0), '用例库已更新，请刷新后重新导出', 409)
   /** @type {(string | number)[]} */
   const params = [project]
   let from = 'FROM library_cases c'

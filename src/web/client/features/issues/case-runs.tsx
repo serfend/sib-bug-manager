@@ -49,6 +49,7 @@ function RunEntry({ run, children }: { run: CaseRun; children?: ReactNode }) {
     <small>{stamp(run.executed)}</small>
     {run.version != null && <small>v{run.version} · {run.stepResults ? '逐步执行' : run.result ? '整体执行' : '重置'}</small>}
     {run.legacy && <small className="case-legacy">旧版摘要</small>}
+    {run.imported && <small className="case-legacy">导入记录</small>}
     {children}
     {run.stepResults && <div className="case-step-history">
       {run.stepResults.map((step, i) => <div key={i}>

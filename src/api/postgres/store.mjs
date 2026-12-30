@@ -20,10 +20,10 @@ import { postgresChat } from './chat.mjs'
 import { postgresMoments } from './moments.mjs'
 import { postgresAttachments } from './attachments.mjs'
 import { postgresStepEvidence } from './step-evidence.mjs'
-import { libraryPage, librarySearch, loadLibrary } from './library.mjs'
 import { appendHistory, loadIssues, saveChanges } from './issues.mjs'
 import { issueCodec } from '../workspace/issue-codec.mjs'
 import { deliverReminders } from '../workspace/suspension.mjs'
+import { libraryPage, librarySearch, loadLibrary, testData } from './library.mjs'
 
 /** @param {Transaction} tx @param {number} id */
 async function getSeen(tx, id) {
@@ -258,6 +258,12 @@ export async function openTeamPostgres(url) {
       /** @param {Member} actor @param {LibrarySearch} query @param {string} [session] */
       librarySearch: (actor, query, session) => db.read((/** @type {Transaction} */ tx) =>
         librarySearch(tx, actor, query, session)),
+      /** @param {Member} actor @param {import('../../shared/workspace-types.js').TestImport} input
+       * @param {string} session @param {boolean} commit */
+      testData: (actor, input, session, commit) => {
+        const work = (/** @type {Transaction} */ tx) => testData(tx, actor, input, session, commit)
+        return commit ? write(work, { directory: true }) : db.read(work)
+      },
       /**
        * @param {ReturnType<typeof import('../sync/workspace-sync.mjs').createWorkspaceSync>} sync
        * @param {{ cursor?: string; limit?: string }} query

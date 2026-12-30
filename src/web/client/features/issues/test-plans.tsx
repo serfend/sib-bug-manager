@@ -476,15 +476,18 @@ export function TestPlans({ page, plan, issues, select, create, children, saved,
       {settings}
     </>
   }
+  const dataTools = (exampleOnly = false) => <TestDataTools scope={{ module: 'plans', current: plan }}
+    writable={editable} exampleOnly={exampleOnly} empty={!plans.length}
+    saved={({ planId }) => { if (planId) { pick(planId); show(0) } }} />
   if (review && (!reviewing || !plan)) return <ReviewPicker plans={plans} initial={arrival?.reviewIds} />
   if (!plan) return <>
-    <div className="heading plan-head"><h1>测试计划</h1><span className="grow" />{createPlan}</div>
-    <div className="empty"><ClipboardCheck />暂无测试计划</div>
+    <div className="heading plan-head"><h1>测试计划</h1><span className="grow" />{dataTools()}{createPlan}</div>
+    <div className="empty"><ClipboardCheck />暂无测试计划{dataTools(true)}</div>
     {settings}
   </>
   const caseForm = form && editable && <CaseForm form={form} plan={plan} close={() => edit(undefined)} />
   if (!review) return <>
-    <PlanDocument plans={plans} plan={plan} pick={pick} tools={null} create={createPlan} configure={configure}
+    <PlanDocument plans={plans} plan={plan} pick={pick} tools={dataTools()} create={createPlan} configure={configure}
       freeze={() => freeze(plan)} edit={(item) => edit({ type: item ? '编辑用例' : '添加用例', item })} />
     {caseForm}
     {freezing && editable && <FreezeBaseline original={freezing} plan={plan} close={() => freeze(undefined)}

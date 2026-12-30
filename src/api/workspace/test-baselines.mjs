@@ -31,7 +31,7 @@ function snapshot(source) {
  * @param {number} owner
  * @param {number} time
  */
-function freeze(project, input, members, owner, time) {
+export function freeze(project, input, members, owner, time) {
   const plan = project.testPlans?.find((p) => p.id === input.planId)
   check(plan, '测试计划不存在', 404)
   check(plan.rev === input.rev, '测试计划已更新，请核对后重试', 409)

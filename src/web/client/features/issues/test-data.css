@@ -1,0 +1,68 @@
+.empty .test-example-link svg { width: 16px; height: 16px; color: currentColor; }
+.dialog:has(.test-transfer) { width: 520px; }
+.test-transfer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  font-size: 13px;
+  color: var(--body);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.test-transfer [role=alert] { color: #b13232; }
+.test-transfer > strong { font-size: 15px; color: var(--ink); }
+.transfer-target, .transfer-source, .transfer-counts, .transfer-counts span, .transfer-rows > div,
+.transfer-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.transfer-target { color: var(--muted); }
+.transfer-target svg, .transfer-source svg { color: var(--blue); }
+.transfer-drop {
+  min-height: 142px;
+  flex-direction: column;
+  border: 1px dashed #a4b5d4;
+  background: var(--subtle);
+  border-radius: 8px;
+  color: var(--blue);
+  font-weight: 500;
+  white-space: normal;
+}
+.transfer-drop :is(svg, small) { pointer-events: none; }
+.transfer-drop small { font-weight: 400; }
+.transfer-drop:hover, .transfer-drop[data-drag=true] { background: var(--soft); border-color: var(--blue); }
+.transfer-counts {
+  gap: 10px 22px;
+  padding: 12px;
+  background: var(--soft);
+  border-radius: 6px;
+  flex-wrap: wrap;
+}
+.transfer-counts span { gap: 5px; }
+.transfer-counts b { color: var(--blue); font-weight: 600; }
+.transfer-rows { display: grid; grid-template-columns: minmax(0, 1fr); max-height: 240px; overflow: auto; }
+.transfer-rows > div { padding: 9px 0; border-bottom: 1px solid var(--line); }
+.transfer-rows small { flex: none; max-width: 42%; font-variant-numeric: tabular-nums; }
+.transfer-rows span { flex: 1; min-width: 0; }
+.transfer-notes { color: #59687d; }
+.test-transfer details { color: #8e5608; max-height: 130px; overflow: auto; }
+.test-transfer summary { cursor: pointer; }
+.transfer-options { display: grid; gap: 10px; }
+.transfer-options label {
+  cursor: pointer;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  padding: 10px 12px;
+}
+.transfer-options label:has(:checked) { background: var(--soft); border-color: var(--blue); }
+.transfer-options small { display: block; }
+.transfer-options input { accent-color: var(--blue); flex: none; }
+@media (max-width: 1140px) {
+  .plan-detail-head .test-data-menu span { display: none; }
+  .plan-detail-head .test-data-menu { gap: 2px; padding-inline: 7px; }
+}
+@media (max-width: 760px) {
+  .transfer-counts { justify-content: space-between; gap: 6px; padding: 10px; }
+  .transfer-counts svg, .plan-detail-head .test-data-menu svg + span + svg { display: none; }
+}

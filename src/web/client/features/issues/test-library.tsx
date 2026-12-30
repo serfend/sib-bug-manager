@@ -10,6 +10,7 @@ import { Context, useApp } from '../../core/workspace'
 import { IconButton } from '../../ui/controls'
 import { SearchForm } from '../../ui/search-form'
 import { LibraryEditor } from './library-editor'
+import { TestDataTools } from './test-data'
 import { LibrarySwitcher } from './library-access'
 import { libraryScopes, type LibraryScope } from './library-scope'
 import { matchPlan, PlanningReview, type Candidate, type Review } from './library-planning'
@@ -19,7 +20,7 @@ import './test-library.css'
 
 type ModuleNode = { name: string; path: string; children: Map<string, ModuleNode> }
 type Query = Omit<LibraryQuery, 'id' | 'project'>
-type Props = { plan?: TestPlan; selectPlan: (id: number) => void }
+type Props = { plan?: TestPlan; selectPlan: (id: number) => void; choosePlan: (id: number) => void }
 const start: Query = { q: '', module: '', children: true, page: 1, size: 20 }
 
 function moduleTree(paths: string[]) {
@@ -107,7 +108,7 @@ export function TestLibrary({ initial, heading, ...props }: Props & {
   </>
 }
 
-function ProjectLibrary({ plan, selectPlan, scopeInfo, history, clearArrival }: Props & {
+function ProjectLibrary({ plan, selectPlan, choosePlan, scopeInfo, history, clearArrival }: Props & {
   scopeInfo: LibraryScope; history?: number; clearArrival: () => void
 }) {
   const { project, directory, toast, user } = useApp()
@@ -163,6 +164,12 @@ function ProjectLibrary({ plan, selectPlan, scopeInfo, history, clearArrival }: 
     refresh()
   }
 
+  const dataTools = (exampleOnly = false) => <TestDataTools writable={editable} exampleOnly={exampleOnly}
+    empty={!project.libraryRev} scope={{ module: 'library', query, selected: selected.map(row => row.item) }}
+    saved={({ planId }) => {
+      if (planId && !scopeInfo.external) choosePlan(planId)
+      saved()
+    }} />
   return <section className="test-library" aria-label="项目用例库">
     <SearchForm className="plan-tools library-tools" ref={top} label="用例库筛选"
       onReset={() => { setSearch(''); setQuery({ ...start, size: query.size }); setSelection(undefined) }}
@@ -172,6 +179,7 @@ function ProjectLibrary({ plan, selectPlan, scopeInfo, history, clearArrival }: 
       }} extra={<>
         {data && <small role="status">{data.total} 个用例</small>}
         <span className="grow" />
+        {dataTools()}
         {editable && <>
           {!scopeInfo.external && canWriteTests(user, project.id) && <button className="btn" disabled={!plan || !selected.length}
             title={plan ? '规划到 ' + plan.name : '暂无测试计划'}
@@ -209,7 +217,7 @@ function ProjectLibrary({ plan, selectPlan, scopeInfo, history, clearArrival }: 
           </div>}
         </div>
         {!data ? <LibraryStatus error={error} retry={retry} /> : !rows.length ?
-          <div className="empty"><BookOpen />{query.module || query.q ? '无匹配用例' : '用例库暂无用例'}</div> :
+          <div className="empty"><BookOpen />{query.module || query.q ? '无匹配用例' : <>用例库暂无用例{dataTools(true)}</>}</div> :
           rows.map((row) => {
             const { item, source, reason } = row
             return <article key={item.id} className="library-row">

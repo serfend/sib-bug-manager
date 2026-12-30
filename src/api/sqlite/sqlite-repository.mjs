@@ -151,7 +151,9 @@ function initialize(db, transaction, atomic) {
     }),
     libraryPage: (actor, query, session) => atomic(() => {
       const member = requireMember(actor?.id, session)
-      requireLibrary(member, getProjects().find((p) => p.id === query.project))
+      const project = getProjects().find((p) => p.id === query.project)
+      requireLibrary(member, project)
+      check(query.revision === undefined || query.revision === (project?.libraryRev ?? 0), '用例库已更新，请刷新后重新导出', 409)
       return library.page(query)
     }),
     getSeen(member) {

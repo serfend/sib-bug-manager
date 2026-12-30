@@ -2,6 +2,7 @@
 /** @import { IssueEvent, Mutation } from './workspace/repository.js' */
 import { openSqliteRepository } from './sqlite/sqlite-repository.mjs'
 import { deliverReminders } from './workspace/suspension.mjs'
+import { prepareTestImport, stageTestImport } from './workspace/test-data.mjs'
 import { applyWorkspaceChange, createWorkspaceService } from './workspace/workspace-service.mjs'
 
 export { check, hasAccess } from './workspace/workspace-rules.mjs'
@@ -49,8 +50,25 @@ export function openStore(filename) {
         return applyWorkspaceChange({ ...repository, library }, input, Date.now(), events)
       })
     }
+    /** @param {import('../shared/workspace-types.js').Member} actor
+     * @param {import('../shared/workspace-types.js').TestImport} input @param {string} session @param {boolean} commit */
+    function testData(actor, input, session, commit) {
+      return transaction(() => {
+        const member = repository.requireMember(actor.id, session)
+        const projects = getProjects()
+        const target = projects.find(p => p.id === input.project)
+        const prepared = prepareTestImport(member, target, input)
+        const library = repository.libraryWriter(input.project, member.id, session)
+        const { project, additions, summary } = stageTestImport(prepared, library.byCode, input.revision, commit)
+        if (commit) {
+          for (const item of additions) library.append(item)
+          repository.saveProjects(projects.map(p => p === target ? project : p))
+        }
+        return summary
+      })
+    }
     // Accounts and attachments share this connection and its synchronous transaction.
-    return { snapshot: service.snapshot, mutate, wakeSuspensions, libraryPage, librarySearch, close, db, getMembers, getProjects,
+    return { snapshot: service.snapshot, mutate, wakeSuspensions, testData, libraryPage, librarySearch, close, db, getMembers, getProjects,
       getFounder: repository.getFounder, getFaultCatalog: repository.getFaultCatalog, getRoleCatalog: repository.getRoleCatalog,
       getMenuCatalog: repository.getMenuCatalog,
       getSeen, listSeen, getIssue, saveIssue, transaction, get, set }

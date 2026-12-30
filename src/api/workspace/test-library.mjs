@@ -39,6 +39,7 @@ export function libraryQuery(params) {
   check(params.children === undefined || params.children === '0' || params.children === '1')
   return {
     project: queryId(params.project), page, size,
+    ...(params.revision !== undefined && { revision: params.revision === '0' ? 0 : queryId(params.revision) }),
     ...(params.id !== undefined && { id: queryId(params.id) }),
     q: optionalText(params.q ?? '', 256), module: modulePath(params.module ?? ''),
     children: params.children === '1',
@@ -55,7 +56,7 @@ export function librarySearchQuery(params) {
 }
 
 /** @param {LibraryFields} fields @param {Project} project @param {Member[]} members */
-function validatedFields(fields, project, members) {
+export function validatedFields(fields, project, members) {
   check(fields && valid(fields.code, 40) && valid(fields.title, 256), '请填写有效的用例编号和标题')
   check(caseTypes.includes(fields.caseType) && typeof fields.automated === 'boolean', '用例类型无效')
   check(Number.isInteger(fields.importance) && priorities[fields.importance], '重要程度无效')

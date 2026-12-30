@@ -79,6 +79,10 @@ export function businessEvent(path, { method, body, sibResult }) {
   const data = body ?? {}
   if (method === 'POST') {
     if (path === 'changes') return change(data, sibResult)
+    if (path === 'test-data/import') return [
+      lookup({ library: '用例库', plans: '测试计划', baselines: '测试基线' }, data.data?.module) ?? '工作区',
+      '导入测试数据', ref('项目', data.project),
+    ]
     if (path === 'auth/profile') return ['成员', '修改用户资料', ref('成员', data.id)]
     if (path === 'admin/departments') return ['成员', lookup({
       create: '新增部门', update: '编辑部门', delete: '删除部门', assign: '调整成员部门',

@@ -17,14 +17,14 @@ const caseFields = ['code', 'title', 'module', 'assignee', 'priority']
 const planFields = ['category', 'targetVersion', 'owner', 'state', 'startDate', 'dueDate', 'actualEnd', 'summary', 'body']
 
 /**
- * @param {WorkspaceWriter} repository
+ * @param {Pick<WorkspaceWriter, 'getMembers'>} repository
  * @param {import('../../shared/workspace-types.js').Project} project
  * @param {TestPlanDetails | undefined} details
  * @param {boolean} copy
  * @param {number | null} [previousVersion]
  * @returns {TestPlanDetails}
  */
-function planDetails(repository, project, details, copy, previousVersion) {
+export function planDetails(repository, project, details, copy, previousVersion) {
   check(details && typeof details === 'object' && !Array.isArray(details) &&
     Object.keys(details).every((key) => planFields.includes(key)), '计划属性无效')
   const { category, owner, state, startDate, dueDate, actualEnd, summary, body = '' } = details
@@ -90,8 +90,7 @@ function saveCase(repository, project, plan, input) {
   const item = plan.cases.find((c) => c.id === caseId)
   check(caseId === undefined || item, '用例不存在')
   const source = item?.source
-  check(fields && valid(fields.title, source ? 256 : 120) && valid(fields.code, 40) &&
-    typeof fields.module === 'string' && fields.module.length <= (source ? 128 : 64), '用例信息不完整或超长')
+  validateCaseText(fields, !!source)
   check(Object.keys(fields).every((key) => caseFields.includes(key)), '用例字段无效')
   if (source) {
     check(fields.code === source.code && fields.title === source.title && fields.module === source.module,
@@ -109,11 +108,14 @@ function saveCase(repository, project, plan, input) {
   if (!item) plan.cases.push(target)
 }
 
-/**
- * @param {TestCase} item
- * @param {Extract<Mutation, { action: 'execute' }>} input
- */
-function validateSteps(item, { result, stepResults }) {
+/** @param {Pick<TestCase, 'code' | 'title' | 'module'>} fields @param {boolean} source */
+export function validateCaseText(fields, source) {
+  check(fields && valid(fields.title, source ? 256 : 120) && valid(fields.code, 40) &&
+    typeof fields.module === 'string' && fields.module.length <= (source ? 128 : 64), '用例信息不完整或超长')
+}
+
+/** @param {TestCase} item @param {Pick<CaseRun, 'result' | 'stepResults'>} input */
+export function validateSteps(item, { result, stepResults }) {
   if (stepResults === undefined) return
   check(item.source && result !== 0, '仅库用例的非重置执行可提交步骤')
   check(Array.isArray(stepResults) && stepResults.length === item.source.steps.length, '步骤数量与计划版本不符')

@@ -91,8 +91,22 @@ export type TestBaseline = {
   id: number; rev: number; name: string; description: string; planId: number; planName: string
   owner: number; reviewer: number; created: number; completed?: number
   items: LibraryVersion[]; decisions: CaseDecision[]
+  references?: Pick<CaseDecision, 'sourceId' | 'result' | 'comment'>[]
+}
+export type TestDataModule = 'plans' | 'library' | 'baselines'
+export type TestDataFile =
+  { format: 'sibtrack.test-data'; version: 1 } & (
+    | { module: 'plans'; items: (TestPlan & { targetVersionName?: string })[] }
+    | { module: 'library'; items: LibraryFields[] }
+    | { module: 'baselines'; items: TestBaseline[] }
+  )
+export type TestImport = { project: number; data: TestDataFile; revision?: string }
+export type TestPreview = {
+  revision: string; plans: number; library: number; baselines: number; runs: number; reused: number
+  skipped: string[]; warnings: string[]; planId?: number; baselineId?: number
 }
 export type LibraryQuery = {
+  revision?: number
   project: number; id?: number; q: string; module: string; children: boolean; page: number; size: number
 }
 export type LibraryPage = { items: LibraryVersion[]; total: number; modules: string[]; page: number }

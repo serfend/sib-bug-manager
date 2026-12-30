@@ -60,7 +60,7 @@ export async function startService({
   app.post('/team/api/changes', express.json({ limit: '640kb' }))
   const parseJson = express.json({ limit: '128kb' })
   // Defer larger payloads until after authentication.
-  app.use((req, res, next) => req.method === 'POST' && /^\/team\/api\/moments\/?$/i.test(req.path)
+  app.use((req, res, next) => req.method === 'POST' && /^\/team\/api\/(moments|test-data\/(preview|import))\/?$/i.test(req.path)
     ? next() : parseJson(req, res, next))
   app.get('/api/health', (_, res) =>
     res.json({ service: 'SibTrack', protocol: 1, teamOnly: true, frontend: !!frontend }),

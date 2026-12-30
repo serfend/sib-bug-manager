@@ -9,9 +9,11 @@ import { useApp } from '../../core/workspace'
 import { memberName } from './library-versions'
 import { freezeError, reviewProgress } from './baseline-rules'
 import { BaselineAction, FreezeBaseline, ReviewCase } from './baseline-dialogs'
+import { TestDataTools } from './test-data'
+import { canImportBaseline } from '../../../../shared/test-data.mjs'
 import './baselines.css'
 
-type Props = { plan?: TestPlan; selectPlan: (id: number) => void; initialBaseline?: number }
+type Props = { plan?: TestPlan; selectPlan: (id: number) => void; choosePlan: (id: number) => void; initialBaseline?: number }
 type Dialog =
   | { kind: 'freeze'; plan: TestPlan }
   | { kind: 'review'; baseline: TestBaseline; item: LibraryVersion }
@@ -22,7 +24,7 @@ export function TestBaselines(props: Props) {
   return <ProjectBaselines key={project.id + ':' + user.id} {...props} />
 }
 
-function ProjectBaselines({ plan, selectPlan, initialBaseline }: Props) {
+function ProjectBaselines({ plan, selectPlan, choosePlan, initialBaseline }: Props) {
   const { project, user, directory } = useApp()
   const editable = canWriteBaselines(user, project.id)
   const all = project.baselines ?? []
@@ -48,11 +50,18 @@ function ProjectBaselines({ plan, selectPlan, initialBaseline }: Props) {
     select(id)
     close()
   }
+  const dataTools = (exampleOnly = false) => <TestDataTools scope={{ module: 'baselines', current: active }}
+    writable={canImportBaseline(user, project)} empty={!all.length} exampleOnly={exampleOnly}
+    saved={({ baselineId, planId }) => {
+      if (baselineId) focus(baselineId)
+      if (planId) choosePlan(planId)
+    }} />
   return <section aria-label="测试基线" className="baselines">
     <SearchForm className="plan-tools baseline-tools" label="基线筛选"
       onReset={() => { setSearch(''); setFilter(''); setOldest(false) }} extra={<>
         <small>{rows.length} 条基线</small>
         <span className="grow" />
+        {dataTools()}
         {editable && <button className="btn primary" title={error || undefined} disabled={!!error}
           onClick={() => plan && show({ kind: 'freeze', plan })}><Snowflake size={16} />冻结基线</button>}
       </>}>
@@ -68,7 +77,7 @@ function ProjectBaselines({ plan, selectPlan, initialBaseline }: Props) {
       </select>
     </SearchForm>
     {editable && error && <div className="baseline-hint" role="status">{error}</div>}
-    {!active ? <div className="empty"><Archive />{all.length ? '无匹配基线' : '项目暂无测试基线'}</div> :
+    {!active ? <div className="empty"><Archive />{all.length ? '无匹配基线' : <>项目暂无测试基线{dataTools(true)}</>}</div> :
       <div className="baseline-layout">
         <section className="baseline-list" aria-label="基线列表">
           {rows.map((b) => {
@@ -102,6 +111,7 @@ function BaselineDetail({ baseline, show, selectPlan }: {
   const editable = canWriteBaselines(user, project.id)
   const reviewer = editable && !completed && baseline.reviewer === user.id
   const decisions = new Map(baseline.decisions.map((d) => [d.sourceId, d]))
+  const references = new Map(baseline.references?.map((d) => [d.sourceId, d]))
   const items = baseline.items.filter((item) =>
     (!filter || (decisions.get(item.id)?.result ?? '待评审') === filter) &&
     (!q || [item.code, item.title, item.module].some((s) => s.toLowerCase().includes(q))))
@@ -141,6 +151,7 @@ function BaselineDetail({ baseline, show, selectPlan }: {
     {!items.length && <div className="empty"><ArchiveRestore />无匹配用例</div>}
     {items.map((item) => {
       const decision = decisions.get(item.id)
+      const reference = references.get(item.id)
       const open = () => show({ kind: 'review', baseline, item })
       return <article className="baseline-item" key={item.id}>
         <div>
@@ -148,6 +159,7 @@ function BaselineDetail({ baseline, show, selectPlan }: {
           <button className="link" aria-label={'查看冻结版本 ' + item.code} onClick={open}>{item.title}</button>
           {decision && <small>{memberName(directory, decision.user)} · {stamp(decision.time)}</small>}
           {decision?.comment && <div className="baseline-comment">{decision.comment}</div>}
+          {reference && <div className="baseline-comment">导入参考：{reference.result}{reference.comment && ' · ' + reference.comment}</div>}
         </div>
         {reviewer && !decision ?
           <button className="btn" aria-label={'评审 ' + item.code} onClick={open}>
