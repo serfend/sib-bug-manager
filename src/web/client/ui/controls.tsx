@@ -151,7 +151,7 @@ export function SelectionGroup({ className = 'switcher', ...props }: HTMLAttribu
       const { key } = event
       if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') return
       const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(
-        ':scope > button[aria-pressed]:enabled',
+        ':scope > button:is([aria-pressed], [role="tab"][aria-selected]):enabled',
       ))
       const index = buttons.indexOf(event.target)
       if (index === -1) return

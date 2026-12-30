@@ -41,6 +41,7 @@ test('embedded Electron hosts a signed web update outside its installed files ac
       await page.getByLabel('登录账号').fill('owner')
       await page.getByLabel('密码', { exact: true }).fill('SibTrack-test-account')
       await page.getByRole('button', { name: '创建并登录' }).click()
+      await page.getByRole('button', { name: '系统管理', exact: true }).click()
       await page.getByRole('button', { name: '系统更新', exact: true }).click()
       expect(await page.evaluate(() => fetch('/team/api/admin/updates').then(res => res.json())))
         .toMatchObject({ deployment: 'desktop', apiEnabled: true })

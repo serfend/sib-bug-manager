@@ -35,9 +35,10 @@ async function start(page: Page, settings: object, admin = true, noProjects = fa
   await page.goto('/')
   if (!noProjects) {
     if (page.viewportSize()!.width < 920) await button(page, '展开导航').click()
-    await button(page, '账号菜单').click()
+    await button(page, admin ? '系统管理' : '账号菜单').click()
     if (!admin) await expect(button(page, '系统邮箱')).toHaveCount(0)
   }
+  if (noProjects && admin) await button(page, '系统管理').click()
   expect(reads).toHaveLength(0)
   await button(page, title).click()
   const dialog = page.getByRole('dialog', { name: title })

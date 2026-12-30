@@ -29,6 +29,7 @@ test('daily flow counts each verification rejection without changing end-of-day 
       await expect(page.locator('.flow')).toContainText('处理中')
     }
     await button('关闭').click()
+    await button('质量分析').click()
     await button('统计分析').click()
     await button('近 7 天').click()
     await expect(page.locator('.sa-summary div').filter({ hasText: '验证退回' }).locator('dd')).toHaveText('2')

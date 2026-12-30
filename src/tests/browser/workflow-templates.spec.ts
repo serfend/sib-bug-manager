@@ -50,6 +50,7 @@ for (const workflow of ['kanban', 'scrum']) {
     await expect(rules).toContainText('验收态：' + accepted)
     await expect(page.locator('.metric')).toHaveCount(kanban ? 8 : 9)
     await expect(page.locator('.metric').filter({ hasText: accepted }).locator('b')).toHaveText('1')
+    await button('缺陷跟踪').click()
     await button('缺陷管理').click()
     await button('看板').click()
     const board = page.getByRole('region', { name: '缺陷看板' })

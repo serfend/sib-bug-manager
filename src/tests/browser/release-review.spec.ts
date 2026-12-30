@@ -38,6 +38,7 @@ async function start(page: Page) {
     return route.abort()
   })
   await page.goto('/')
+  await button(page, '质量分析').click()
   await button(page, '版本风险').click()
   return data
 }

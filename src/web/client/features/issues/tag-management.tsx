@@ -9,8 +9,10 @@ import {
 import type { IssueTag, TagFields } from '../../../../shared/workspace-types'
 import { canChange } from '../../../../shared/permissions.mjs'
 import { useApp } from '../../core/workspace'
+import { useBrowse } from '../../core/journey'
 import { useSubmission } from '../../core/draft-guard'
-import { IconButton, Modal } from '../../ui/controls'
+import { IconButton, Modal, SelectionGroup } from '../../ui/controls'
+import './catalog-tools.css'
 import './tag-management.css'
 
 export const tagManagement = '标签管理'
@@ -151,9 +153,9 @@ function TagDialog({ task, close, count }: {
 export function TagManagement({ embedded = false }: { embedded?: boolean }) {
   const { project, user, issues, go } = useApp()
   const writable = canChange(user, 'tag')
-  const [query, search] = useState('')
-  const [archived, showArchived] = useState(false)
-  const [collapsed, collapse] = useState<number[]>([])
+  const [query, search] = useBrowse('tagQuery', '')
+  const [archived, showArchived] = useBrowse('tagArchived', false)
+  const [collapsed, collapse] = useBrowse<number[]>('tagCollapsed', [])
   const [task, edit] = useState<Task>()
   const tags = useMemo(() => tagsFor(project.tagCatalog), [project.tagCatalog])
   const counts = useMemo(() => {
@@ -202,20 +204,19 @@ export function TagManagement({ embedded = false }: { embedded?: boolean }) {
     </div>
   }
   return <section className={'tag-management' + (embedded ? ' embedded' : '')}>
-    {!embedded && <div className="heading"><h1>{tagManagement}</h1><span className="grow" />{create}</div>}
-    <div className="tag-tools">
-      <div className="tag-tabs" role="group" aria-label="标签状态">
+    <div className="catalog-tools">
+      <SelectionGroup className="catalog-scopes" aria-label="标签状态">
         {[false, true].map((flag) => <button key={String(flag)} aria-pressed={archived === flag}
           onClick={() => { showArchived(flag); search('') }}>
           {flag ? '已归档' : '使用中'}<small>{flag ? inactive.length : tags.filter((t) => !historical(t)).length}</small>
         </button>)}
-      </div>
-      <div className="tag-search">
+      </SelectionGroup>
+      <div className="catalog-search">
         <Search size={16} />
         <input placeholder="搜索标签名称或说明" aria-label="搜索标签" value={query} onChange={(e) => search(e.target.value)} />
         {query && <IconButton name="清空搜索" icon={X} onClick={() => search('')} />}
       </div>
-      {embedded && create}
+      {create}
     </div>
     <div role="table" className="tag-table" aria-label="项目标签">
       <div role="row" className="tag-row tag-head">

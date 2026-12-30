@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import {
   Bell,
   ArrowLeft,
+  BriefcaseBusiness,
   ChevronRight,
   ChevronsUpDown,
   CircleHelp,
@@ -20,26 +21,26 @@ import {
   PinOff,
   Plus,
   Search,
+  Settings,
   Share2,
-  type LucideIcon,
   UserRound,
-  UserRoundCog,
   WifiOff,
   LogOut,
   KeyRound,
   Mail,
-  Mailbox,
-  PackageOpen,
   Wrench,
 } from 'lucide-react'
 import { pageTag, tagTitle } from '../../../shared/issue-tags.mjs'
-import { TagManagement, tagManagement } from '../features/issues/tag-management'
-import { ProductModelManagement, modelManagement } from '../features/issues/product-model-management'
+import { BusinessManagement } from './business-management'
 import type { TestLink } from '../../../shared/workspace-types'
 import { projectTree } from '../../../shared/project-tree.mjs'
 import { canChange, canManageProductModels, canWriteTests, hasAccess, isAdmin } from '../../../shared/permissions.mjs'
 import { apiFetch, storageKey } from '../core/api'
-import { myWork, profileHash, profilePage, userManagement, pages, pageTitle, personal, libraryPage, baselinePage, type JumpTarget, type PlanArrival } from '../core/navigation'
+import {
+  myWork, profileHash, profilePage, systemManagement, systemLogs, toolManagement, userManagement, businessManagement, businessSettings,
+  isSystemPage, operationsManagement,
+  pages, pageTitle, personal, libraryPage, baselinePage, type JumpTarget, type PlanArrival,
+} from '../core/navigation'
 import { BrowseMemory, destination, useJourney } from '../core/journey'
 import { Context, useApp, type Filter, type Review, type Workspace } from '../core/workspace'
 import { signOut } from '../features/accounts/session'
@@ -47,7 +48,9 @@ import { PersonalProfile } from '../features/accounts/personal-profile'
 import { Detail } from '../features/issues/detail'
 import { Editor } from '../features/issues/editor'
 import { Issues } from '../features/issues/issues'
-import { ProjectNavigation } from './project-navigation'
+import { TeamTools } from '../features/issues/team-tools'
+import { SidebarNavigation } from './project-navigation'
+import { Operations, SystemLogs } from '../features/system/menu'
 import { useDesktop } from '../features/notifications/desktop'
 import type { Message } from '../features/notifications/message-center'
 import { relevance } from '../features/notifications/notifications.mjs'
@@ -151,8 +154,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   function canVisit(id: number, name: string) {
     const target = data.projects.find((p) => p.id === id)
     if (!target || !hasAccess(user, id)) return false
-    if (name === userManagement) return isAdmin(user)
-    if (name === modelManagement) return canManageProductModels(user)
+    if (name === userManagement || isSystemPage(name)) return isAdmin(user)
     if (name === libraryPage) return libraryScopes([target], user).size > 0
     return true
   }
@@ -254,7 +256,9 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       toast('内容已变更或当前账号没有访问权限')
     }
   }, [accessible, projectId, project.id, selected, current?.project, modal])
-  const workspacePage = page === myWork || page === userManagement || page === profilePage
+  const businessPage = page === userManagement || page === businessSettings
+  const systemPage = isSystemPage(page)
+  const workspacePage = page === myWork || page === profilePage || page === userManagement || systemPage
   const members = data.members.filter((m) => hasAccess(m, project.id))
   const teammates = members.filter((m) => m.id !== actor)
   const issues = useMemo(() => rows.filter((i) => i.project === project.id), [rows, project.id])
@@ -283,12 +287,15 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       if (page === profilePage) return selected ? back() : undefined
       return enter(destination(project.id, name), true)
     }
-    enter(destination(project.id, name, filter), page === profilePage || (page !== name && pages.includes(page) && page !== pages[1]))
+    enter(destination(project.id, name, filter), page === profilePage || page === businessSettings ||
+      (page !== name && pages.includes(page) && page !== pages[1]))
   }
   function changeProject(id: number, target = pages[1]) {
     // A just-created project may not be in the dialog's captured snapshot yet.
     if (!hasAccess(user, id)) return toast('项目不存在或当前账号没有访问权限')
-    enter(destination(id, target === libraryPage && !canVisit(id, target) ? pages[0] : target))
+    const next = destination(id, target === libraryPage && !canVisit(id, target) ? pages[0] : target)
+    if (page === businessSettings && target === page) next.memory.set('catalog', screen.memory.get('catalog'))
+    enter(next)
   }
   function visitPlan(target: PlanArrival, name = pages[5]) {
     if (!canVisit(target.project, name)) return toast('当前账号没有访问权限')
@@ -377,10 +384,6 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     }
     enter(destination(project.id, name))
   }
-  function item(name: string, Icon: LucideIcon) {
-    return <button className={section === name ? 'active' : ''} onClick={() => navigate(name)}
-      aria-current={section === name ? 'page' : undefined}><Icon />{pageTitle(name)}</button>
-  }
   return (
     <Context.Provider value={context}>
       <div className={'app' + (collapsed ? ' compact' : '') + (mobile ? ' show-nav' : '')}>
@@ -398,62 +401,57 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               }}
             />
           </div>
-          <nav className="work-area" aria-label="个人工作区">
-            <div className={'work-nav' + (page === myWork ? ' is-current' : '')}>
-              {item(myWork, ListTodo)}
-              {(page === myWork || pinned) && <IconButton icon={pinned ? PinOff : Pin} onClick={toggleHome} disabled={savingHome}
-                name={pinned ? '恢复缺陷管理首页' : '将我的工作台设为首页'} aria-pressed={pinned} />}
-            </div>
-            {isAdmin(user) && item(userManagement, UserRoundCog)}
-          </nav>
-          <Popup
-            name="切换项目"
-            className="project"
-            wide={276}
-            tip={parent ? parent.name + ' / ' + project.name : project.name}
-            trigger={
-              <>
-                <span className="project-logo">
-                  <Layers size={19} />
-                </span>
-                <strong className="truncate">{project.name}</strong>
-                <ChevronsUpDown size={15} />
-              </>
-            }
-          >
-            {(close) => (
-              <>
-                <ProjectList recent={recentProjects()} choose={(id) => {
-                  close()
-                  if (id !== project.id || workspacePage) changeProject(id, workspacePage ? pages[0] : section)
-                }} />
-                {canChange(user, 'project') && (
-                  <>
-                    <hr />
-                    <MenuItem
-                      onClick={() => {
-                        close()
-                        showDialog('新建项目')
-                      }}
-                    >
-                      <Plus size={16} />
-                      新建项目
-                    </MenuItem>
-                    <MenuItem
-                      onClick={() => {
-                        close()
-                        showDialog('新建子项目')
-                      }}
-                    >
-                      <FolderPlus size={16} />
-                      新建子项目
-                    </MenuItem>
-                  </>
-                )}
-              </>
-            )}
-          </Popup>
-          <ProjectNavigation section={section} navigate={navigate} settings={() => showDialog('项目设置')} />
+          <SidebarNavigation section={section} navigate={navigate} showDialog={showDialog}
+            pin={(page === myWork || pinned) && <IconButton icon={pinned ? PinOff : Pin} onClick={toggleHome} disabled={savingHome}
+              name={pinned ? '恢复缺陷管理首页' : '将我的工作台设为首页'} aria-pressed={pinned} />}>
+            <Popup
+              name="切换项目"
+              className="project"
+              wide={276}
+              tip={parent ? parent.name + ' / ' + project.name : project.name}
+              trigger={
+                <>
+                  <span className="project-logo">
+                    <Layers size={19} />
+                  </span>
+                  <strong className="truncate">{project.name}</strong>
+                  <ChevronsUpDown size={15} />
+                </>
+              }
+            >
+              {(close) => (
+                <>
+                  <ProjectList recent={recentProjects()} choose={(id) => {
+                    close()
+                    if (id !== project.id || workspacePage) changeProject(id, workspacePage ? pages[0] : section)
+                  }} />
+                  {canChange(user, 'project') && (
+                    <>
+                      <hr />
+                      <MenuItem
+                        onClick={() => {
+                          close()
+                          showDialog('新建项目')
+                        }}
+                      >
+                        <Plus size={16} />
+                        新建项目
+                      </MenuItem>
+                      <MenuItem
+                        onClick={() => {
+                          close()
+                          showDialog('新建子项目')
+                        }}
+                      >
+                        <FolderPlus size={16} />
+                        新建子项目
+                      </MenuItem>
+                    </>
+                  )}
+                </>
+              )}
+            </Popup>
+          </SidebarNavigation>
           <div className="account">
             <button className="account-home" aria-label={profilePage} title={profilePage}
               aria-current={page === profilePage ? 'page' : undefined} onClick={() => go(profilePage)}>
@@ -496,31 +494,13 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                     <Mail size={16} />
                     邮件提醒
                   </MenuItem>
-                  {isAdmin(user) && (
-                    <MenuItem onClick={() => {
-                      close()
-                      showDialog('系统邮箱')
-                    }}>
-                      <Mailbox size={16} />
-                      系统邮箱
-                    </MenuItem>
-                  )}
-                  {isAdmin(user) && (
-                    <MenuItem onClick={() => {
-                      close()
-                      showDialog('系统更新')
-                    }}>
-                      <PackageOpen size={16} />
-                      系统更新
-                    </MenuItem>
-                  )}
-                  <MenuItem onClick={() => {
+                  {!isAdmin(user) && <MenuItem onClick={() => {
                     close()
-                    showDialog(isAdmin(user) ? '工具管理' : '工具下载')
+                    showDialog('工具下载')
                   }}>
                     <Wrench size={16} />
-                    {isAdmin(user) ? '工具管理' : '工具下载'}
-                  </MenuItem>
+                    工具下载
+                  </MenuItem>}
                   <MotionSettings />
                   <MenuItem onClick={() => void signOut().catch((error) => toast(error.message))}>
                     <LogOut size={16} />
@@ -552,8 +532,10 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               <div className="crumbs"><FolderKanban size={17} /><span className="truncate">{detailProject.name}</span></div> :
               page === myWork ? <div className="crumbs"><ListTodo size={17} /><strong>{myWork}</strong></div> :
               page === profilePage ? <div className="crumbs"><UserRound size={17} /><strong>{profilePage}</strong></div> :
-              page === userManagement ? <div className="crumbs"><Layers size={17} />工作区<ChevronRight size={14} />
-                <strong>{userManagement}</strong></div> :
+              businessPage || systemPage ? <div className="crumbs">
+                {businessPage ? <><BriefcaseBusiness size={17} />{businessManagement}</> : <><Settings size={17} />{systemManagement}</>}
+                <ChevronRight size={14} />
+                <strong>{page}</strong></div> :
             <div className={parent ? 'crumbs has-parent' : 'crumbs'}>
               {parent && (
                 <>
@@ -581,7 +563,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               aria-keyshortcuts="Control+k Meta+k" onClick={() => showDialog(searchPage)}>
               <Search size={17} /><span>{searchPage}</span>
             </button>
-            {!workspacePage && <><div className="group">
+            {!workspacePage && !businessPage && <><div className="group">
               <MemberAvatar member={user} size={30} />
               {!!teammates.length && <button title="查看项目成员" aria-label="查看项目成员" onClick={() => navigate(pages[4])}>
                 {teammates.slice(0, 3).map((m) => <Avatar key={m.id} member={m} size={30} />)}
@@ -601,8 +583,15 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
             {page === myWork ? <Today key={screen.id} rows={rows} jump={jump} active={!current} memory={workMemory.get(screen)} /> :
               page === profilePage ? <PersonalProfile rows={rows} jump={jump} show={showDialog} online={online}
                 pinned={pinned} savingHome={savingHome} toggleHome={toggleHome} /> :
-              page === tagManagement ? <TagManagement /> :
-              page === modelManagement ? <ProductModelManagement /> :
+              page === businessSettings ? <BusinessManagement>
+                {(close) => <ProjectList recent={recentProjects()} choose={(id) => {
+                  close()
+                  if (id !== project.id) changeProject(id, businessSettings)
+                }} />}
+              </BusinessManagement> :
+              page === systemLogs && isAdmin(user) ? <SystemLogs data={data} /> :
+              page === operationsManagement && isAdmin(user) ? <Operations actor={actor} /> :
+              page === toolManagement && isAdmin(user) ? <TeamTools key={user.id} management /> :
               page === userManagement && isAdmin(user) ? (
                 <Suspense fallback={<div role="status" className="empty">正在加载用户管理…</div>}>
                   <UserManagement key={screen.id} rows={rows} refresh={refresh} />

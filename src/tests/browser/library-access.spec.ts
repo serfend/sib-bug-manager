@@ -35,6 +35,7 @@ test('independent library grants, same-code keyboard lookup and open-history rev
     const results = async () => (await reader.request.get(query)).json()
     expect(await results()).toEqual({ items: [], more: false })
     await page.goto('/#project=' + first)
+    await button(page, '测试验证').click()
     await button(page, '用例库').click()
     await button(page, '库权限').click()
     await expect(page.getByRole('dialog', { name: '库权限' })).toContainText('私有甲' + stamp)

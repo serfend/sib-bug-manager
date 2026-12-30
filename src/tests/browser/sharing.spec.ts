@@ -60,6 +60,7 @@ test('project and workspace shares separate navigation from grants and allow nar
     await expect(peer.getByRole('heading')).toHaveText('工作区邀请')
     await button(peer, '接受邀请').click()
     await expect(peer.locator('.crumbs')).toBeVisible()
+    await button(page, '项目管理').click()
     await button(page, '项目成员').click()
     await expect(page.locator('.access-row').filter({ hasText: '分享访客' })).toContainText('整个工作区')
     await button(page, '管理 分享访客 的权限').click()

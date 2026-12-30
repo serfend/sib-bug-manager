@@ -23,6 +23,7 @@ async function sample(page: Page, name: string) {
 
 test('a filtered-out failed run remains actionable after another retest', async ({ page }) => {
   const { project, planId, action } = await sample(page, '导航交接')
+  await click(page, '测试验证')
   await click(page, '测试计划')
   const result = page.getByLabel('筛选执行结果')
   await result.selectOption('0')
@@ -55,6 +56,7 @@ test('switching projects keeps assets scoped, switching plans keeps the active t
   await createIssue(page, '已有关联缺陷', { testLink: { planId, caseId: 1 } }, project)
   const second = await action({ action: 'create', name: '付款与退款' })
   await page.reload()
+  await click(page, '测试验证')
   await click(page, '测试计划')
   await expect(page.locator('.plan-index .flat-row')).toHaveCount(2)
   await page.getByLabel('切换测试计划').selectOption(String(planId))
@@ -87,6 +89,7 @@ test('shortcuts are limited to two per project and follow local view renames and
   await sample(page, '导航快捷访问')
   await page.locator('.issue-scopes button').filter({ hasText: '我负责的' }).click()
   await click(page, '固定到快捷访问 我负责的')
+  await click(page, '缺陷跟踪')
   await click(page, '缺陷管理')
   await click(page, '标签筛选')
   await page.getByLabel('搜索标签').fill('线上')
@@ -98,9 +101,11 @@ test('shortcuts are limited to two per project and follow local view renames and
   await click(page, '保存')
   await click(page, '固定到快捷访问 关注线上')
   await expect(page.locator('.toast')).toContainText('可固定两项')
+  await click(page, '快捷访问')
   await click(page, '从快捷访问移除 线上问题')
   await click(page, '固定到快捷访问 关注线上')
   await page.reload()
+  await click(page, '快捷访问')
   await click(page, '快捷访问 关注线上')
   await expect(page.locator('h1')).toHaveText('线上问题')
   await click(page, '自定义视图')
@@ -120,6 +125,7 @@ test('shortcuts are limited to two per project and follow local view renames and
 test('temporary cross-project search restores its results and the original report', async ({ page }) => {
   await sample(page, '导航搜索')
   const id = await createIssue(page, '搜索临时查看')
+  await click(page, '质量分析')
   await click(page, '统计分析')
   await click(page, '近 30 天')
   await click(page, '全局搜索')
@@ -141,10 +147,12 @@ test('temporary cross-project search restores its results and the original repor
 
 test('project management remains visible and narrow executions lead with the test case', async ({ page }) => {
   await sample(page, '导航布局')
+  await click(page, '项目管理')
   for (const [width, height] of [[1366, 768], [1440, 900]]) {
     await page.setViewportSize({ width, height })
     await expect(button(page, '项目设置')).toBeInViewport({ ratio: 1 })
   }
+  await click(page, '测试验证')
   await click(page, '测试计划')
   const row = page.locator('.plan-case')
   await expect(row).toBeVisible()

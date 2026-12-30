@@ -3,10 +3,15 @@ import type { Filter, Issue } from './workspace'
 export const myWork = '我的工作台'
 export const profilePage = '个人主页'
 export const profileHash = '#profile'
+export const systemManagement = '系统管理'
 export const toolManagement = '工具管理'
 export const systemLogs = '系统日志'
 export const operationsManagement = '运维管理'
+export const isSystemPage = (name: string) =>
+  name === systemLogs || name === toolManagement || name === operationsManagement
 export const userManagement = '用户管理'
+export const businessManagement = '业务管理'
+export const businessSettings = '业务配置'
 export type JumpTarget =
   | { kind: 'issue'; id: number }
   | { kind: 'project'; project: number }

@@ -59,7 +59,7 @@ for (const deployment of ['server', 'desktop']) {
         data: { login: 'owner', password: 'SibTrack-test-account', name: '林青', project: '客户端' },
       })
       await page.goto(url)
-      await page.getByRole('button', { name: '账号菜单' }).click()
+      await page.getByRole('button', { name: '系统管理', exact: true }).click()
       await page.getByText('系统更新', { exact: true }).click()
       const dialog = page.getByRole('dialog')
       const apply = dialog.getByRole('button', { name: '确认应用' })
@@ -129,7 +129,7 @@ test('folder scan selects the highest compatible signed version and applies only
       data: { login: 'owner', password: 'SibTrack-test-account', name: '林青', project: '客户端' },
     })
     await page.goto(url)
-    await page.getByRole('button', { name: '账号菜单' }).click()
+    await page.getByRole('button', { name: '系统管理', exact: true }).click()
     await page.getByText('系统更新', { exact: true }).click()
     const choose = page.getByRole('button', { name: '选择文件夹' })
     const apply = page.getByRole('button', { name: '确认应用' })
@@ -243,7 +243,7 @@ test('admin reviews a release, switches without discarding an open draft, and re
   page.on('pageerror', e => errors.push(e.message))
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const open = async () => {
-    await button('账号菜单').click()
+    if (await button('系统管理').getAttribute('aria-expanded') === 'false') await button('系统管理').click()
     await page.getByText('系统更新', { exact: true }).click()
   }
   try {

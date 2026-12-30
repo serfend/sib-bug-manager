@@ -6,6 +6,7 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 test('an admin can prepare a new identity, find its invite and let the recipient set only a password', async ({ page, browser }) => {
   await login(page)
   await page.goto('/team#project=1')
+  await button(page, '业务管理').click()
   await button(page, '用户管理').click()
   await button(page, '邀请用户').click()
   const dialog = page.getByRole('dialog')

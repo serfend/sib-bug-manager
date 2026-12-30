@@ -77,6 +77,7 @@ test('view controls and keyboard board navigation preserve focus through review'
 })
 
 test('chart emphasis can be pinned, cleared and reset across modes without changing readings', async ({ page }) => {
+  await button(page, '质量分析').click()
   await button(page, '统计分析').click()
   const created = button(page, '突出显示新增')
   await created.click()

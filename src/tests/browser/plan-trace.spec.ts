@@ -20,6 +20,7 @@ test('one defect in two modules and a run is counted once, copy starts clean and
   await call({ action: 'execute', planId, rev: 3, caseId: 1, result: 4, note: '仅首轮失败' })
   await call({ action: 'execute', planId, rev: 4, caseId: 1, result: 0 })
   await page.goto('/')
+  await button('测试验证').click()
   await button('测试计划').click()
   await page.getByLabel('切换测试计划').selectOption({ label: name })
   await button('执行用例').click()

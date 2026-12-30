@@ -213,7 +213,7 @@ export function PinView({ model }: { model: ViewModel }) {
     icon={pinned ? PinOff : Pin} onClick={() => toggle(id)} aria-pressed={pinned} />
 }
 
-export function ViewShortcuts() {
+export function useViewShortcuts() {
   const { go } = useApp()
   const { key, entries, toggle } = useShortcuts()
   if (!entries.size) return null
@@ -224,7 +224,6 @@ export function ViewShortcuts() {
     go(record.view.page, filter)
   }
   return <>
-    <div className="nav-title">快捷访问</div>
     {[...entries.values()].map((item) => <div className="work-nav shortcut" key={item.id}>
       <button onClick={() => open(item)} aria-label={'快捷访问 ' + item.name} title={item.name}>
         <Bookmark /><span className="truncate">{item.name}</span>

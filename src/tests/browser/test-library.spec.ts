@@ -9,6 +9,7 @@ test('library versions, plan snapshots, step evidence and retest isolation', asy
   const selection = field('选择用例 ' + code)
   await login(page)
   await page.goto('/')
+  await button('测试验证').click()
   await button('测试计划').click()
   await button('新建计划').click()
   await field('计划名称').fill('版本与逐步回归')

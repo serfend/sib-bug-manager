@@ -1,10 +1,13 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react'
-import { ArrowRight, Eye, EyeOff, LoaderCircle, LockKeyhole, LogOut, Mailbox, PackageOpen, Plus } from 'lucide-react'
+import { ArrowRight, ChevronDown, Eye, EyeOff, LoaderCircle, LockKeyhole, LogOut, Plus, Settings } from 'lucide-react'
 import { canChange } from '../../../../shared/permissions.mjs'
 import type { WorkflowKey } from '../../../../shared/workspace-types'
 import { ProfileField, WorkflowField, WorkflowRules } from '../../ui/workflow-field'
 import { useApp, type Workspace } from '../../core/workspace'
-import { IconButton, Modal } from '../../ui/controls'
+import { IconButton, MenuItem, Modal, Popup } from '../../ui/controls'
+import { operationsManagement, systemLogs, systemManagement, toolManagement } from '../../core/navigation'
+import { Operations, SystemLogs, systemItems } from '../system/menu'
+import { TeamTools } from '../issues/team-tools'
 import { usePageGuard, useSubmission } from '../../core/draft-guard'
 import { request, signOut, type SessionStatus } from './session'
 import { AcceptInvite, InviteSummary, useInvitePreview } from './accept-invite'
@@ -27,7 +30,8 @@ export function NoProjects({ data, refresh }: { data: Workspace; refresh: () => 
   const [error, setError] = useState('')
   const [busy, run] = useSubmission()
   const [created, setCreated] = useState(false)
-  const [dialog, show] = useState<'mail' | 'update'>()
+  const [dialog, show] = useState<typeof systemItems[number][0]>()
+  const close = () => show(undefined)
   const locked = busy || created
   function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -45,7 +49,7 @@ export function NoProjects({ data, refresh }: { data: Workspace; refresh: () => 
     })
   }
   return (
-    <main className="sign-page">
+    <><main className="sign-page">
       <section>
         <Logo />
         {admin ? (
@@ -84,20 +88,27 @@ export function NoProjects({ data, refresh }: { data: Workspace; refresh: () => 
             {error && <p role="alert">{error}</p>}
           </>
         )}
-        {admin && <button className="btn" disabled={locked} onClick={() => show('mail')}>
-          <Mailbox size={16} />系统邮箱
-        </button>}
-        {admin && <button className="btn" disabled={locked} onClick={() => show('update')}>
-          <PackageOpen size={16} />系统更新
-        </button>}
+        {admin && <Popup className="btn" name={systemManagement} disabled={locked}
+          trigger={<><Settings size={16} />{systemManagement}<ChevronDown size={14} /></>}>
+          {dismiss => systemItems.map(([title, Icon]) =>
+            <MenuItem key={title} onClick={() => { dismiss(); show(title) }}><Icon size={16} />{title}</MenuItem>)}
+        </Popup>}
         <button className="btn" disabled={busy} onClick={() => signOut().catch((e) => setError(e.message))}>
           <LogOut size={16} />
           退出登录
         </button>
       </section>
-      {admin && dialog === 'mail' && <MailDialog title="系统邮箱" actor={admin.id} close={() => show(undefined)} />}
-      {admin && dialog === 'update' && <SystemUpdate actor={admin.id} close={() => show(undefined)} />}
     </main>
+    {admin && dialog === toolManagement && <TeamTools administrator={admin} close={close} />}
+    {admin && dialog === '系统邮箱' && <MailDialog title="系统邮箱" actor={admin.id} close={close} />}
+    {admin && dialog === '系统更新' && <SystemUpdate actor={admin.id} close={close} />}
+    {admin && dialog === operationsManagement && <Modal title={operationsManagement} close={close}>
+      <Operations actor={admin.id} embedded />
+    </Modal>}
+    {admin && dialog === systemLogs && <Modal title={systemLogs} close={close}>
+      <SystemLogs data={data} embedded />
+    </Modal>}
+    </>
   )
 }
 

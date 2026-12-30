@@ -1,0 +1,48 @@
+.business-management .heading { margin-bottom: 10px; }
+.business-management h1 { flex: none; }
+.management-project {
+  height: 32px;
+  max-width: min(440px, 65%);
+  min-width: 0;
+  padding: 0 9px;
+  border-radius: 6px;
+  background: var(--subtle);
+  color: #475a76;
+  font-size: 13px;
+  font-weight: 500;
+}
+.management-project:is(:hover, [aria-expanded=true]) {
+  color: var(--blue);
+  background: var(--soft);
+}
+.management-readonly {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  flex: none;
+  font-size: 13px;
+  color: #607089;
+}
+.business-management .management-tabs {
+  margin: 0 0 20px;
+  gap: 30px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.management-tabs button { flex: none; padding: 12px 0; font-size: 14px; }
+.management-tabs button:focus-visible { outline-offset: -2px; }
+.management-tabs button:hover { color: var(--blue); }
+@media (max-width: 480px) {
+  .business-management .heading { gap: 6px; }
+  .business-management .management-tabs { gap: 15px; margin-bottom: 14px; }
+  .management-project { padding-inline: 6px; gap: 4px; }
+  .management-project > svg:first-child { display: none; }
+  .management-tabs button { font-size: 13px; gap: 4px; }
+}
+@media (max-width: 380px) {
+  .management-tabs button svg { display: none; }
+}
+@media (max-width: 370px) {
+  .management-tabs:has(> button:nth-child(3)) button svg { display: none; }
+}

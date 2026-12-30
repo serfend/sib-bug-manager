@@ -204,6 +204,7 @@ test('desktop team sessions accept browser assignments and share authenticated a
     await page.getByLabel('密码', { exact: true }).fill(password)
     await page.getByRole('button', { name: '创建并登录' }).click()
     await expect(page.locator('tbody tr')).toHaveCount(0)
+    await page.getByRole('button', { name: '项目管理', exact: true }).click()
     await page.getByRole('button', { name: '项目成员', exact: true }).click()
     await page.getByRole('button', { name: '邀请成员' }).click()
     await page.getByRole('button', { name: '生成邀请' }).click()

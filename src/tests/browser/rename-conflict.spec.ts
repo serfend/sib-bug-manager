@@ -40,6 +40,7 @@ async function openSettings(page: Page, rejectFirst?: Promise<void>) {
   })
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   await page.goto('/')
+  await button('项目管理').click()
   await button('项目设置').click()
   return {
     project, writes, button,

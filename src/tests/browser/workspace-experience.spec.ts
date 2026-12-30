@@ -226,6 +226,7 @@ test('a missing plan bundle does not disable the rest of the workspace', async (
   await login(page)
   await page.route('**/assets/test-plans-*.js', (route) => route.abort())
   await page.goto('/')
+  await button(page, '测试验证').click()
   await button(page, '测试计划').click()
   await expect(page.getByRole('alert')).toContainText('测试计划加载失败')
   await button(page, '我的工作台').click()

@@ -65,6 +65,7 @@ test('the first detail in the only visible project preserves personal scope and 
   member.projects = [1, 2]
   await page.reload()
   await expect(button(page, '切换项目')).toHaveText('数据中心')
+  await button(page, '质量分析').click()
   await button(page, '统计分析').click()
   await page.evaluate(() => (location.hash = '11'))
   await expect(page.locator('.issue-title')).toHaveText('客户端超时')
@@ -79,6 +80,7 @@ test('an unavailable remembered project is replaced without resetting analytics 
   await expect(button(page, '切换项目')).toHaveText('数据中心')
   member.projects = [1]
   await page.reload()
+  await button(page, '质量分析').click()
   await button(page, '统计分析').click()
   await button(page, '近 30 天').click()
   await page.evaluate(() => (location.hash = '11'))
