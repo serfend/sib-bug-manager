@@ -6,7 +6,7 @@ import { modules } from '../../../../shared/workspace.mjs'
 import type { PlanFields } from '../../../../shared/workspace-types'
 import type { Issue } from '../../core/workspace'
 import { SelectionGroup } from '../../ui/controls'
-import { PlanEvidenceInput } from './plan-evidence'
+import { PlanEvidenceInput, type usePlanEvidence } from './plan-evidence'
 
 type Field = (typeof planFields)[number]
 const sections = {
@@ -66,15 +66,14 @@ function FillFromIssue({ issue, plan, disabled, set }: {
   )
 }
 
-export function PlanInputs({ id, issue, plan, file, disabled, model, set, setFile }: {
+export function PlanInputs({ id, issue, plan, media, disabled, model, set }: {
   id: string
   issue: Issue
   plan: PlanFields
-  file?: File
+  media: ReturnType<typeof usePlanEvidence>
   disabled: boolean
   model: ReactNode
   set: (plan: PlanFields) => void
-  setFile: (file?: File) => void
 }) {
   const [touched, touch] = useState<Partial<Record<Field['key'], boolean>>>({})
   const choices = {
@@ -88,8 +87,7 @@ export function PlanInputs({ id, issue, plan, file, disabled, model, set, setFil
     const update = (text: string) => set({ ...plan, [key]: text })
     const props = { id: id + key, 'aria-label': label, value, disabled }
     if (kind === 'media') return (
-      <PlanEvidenceInput key={key} label={label} max={max} value={value} file={file} disabled={disabled}
-        onChange={(next, pending) => { update(next); setFile(pending) }} />
+      <PlanEvidenceInput key={key} label={label} max={max} media={media} />
     )
     if (kind === 'choice') return (
       <div className="field plan-field" key={key}>

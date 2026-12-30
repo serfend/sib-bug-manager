@@ -1,7 +1,7 @@
 // @ts-check
 /** @import { Issue, PlanFields, ArchivedPlan } from '../../shared/workspace-types.js' */
 /** @import { IssueMutation, MutationContext, WorkspaceWriter } from './repository.js' */
-import { discoveryStages, isMediaLink, mainlineChoices, planFields, planScreenshot } from '../../shared/verification-plan.mjs'
+import { discoveryStages, isMediaLink, mainlineChoices, planFields, planScreenshots } from '../../shared/verification-plan.mjs'
 import { modules } from '../../shared/workspace.mjs'
 import { defectOptionsFor } from '../../shared/defect-fields.mjs'
 import { productModelError, productModelsFor, productModelText } from '../../shared/product-model.mjs'
@@ -28,7 +28,7 @@ function documentFields(plan) {
     if (key === 'issueType') {
       check(defectOptionsFor().category?.includes(text) || defectOptionsFor('gsx').category?.includes(text), label + '选项无效')
     }
-    if (key === 'evidence') check(planScreenshot(text) || isMediaLink(text), '截图或视频链接无效')
+    if (key === 'evidence') check(planScreenshots(text).length || isMediaLink(text), '截图或视频链接无效')
     fields[key] = text
   }
   return fields

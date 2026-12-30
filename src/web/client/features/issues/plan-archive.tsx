@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Archive, CheckCircle2, ChevronDown, CopyPlus, FileText, LockKeyhole, Plus } from 'lucide-react'
-import { hasSubmittedPlan, isMediaLink, planFields, planScreenshot } from '../../../../shared/verification-plan.mjs'
+import { hasSubmittedPlan, planFields } from '../../../../shared/verification-plan.mjs'
 import { productModelsFor, productModelText } from '../../../../shared/product-model.mjs'
 import { canManageProductModels } from '../../../../shared/permissions.mjs'
 import { acceptanceState, issueKey } from '../../../../shared/workspace.mjs'
@@ -11,8 +11,8 @@ import { stamp } from '../../core/time'
 import { useApp, type Activity, type Issue } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
 import { PlanModelField, ProductModelManagement } from './product-model-management'
-import { uploadAttachment, type useIssueAttachments } from './attachments'
-import { PlanAttachments, PlanEvidence } from './plan-evidence'
+import type { useIssueAttachments } from './attachments'
+import { PlanAttachments, PlanEvidence, usePlanEvidence } from './plan-evidence'
 import { PlanInputs } from './plan-fields'
 
 const documentFields = [planFields[0], { key: 'productModel', label: '产品型号' } as const, ...planFields.slice(1)]
@@ -194,7 +194,6 @@ export function PlanArchive({ issue, draft, setDraft, background, canEdit, attac
         <div onPaste={(event) => event.stopPropagation()}>
           <PlanForm
             issue={issue}
-            attachments={attachments}
             draft={draft}
             background={background}
             canEdit={canEdit}
@@ -208,13 +207,13 @@ export function PlanArchive({ issue, draft, setDraft, background, canEdit, attac
   )
 }
 
-type FormProps = Omit<ArchiveProps, 'setDraft' | 'draft'> & {
+type FormProps = Omit<ArchiveProps, 'setDraft' | 'draft' | 'attachments'> & {
   draft: PlanDraft
   latest?: PlanEvent
   close: (saved?: boolean) => void
 }
 
-function PlanForm({ issue, draft, background, canEdit, latest, close, attachments }: FormProps) {
+function PlanForm({ issue, draft, background, canEdit, latest, close }: FormProps) {
   const { change, project, user, toast } = useApp()
   const form = useId()
   const { source } = draft
@@ -227,19 +226,17 @@ function PlanForm({ issue, draft, background, canEdit, latest, close, attachment
     name: '', steps: '', expected: '', conclusion: '', productModel: initialModel,
     ...Object.fromEntries(planFields.map(({ key }) => [key, source?.[key] ?? ''])),
   }))
-  const [file, setFile] = useState<File>()
   const [managing, manage] = useState(false)
   const unavailable = !!plan.productModel && !models.includes(plan.productModel)
   const [rev, rebase] = useState(draft.rev)
   const [rejected, reject] = useState(false)
   const [busy, save] = useSubmission()
-  const modified = !!file || initialModel !== plan.productModel ||
+  const media = usePlanEvidence(source?.evidence ?? '', busy || !canEdit, canEdit)
+  const modified = media.modified || initialModel !== plan.productModel ||
     planFields.some(({ key }) => plan[key] !== (source?.[key] ?? ''))
   const conflict = rev !== issue.rev || rejected
-  const media = plan.evidence?.trim()
-  const invalidMedia = !!media && !planScreenshot(media) && !isMediaLink(media)
   const missing = requiredFields.filter(({ key }) => !plan[key].trim())
-  const disabled = !canEdit || busy || conflict || unavailable || invalidMedia || !!missing.length
+  const disabled = !canEdit || busy || conflict || unavailable || media.invalid || !!missing.length
   const status = { ...background, busy: busy || background.busy, modified }
   const showModels = managing && canEdit && canManageProductModels(user)
   usePageGuard(showModels ? undefined : status)
@@ -250,22 +247,15 @@ function PlanForm({ issue, draft, background, canEdit, latest, close, attachment
     event.preventDefault()
     if (disabled) return
     return save(async () => {
-      let payload = plan
-      if (file) {
-        try {
-          const image = await uploadAttachment(issue.id, user.id, file)
-          // A subsequent revision conflict must not upload the same file twice.
-          payload = { ...plan, evidence: 'attachment:' + image.id }
-          set(payload)
-          setFile(undefined)
-          attachments.refresh()
-        } catch (error) {
-          toast(error instanceof Error ? error.message : '截图上传失败，请重试')
-          return
-        }
+      let evidence: string
+      try {
+        evidence = await media.upload()
+      } catch (error) {
+        toast(error instanceof Error ? error.message : '截图上传失败，请重试')
+        return
       }
       const result = await change(
-        { kind: 'archivePlan', targets: [{ id: issue.id, rev }], plan: payload, basedOn: source?.version },
+        { kind: 'archivePlan', targets: [{ id: issue.id, rev }], plan: { ...plan, evidence }, basedOn: source?.version },
         '验证方案已提交并归档',
         () => reject(true),
       )
@@ -290,7 +280,7 @@ function PlanForm({ issue, draft, background, canEdit, latest, close, attachment
                 <span>必填 {requiredFields.length - missing.length}/{requiredFields.length}</span>
                 <span>待填：{missing[0].label}</span>
               </button>
-            ) : invalidMedia ? <span className="plan-error">链接无效</span> :
+            ) : media.invalid ? <span className="plan-error">链接无效</span> :
               <span><CheckCircle2 size={15} />必填已完成</span>}
           </div>
           <button className="btn" disabled={busy} onClick={dismiss}>取消</button>
@@ -321,7 +311,8 @@ function PlanForm({ issue, draft, background, canEdit, latest, close, attachment
         </div>
       )}
       <form id={form} className="archive-form" onSubmit={submit}>
-        <PlanInputs id={form} issue={issue} plan={plan} set={set} file={file} setFile={setFile} disabled={busy || !canEdit}
+        <PlanInputs id={form} issue={issue} plan={plan} set={set} media={media} disabled={busy || !canEdit}
+
           model={<PlanModelField models={models} value={plan.productModel} unavailable={unavailable}
             disabled={busy || !canEdit} manage={() => manage(true)}
             onChange={(productModel) => set({ ...plan, productModel })} />} />
@@ -330,7 +321,7 @@ function PlanForm({ issue, draft, background, canEdit, latest, close, attachment
   )
   // Keep local input state (including the import undo history) while managing the catalog.
   return <>
-    <div hidden={showModels}>{editor}</div>
+    <div hidden={showModels} onPaste={media.paste}>{editor}</div>
     {showModels && <ProductModelManagement background={status} current={plan.productModel} close={() => manage(false)}
       select={(productModel) => { set({ ...plan, productModel }); manage(false) }} />}
   </>

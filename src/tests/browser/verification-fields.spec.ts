@@ -1,7 +1,91 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import { createIssue, login } from './account'
 import { png } from '../fixtures/attachment-png.mjs'
 import { planFields } from '../../shared/verification-plan.mjs'
+
+function pasteFiles(field: Locator, ...names: string[]) {
+  return field.evaluate((node, { names, content }) => {
+    const data = new DataTransfer()
+    const bytes = Uint8Array.from(atob(content), (s) => s.charCodeAt(0))
+    for (const name of names) data.items.add(new File([bytes], name, { type: 'image/png' }))
+    return node.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  }, { names, content: png.toString('base64') })
+}
+
+test('plan clipboard keeps a typed link and accepts same-name images up to the attachment limit', async ({ page }) => {
+  await login(page)
+  const id = await createIssue(page, '截图附件容量检查')
+  await page.goto('/#' + id)
+  await page.getByRole('button', { name: '提交方案', exact: true }).click()
+  const editor = page.locator('.archive-form')
+  const field = editor.getByLabel('1.3 截图或视频')
+  await field.fill('https://example.org/clip')
+  await pasteFiles(field, 'image.png')
+  await expect(field).toHaveValue('https://example.org/clip')
+  await expect(editor.getByRole('alert')).toContainText('请先清空链接')
+  await field.clear()
+  await pasteFiles(editor.getByLabel('验证步骤'), 'image.png')
+  await pasteFiles(field, ...Array(10).fill('image.png'))
+  await expect(editor.getByRole('button', { name: '预览待上传图片 image.png' })).toHaveCount(10)
+  await expect(editor.getByRole('alert')).toContainText('最多添加 10 个附件')
+})
+
+test('a plan appends pasted batches, retries only pending uploads and keeps each version intact', async ({ page }) => {
+  await login(page)
+  const id = await createIssue(page, '屏幕亮度变化记录')
+  const uploads: string[] = []
+  await page.route('**/api/issues/*/attachments', (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    uploads.push(decodeURIComponent(route.request().headers()['x-sib-filename']))
+    if (uploads.length === 2) return route.fulfill({ status: 503, json: { message: '暂时离线' } })
+    return route.continue()
+  })
+  await page.goto('/#' + id)
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await button('提交方案').click()
+  const editor = page.locator('.archive-form')
+  const field = editor.getByLabel('1.3 截图或视频')
+  await editor.getByLabel('方案名称').fill('唤醒验证')
+  await editor.getByLabel('验证步骤').fill('记录唤醒前后的亮度')
+  await field.focus()
+  expect(await pasteFiles(field, '休眠前.png', '移除.png', '唤醒时.png')).toBe(false)
+  await expect(field).toBeFocused()
+  await pasteFiles(field, '唤醒后.png', '日志.txt')
+  await expect(editor.getByRole('alert')).toContainText('日志.txt')
+  const remove = editor.getByRole('button', { name: '移除方案截图' })
+  await expect(remove).toHaveCount(4)
+  await remove.nth(1).click()
+  await expect(editor.locator('.plan-screenshot')).toHaveText(['休眠前.png', '唤醒时.png', '唤醒后.png'])
+  await page.setViewportSize({ width: 320, height: 780 })
+  expect(await editor.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+  await button('预览待上传图片 唤醒后.png').click()
+  await expect(page.getByRole('dialog', { name: '图片预览' }).getByRole('img')).toHaveJSProperty('naturalWidth', 3)
+  await button('关闭预览').click()
+  expect(uploads).toEqual([])
+  await button('提交并归档').click()
+  await expect(page.locator('.toast')).toContainText('第 2 张截图（唤醒时.png）：暂时离线')
+  await expect(editor.getByRole('button', { name: '休眠前.png' })).toBeVisible()
+  await expect(remove).toHaveCount(3)
+  await button('提交并归档').click()
+  const record = page.locator('.plan-document .plan-media-link')
+  const original = ['休眠前.png', '唤醒时.png', '唤醒后.png']
+  await expect(record).toHaveText(original)
+  expect(uploads).toEqual(['休眠前.png', '唤醒时.png', '唤醒时.png', '唤醒后.png'])
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await button('另存为新版').click()
+  await remove.nth(1).click()
+  await editor.getByLabel('选择方案截图').setInputFiles(['补充.png', '复测.png'].map((name) => ({
+    name, mimeType: 'image/png', buffer: png,
+  })))
+  await button('提交并归档新版').click()
+  const revised = ['休眠前.png', '唤醒后.png', '补充.png', '复测.png']
+  await expect(record).toHaveText(revised)
+  await page.locator('.plan-comparison summary').click()
+  await expect(page.locator('.plan-comparison .plan-media-link')).toHaveText([...original, ...revised])
+  await page.locator('.plan-comparison summary').click()
+  await page.getByLabel('历史版本').selectOption('1')
+  await expect(record).toHaveText(original)
+})
 
 test('verification plans reuse the field vocabulary and carry snapshots across versions', async ({ page }) => {
   await login(page)

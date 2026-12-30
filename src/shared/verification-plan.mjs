@@ -1,4 +1,6 @@
 // @ts-check
+import { attachmentLimits } from './attachments.mjs'
+
 export const planFields = /** @type {const} */ ([
   { key: 'name', label: '方案名称', max: 120, required: true, kind: 'text', group: 'basic' },
   { key: 'faultGroup', label: '1.1 故障大类', max: 120, required: false, kind: 'text', group: 'problem' },
@@ -19,11 +21,18 @@ export const planFields = /** @type {const} */ ([
 export const mainlineChoices = ['是', '否', '待确认']
 export const discoveryStages = ['需求评审', '开发自测', '集成测试', '系统测试', '回归测试', '样品验证', '验收测试', '试产', '量产', '用户反馈', '其他']
 
-// Attachment IDs are resolved against the current issue, never against an arbitrary API path.
+// Keep the original single-image format and preserve selection order for multiple IDs.
+/** @param {number[]} ids */
+export function screenshotEvidence(ids) {
+  return ids.length ? 'attachment:' + ids.join(',') : ''
+}
+
 /** @param {string} value */
-export function planScreenshot(value) {
-  const id = /^attachment:([1-9]\d*)$/.exec(value)?.[1]
-  return id && Number.isSafeInteger(Number(id)) ? Number(id) : undefined
+export function planScreenshots(value) {
+  if (!/^attachment:[1-9]\d*(?:,[1-9]\d*)*$/.test(value)) return []
+  const ids = value.slice('attachment:'.length).split(',').map(Number)
+  if (ids.length > attachmentLimits.count || new Set(ids).size !== ids.length || !ids.every(Number.isSafeInteger)) return []
+  return ids
 }
 
 /** @param {string} value */

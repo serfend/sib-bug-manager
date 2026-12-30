@@ -127,6 +127,8 @@ test('structured verification fields are validated and stored on the archived ve
     { faultGroup: 'x'.repeat(121) }, { faultDetail: 'a\nb' }, { description: false }, { cause: '\0' },
     { stage: '未知阶段' }, { mainline: 1 }, { mainline: '未知' }, { issueType: '无效' }, { module: [] },
     { evidence: 'javascript:alert(1)' }, { evidence: 'attachment:-1' }, { evidence: 'attachment:1/2' },
+    { evidence: 'attachment:1,1' }, { evidence: 'attachment:1,' }, { evidence: 'attachment:1,0' },
+    { evidence: 'attachment:3,9007199254740992' }, { evidence: 'attachment:1,2,3,4,5,6,7,8,9,10,11' },
     { evidence: 'https://user:pass@example.org/video' },
   ]) {
     assert.throws(() => store.mutate({ ...next, plan: { ...fields, ...patch } }), { status: 400 })
@@ -134,6 +136,15 @@ test('structured verification fields are validated and stored on the archived ve
   assert.deepEqual(store.getIssue(1), first)
   store.mutate({ ...next, plan: { ...plan, faultGroup: '  ', stage: '' } })
   assert.deepEqual(store.getIssue(1).history.at(-1).archivedPlan, { ...plan, version: 2, basedOn: 1 })
+})
+
+test('archived screenshots preserve single references and the order of multiple references', (t) => {
+  const store = fixture(t)
+  const evidence = ['attachment:23', 'attachment:23,5,19']
+  for (const value of evidence) {
+    store.mutate({ ...archive, targets: [{ id: 1, rev: store.getIssue(1).rev }], plan: { ...plan, evidence: value } })
+  }
+  assert.deepEqual(store.getIssue(1).history.slice(-2).map((event) => event.archivedPlan.evidence), evidence)
 })
 
 test('invalid fields, invented provenance, bulk archives and history injection cannot modify the issue', (t) => {

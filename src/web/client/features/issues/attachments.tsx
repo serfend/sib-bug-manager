@@ -16,6 +16,7 @@ import {
 import {
   attachmentKindHeader,
   attachmentLabel,
+  attachmentLimits,
   currentOutput,
   generalAttachment,
   isAttachmentImage,
@@ -44,7 +45,7 @@ export type Attachment = {
 type Pending = { file: File; kind: AttachmentKind; error?: string }
 const MB = 1024 * 1024
 const textLimit = 64 * 1024
-export const attachmentLimits = { count: 10, file: 5 * MB, total: 20 * MB }
+export { attachmentLimits }
 type AttachmentList = { attachments: Attachment[]; limits: typeof attachmentLimits }
 const path = (id: number, suffix = '') => 'issues/' + id + '/attachments' + suffix
 export const previewUrl = (issue: number, file: Attachment, actor: number) =>
@@ -53,6 +54,27 @@ const size = (n: number) =>
   n >= MB ? +(n / MB).toFixed(1) + ' MB' : n >= 1024 ? +(n / 1024).toFixed(1) + ' KB' : n + ' B'
 const errorText = (err: unknown) =>
   err instanceof Error && !(err instanceof TypeError) ? err.message : '连接失败，请稍后重试'
+
+export function selectAttachments(files: File[], limits: typeof attachmentLimits, count: number, bytes: number, imageOnlyError?: string) {
+  const accepted: File[] = []
+  const errors: string[] = []
+  for (const file of files) {
+    let error = ''
+    if (imageOnlyError && !/\.(png|jpe?g)$/i.test(file.name)) error = imageOnlyError
+    else if (!/\.(png|jpe?g|txt|log)$/i.test(file.name)) error = '仅支持 PNG、JPG、JPEG、TXT 和 LOG'
+    else if (!file.size) error = '不能添加空文件'
+    else if (file.size > limits.file) error = '单个附件不能超过 ' + size(limits.file)
+    else if (count + accepted.length >= limits.count) error = `最多添加 ${limits.count} 个附件`
+    else if (bytes + file.size > limits.total) error = '附件总大小不能超过 ' + size(limits.total)
+    if (error) errors.push(file.name + '：' + error)
+    else {
+      accepted.push(file)
+      bytes += file.size
+    }
+  }
+  const problem = errors.length ? errors[0] + (errors.length > 1 ? `（共 ${errors.length} 个未添加）` : '') : ''
+  return { accepted, problem }
+}
 
 function CurrentOutputLabel() {
   return (
@@ -174,25 +196,10 @@ export function AttachmentPicker({
       toast('附件暂不可用，请稍后重试')
       return false
     }
-    const accepted: Pending[] = []
-    const errors: string[] = []
-    let bytes = total
-    for (const file of files) {
-      let error = ''
-      if (kind === currentOutput && !/\.(png|jpe?g)$/i.test(file.name))
-        error = '电流输出图仅支持 PNG、JPEG 图片'
-      else if (!/\.(png|jpe?g|txt|log)$/i.test(file.name)) error = '仅支持 PNG、JPG、JPEG、TXT 和 LOG'
-      else if (!file.size) error = '不能添加空文件'
-      else if (file.size > limits.file) error = '单个附件不能超过 ' + size(limits.file)
-      else if (count + accepted.length >= limits.count) error = `最多添加 ${limits.count} 个附件`
-      else if (bytes + file.size > limits.total) error = '附件总大小不能超过 ' + size(limits.total)
-      if (error) errors.push(file.name + '：' + error)
-      else {
-        accepted.push({ file, kind })
-        bytes += file.size
-      }
-    }
-    report(errors.length ? errors[0] + (errors.length > 1 ? `（共 ${errors.length} 个未添加）` : '') : '')
+    const batch = selectAttachments(files, limits, count, total,
+      kind === currentOutput ? '电流输出图仅支持 PNG、JPEG 图片' : undefined)
+    const accepted = batch.accepted.map((file) => ({ file, kind }))
+    report(batch.problem)
     if (!accepted.length) {
       toast('未添加附件，请检查文件格式和大小')
       return false

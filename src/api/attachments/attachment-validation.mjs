@@ -1,9 +1,8 @@
 import { Readable } from 'node:stream'
 import { crc32, createInflate } from 'node:zlib'
-import { currentOutput, generalAttachment, isAttachmentImage } from '../../shared/attachments.mjs'
+import { attachmentLimits as limits, currentOutput, generalAttachment, isAttachmentImage } from '../../shared/attachments.mjs'
 
 const MB = 1024 * 1024
-const limits = { count: 10, file: 5 * MB, total: 20 * MB }
 const imageError = '图片已损坏或格式不受支持'
 const fileError = '仅支持 PNG、JPEG 图片和 UTF-8 编码的 TXT、LOG 文件'
 
