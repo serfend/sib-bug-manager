@@ -1,6 +1,6 @@
 import { _electron, expect, test } from '@playwright/test'
 import { generateKeyPairSync } from 'node:crypto'
-import { cpSync, readFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { buildHotPackage } from '../../tools/hot-release.mjs'
 
@@ -11,8 +11,10 @@ test('embedded Electron hosts a signed web update outside its installed files ac
   for (const path of ['package.json', 'src/desktop', 'src/shared', 'src/api', 'src/web/host.mjs'])
     cpSync(path, join(root, path), { recursive: true })
   const key = generateKeyPairSync('ed25519').privateKey
-  const hot = buildHotPackage(root, '2.1.1', { dist, key })
-  buildHotPackage(root, '2.1.0', { dist, key })
+  const releases = join(root, 'releases')
+  mkdirSync(releases)
+  buildHotPackage(releases, '2.1.1', { dist, key })
+  buildHotPackage(releases, '2.1.0', { dist, key })
   const manifest = JSON.parse(readFileSync(join(dist, 'version.json'), 'utf8'))
   for (const version of ['2.1.0', '2.1.1']) {
     const app = await _electron.launch({
@@ -32,7 +34,8 @@ test('embedded Electron hosts a signed web update outside its installed files ac
       await page.getByLabel('密码', { exact: true }).fill('SibTrack-test-account')
       await page.getByRole('button', { name: '创建并登录' }).click()
       await page.getByRole('button', { name: '系统更新' }).click()
-      await page.getByLabel('热更新包', { exact: true }).setInputFiles(join(root, hot))
+      await page.getByLabel('热更新文件夹', { exact: true }).setInputFiles(releases)
+      await expect(page.getByText('v2.1.1', { exact: true })).toBeVisible()
       await page.getByRole('button', { name: '确认应用' }).click()
       await page.getByRole('button', { name: '立即刷新' }).click()
       await expect(page.locator('meta[name=sib-version]')).toHaveAttribute('content', '2.1.1')

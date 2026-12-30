@@ -1,10 +1,131 @@
 import { expect, test } from '@playwright/test'
-import { generateKeyPairSync } from 'node:crypto'
-import { cpSync, readFileSync, writeFileSync } from 'node:fs'
+import { generateKeyPairSync, sign } from 'node:crypto'
+import { cpSync, mkdirSync, readFileSync, truncateSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { gzipSync } from 'node:zlib'
+import { magic, maxUpload } from '../../api/hot-package.mjs'
 import { startService } from '../../api/service.mjs'
 import { webFrontend } from '../../web/host.mjs'
 import { buildHotPackage } from '../../tools/hot-release.mjs'
+
+test('folder scan selects the highest compatible signed version and applies only after confirmation', async ({ page }, info) => {
+  const root = info.outputPath('release')
+  const dist = join(root, 'dist')
+  const folder = join(root, '发布包')
+  const nested = join(folder, '网页')
+  mkdirSync(nested, { recursive: true })
+  cpSync(process.env.SIB_TEST_WEB_DIST || resolve('dist'), dist, { recursive: true })
+  const key = generateKeyPairSync('ed25519').privateKey
+  buildHotPackage(root, '2.0.0', { dist, key })
+  const base = JSON.parse(readFileSync(join(dist, 'version.json'), 'utf8'))
+  function pack(version: string, server = base.server) {
+    const files = [
+      ['index.html', Buffer.from('<script src="/assets/main.js"></script>').toString('base64')],
+      ['assets/main.js', Buffer.from('/* test */').toString('base64')],
+    ]
+    const payload = gzipSync(JSON.stringify({ ...base, files, version, server }))
+    return Buffer.concat([magic, sign(null, payload, key), payload])
+  }
+  const service = await startService({
+    port: 0, filename: ':memory:', frontend: webFrontend(undefined, { dist, storage: join(root, 'storage') }),
+  })
+  try {
+    const url = service.url + '/team'
+    await page.request.post(url + '/api/auth/register', {
+      data: { login: 'owner', password: 'SibTrack-test-account', name: '林青', project: '客户端' },
+    })
+    await page.goto(url)
+    await page.getByRole('button', { name: '账号菜单' }).click()
+    await page.getByText('系统更新', { exact: true }).click()
+    const choose = page.getByRole('button', { name: '选择文件夹' })
+    const apply = page.getByRole('button', { name: '确认应用' })
+    const input = page.getByLabel('热更新文件夹', { exact: true })
+    const dialog = page.getByRole('dialog')
+    let uploads = 0
+    page.on('request', request => {
+      if (request.url().endsWith('/admin/updates/inspect')) uploads++
+    })
+    await expect(choose).toBeVisible()
+    await dialog.screenshot({ path: info.outputPath('choose.png') })
+    writeFileSync(join(folder, 'setup.exe'), 'unrelated')
+    const picker = page.waitForEvent('filechooser')
+    await choose.click()
+    await (await picker).setFiles(folder)
+    await expect(dialog).toContainText('没有 .sibhot 热更新包')
+    expect(uploads).toBe(0)
+
+    writeFileSync(join(folder, 'empty.sibhot'), '')
+    const large = join(folder, 'large.sibhot')
+    writeFileSync(large, '')
+    truncateSync(large, maxUpload + 1)
+    const damaged = pack('2.0.12')
+    damaged[damaged.length - 1] ^= 1
+    writeFileSync(join(folder, 'broken.sibhot'), damaged)
+    writeFileSync(join(folder, 'old.sibhot'), pack('2.0.0'))
+    writeFileSync(join(folder, 'server.sibhot'), pack('2.0.11', 'a'.repeat(64)))
+    await page.getByLabel('热更新包', { exact: true }).setInputFiles(join(folder, 'server.sibhot'))
+    await expect(dialog).toContainText('无法热更新，当前版本未变')
+    await expect(dialog).toContainText('SibTrack-Server-2.0.11.zip')
+    await expect(dialog).toContainText('SibTrack-Setup-2.0.11-x64.exe')
+    await expect(apply).toHaveCount(0)
+    await dialog.screenshot({ path: info.outputPath('full-upgrade.png'), animations: 'disabled' })
+    await page.setViewportSize({ width: 360, height: 740 })
+    await expect(page.locator('aside')).toBeHidden()
+    await dialog.screenshot({ path: info.outputPath('full-upgrade-mobile.png'), animations: 'disabled' })
+    expect(await dialog.locator('.dialog-body').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await page.setViewportSize({ width: 1280, height: 820 })
+    const retry = page.waitForEvent('filechooser')
+    await dialog.getByRole('button', { name: '从文件夹查找兼容包' }).click()
+    await (await retry).setFiles(folder)
+    await expect(dialog).toContainText('未找到可用的热更新包')
+    await expect(dialog).toContainText('签名校验失败')
+    await expect(dialog).toContainText('服务端或数据接口已变化')
+    await expect(dialog).toContainText('SibTrack-Server-2.0.11.zip')
+    await expect(dialog).not.toContainText('SibTrack-Server-2.0.12.zip')
+    await expect(apply).toHaveCount(0)
+    expect(uploads).toBe(4)
+    await dialog.screenshot({ path: info.outputPath('unavailable.png') })
+
+    writeFileSync(join(nested, 'SibTrack-HotUpdate-2.0.10.SIBHOT'), pack('2.0.10'))
+    writeFileSync(join(nested, 'SibTrack-HotUpdate-9.0.0.sibhot'), pack('2.0.9'))
+    const inspect = '**/admin/updates/inspect'
+    let checks = 0
+    await page.route(inspect, route => ++checks === 1 ? route.continue()
+      : route.fulfill({ status: 403, json: { message: '无权继续检查' } }), { times: 2 })
+    await input.setInputFiles(nested)
+    await expect(dialog).toContainText('无权继续检查')
+    await expect(apply).toHaveCount(0)
+
+    const pause = Promise.withResolvers<void>()
+    await page.route(inspect, async route => {
+      await pause.promise
+      await route.abort()
+    }, { times: 1 })
+    await input.setInputFiles(folder)
+    await dialog.getByRole('button', { name: '取消检查' }).click()
+    await expect(choose).toBeVisible()
+    await expect(apply).toHaveCount(0)
+    pause.resolve()
+
+    await input.setInputFiles(folder)
+    await expect(apply).toBeVisible()
+    await expect(dialog).toContainText('v2.0.10')
+    await expect(dialog).toContainText('发布包/网页/SibTrack-HotUpdate-2.0.10.SIBHOT')
+    await expect(dialog).toContainText('共 7 个更新包，2 个可用，跳过 5 个')
+    await expect(dialog).not.toContainText('SibTrack-Server-')
+    expect((await (await page.request.get(service.url + '/version.json')).json()).version).toBe('2.0.0')
+    await dialog.screenshot({ path: info.outputPath('recommended.png') })
+    await page.setViewportSize({ width: 360, height: 740 })
+    await expect(page.locator('aside')).toBeHidden()
+    expect(await dialog.locator('.dialog-body').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await dialog.screenshot({ path: info.outputPath('mobile.png') })
+    await apply.click()
+    await expect(dialog).toContainText('网页已切换至 v2.0.10')
+    expect((await (await page.request.get(service.url + '/version.json')).json()).version).toBe('2.0.10')
+  } finally {
+    await service.close()
+  }
+})
 
 test('admin reviews a release, switches without discarding an open draft, and restores the built-in UI', async ({ page }, info) => {
   const root = info.outputPath('release')
@@ -37,8 +158,10 @@ test('admin reviews a release, switches without discarding an open draft, and re
     const input = page.getByLabel('热更新包', { exact: true })
     await input.setInputFiles(join(root, original))
     await expect(page.getByText('无法热更新，当前版本未变')).toBeVisible()
+    await expect(page.getByText(/SibTrack-Server-/)).toHaveCount(0)
     await expect(button('确认应用')).toHaveCount(0)
     await page.setViewportSize({ width: 360, height: 740 })
+    await expect(page.locator('aside')).toBeHidden()
     await page.screenshot({ path: info.outputPath('blocked.png') })
     expect(await page.locator('.dialog-body').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
     await page.setViewportSize({ width: 1280, height: 820 })

@@ -1,17 +1,17 @@
 import { Component, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  ArrowRight, CircleAlert, CircleCheck, FileUp, History, LoaderCircle, PackageCheck,
-  RefreshCw, RotateCcw, ShieldCheck, TriangleAlert, X,
+  ArrowRight, CircleAlert, CircleCheck, FileUp, FolderSearch, History, LoaderCircle, PackageCheck,
+  Monitor, RefreshCw, RotateCcw, Server, ShieldCheck, TriangleAlert, X,
 } from 'lucide-react'
 import { apiFetch, apiPath } from '../../core/api'
 import { useSubmission } from '../../core/draft-guard'
 import { Context } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
 import { incompatibleDesktop } from '../notifications/desktop'
+import { fullUpgrade, isPackage, maxSize, PackageError, scanFolder, type Review, type Selection, type Status } from './scan'
 
-type Status = { enabled: boolean; version: string; base: string; warning?: string }
-type Review = Status & { target: string; reasons: string[]; token?: string }
+const supportsFolders = 'webkitdirectory' in HTMLInputElement.prototype
 const loaded = document.querySelector<HTMLMetaElement>('meta[name="sib-version"]')?.content
 const local = new URL(apiPath('')).origin === location.origin
 const recovery = location.search === '?recovery=1'
@@ -86,8 +86,9 @@ async function call(actor: number, action = '', body?: File | object, signal?: A
     body: file ? body : JSON.stringify(body),
   })
   if (response.status === 404) throw Error('此服务尚不支持热更新，请先部署新版完整服务端。')
-  if (response.status === 413) throw Error('更新包超过上传限制，请检查代理的请求大小限制。')
+  if (response.status === 413) throw new PackageError('更新包超过上传限制，请检查代理的请求大小限制。')
   const result = await response.json()
+  if (response.status === 422) throw new PackageError(result.message || '更新包未通过校验。')
   if (!response.ok) throw Error(result.message || '当前账号无法执行此操作。')
   return result
 }
@@ -98,14 +99,18 @@ function failure(error: unknown) {
 
 export function SystemUpdate({ actor, close }: { actor: number; close: () => void }) {
   const [status, setStatus] = useState<Status>()
-  const [review, setReview] = useState<Review>()
+  const [{ review, folder }, setSelection] = useState<Selection>({})
+  const [progress, setProgress] = useState('')
   const [restore, setRestore] = useState(false)
   const [done, setDone] = useState(false)
   const [error, report] = useState('')
   const [attempt, retry] = useState(0)
   const [busy, run] = useSubmission()
   const input = useRef<HTMLInputElement>(null)
+  const directory = useRef<HTMLInputElement>(null)
+  const checking = useRef<AbortController | null>(null)
   const guard = useContext(Context)?.canLeaveDialog
+  useEffect(() => () => checking.current?.abort(), [])
   useEffect(() => {
     if (!busy || !guard) return
     guard.current = () => false
@@ -120,23 +125,41 @@ export function SystemUpdate({ actor, close }: { actor: number; close: () => voi
     return () => controller.abort()
   }, [actor, attempt])
 
-  function inspect(file: File) {
+  function select(picker: HTMLInputElement) {
+    const files = Array.from(picker.files ?? [])
+    picker.value = ''
+    if (!files.length && !picker.webkitdirectory) return
     return run(async () => {
-      setReview(undefined)
+      setSelection({})
       report('')
-      if (!file.name.toLowerCase().endsWith('.sibhot') || !file.size || file.size > 16 * 1024 * 1024) {
-        report('请选择不超过 16 MB 的 .sibhot 热更新包，不能使用 ZIP 或安装程序。')
-        return
+      const controller = new AbortController()
+      checking.current = controller
+      async function inspect(file: File): Promise<Review> {
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(60000)])
+        const result = await call(actor, '/inspect', file, signal)
+        controller.signal.throwIfAborted()
+        setStatus(result)
+        return result
       }
       try {
-        const result: Review = await call(actor, '/inspect', file)
-        setReview(result)
-        setStatus(result)
-      } catch (err) { report(failure(err)) }
+        if (picker.webkitdirectory) {
+          setSelection(await scanFolder(files, inspect, setProgress))
+        } else {
+          const file = files[0]
+          if (!isPackage(file) || !file.size || file.size > maxSize)
+            throw Error('请选择不超过 16 MB 的 .sibhot 热更新包，不能使用 ZIP 或安装程序。')
+          setSelection({ review: await inspect(file) })
+        }
+      } catch (err) {
+        if (!controller.signal.aborted) report(failure(err))
+      } finally {
+        checking.current = null
+        setProgress('')
+      }
     })
   }
   function apply() {
-    if (!restore && !review?.token) return
+    if (!restore && (!review?.token || review.reasons.length)) return
     return run(async () => {
       report('')
       try {
@@ -145,25 +168,26 @@ export function SystemUpdate({ actor, close }: { actor: number; close: () => voi
       } catch (err) {
         report(failure(err))
         setRestore(false)
-        setReview(undefined)
+        setSelection({})
       }
     })
   }
   const available = local && status?.enabled
-  const target = restore ? status?.base : review?.target
+  const fullTarget = fullUpgrade(review) ?? folder?.fullTarget
+  const target = restore ? status?.base : review?.target ?? fullTarget
   const blocked = !!review?.reasons.length
-  const ready = restore || !!review?.token
+  const ready = restore || (!blocked && !!review?.token)
   const pending = busy && !ready
   const cancel = () => {
-    if (busy) return
+    if (busy) return checking.current?.abort()
     if (restore && !done) setRestore(false)
     else close()
   }
   return createPortal(
     <Modal title="系统更新" close={cancel} footer={
       <>
-        <button className="btn" onClick={cancel} disabled={busy}>
-          {done ? '稍后刷新' : restore ? '取消' : '关闭'}
+        <button className="btn" onClick={cancel} disabled={busy && !pending}>
+          {pending ? '取消检查' : done ? '稍后刷新' : restore ? '取消' : '关闭'}
         </button>
         {done ? (
           <button className="btn primary" onClick={reload}><RefreshCw size={15} />立即刷新</button>
@@ -211,32 +235,70 @@ export function SystemUpdate({ actor, close }: { actor: number; close: () => voi
               <TriangleAlert size={19} /><span>{status.warning || desktopMessage}</span>
             </div>}
             <input hidden ref={input} type="file" accept=".sibhot" aria-label="热更新包" disabled={busy}
-              onChange={event => {
-                const file = event.target.files?.[0]
-                event.target.value = ''
-                if (file) void inspect(file)
-              }} />
-            {review ? (
+              onChange={event => void select(event.currentTarget)} />
+            {supportsFolders && <input hidden ref={directory} type="file" webkitdirectory="" multiple
+              aria-label="热更新文件夹" disabled={busy} onChange={event => void select(event.currentTarget)} />}
+            {pending ? (
+              <div className="update-state" role="status">
+                <LoaderCircle className="sign-spinner" size={20} />
+                <strong>{progress || '正在验证更新包…'}</strong>
+              </div>
+            ) : review ? (
               <div className={'update-state ' + (blocked ? 'attention' : 'success')} role={blocked ? 'alert' : 'status'}>
                 {blocked ? <TriangleAlert size={21} /> : <ShieldCheck size={21} />}
                 <div>
                   <strong>{blocked ? '无法热更新，当前版本未变' : '签名和兼容性检查通过'}</strong>
+                  {folder && <p>已选最新可用版本：<bdi>{folder.path}</bdi></p>}
                   {blocked ? review.reasons.map(reason => <p key={reason}>{reason}</p>)
                     : <p>将替换此服务的网页资源，所有成员刷新后生效。数据和本机配置保持不变。</p>}
-                  <button className="link" disabled={busy} onClick={() => input.current?.click()}>重新选择</button>
+                  <div className="update-actions">
+                    {blocked && supportsFolders && (
+                      <button className="link" disabled={busy} onClick={() => directory.current?.click()}>
+                        <FolderSearch size={15} />从文件夹查找兼容包
+                      </button>
+                    )}
+                    <button className="link" disabled={busy} onClick={() => setSelection({})}>重新选择</button>
+                  </div>
                 </div>
               </div>
+            ) : folder ? (
+              <div className="update-state attention" role="alert">
+                <CircleAlert size={20} /><strong>未找到可用的热更新包，当前版本未变</strong>
+              </div>
+            ) : null}
+            {fullTarget && (
+              <div className="update-full">
+                <strong>从内置版本 v{status.base} 升至 v{fullTarget} 需完整安装包</strong>
+                <div><Server size={16} />共享服务端<bdi>SibTrack-Server-{fullTarget}.zip</bdi></div>
+                <div><Monitor size={16} />本机独立版<bdi>SibTrack-Setup-{fullTarget}-x64.exe</bdi></div>
+              </div>
+            )}
+            {folder && (folder.skipped.length ? (
+              <details className="update-skipped" open={!review}>
+                <summary>共 {folder.total} 个更新包，{folder.total - folder.skipped.length} 个可用，跳过 {folder.skipped.length} 个</summary>
+                {folder.skipped.map(({ path, reason }) => (
+                  <div key={path}><bdi>{path}</bdi><small>{reason}</small></div>
+                ))}
+              </details>
             ) : (
+              <small>共 {folder.total} 个更新包，全部可用</small>
+            ))}
+            {!pending && !review && <div className="update-pickers">
               <button className="update-pick" onClick={() => input.current?.click()} disabled={busy}>
-                {pending ? <LoaderCircle className="sign-spinner" size={26} /> : <FileUp size={26} />}
-                <strong>{pending ? '正在验证更新包…' : '选择热更新包'}</strong>
+                <FileUp size={26} />
+                <strong>选择热更新包</strong>
                 <small>.sibhot · 最大 16 MB</small>
               </button>
-            )}
+              {supportsFolders && <button className="update-pick" onClick={() => directory.current?.click()} disabled={busy}>
+                <FolderSearch size={26} />
+                <strong>选择文件夹</strong>
+                <small>含子文件夹 · 自动匹配最新版本</small>
+              </button>}
+            </div>}
             <div className="update-footnote">
               <span>仅更新网页资源，不替换服务端或桌面程序。</span>
               {status.version !== status.base && <button className="link" disabled={busy}
-                onClick={() => { setRestore(true); setReview(undefined); report('') }}>
+                onClick={() => { setRestore(true); setSelection({}); report('') }}>
                 <RotateCcw size={14} />恢复内置版本
               </button>}
             </div>

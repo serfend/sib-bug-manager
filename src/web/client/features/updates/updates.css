@@ -27,9 +27,16 @@
   color: #606f85;
   font-size: 13px;
 }
+.update-pickers {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 12px;
+}
 .update-pick {
   display: flex;
   flex-direction: column;
+  white-space: normal;
   gap: 5px;
   padding: 24px 12px;
   border: 1px dashed #a1bbeb;
@@ -44,6 +51,19 @@
 .update-pick strong {
   margin-top: 4px;
   font-size: 15px;
+}
+.update-skipped {
+  color: var(--body);
+  font-size: 13px;
+}
+.update-skipped summary {
+  cursor: pointer;
+}
+.update-skipped div {
+  display: grid;
+  padding-top: 8px;
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
 }
 .update-footnote {
   display: flex;
@@ -78,8 +98,30 @@
   line-height: 1.7;
   margin-top: 5px;
 }
-.update-state .link {
+.update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
   margin-top: 10px;
+}
+.update-full {
+  display: grid;
+  gap: 10px;
+  color: var(--body);
+  font-size: 13px;
+}
+.update-full div {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: 4px 10px;
+}
+.update-full svg {
+  color: var(--muted);
+}
+.update-full bdi {
+  color: var(--ink);
+  user-select: all;
 }
 .update-notice {
   flex: none;
@@ -97,6 +139,22 @@
   font-weight: 600;
 }
 @media (max-width: 540px) {
+  .update-pickers {
+    grid-auto-flow: row;
+  }
+  .update-pick {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px 14px;
+    padding: 14px 18px;
+    text-align: left;
+  }
+  .update-pick svg {
+    grid-row: 1 / 3;
+  }
+  .update-pick strong {
+    margin-top: 0;
+  }
   .update-versions,
   .update-notice {
     gap: 8px;
@@ -104,5 +162,8 @@
   .update-state {
     padding: 12px;
     gap: 8px;
+  }
+  .update-full bdi {
+    grid-column: 2 / -1;
   }
 }
