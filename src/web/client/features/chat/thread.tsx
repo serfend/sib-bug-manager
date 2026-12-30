@@ -1,21 +1,28 @@
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { EditorView } from 'prosemirror-view'
 import {
-  ArrowDown, ArrowUpRight, Bug, Check, CheckCheck, ChevronUp, CircleAlert, Copy, Ellipsis, LoaderCircle,
-  LockKeyhole, MessageSquareText, Reply, RotateCcw, Undo2,
+  ArrowDown, ArrowUpRight, Bug, Check, CheckCheck, ChevronUp, CircleAlert, LoaderCircle,
+  LockKeyhole, MessageSquareText, RotateCcw,
 } from 'lucide-react'
 import { issueKey } from '../../../../shared/workspace.mjs'
-import { mentions } from '../../../../shared/mentions.mjs'
-import { chatParts } from '../../../../shared/chat-content.mjs'
+import { chatFiles } from '../../../../shared/chat-content.mjs'
 import { stamp } from '../../core/time'
 import { useApp, type Issue, type Member } from '../../core/workspace'
-import { MenuItem, Popup } from '../../ui/controls'
+import { Popup } from '../../ui/controls'
 import { Priority, Status } from '../../ui/issue-fields'
-import { Avatar } from '../../ui/people'
+import { Avatar, memberTitle } from '../../ui/people'
+import { PresenceAvatar } from './presence'
 import type { ChatMessage, ChatRoom, ThreadProps } from './chat-model'
-import { copyChatText } from './clipboard'
+import { MessageActions, type MessageTools } from './message-actions'
+import { useMessageSelection } from './message-selection'
+import { ForwardRecord } from './forward-record'
 import { useMemberMenu } from './member-actions'
+import { useFriends } from './friend-actions'
 import { SenderRole } from './sender-role'
+import { PageCard } from './page-card'
+import { ShareCard } from './share-card'
+import { ThreadBody } from './thread-body'
+import { AssistCard } from './assist'
 import { ThreadComposer } from './thread-composer'
 import { useThreadDraft } from './thread-draft'
 import { ThreadMedia } from './thread-media'
@@ -64,7 +71,7 @@ function Receipt({ room, message, people }: {
           <div className="menu-label">{name} · {group.length}</div>
           {group.map((id) => <div key={id} className="person">
             <Avatar member={people.get(id)} size={22} />
-            <span className="truncate">{people.get(id)?.name ?? '前成员 #' + id}</span>
+            <span className="truncate" title={people.get(id)?.login}>{room.cards?.[id] ?? people.get(id)?.name ?? '前成员'}</span>
           </div>)}
         </div>
       })}
@@ -72,72 +79,37 @@ function Receipt({ room, message, people }: {
   </Popup>
 }
 
-function MessageActions({ message, quote, recall }: {
-  message: ChatMessage; quote?: () => void; recall?: ThreadProps['recall']
-}) {
-  const { toast } = useApp()
-  const canRecall = recall && Date.now() - message.created < 120000
-  if (!canRecall && !message.text && !quote) return null
-  async function copy() {
-    try {
-      await copyChatText(message.text)
-      toast('已复制消息')
-    } catch { toast('无法写入剪贴板，请手动复制') }
-  }
-  return <Popup name="消息操作" tip="消息操作" className="icon-btn thread-actions" wide={146} trigger={<Ellipsis size={17} />}>
-    {(close) => <>
-      {quote && <MenuItem onClick={() => { close(); quote() }}><Reply size={15} />引用回复</MenuItem>}
-      {message.text && <MenuItem onClick={() => { close(); void copy() }}><Copy size={15} />复制文本</MenuItem>}
-      {canRecall && Date.now() - message.created < 120000 && <MenuItem onClick={() => {
-        close()
-        recall(message.id).catch((error) => toast(error instanceof Error ? error.message : '撤回失败'))
-      }}><Undo2 size={15} />撤回消息</MenuItem>}
-    </>}
-  </Popup>
-}
-
-function MessageBody({ message, file, highlight }: {
-  message: ChatMessage; file: ThreadProps['file']; highlight: string
-}) {
-  const { id, text, images } = message
-  if (!text && !images?.length) return null
-  if (!text && images?.length === 1) return <ThreadMedia id={id} file={images[0]} fetchFile={file} />
-
-  const trailing = text.endsWith('\n') && images?.at(-1)?.offset !== text.length
-  return <p dir="auto" data-trailing={trailing}>{chatParts(text, images).map((part, index, parts) => {
-    const before = parts[index - 1], after = parts[index + 1]
-    if (typeof part !== 'string') {
-      const ownLine = (!before || typeof before === 'string' && before.endsWith('\n')) &&
-        (!after || typeof after === 'string' && after.startsWith('\n'))
-      return <ThreadMedia key={'image-' + part.position} id={id} file={part} fetchFile={file} compact={!ownLine} />
-    }
-    const label = before && after && !part.includes('\n') && part.trim().length <= 12
-    if (!mentions(part, highlight)) return label ? <span key={index} className="thread-label">{part}</span> : part
-    return <span key={index}>{part.split('@' + highlight).map((piece, i) =>
-      <span key={i}>{i > 0 && <mark>@{highlight}</mark>}{piece}</span>)}</span>
-  })}</p>
-}
-
-function Message({ message, room, people, item, file, recall, quote, locate }: {
+function Message({ message, room, people, item, file, recall, quote, locate, remove, mark, select, selecting, forwarded }: MessageTools & {
   message: ChatMessage; room: ChatRoom; people: Map<number, Member>; item?: Issue
-  file: ThreadProps['file']; recall?: ThreadProps['recall']; quote?: () => void; locate: (id: number) => void
+  file: ThreadProps['file']; locate: (id: number) => void
+  selecting: boolean; forwarded: ThreadProps['forwarded']
 }) {
   const { user } = useApp()
   const { sender, created, reply, issue } = message
   const member = people.get(sender)
   const menu = useMemberMenu(room.kind !== 'direct' && room.members.includes(sender) ? member : undefined)
   const mine = sender === user.id
-  const name = member?.name ?? '前成员 #' + sender
-  if (message.recalled) return <div className="thread-notice">{mine ? '你' : name}撤回了一条消息</div>
-  return <div className="thread-message" data-mine={mine}>
-    {menu ? <button className="thread-member-avatar" aria-label={name + '的成员操作'} {...menu.trigger}>
-      <Avatar member={member} size={34} title="" />
-    </button> : <Avatar member={member} size={34} />}
+  const { profiles, viewProfile } = useFriends()
+  const nickname = room.cards?.[sender] || profiles[sender]?.remark
+  const open = !mine && member && room.members.includes(sender) ? () => viewProfile(sender) : undefined
+  const name = nickname || member?.name || '前成员'
+  const title = member ? memberTitle(member) : name
+  if (message.recalled) return <div className="thread-notice" inert={selecting}>{mine ? '你' : name}撤回了一条消息
+    <MessageActions message={message} remove={remove} select={select} />
+  </div>
+  return <div className="thread-message" data-mine={mine} inert={selecting}>
+    {menu || open ? <button className="thread-member-avatar" {...menu?.trigger}
+      aria-label={menu ? name + '的成员操作' : '查看' + name + '的主页'} title={open && '查看个人主页'}
+      onClick={open ?? menu?.trigger.onClick}>
+      <PresenceAvatar member={member} size={34} />
+    </button> : <PresenceAvatar member={member} size={34} />}
     <div className="thread-copy">
       <div className="thread-meta">
-        {!mine && (menu ? <button className="thread-member-name truncate" title={name} tabIndex={-1} {...menu.trigger}>
+        {(!mine || nickname) && (menu || open ? <button className="thread-member-name truncate"
+          title={title} tabIndex={-1} {...menu?.trigger}
+          aria-label={open && '打开' + name + '的个人主页'} onClick={open ?? menu?.trigger.onClick}>
           <strong>{name}</strong>
-        </button> : <strong className="truncate" title={name}>{name}</strong>)}
+        </button> : <strong className="truncate" title={title}>{name}</strong>)}
         <SenderRole room={room} member={member} />
         <time title={stamp(created)} dateTime={new Date(created).toISOString()}>{hm.format(created)}</time>
         {mine && <Receipt message={message} room={room} people={people} />}
@@ -145,14 +117,20 @@ function Message({ message, room, people, item, file, recall, quote, locate }: {
       <div className="thread-line">
         <div className="thread-bubble">
           {reply && <button className="thread-quote" onClick={() => locate(reply.id)} title="查看原消息">
-            <span className="truncate">{people.get(reply.sender)?.name ?? '前成员'}：
+            <span className="truncate">{room.cards?.[reply.sender] || profiles[reply.sender]?.remark || people.get(reply.sender)?.name || '前成员'}：
               {reply.recalled ? '原消息已撤回' : reply.text || '[消息]'}</span>
           </button>}
           {message.file && <ThreadMedia id={message.id} file={message.file} fetchFile={file} />}
           {issue && <IssueLink id={issue} item={item} />}
-          <MessageBody message={message} file={file} highlight={mine ? '' : user.name} />
+          {message.page && <PageCard page={message.page} />}
+          {message.card && <ShareCard card={message.card} />}
+          {message.forward && <ForwardRecord id={message.id} preview={message.forward} forwarded={forwarded} file={file} />}
+          {message.assist ? <AssistCard message={message} assist={message.assist} /> :
+          <ThreadBody text={message.text} attachments={chatFiles(message)} markdown={message.markdown}
+            highlight={mine ? '' : user.name} media={(item, compact) =>
+              <ThreadMedia id={message.id} file={item} fetchFile={file} compact={compact} />} />}
         </div>
-        <MessageActions message={message} quote={quote} recall={mine ? recall : undefined} />
+        <MessageActions message={message} quote={quote} remove={remove} mark={mark} select={select} recall={mine ? recall : undefined} />
       </div>
     </div>
     {menu?.popup}
@@ -226,6 +204,7 @@ const Timeline = memo(function Timeline({ props, quote }: { props: ThreadProps; 
   const { room, messages, loading, error, more, older, retry, recall, file, writable, focusId } = props
   const { user, members, issues } = useApp()
   const { viewport, highlight, center, bottom, away } = useTimeline(props, user.id)
+  const selection = useMessageSelection(viewport, props)
   const people = useMemo(() => new Map(members.map((m) => [m.id, m])), [members])
   const byId = useMemo(() => new Map(issues.map((issue) => [issue.id, issue])), [issues])
   const [boundary, setBoundary] = useState<number>()
@@ -239,7 +218,8 @@ const Timeline = memo(function Timeline({ props, quote }: { props: ThreadProps; 
     {error && <div className="thread-error" role="alert">
       <CircleAlert size={15} />{error}<button className="link" onClick={retry}><RotateCcw size={14} />重试</button>
     </div>}
-    <div className="thread-history" ref={viewport} role="log" aria-label="聊天记录" aria-busy={loading}>
+    <div className="thread-history" ref={viewport} role="log" aria-label="聊天记录" aria-busy={loading}
+      data-selecting={selection.active} {...selection.handlers}>
       <div className="thread-list">
         {(more || loading) && messages.length > 0 && (
           <button className="thread-older" onClick={older} disabled={loading}>
@@ -259,18 +239,23 @@ const Timeline = memo(function Timeline({ props, quote }: { props: ThreadProps; 
           return <div key={message.id}>
             {showDate && <div className="thread-date">{date}</div>}
             {message.id === boundary && <div className="thread-unread">以下是新消息</div>}
-            <div className="thread-row" data-message={message.id} data-target={message.id === highlight}>
+            <div className="thread-row" data-message={message.id} data-target={message.id === highlight && !selection.active}
+              data-picked={selection.picked(message.id)}>
+              {selection.checkbox(message.id, index)}
               <Message message={message} room={room} people={people} item={byId.get(message.issue ?? -1)}
-                file={file} recall={writable && !focusId ? recall : undefined} locate={center}
+                file={file} recall={writable ? recall : undefined} locate={center} remove={props.remove} mark={props.mark}
+                selecting={selection.active} select={selection.select} forwarded={props.forwarded}
                 quote={quote ? () => quote(message.id) : undefined} />
             </div>
           </div>
         })}
       </div>
+      {selection.rectangle}
     </div>
     {away && <div className="thread-jump">
       <button className="btn" onClick={bottom}><ArrowDown size={15} />{room.unread ? room.unread + ' 条新消息' : '回到最新'}</button>
     </div>}
+    {selection.toolbar}
   </>
 })
 
@@ -280,16 +265,28 @@ export function Thread(props: ThreadProps) {
   const editor = useRef<EditorView>(null)
   const state = useThreadDraft(user.id, project.id, room.id)
   const { update, draft } = state
+  useLayoutEffect(() => {
+    if (!draft.busy && draft.replyTo && draft.replyTo <= (room.clearedThrough ?? 0)) update({ replyTo: undefined })
+  }, [draft.busy, draft.replyTo, room.clearedThrough, update])
   const quote = useCallback((replyTo: number) => {
     update({ replyTo })
     editor.current?.focus()
   }, [update])
   const reply = draft.replyTo ? messages.find((message) => message.id === draft.replyTo) : undefined
+  // A deleted quote should not block sending the rest of the draft. A quote
+  // preceding the loaded page may still exist and must survive pagination.
+  const missing = draft.replyTo && !reply && !focusId && !props.loading && !props.error &&
+    (!props.more || messages[0]?.id <= draft.replyTo)
+  useLayoutEffect(() => {
+    if (missing && !draft.busy) update({ replyTo: undefined })
+  }, [missing, draft.busy, update])
   return <div className="thread-pane">
     <Timeline props={props} quote={writable && !focusId && !draft.busy ? quote : undefined} />
     {focusId ? (
       <div className="thread-footer"><button className="link" onClick={latest}><ArrowDown size={16} />回到最新</button></div>
     ) : writable ? <ThreadComposer state={state} editor={editor} room={room} send={send} reply={reply} /> :
-      <div className="thread-footer"><LockKeyhole size={15} />当前会话只读</div>}
+      <div className="thread-footer" role="status"><LockKeyhole size={15} />
+        {room.silenced?.includes(user.id) ? '你已被禁言，暂时无法在本群发言' : '当前会话只读'}
+      </div>}
   </div>
 }

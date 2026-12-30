@@ -1,0 +1,67 @@
+.thread-history[data-selecting=true], .thread-history:has(.message-marquee) {
+  user-select: none;
+}
+.thread-history[data-selecting=true] .thread-row {
+  position: relative;
+  padding-left: calc(var(--thread-pad) + 24px);
+}
+.thread-history[data-selecting=true] .thread-row:hover { background: #f0f4fb; }
+.thread-history .thread-row[data-picked=true],
+.thread-history .thread-row[data-picked=true]:hover { background: #e6efff; box-shadow: inset 0 -2px #fafbfd; }
+.thread-history .thread-row[data-picked=true] .thread-bubble { border-color: #b3cdfa; }
+.message-check {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding-left: var(--thread-pad);
+  z-index: 1;
+  border-radius: inherit;
+}
+.message-check > span {
+  width: 18px;
+  height: 18px;
+  background: white;
+  border-radius: 50%;
+  border: 1.5px solid #a3b1c5;
+  display: grid;
+  place-items: center;
+}
+.message-check[aria-checked=true] > span { background: var(--blue); border-color: var(--blue); color: white; }
+.thread-history[data-selecting=true] .thread-actions { visibility: hidden; }
+.message-marquee {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  background: #3478ff16;
+  border: 1px solid #4680ef;
+}
+.thread-pane:has(.message-batch) > :is(.thread-editor,.thread-footer) { display: none; }
+.message-batch {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px var(--thread-pad);
+  border-top: 1px solid var(--line);
+  background: white;
+  flex: none;
+  font-size: 13px;
+}
+.message-batch > div { display: flex; align-items: center; gap: 10px; }
+.message-batch strong { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.message-batch .message-batch-tools { margin-left: auto; gap: 8px; }
+.message-batch .batch-delete:enabled { color: #be3636; }
+.message-batch .btn { white-space: nowrap; }
+@container timeline (max-width: 560px) {
+  .message-batch { flex-wrap: wrap; gap: 8px; padding: 8px 10px 12px; }
+  .message-batch > .icon-btn { margin-left: auto; }
+  .message-batch .message-batch-tools { order: 1; flex: 1 0 100%; gap: 5px; }
+  .message-batch .btn { flex: auto; padding: 0 6px; gap: 4px; font-size: 13px; }
+}
+@container timeline (max-width: 340px) {
+  .message-batch-tools .btn svg { display: none; }
+  .message-batch-tools .btn { padding-inline: 3px; }
+}
