@@ -3,16 +3,20 @@ import { storageKey } from '../../core/api'
 import type { Member } from '../../core/workspace'
 import { chatApi, type ChatApi } from './chat-api'
 import { usePresence } from './use-presence'
-import type { ChatRoom } from './chat-model'
-import type { ContactProfile } from '../../../../shared/chat-types'
+import { roomActivity, type ChatRoom } from './chat-model'
+import type { ChatProfile, ContactProfile, GroupPolicyChange, InboxChange } from '../../../../shared/chat-types'
 
-type Preferences = { pinned: string[]; muted: string[] }
+type Preferences = { pinned: string[]; muted: string[]; folded: string[] }
 function preferences(key: string): Preferences {
   try {
     const value = JSON.parse(localStorage.getItem(key) || '{}')
-    if (Array.isArray(value.pinned) && Array.isArray(value.muted)) return value
+    return {
+      pinned: Array.isArray(value.pinned) ? value.pinned : [],
+      muted: Array.isArray(value.muted) ? value.muted : [],
+      folded: Array.isArray(value.folded) ? value.folded : [],
+    }
   } catch { /* Local preferences are optional. */ }
-  return { pinned: [], muted: [] }
+  return { pinned: [], muted: [], folded: [] }
 }
 
 type Inbox = { api: ChatApi; error?: string } & Partial<Awaited<ReturnType<ChatApi['list']>>>
@@ -82,11 +86,13 @@ export function useChat(project: number, actor: number, directory: Member[], act
     }
   }, [api, project, key, active, directory])
 
-  function toggle(field: keyof Preferences, id: string) {
-    const ids = options[field]
-    const value = { ...options, [field]: ids.includes(id) ? ids.filter((item) => item !== id) : [id, ...ids] }
+  function save(value: Preferences) {
     setSettings({ key, value })
     try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* Keep preferences in memory. */ }
+  }
+  function togglePin(id: string) {
+    const ids = options.pinned
+    save({ ...options, pinned: ids.includes(id) ? ids.filter((item) => item !== id) : [id, ...ids] })
   }
   const friends = data.api === api ? data.friends ?? [] : []
   const profiles = data.api === api ? data.profiles ?? {} : {}
@@ -107,8 +113,39 @@ export function useChat(project: number, actor: number, directory: Member[], act
       refresh()
     }
   }
+  function activity(room: ChatRoom) {
+    const other = room.kind === 'direct' && room.members.find(id => id !== actor)
+    const muted = other ? profileFor(other).muted : options.muted.includes(room.id)
+    return roomActivity(room, actor, room.delivery ?? {
+      mode: muted ? 'silent' : 'notify', folded: !other && options.folded.includes(room.id),
+    })
+  }
+  async function toggleMute(other: number) {
+    const profile = profileFor(other)
+    await saveProfile(other, { ...profile, muted: !profile.muted })
+  }
+  async function saveGroup(id: string, changes: ChatProfile) {
+    try {
+      upsert(await api.profile(id, changes))
+    } finally {
+      refresh()
+    }
+  }
+  async function saveGroupPolicies(changes: GroupPolicyChange[]) {
+    try {
+      const rooms = await api.groupPolicies(changes)
+      revision.current++
+      setData(current => current.api === api ? { ...current, rooms } : current)
+    } finally {
+      refresh()
+    }
+  }
+  function toggleFold(room: ChatRoom) {
+    const { delivery } = activity(room)
+    return saveGroup(room.id, { delivery: { ...delivery, folded: !delivery.folded } })
+  }
   const requests = friends.filter(friend => friend.state === 'incoming').length
-  const unread = rooms?.reduce((n, room) => n + (options.muted.includes(room.id) ? 0 : room.unread), requests) ?? 0
+  const unread = rooms?.reduce((n, room) => n + activity(room).attention, requests) ?? 0
   async function friend(...args: Parameters<ChatApi['friend']>) {
     try {
       const next = await api.friend(...args)
@@ -123,11 +160,24 @@ export function useChat(project: number, actor: number, directory: Member[], act
     setData((current) => current.api !== api || !current.rooms ? current :
       { ...current, rooms: [room, ...current.rooms.filter((r) => r.id !== room.id)] })
   }
+  async function changeInbox(id: string, change: InboxChange) {
+    try {
+      upsert(await api.inbox(id, change))
+      if (change.kind === 'delete') {
+        save({
+          pinned: options.pinned.filter(item => item !== id),
+          muted: options.muted,
+          folded: options.folded.filter(item => item !== id),
+        })
+      }
+    } finally {
+      refresh()
+    }
+  }
   return {
     api, rooms, enabled: data.enabled ?? rooms?.find((r) => r.kind === 'project')?.members ?? [],
-    error, unread, refresh, upsert, ...options, friends, friend, requests, profiles, profileFor, saveProfile,
-    togglePin: (id: string) => toggle('pinned', id),
-    toggleMute: (id: string) => toggle('muted', id),
+    error, unread, refresh, upsert, changeInbox, friends, friend, requests, pinned: options.pinned,
+    activity, togglePin, toggleMute, toggleFold, saveGroup, saveGroupPolicies, profiles, profileFor, saveProfile,
     presence: data.api === api ? data.presence : undefined, setPresence,
   }
 }

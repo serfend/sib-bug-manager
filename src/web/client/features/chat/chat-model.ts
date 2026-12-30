@@ -54,16 +54,24 @@ export type ThreadProps = {
   latest: () => void
 }
 
-export type InboxProps = {
+export type InboxProps = InboxView & {
+  browse: (change: Partial<InboxView>) => void
+  requests: number
+  enabled: number[]
   refresh: () => void
   rooms: ChatRoom[]
   selected: string
   select: (id: string) => void
+  settings: (id: string, notificationsOnly?: boolean) => void
+  manageGroups: () => void
+  announcement: (id: string) => void
   create: (members: number[], name?: string) => Promise<void>
-  muted: string[]
+  activity: (room: ChatRoom) => ReturnType<typeof roomActivity>
   pinned: string[]
   togglePin: (id: string) => void
-  toggleMute: (id: string) => void
+  toggleMute: (member: number) => Promise<void>
+  changeInbox: (id: string, change: InboxChange) => Promise<void>
+  toggleFold: (room: ChatRoom) => Promise<void>
   writable: boolean
 }
 
