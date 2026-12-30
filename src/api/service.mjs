@@ -15,6 +15,7 @@ export async function startService({
   port,
   host = '127.0.0.1',
   allowedOrigins = '',
+  proxyHops = Number(process.env.SIB_TRUST_PROXY_HOPS || 0),
   frontend,
   teamPostgresUrl,
   teamEventTransport,
@@ -25,6 +26,8 @@ export async function startService({
 }) {
   const origins = new Set(allowedOrigins.split(',').map((s) => s.trim()).filter(Boolean).map(httpOrigin))
   const app = express()
+  if (!Number.isSafeInteger(proxyHops) || proxyHops < 0) throw Error('SIB_TRUST_PROXY_HOPS 必须是非负整数')
+  if (proxyHops) app.set('trust proxy', proxyHops)
   if (frontend?.maintenance) app.use((req, res, next) => {
     if (!frontend.maintenance || req.method === 'GET' && ['/api/health', '/version.json'].includes(req.path))
       return next()

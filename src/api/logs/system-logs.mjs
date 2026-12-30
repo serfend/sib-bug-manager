@@ -1,10 +1,15 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import { channel } from 'node:diagnostics_channel'
+import { clientIp } from '../http/client-info.mjs'
 import { maskEvidenceLog } from '../../shared/step-evidence.mjs'
 import { businessEvent } from './business.mjs'
 
 const context = new AsyncLocalStorage()
+
+function initiator(actor) {
+  return { actor: actor?.id, name: actor?.name }
+}
 
 function output(args) {
   // Don't inspect arbitrary objects: driver errors, requests and mail transports can carry credentials.
@@ -53,7 +58,8 @@ export function createSystemLogs(storage) {
       if (current?.scope !== scope) return
       try {
         append({ stream: 'operations', level: method === 'log' ? 'info' : method,
-          source: 'console.' + method, message: output(args), request: current.request })
+          source: 'console.' + method, message: output(args), ...current.origin,
+          ...(current.req && initiator(current.req.sibActor)) })
       } catch { failed() }
     }
     events.subscribe(capture)
@@ -62,28 +68,35 @@ export function createSystemLogs(storage) {
   function middleware(req, res, next) {
     const path = req.path.slice(1).replace(/\/$/, '').toLowerCase()
     const request = randomUUID()
+    const origin = { request, ip: clientIp(req) }
+    const current = { scope, origin, req }
+    // Background work may log after the response. Keep its identity, not the request body or cookies.
+    res.once('close', () => {
+      Object.assign(origin, initiator(req.sibActor))
+      current.req = undefined
+    })
     const start = performance.now()
     res.once('finish', () => {
       try {
         const status = res.statusCode
         const duration = Math.round(performance.now() - start)
         const route = req.method + ' ' + (typeof req.route?.path === 'string' ? req.route.path : '/api')
-        const trace = { request, status, duration, route }
+        const trace = { request, status, duration, route, ...initiator(req.sibActor) }
         const event = businessEvent(path, req)
         if (event) {
           const [source, message, target] = event
           append({ stream: 'business', level: status < 400 ? 'success' : 'failed', source,
-            message, target, actor: req.sibActor?.id, name: req.sibActor?.name, ...trace })
+            message, target, ...trace })
         }
         if (status >= 400 || (duration >= 2000 && path !== 'events' && path !== 'admin/logs') ||
             (event && path.startsWith('admin/'))) {
           append({ stream: 'operations', level: status >= 500 ? 'error' : status >= 400 || duration >= 2000 ? 'warn' : 'info',
-            source: 'HTTP', target: event?.[1],
+            source: 'HTTP', target: event?.[1], ip: origin.ip,
             message: [route, status, duration + ' ms'].join('  ') + (event ? ' · ' + event[1] : ''), ...trace })
         }
       } catch { failed() }
     })
-    context.run({ scope, request }, next)
+    context.run(current, next)
   }
   return {
     run: work => context.run({ scope }, work),

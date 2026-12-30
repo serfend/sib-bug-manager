@@ -2,7 +2,7 @@ import { check } from '../workspace/workspace-rules.mjs'
 
 const retention = 90 * 86400000
 const pageSize = 25
-const columns = ['stream', 'time', 'level', 'source', 'message', 'target', 'actor', 'name', 'request', 'route', 'status', 'duration']
+const columns = ['stream', 'time', 'level', 'source', 'message', 'target', 'actor', 'name', 'request', 'route', 'status', 'duration', 'ip']
 const schema = (identity) => `
   CREATE TABLE IF NOT EXISTS system_logs (
     id ${identity} PRIMARY KEY, stream TEXT NOT NULL, time BIGINT NOT NULL,
@@ -14,8 +14,16 @@ const schema = (identity) => `
 `
 export const postgresLogsSchema = schema('BIGINT GENERATED ALWAYS AS IDENTITY')
 
-const insert = `INSERT INTO system_logs (${columns.join(',')}) VALUES (${columns.map(() => '?').join(',')})`
-const values = row => columns.map(key => row[key] ?? null)
+// Snapshot only the authenticated account. Never take a login from a submitted form or header.
+const insert = login => `INSERT INTO system_logs (${columns.join(',')},login)
+  VALUES (${columns.map(() => '?').join(',')},${login})`
+const plainInsert = insert('NULL')
+const accountInsert = insert('(SELECT login FROM accounts WHERE member=?)')
+function entry(row) {
+  const values = columns.map(key => row[key] ?? null)
+  if (row.stream === 'operations' && row.actor) return [accountInsert, [...values, row.actor]]
+  return [plainInsert, values]
+}
 // Prune independently: a noisy service must never evict the audit trail.
 const prune = `DELETE FROM system_logs WHERE stream=? AND
   (time<? OR id <= (SELECT id FROM system_logs WHERE stream=? ORDER BY id DESC LIMIT 1 OFFSET 50000))`
@@ -41,6 +49,7 @@ function filters({ stream, q = '', level, source, actor, since, until, anchor, p
   if (q.trim()) {
     const pattern = '%' + q.trim().toLowerCase().replace(/[!%_]/g, '!$&') + '%'
     const fields = ['message', 'target', 'name', 'source', 'request', 'route']
+    if (stream === 'operations') fields.push('ip', 'login')
     where.push('(' + fields.map(key => `lower(${key}) LIKE ? ESCAPE '!'`).join(' OR ') + ')')
     params.push(...fields.map(() => pattern))
   }
@@ -69,12 +78,19 @@ function cleanup() {
 
 export function sqliteLogs(db) {
   db.exec(schema('INTEGER'))
-  const append = db.prepare(insert)
+  const existing = db.prepare('PRAGMA table_info(system_logs)').all()
+  for (const key of ['ip', 'login']) {
+    if (!existing.some(column => column.name === key)) db.exec(`ALTER TABLE system_logs ADD COLUMN ${key} TEXT`)
+  }
+  // The accounts table is initialized after the first startup messages.
+  const statements = new Map()
   const trim = db.prepare(prune)
   const due = cleanup()
   return {
     append(row) {
-      append.run(...values(row))
+      const [sql, values] = entry(row)
+      if (!statements.has(sql)) statements.set(sql, db.prepare(sql))
+      statements.get(sql).run(...values)
       const params = due(row.stream)
       if (params) trim.run(...params)
     },
@@ -93,7 +109,8 @@ export function postgresLogs(db) {
   const due = cleanup()
   return {
     append: row => db.write(async tx => {
-      await tx.query(pg(insert), values(row))
+      const [sql, values] = entry(row)
+      await tx.query(pg(sql), values)
       const params = due(row.stream)
       if (params) await tx.query(pg(prune), params)
     }),

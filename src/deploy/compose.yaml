@@ -30,6 +30,7 @@ services:
       PORT: "18423"
       SIB_DB: /var/lib/sibtrack/db/sib.sqlite
       SIB_SECURE_COOKIE: "${SIB_SECURE_COOKIE:-0}"
+      SIB_TRUST_PROXY_HOPS: "${SIB_TRUST_PROXY_HOPS:-1}"
     secrets: [setup_key]
     volumes:
       - data:/var/lib/sibtrack

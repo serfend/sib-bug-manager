@@ -93,9 +93,10 @@ export function installAccounts(router, store, broadcast, updates) {
     }
   }
   router.get('/api/auth/status', async (req, res) => {
+    req.sibActor = await current(req)
     res.json({
       initialized: await accounts.initialized(),
-      member: (await current(req))?.id,
+      member: req.sibActor?.id,
       setupKey: !!process.env.SIB_SETUP_KEY,
       teamOnly: true,
     })
@@ -106,11 +107,12 @@ export function installAccounts(router, store, broadcast, updates) {
   })
   router.post('/api/auth/invite', async (req, res) => {
     res.set('Cache-Control', 'no-store')
+    req.sibActor = await current(req)
     const { code } = req.body
     const row = typeof code === 'string' && await accounts.preview(digest(code))
     check(row, '邀请无效、已使用或已过期', 403)
     const { project, role, name, expires } = row
-    const actor = await current(req)
+    const actor = req.sibActor
     res.json({ project, role, name, expires, preset: preset(row), account: actor && {
       id: actor.id, name: actor.name, role: actor.role,
       authorized: project === null ? hasWorkspaceAccess(actor) : hasAccess(actor, project),

@@ -11,6 +11,7 @@ import { activeProgram, runWorker, supervise, updateRoot } from './supervisor.mj
 const settings = new Set([
   'HOST', 'PORT', 'SIB_NO_BROWSER', 'SIB_DB', 'SIB_ATTACHMENT_ROOT', 'SIB_SETUP_KEY',
   'SIB_TEAM_POSTGRES_URL', 'SIB_CORS_ORIGINS', 'SIB_SECURE_COOKIE', 'SIB_CROSS_SITE_COOKIE', 'SIB_MAIL_KEY',
+  'SIB_TRUST_PROXY_HOPS',
 ])
 
 function configure(root) {

@@ -9,8 +9,8 @@ import type { Workspace } from '../../core/workspace'
 import { IconButton, Modal, SelectionGroup } from '../../ui/controls'
 import { MemberPicker } from '../../ui/member-picker'
 import { Avatar } from '../../ui/people'
-import { clock, date, defaults, fetchPage, levels, LogQueryError, type Entry, type Filters, type Level, type Result, type Stream } from './log-query'
 import { SearchForm, SearchInput } from '../../ui/search-form'
+import { clock, date, defaults, fetchPage, levels, logAccount, LogQueryError, type Entry, type Filters, type Level, type Result, type Stream } from './log-query'
 import { LogTimeRange } from './log-time-range'
 import { logLine, LogActions, useLogCopy } from './log-output'
 import './system-logs.css'
@@ -92,7 +92,11 @@ function LogDetails({ row, target, close, trace }: {
       {business ? <h2>{row.message}</h2> : <pre>{row.message}</pre>}
       <dl>
         <dt>记录时间</dt><dd>{stamp(row.time)}.{String(row.time % 1000).padStart(3, '0')}</dd>
-        {business && <><dt>操作人</dt><dd>{row.actor ? (row.name || '成员') + ' #' + row.actor : '未验证身份'}</dd></>}
+        {!business && row.request && <>
+          <dt>发起账号</dt><dd>{logAccount(row) || '未记录'}</dd>
+          <dt>发起 IP</dt><dd><code>{row.ip || '未记录'}</code></dd>
+        </>}
+        {(business || row.actor) && <><dt>操作人</dt><dd>{row.actor ? (row.name || '成员') + ' #' + row.actor : '未验证身份'}</dd></>}
         <dt>{business ? '业务模块' : '日志来源'}</dt><dd>{row.source}</dd>
         {target && <><dt>{business ? '操作对象' : '关联操作'}</dt><dd>{target}</dd></>}
         {row.status && failureReasons[row.status] && <><dt>失败分类</dt><dd>{failureReasons[row.status]}</dd></>}
@@ -171,12 +175,12 @@ export default function LogPage({ data, embedded }: { data: Workspace; embedded?
       <SearchForm className="log-filters" label="日志筛选" resetLabel="清空筛选" refreshLabel="刷新日志"
         onReset={() => filter(defaults)} onRefresh={() => current.anchor ? filter({}) : refresh()} loading={loading}>
         <SearchInput aria-label="搜索日志" maxLength={100}
-          placeholder={business ? '搜索操作、姓名、对象或请求编号' : '搜索日志内容、来源或请求编号'}
+          placeholder={business ? '搜索操作、姓名、对象或请求编号' : '搜索账号、IP、内容、来源或请求编号'}
           value={q} onChange={q => filter({ q })} />
         <LogTimeRange key={stream} value={range} change={range => filter({ range })} />
-        {business && <MemberPicker name="操作人" compact value={actor ? +actor : -1}
+        <MemberPicker name="操作人" compact value={actor ? +actor : -1}
           options={[{ id: -1, name: '全部操作人' }, ...data.members]}
-          onChange={(id) => filter({ actor: id === -1 ? '' : String(id) })} />}
+          onChange={(id) => filter({ actor: id === -1 ? '' : String(id) })} />
         <select aria-label={business ? '业务模块' : '日志来源'} value={source} onChange={e => filter({ source: e.target.value })}>
           <option value="">{business ? '全部模块' : '全部来源'}</option>
           {sources[stream].map(item => <option key={item}>{item}</option>)}
@@ -190,7 +194,7 @@ export default function LogPage({ data, embedded }: { data: Workspace; embedded?
         <div className="log-grid log-head" aria-hidden>
           <span>记录时间</span>
           {business ? <><span>操作人</span><span>业务模块</span><span>操作</span><span>操作对象</span><span>结果</span></> :
-            <><span>级别</span><span>来源</span><span>日志内容</span></>}
+            <><span>级别</span><span>来源</span><span>发起账号</span><span>发起 IP</span><span>日志内容</span></>}
         </div>
         {error ? <div role="alert" className="empty"><CircleAlert />{error}
           <button className="link" onClick={refresh}>重新加载</button></div> :
@@ -209,6 +213,11 @@ export default function LogPage({ data, embedded }: { data: Workspace; embedded?
             </> : <>
               <Badge level={row.level} />
               <span className="log-source truncate">{row.source}</span>
+              <span className="log-account" title={logAccount(row)}>
+                <span className="truncate">{logAccount(row) || '–'}</span>
+                {row.name && <small className="truncate">{row.name}</small>}
+              </span>
+              <code className="log-ip truncate" title={row.ip || undefined}>{row.ip || '–'}</code>
               <code className="log-message truncate">{row.message}</code>
             </>}
             <ChevronRight size={16} />

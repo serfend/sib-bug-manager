@@ -6,6 +6,7 @@ export type Level = keyof typeof levels
 export type Entry = {
   id: number; stream: Stream; time: number; level: Level; source: string; message: string
   actor: number | null; name: string | null; target: string | null; request: string | null
+  login: string | null; ip: string | null
   status: number | null; route: string | null; duration: number | null
 }
 export type Result = { rows: Entry[]; total: number; pageSize: number; page: number; anchor: number; at: number }
@@ -20,6 +21,10 @@ export type Filters = typeof defaults
 export const clock = (time: number) => new Date(time).toTimeString().slice(0, 8)
 const calendar = new Intl.DateTimeFormat('sv-SE')
 export const date = (time: number) => calendar.format(time)
+
+export function logAccount(row: Entry) {
+  return row.login || (row.actor ? '#' + row.actor : row.ip ? '未验证身份' : '')
+}
 
 export function bounds(range: TimeRange, now: number) {
   if (!range) return {}

@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import { csvText, downloadFile } from '../../core/csv'
 import { MenuItem, Modal, Popup, SelectionGroup } from '../../ui/controls'
-import { clock, date, fetchBatches, levels, LogQueryError, type Entry, type Filters, type Result, type Stream } from './log-query'
+import { clock, date, fetchBatches, levels, logAccount, LogQueryError, type Entry, type Filters, type Result, type Stream } from './log-query'
 
 const formats = {
   csv: { icon: FileSpreadsheet, label: '电子表格', mime: 'text/csv' },
@@ -19,7 +19,8 @@ const timestamp = (time: number) => date(time) + ' ' + clock(time) + '.' + Strin
 
 export function logLine(row: Entry, target: string) {
   return [timestamp(row.time), '#' + row.id, '[' + levels[row.level] + ']', row.source,
-    row.actor ? (row.name || '成员') + ' #' + row.actor : row.stream === 'business' ? '未验证身份' : '',
+    row.ip && '发起 IP: ' + row.ip, row.login && '发起账号: ' + row.login,
+    row.actor ? (row.name || '成员') + ' #' + row.actor : row.stream === 'business' ? '未验证身份' : logAccount(row),
     row.message, row.source !== 'HTTP' && target, row.source !== 'HTTP' && row.route,
     row.source !== 'HTTP' && row.status && 'HTTP ' + row.status + ' · ' + row.duration + ' ms', row.request,
   ].filter(Boolean).join('  ')
@@ -64,12 +65,13 @@ function csvBatch(rows: Entry[], target: Target, first: boolean) {
   const business = rows[0].stream === 'business'
   const values = rows.map(row => [
     row.id, timestamp(row.time), levels[row.level], row.source, row.message, target(row),
-    ...(business ? [row.name ?? '', row.actor ?? ''] : []),
+    ...(business ? [] : [row.login ?? '', row.ip ?? '']), row.name ?? '', row.actor ?? '',
     row.route ?? '', row.status ?? '', row.duration ?? '', row.request ?? '',
   ])
   if (first) values.unshift([
-    '日志编号', '记录时间', ...(business ? ['操作结果', '业务模块', '操作', '操作对象', '操作人', '操作人编号'] :
-      ['日志级别', '日志来源', '日志内容', '关联操作']), '请求接口', '响应状态', '耗时(ms)', '请求编号',
+    '日志编号', '记录时间', ...(business ? ['操作结果', '业务模块', '操作', '操作对象'] :
+      ['日志级别', '日志来源', '日志内容', '关联操作', '发起账号', '发起 IP']),
+    '操作人', '操作人编号', '请求接口', '响应状态', '耗时(ms)', '请求编号',
   ])
   return csvText(values)
 }

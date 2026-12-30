@@ -142,7 +142,9 @@
   padding: 0 17px;
   gap: 12px;
 }
-[data-stream=operations] .log-grid { grid-template-columns: 162px 91px 132px minmax(0, 1fr) 16px; }
+[data-stream=operations] .log-grid {
+  grid-template-columns: 162px 84px 106px 12% minmax(118px, 14%) minmax(0, 1fr) 16px;
+}
 .log-head {
   position: sticky;
   top: 0;
@@ -171,6 +173,8 @@
 .log-row .avatar { font-size: 12px; }
 .log-message { color: var(--ink); font-weight: 500; }
 .log-source, .log-target { color: #5b697e; }
+.log-account { display: grid; min-width: 0; gap: 2px; }
+.log-account small { color: var(--muted); font-size: 12px; }
 .log-row code, .log-details :is(pre, code) { font-family: Consolas, 'SFMono-Regular', monospace; }
 .log-row code { font-weight: 400; }
 .log-badge {
@@ -229,14 +233,13 @@
 }
 @container logs (width < 920px) {
   .log-grid { grid-template-columns: 86px 1fr 82px 1.2fr 1.3fr 62px 16px; padding: 0 12px; gap: 9px; }
-  [data-stream=operations] .log-grid { grid-template-columns: 86px 80px 107px minmax(0, 1fr) 16px; }
+  [data-stream=operations] .log-grid { grid-template-columns: 86px 80px 97px 12% 112px minmax(0, 1fr) 16px; }
   .log-row time span { display: block; font-size: 12px; color: var(--muted); }
   .log-filters { gap: 7px; }
   .log-filters :is(select, .member-picker), [data-stream=operations] .log-filters select:first-of-type { width: 105px; padding-inline: 5px; }
 }
 @container logs (width < 730px) {
   .log-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 12px 0; }
-  [data-stream=operations] .log-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .log-filters :is(select, .member-picker), [data-stream=operations] .log-filters select:first-of-type { width: 100%; }
   .log-filters label { grid-area: 1 / 1 / 2 / -1; margin-right: 82px; max-width: none; }
   .log-filters .search-form-actions { grid-area: 1 / 1 / 2 / -1; justify-self: end; }
@@ -246,7 +249,6 @@
   .log-range.custom { grid-column: 1/-1; }
   .log-range.custom span { text-align: center; }
   .log-filters:has(.custom) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  [data-stream=operations] .log-filters:has(.custom) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .log-head { display: none; }
   .log-body { border: 0; border-block: 1px solid var(--line); border-radius: 0; }
   .log-grid.log-row {
@@ -264,7 +266,11 @@
   .log-row:has(.log-target) .log-message { grid-area: 2 / 1; }
   .log-target { grid-area: 2 / 2 / 3 / 5; max-width: 45cqi; font-size: 12px; text-align: right; }
   [data-stream=operations] .log-row time { grid-area: 1 / 2 / 2 / 4; }
-  [data-stream=operations] .log-source { grid-area: 3 / 1 / 4 / 4; }
+  [data-stream=operations] .log-row { grid-template-columns: auto minmax(0, 1fr) minmax(0, 32%) 16px; }
+  [data-stream=operations] .log-source { grid-area: 3 / 1; }
+  .log-account { grid-area: 3 / 2; font-size: 12px; }
+  .log-account small { display: none; }
+  .log-ip { grid-area: 3 / 3 / 4 / 5; text-align: right; font-size: 12px; }
   [data-stream=operations] .log-row .log-badge { grid-area: 1 / 1; }
   .log-row code.log-message { grid-column: 1 / -1; font-size: 13px; }
 }
@@ -274,8 +280,7 @@
   .log-navigation small { display: none; }
   .log-actions { gap: 7px; }
   .log-actions > .btn { padding-inline: 9px; gap: 5px; }
-  .log-filters:not(:has(.custom)), [data-stream=operations] .log-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  [data-stream=operations] .log-range { grid-column: 1/-1; }
+  .log-filters:not(:has(.custom)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .log-tabs { gap: 24px; }
   .log-row:has(.log-target) .log-message { grid-column: 1 / -1; }
   .log-row:has(.log-target) time { grid-area: 3 / 1 / 4 / 3; }

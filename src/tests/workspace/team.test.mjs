@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { sqliteLogs } from '../../api/logs/storage.mjs'
 import { startService } from '../../api/service.mjs'
 import { isolated, temporaryCluster } from '../fixtures/postgres-cluster.mjs'
 import { avatarPng } from '../fixtures/attachment-png.mjs'
@@ -51,6 +53,7 @@ async function verifyLogs(options) {
     const { member: actor } = await admin('auth/register', owner)
     const { code } = await admin('admin/invites', { project: 1, role: '开发工程师' })
     const { member } = await dev('auth/register', { login: 'dev', name: '方杰', password, code })
+    await dev('auth/invite', { code }, 403)
     await dev(runtime, undefined, 403)
     await dev(audit, undefined, 403)
     await admin('admin/logs?stream=invalid', undefined, 400)
@@ -62,7 +65,7 @@ async function verifyLogs(options) {
     const { result: id } = await dev('changes', { kind: 'create', project: 1, fields: { title: 'private-text' } })
     await dev('changes', { kind: 'comment', targets: [{ id }], text: 'private-message' })
     await dev('changes', { kind: 'project', name: 'denied' }, 403)
-    await dev('changes', { actor, kind: 'project', name: 'forged' }, 409)
+    await dev('changes', { actor, login: 'forged', kind: 'project', name: 'forged' }, 409)
     await dev('auth/logout', {})
     const records = await admin(audit)
     assert.equal(records.total, 8)
@@ -80,6 +83,16 @@ async function verifyLogs(options) {
     assert.equal(trace.rows[0].status, 403)
     const ops = await admin(runtime)
     assert.ok(ops.rows.some(r => r.source === 'console.warn' && r.message.includes('SIB_MAIL_KEY')))
+    const http = ops.rows.filter(row => row.source === 'HTTP')
+    assert.deepEqual((await admin(runtime + '&q=127.0.0.1')).rows, http)
+    const byLogin = await admin(runtime + '&q=DEV')
+    assert.deepEqual(byLogin.rows, (await admin(runtime + '&actor=' + member)).rows)
+    assert.ok(byLogin.rows.some(row => row.status === 409))
+    assert.ok(byLogin.rows.some(row => row.route === 'POST /api/auth/invite' && row.status === 403))
+    assert.ok(byLogin.rows.every(row => row.actor === member && row.name === '方杰' && row.login === 'dev'))
+    assert.ok(http.some(row => row.status === 401 && row.login === null && row.actor === null))
+    assert.ok(http.some(row => row.target === '创建邀请' && row.actor === actor && row.login === owner.login))
+    assert.ok(ops.rows.filter(row => !row.request).every(row => row.ip === null && row.login === null && row.actor === null))
     for (const [path, { rows, anchor }] of [[audit, records], [runtime, ops]]) {
       const time = rows[1].time
       const range = path + '&anchor=' + anchor + '&since=' + time + '&until=' + time
@@ -108,6 +121,7 @@ async function verifyLogs(options) {
     await login('auth/login', { login: owner.login, password })
     assert.equal((await login(audit)).total, 29)
     assert.ok((await login(runtime)).rows.some(row => row.message.includes('正在关闭')))
+    assert.ok((await login(runtime + '&q=dev')).rows.some(row => row.ip === '127.0.0.1' && row.name === '方杰'))
   } finally {
     await restarted.close()
   }
@@ -122,6 +136,30 @@ test('SQLite: admin-only system logs survive restart, filter, link failures and 
 test('PostgreSQL: system logs use the same access, persistence and paging rules', isolated, async t => {
   const { url } = await temporaryCluster(t)
   await verifyLogs({ teamPostgresUrl: url })
+})
+
+test('operation logs preserve legacy rows without inferring an account or IP', async t => {
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  sqliteLogs(db).append({ stream: 'operations', time: Date.now(), source: 'HTTP', message: 'legacy', level: 'warn' })
+  db.exec('ALTER TABLE system_logs DROP COLUMN ip; ALTER TABLE system_logs DROP COLUMN login')
+  const { rows: [row] } = await sqliteLogs(db).list({ stream: 'operations' })
+  assert.deepEqual([row.message, row.ip, row.login], ['legacy', null, null])
+})
+
+test('operation logs use the connection address unless a fixed proxy chain is trusted', async t => {
+  for (const [proxyHops, expected] of [[0, '127.0.0.1'], [1, '192.0.2.5'], [2, '2001:db8::1']]) {
+    const service = await startService({ filename: ':memory:', port: 0, proxyHops })
+    t.after(() => service.close())
+    const admin = clients(service)()
+    const { member } = await admin('auth/register', owner)
+    const response = await fetch(service.url + '/team/api/admin/logs', {
+      headers: { 'X-Sib-Actor': String(member), 'X-Forwarded-For': 'spoofed, 2001:db8::1, ::ffff:192.0.2.5' },
+    })
+    assert.equal(response.status, 401)
+    const { rows: [row] } = await admin('admin/logs?stream=operations&source=HTTP')
+    assert.deepEqual([row.ip, row.actor, row.name, row.login], [expected, null, null, null])
+  }
 })
 
 test('console capture redacts credentials, preserves request IDs and isolates concurrent services', async t => {
@@ -145,6 +183,8 @@ test('console capture redacts credentials, preserves request IDs and isolates co
   const path = 'admin/logs?stream=operations'
   const logs = await first(path + '&q=' + change.request)
   assert.deepEqual(logs.rows.map(row => row.source), ['console.error', 'console.debug', 'console.log'])
+  assert.ok(logs.rows.every(row => row.ip === '127.0.0.1' && row.actor === change.actor &&
+    row.name === owner.name && row.login === owner.login))
   assert.doesNotMatch(JSON.stringify(logs), /hidden-/)
   assert.equal((await first(path + '&source=console.warn')).total, 0)
   const separate = await second(path)
