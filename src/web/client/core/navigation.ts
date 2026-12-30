@@ -54,6 +54,11 @@ export const baselinePage = '基线评审'
 export const planPages = [pages[5], libraryPage, baselinePage]
 export const personal = ['我负责的', '我创建的', '我关注的']
 export const responsePage = '响应效率'
+export const sourcePages = { design: '设计变更管理', complaint: '客诉管理' }
+export const sourceTypeFor = (page: string) => page === sourcePages.design ? 'design' :
+  page === sourcePages.complaint ? 'complaint' : undefined
+export const sourceRoute = (hash: string) => hash === '#sources/design' ? sourcePages.design :
+  hash === '#sources/complaint' ? sourcePages.complaint : undefined
 export const personalFilters = (id: number) => [
   (i: Issue) => ownerIds(i).includes(id),
   (i: Issue) => i.reporter === id,

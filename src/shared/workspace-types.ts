@@ -137,6 +137,7 @@ export type DefectFields = Partial<Record<DefectKey, string>> & {
 }
 export type WorkflowKey = 'legacy' | 'scrum' | 'kanban' | 'waterfall' | 'hybrid'
 export interface Issue extends DefectFields, ProductTrace {
+  sourceIds?: number[]
   duplicateOf?: number
   duplicateSources?: number[]
   workflow?: WorkflowKey
@@ -197,7 +198,16 @@ export type FaultChange = { kind: 'fault'; rev: number } & (
   | { action: 'remove' | 'restore'; presetId: number; id: number }
   | { action: 'apply'; presetId: number; projectIds: number[] }
 )
+export type SourceType = 'design' | 'complaint'
+export type SourceFields = {
+  title: string; reference: string; subject: string; date: string; detail: string
+  owner: number; status: '待处理' | '跟进中' | '已完成'
+}
+export type DefectSource = SourceFields & {
+  id: number; type: SourceType; rev: number; reporter: number; created: number; updated: number
+}
 export type Project = {
+  defectSources?: DefectSource[]
   tagCatalog?: TagCatalog
   versionCatalog?: VersionCatalog
   id: number; name: string; parentId?: number; workflow?: WorkflowKey; testPlans?: TestPlan[]; libraryRev?: number
@@ -238,9 +248,13 @@ export interface Workspace {
   seen: Record<number, number | undefined>
 }
 
-export type IssueFields = Partial<Draft & Pick<Issue, 'state'>>
+export type IssueFields = Partial<Draft & Pick<Issue, 'state'>> & {
+  sourceLink?: { project: number; id: number; action: 'link' | 'unlink' }
+}
 type Target = Pick<Issue, 'id'> & Partial<Pick<Issue, 'rev'>>
 export type Change =
+  | { kind: 'defectSource'; action: 'create'; type: SourceType; fields: SourceFields }
+  | { kind: 'defectSource'; action: 'edit'; id: number; rev: number; fields: SourceFields }
   | ({ kind: 'menu'; rev: number } & MenuAction)
   | FaultChange
   | { kind: 'version'; action: 'save'; rev: number; id?: number; name: string }

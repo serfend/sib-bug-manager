@@ -23,6 +23,7 @@ export function committedChange(input, result) {
     case 'addProductModel':
     case 'manageProductModel':
     case 'testPlan':
+    case 'defectSource':
     case 'testLibrary':
     case 'baseline':
       return { directory: true }

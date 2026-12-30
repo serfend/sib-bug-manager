@@ -6,6 +6,7 @@ import { defectWorkflows } from '../../shared/defect-workflow.mjs'
 import { projectTree } from '../../shared/project-tree.mjs'
 import { mutateIssues } from './issue-service.mjs'
 import { updateProductModel, canAddProductModel } from './product-models.mjs'
+import { updateSource } from './defect-sources.mjs'
 import { updateTestPlan } from './test-plans.mjs'
 import { updateLibrary } from './test-library.mjs'
 import { scopedLibrary, shareLibraries } from './library-access.mjs'
@@ -141,6 +142,8 @@ export function applyWorkspaceChange(repository, input, time, events) {
       return
     case 'tag':
       return updateTag(repository, input)
+    case 'defectSource':
+      return updateSource(repository, input, user, time)
     case 'fault':
       return updateFaultCatalog(repository, input)
     case 'menu':

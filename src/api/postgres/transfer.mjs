@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { isAdmin } from '../../shared/permissions.mjs'
 import { validTagCatalog } from '../../shared/issue-tags.mjs'
+import { validSourceFields } from '../../shared/defect-sources.mjs'
 import { validFavorites } from '../../shared/menu-favorites.mjs'
 import { faultCatalogError } from '../../shared/fault-catalog.mjs'
 import { productModelError, productModelsFor } from '../../shared/product-model.mjs'
@@ -234,7 +235,12 @@ export function directorySources(sqlite) {
     throw Error('PostgreSQL: 故障分类配置无效')
   }
   const memberIds = new Set(members.map((m) => String(m.id)))
-  for (const { workflow, defectProfile, libraryPolicy, testPlans, tagCatalog, productModels, productModelProfiles, versionCatalog } of projects) {
+  for (const { workflow, defectProfile, defectSources, libraryPolicy, testPlans, tagCatalog, productModels, productModelProfiles, versionCatalog } of projects) {
+    if (defectSources !== undefined && (!Array.isArray(defectSources) || defectSources.some((row, index) =>
+      !validSourceFields(row) || !['design', 'complaint'].includes(row.type) || row.id !== index + 1 ||
+      !Number.isSafeInteger(row.rev) || row.rev < 1 || !Number.isSafeInteger(row.reporter)))) {
+      throw Error('PostgreSQL: 缺陷来源无效')
+    }
     if (productModels !== undefined && (!Array.isArray(productModels) || new Set(productModels).size !== productModels.length ||
         productModels.some((m) => !m || productModelError(m) || m !== m.trim()))) {
       throw Error('PostgreSQL: 产品型号目录无效')
@@ -275,6 +281,11 @@ export function directorySources(sqlite) {
       throw Error('PostgreSQL: 缺陷状态或工作流与项目不一致')
     }
     if (!validStoredProfile(issue, project.defectProfile)) throw Error('PostgreSQL: 缺陷字段与项目模板不一致')
+    if (issue.sourceIds !== undefined && (!Array.isArray(issue.sourceIds) ||
+        new Set(issue.sourceIds).size !== issue.sourceIds.length ||
+        issue.sourceIds.some(id => !Number.isSafeInteger(id) || !project.defectSources?.[id - 1]))) {
+      throw Error('PostgreSQL: 缺陷来源关联无效')
+    }
     if (issue.duplicateOf !== undefined) {
       if (issue.duplicateSources !== undefined || !Number.isSafeInteger(issue.duplicateOf)) invalidMerge()
       forward.set(issue.id, { project: issue.project, primary: issue.duplicateOf })
@@ -291,10 +302,11 @@ export function directorySources(sqlite) {
   return [
     // Parents may have newer IDs than their children. Insert parent-first across
     // batch boundaries, but compare in the same ID order as the SQL cursor.
-    table('projects', 'id name parentId testPlans libraryRev libraryPolicy workflow defectProfile baselines tagCatalog productModels productModelProfiles versionCatalog', (importing) => {
+    table('projects', 'id name parentId testPlans libraryRev libraryPolicy workflow defectProfile baselines tagCatalog productModels productModelProfiles versionCatalog defectSources', (importing) => {
       const rows = importing ? tree.map(({ project }) => project) : projects
       return rows.map((p) => ({ ...p, parentId: p.parentId ?? null,
         tagCatalog: p.tagCatalog ? JSON.stringify(p.tagCatalog) : null,
+        defectSources: p.defectSources ? JSON.stringify(p.defectSources) : null,
         versionCatalog: p.versionCatalog ? JSON.stringify(p.versionCatalog) : null,
         productModels: p.productModels ? JSON.stringify(p.productModels) : null,
         productModelProfiles: p.productModelProfiles ? JSON.stringify(p.productModelProfiles) : null,

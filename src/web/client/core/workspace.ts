@@ -26,6 +26,7 @@ export const Context = createContext<{
   go: (page: string, filter?: Filter) => void
   message: (member: number) => void
   visitPlan: (target: PlanArrival, page?: string) => void
+  visitSource: (project: number, id: number) => void
   changePlanTab: (tab: number) => void
 }>(null!)
 export const useApp = () => useContext(Context)

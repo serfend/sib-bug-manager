@@ -4,6 +4,7 @@ import {
   acceptanceState, actions, canMove, issueKey, moveBlocker, moveMessages, statesFor, transitionsFor,
 } from '../../../../shared/workspace.mjs'
 import { ArrowRight, AtSign, ChevronLeft, ChevronRight, Link, MessagesSquare, Pencil, RotateCcw, Send, Star } from 'lucide-react'
+import { sourceKey, sourceTypes } from '../../../../shared/defect-sources.mjs'
 import { productModelText } from '../../../../shared/product-model.mjs'
 import { ownerFields } from '../../../../shared/issue-owners.mjs'
 import { canChat, canEditIssueForm, canIssue, canWriteIssues, issueFieldAction } from '../../../../shared/permissions.mjs'
@@ -61,8 +62,7 @@ function Neighbors({ id, review, busy, leave }: {
 }
 
 export function Detail({ issue: i, close, review }: { issue: Issue; close: () => void; review?: Review }) {
-  const { project, members, directory, user, change, toast } = useApp()
-  const editable = canWriteIssues(user, project.id)
+  const { project, members, directory, user, change, toast, visitSource } = useApp()
   const commenting = canIssue(user, 'comment', i)
   const [edit, start] = useState<Issue>()
   const [plan, setPlan] = useState<PlanDraft>()
@@ -228,6 +228,14 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
         <MemberAvatar member={reporter} size={20} />
         {reporter?.name ?? '成员 #' + i.reporter} 创建于 {stamp(i.created)}
       </div>
+      {i.sourceIds?.map(id => {
+        const item = project.defectSources?.find(row => row.id === id)
+        return item && <button className="issue-source-line" key={id} disabled={status.busy}
+          onClick={() => { if (canDiscard(status)) visitSource(i.project, id) }}>
+          <Link size={15} />{sourceTypes[item.type].name} · {sourceKey(item)}
+          <strong className="truncate grow" title={item.title}>{item.title}</strong><ChevronRight size={16} />
+        </button>
+      })}
       <DuplicateLinks issue={i} busy={status.busy} submit={merge} leave={() => canDiscard(status)} />
       <div className={legacy ? 'flow' : 'flow workflow-flow'}>
         <Status value={i.state} />

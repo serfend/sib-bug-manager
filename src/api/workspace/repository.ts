@@ -19,7 +19,7 @@ export type MutationResult = number | undefined
 export type Snapshot = Omit<Workspace, 'actor'> & { actor: number | undefined }
 
 export type IssueColumns = Omit<Issue, keyof DefectFields | keyof ProductTrace | 'history' | 'tags' | 'followers' | 'planVersion' |
-  'productModel' | 'sampleChange' | 'workflow' | 'defectProfile' | 'duplicateOf' | 'duplicateSources' | 'owners'>
+  'productModel' | 'sampleChange' | 'workflow' | 'defectProfile' | 'duplicateOf' | 'duplicateSources' | 'owners' | 'sourceIds'>
 export type IssueRow = IssueColumns & { extra: string | null }
 export type EventColumns = Omit<Activity, 'archivedPlan' | 'assignedIds'>
 export type EventRow = {

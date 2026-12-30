@@ -19,6 +19,7 @@ import { applySampleChange, sampleChangeAction } from './sample-change.mjs'
 import { dateError, defectLabels, gsxError, gsxFields } from '../../shared/defect-fields.mjs'
 import { validDefectText } from './defect-profile.mjs'
 import { applyTestLinks } from './test-links.mjs'
+import { applySourceLink } from './defect-sources.mjs'
 import { changeDuplicate } from './duplicate-merge.mjs'
 
 export const maxIssueTargets = 100
@@ -30,6 +31,7 @@ const labels = {
   production: '生产制样',
   testLink: '关联测试',
   testLinks: '关联测试',
+  sourceLink: '缺陷来源',
   title: '标题',
   description: '描述',
   sampleChange: '样品变更与验证',
@@ -115,10 +117,17 @@ function applyFields(issue, fields, members, actor, repository, creating = false
       }
       continue
     }
+    if (field === 'sourceLink') {
+      const action = applySourceLink(repository, issue, fields.sourceLink)
+      changes.push(action)
+      linkAction = [linkAction, action].filter(Boolean).join('，')
+      continue
+    }
     if (field === 'testLink' || field === 'testLinks') {
       const plans = repository.getProjects().find((p) => p.id === issue.project)?.testPlans
-      linkAction = applyTestLinks(issue, fields, plans ?? [])
-      if (linkAction) changes.push(linkAction)
+      const action = applyTestLinks(issue, fields, plans ?? [])
+      if (action) changes.push(action)
+      linkAction = [linkAction, action].filter(Boolean).join('，')
       continue
     }
     if (isTraceKey(field)) {

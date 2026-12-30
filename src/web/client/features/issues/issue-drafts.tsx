@@ -12,9 +12,9 @@ import {
 } from './draft-store.mjs'
 import './issue-drafts.css'
 
-export function useIssueDrafts(enabled: boolean, content: DraftContent, apply: (next: DraftContent) => void) {
+export function useIssueDrafts(enabled: boolean, content: DraftContent, apply: (next: DraftContent) => void, sourceId?: number) {
   const { project, user, toast } = useApp()
-  const scope = storageKey(draftScope(user.id, project.id))
+  const scope = storageKey(draftScope(user.id, project.id) + (sourceId ? ':source:' + sourceId : ''))
   const [rows, list] = useState<SavedDraft[]>([])
   const [active, select] = useState<SavedDraft>()
   const [problem, report] = useState('')

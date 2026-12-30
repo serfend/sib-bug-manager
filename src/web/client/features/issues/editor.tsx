@@ -8,7 +8,8 @@ import { ProductTraceDetails, ProductTraceFields } from './product-trace'
 import {
   caseResults, dateError, defectKeys, defectLabels, gsxFields, sameTestLink, testLinksOf,
 } from '../../../../shared/defect-fields.mjs'
-import type { TestLink, TestPlan } from '../../../../shared/workspace-types'
+import type { DefectSource, TestLink, TestPlan } from '../../../../shared/workspace-types'
+import { sourceKey, sourceTypes } from '../../../../shared/defect-sources.mjs'
 import { DefectDetails, DefectEditor, DefectLongField, testCaption } from './defect-fields'
 import { maxTestLinks, sameTestLinks, testLinkError } from './test-link-fields.mjs'
 import { caseMember } from './case-runs'
@@ -171,11 +172,13 @@ export function Editor({
   close,
   existing,
   link,
+  source,
   background,
 }: {
   close: () => void
   existing?: Issue
   link?: TestLink
+  source?: DefectSource
   background?: DraftStatus
 }) {
   const { change, open, issues, project, user, members, directory, toast } = useApp()
@@ -201,6 +204,7 @@ export function Editor({
   const gsx = project.defectProfile === 'gsx'
   const [storedDraft, set] = useState<Draft>(() => ({
     ...initialDraft(origin.defaultId, existing, origin.link), ...origin.evidence?.fields,
+    ...(source && { title: source.title, description: source.detail }),
   }))
   const [again, setAgain] = useState(false)
   const [managingModels, manageModels] = useState(false)
@@ -227,7 +231,7 @@ export function Editor({
     selectFiles(next.selected)
     setCopyProblem('')
     advance((n) => n + 1)
-  })
+  }, source?.id)
   const saving = submitting || drafts.busy
   const contentDisabled = saving || !allowed('title')
   const filesPath = evidence && !evidence.legacy ? evidencePath(origin.project, evidence.link) : undefined
@@ -243,7 +247,9 @@ export function Editor({
   const denied = changed.filter((key) => !allowed(key))
   if (!base && links.length && !allowed('testLinks') && !denied.includes('testLinks')) denied.push('testLinks')
   const uploadBlocked = combined.length > 0 && !queue.editable
-  const untouched = evidence && !changedKeys(draft, { ...initial, ...evidence.fields, testLinks: [evidence.link] }).length
+  const untouched = !existing && !changedKeys(storedDraft, evidence
+    ? { ...initial, ...evidence.fields, testLinks: [evidence.link] } :
+      source ? { ...initial, title: source.title, description: source.detail } : initial).length
   const modified = drafts.active
     ? changedKeys(draft, drafts.active.draft).length > 0 || !sameTestLink(origin.link, drafts.active.link)
     : changed.length > 0 && !untouched
@@ -327,8 +333,9 @@ export function Editor({
                   ...(changed.includes('owner') && fields.owners && { owners: fields.owners }),
                 },
               }
-            : { kind: 'create', fields },
-          existing ? '已保存修改' : '已创建缺陷',
+            : { kind: 'create', fields: source ? { ...fields,
+              sourceLink: { project: origin.project, id: source.id, action: 'link' } } : fields },
+          existing ? '已保存修改' : source ? '已创建缺陷并关联 ' + sourceKey(source) : '已创建缺陷',
         ))
       if (result === undefined) return
       if (!existing) {
@@ -422,7 +429,7 @@ export function Editor({
               继续新建
             </label>}
           </>}
-          {!existing && <DraftSave drafts={drafts} status={status} hasSource={!!origin.link} />}
+          {!existing && <DraftSave drafts={drafts} status={status} hasSource={!!origin.link || !!source} />}
           <button className="btn" onClick={dismiss} disabled={saving}>
             取消
           </button>
@@ -439,6 +446,10 @@ export function Editor({
       }
     >
       {!existing && <DraftNotice drafts={drafts} status={status} />}
+      {source && <div className="issue-source-line">
+        <Link2 size={16} />{sourceTypes[source.type].name} · {sourceKey(source)}
+        <strong className="truncate" title={source.title}>{source.title}</strong>
+      </div>}
       {!!denied.length && <div className="warning" role="alert">
         部分字段已无修改权限。
         <button className="link" disabled={saving} onClick={() => {

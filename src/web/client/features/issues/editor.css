@@ -39,3 +39,18 @@
     column-gap: 14px;
   }
 }
+.issue-source-line {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  color: #285abf;
+  background: var(--soft);
+  border-radius: 6px;
+  padding: 9px 11px;
+  text-align: left;
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+button.issue-source-line:hover { background: #e1ebff; }

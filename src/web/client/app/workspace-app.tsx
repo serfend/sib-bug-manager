@@ -49,6 +49,7 @@ import {
   pages, pageTitle, personal, libraryPage, baselinePage, type JumpTarget, type PlanArrival,
 } from '../core/navigation'
 import { BrowseMemory, destination, useJourney } from '../core/journey'
+import { sourcePages, sourceRoute, sourceTypeFor } from '../core/navigation'
 import { Context, useApp, type Filter, type Review, type Workspace } from '../core/workspace'
 import { signOut } from '../features/accounts/session'
 import { PersonalProfile } from '../features/accounts/personal-profile'
@@ -75,6 +76,12 @@ import { useHomePreference } from '../features/today/home-preference'
 import { projectLink } from '../features/issues/view-preferences'
 import { useChat } from '../features/chat/use-chat'
 import { useMomentInbox } from '../features/moments/use-inbox'
+
+const DefectSources = lazy(() => import('../features/issues/defect-sources').catch(() => ({
+  default: () => <div className="empty" role="alert">缺陷来源加载失败
+    <button className="link" onClick={() => location.reload()}>刷新页面</button>
+  </div>,
+})))
 const Moments = lazy(() => import('../features/moments/moments').catch(() => ({
   default: () => <div className="empty" role="alert">
     朋友圈加载失败<button className="link" onClick={() => location.reload()}>刷新页面</button>
@@ -196,7 +203,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       location.hash === menusHash ? menuManagement :
       location.hash === departmentsHash ? departmentManagement :
       location.hash === chatHash ? chatPage : location.hash === momentsHash ? momentsPage :
-      pinned && !location.hash ? myWork : pages[1]
+      pinned && !location.hash ? myWork : sourceRoute(location.hash) ?? pages[1]
     return { screen: { ...destination(visibleProject(home).id, first), ...route },
       selected: id || undefined }
   }, main, canLeaveDialog, (v) => visibleIds.has(v.screen.project) && (!v.selected || issueIds.has(v.selected)) &&
@@ -209,6 +216,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   const { project: projectId, initial, arrival } = screen
   const accessible = canVisit(projectId, screen.page)
   const page = accessible ? screen.page : fallback
+  const sourceType = sourceTypeFor(page)
   const modal = disabled(dialog) ? undefined : dialog || visit.panel
   useEffect(() => {
     if (dialog && menus.get(dialog)?.disabled) show('')
@@ -267,6 +275,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       if (location.hash === departmentsHash) return write({ screen: destination(project.id, departmentManagement) }, false, true)
       if (location.hash === momentsHash) return write({ screen: destination(project.id, momentsPage) }, false, true)
       if (location.hash === chatHash) return write({ screen: destination(project.id, chatPage) }, false, true)
+      const sourcePage = sourceRoute(location.hash)
+      if (sourcePage) return write({ screen: destination(project.id, sourcePage) }, false, true)
       const route = profileRoute(location.hash)
       if (route) return write({ screen: { ...destination(project.id, profilePage), ...route } }, false, true)
       const id = Number(location.hash.slice(1))
@@ -364,6 +374,13 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     if (!canVisit(target.project, name)) return toast('当前账号没有访问权限')
     enter(destination(target.project, name, target.filter, target), true)
   }
+  function visitSource(projectId: number, id: number) {
+    const item = data.projects.find(p => p.id === projectId)?.defectSources?.find(row => row.id === id)
+    if (!item || !canVisit(projectId, sourcePages[item.type])) return toast('来源不存在或当前账号没有访问权限')
+    const next = destination(projectId, sourcePages[item.type])
+    next.memory.set('sourceId', id)
+    enter(next, true)
+  }
   function open(id: number, sequence?: Review) {
     if (!id) return back()
     write({ screen, source: visit.source, selected: id, review: sequence }, !!selected)
@@ -439,7 +456,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   const context = { user, project, issues, members, directory: data.members, projects: data.projects, message,
     roleCatalog: data.roleCatalog ?? defaultRoles,
     faultCatalog: data.faultCatalog ?? initialFaultCatalog,
-    canLeaveDialog, refresh, change: changeFor(project), toast, open, go, visitPlan, changePlanTab }
+    canLeaveDialog, refresh, change: changeFor(project), toast, open, go, visitPlan, visitSource, changePlanTab }
   const detailProject = current && visibleProject(current.project)
   const detailContext = !detailProject || detailProject.id === project.id ? context : { ...context,
     project: detailProject, issues: rows.filter((i) => i.project === detailProject.id),
@@ -681,6 +698,9 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                   if (id !== project.id) changeProject(id, businessSettings)
                 }} />}
               </BusinessManagement> :
+              sourceType ? <Suspense fallback={<div className="empty" role="status">正在加载缺陷来源…</div>}>
+                <DefectSources key={screen.id} type={sourceType} title={menuLabel(page)} />
+              </Suspense> :
               page === menuManagement && isAdmin(user) ? <MenuManagement data={data} refresh={refresh} /> :
               page === systemLogs && isAdmin(user) ? <SystemLogs data={data} /> :
               page === operationsManagement && isAdmin(user) ? <Operations actor={actor} /> :

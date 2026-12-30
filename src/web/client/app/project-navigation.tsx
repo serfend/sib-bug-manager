@@ -2,8 +2,8 @@ import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Ban, Bookmark, ChevronRight, LockKeyhole, Star, type LucideIcon } from 'lucide-react'
 import { adminMenus, menuGroups, menuTitle } from '../../../shared/menu-catalog.mjs'
 import type { MenuEntry } from '../../../shared/workspace-types'
-import { canWriteBaselines, canWriteIssues, canWriteTests, isAdmin } from '../../../shared/permissions.mjs'
-import { baselinePage, chatPage, libraryPage, momentsPage, myWork, pages } from '../core/navigation'
+import { canChange, canWriteBaselines, canWriteIssues, canWriteTests, isAdmin } from '../../../shared/permissions.mjs'
+import { baselinePage, chatPage, libraryPage, momentsPage, myWork, pages, sourcePages } from '../core/navigation'
 import { useApp } from '../core/workspace'
 import { libraryScopes } from '../features/issues/library-scope'
 import { useViewShortcuts } from '../features/issues/view-controls'
@@ -33,8 +33,15 @@ export function SidebarNavigation({ section, navigate, showDialog, favorites, to
   const shortcuts = useViewShortcuts()
   const prefix = useId()
   const [expanded, setExpanded] = useState<string[]>([])
+  useEffect(() => {
+    if (Object.values(sourcePages).includes(section)) {
+      setExpanded(open => [...new Set([...open, '缺陷跟踪', '缺陷来源'])])
+    }
+  }, [section])
   const menus = [...catalog.values()]
+  const sourcesLocked = !canChange(user, 'defectSource', project.id)
   const readOnly: Record<string, boolean> = {
+    [sourcePages.design]: sourcesLocked, [sourcePages.complaint]: sourcesLocked,
     [pages[1]]: !canWriteIssues(user, project.id), [pages[4]]: !admin,
     [pages[5]]: !testWrite, [baselinePage]: !canWriteBaselines(user, project.id),
     [libraryPage]: ![...libraries.values()].some(s => s.access === 'maintain'),
@@ -97,7 +104,7 @@ export function SidebarNavigation({ section, navigate, showDialog, favorites, to
         disabled={disabled} aria-label={shortcut ? '打开收藏 ' + label : undefined}
         aria-description={disabled ? '已禁用' : readOnly ? '只读' : undefined}
         title={disabled ? label + ' · 已禁用' : readOnly ? label + ' · 只读' :
-          url ?? entry.label ?? undefined}
+          url ?? entry.label ?? (entry.parent === '缺陷来源' ? label : undefined)}
         onClick={() => url ? openMenuLink(url) : items ? reveal(name) : dialog ? showDialog(name) : navigate(name)}>
         <Icon /><span className="truncate">{label}</span>
         {disabled ? <Ban className="nav-lock" aria-hidden /> : readOnly && <LockKeyhole className="nav-lock" aria-hidden />}

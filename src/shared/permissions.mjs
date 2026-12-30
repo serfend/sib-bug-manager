@@ -87,7 +87,7 @@ export function libraryAccess(member, project) {
 // Stable keys are stored as sparse restrictions. An omitted action inherits the role.
 export const issueActions = {
   create: ['新建缺陷', '填写初始内容；指派、优先级、标签和关联另行校验'],
-  edit: ['编辑内容', '标题、描述、模块、版本、环境、型号及扩展字段'],
+  edit: ['编辑内容', '标题、描述、模块、版本、环境、型号、缺陷来源及扩展字段'],
   priority: ['调整优先级', '设置或更改缺陷优先级'],
   tags: ['修改标签', '添加或移除现有标签，不含标签目录管理'],
   assign: ['指派负责人', '领取、增减或更换负责人'],
@@ -259,6 +259,8 @@ export function canChange(member, kind, project) {
       return true
     case 'watch':
       return project === undefined || hasAccess(member, project)
+    case 'defectSource':
+      return issueScope(member, 'create', project) !== 'none' || issueScope(member, 'edit', project) !== 'none'
     case 'create':
     case 'duplicate':
     case 'archivePlan':

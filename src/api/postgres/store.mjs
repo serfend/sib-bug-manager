@@ -102,7 +102,8 @@ async function mutate(tx, input, session, directory, events) {
   // Reject before locking issues or consuming a non-transactional sequence value.
   checkChange(actor, kind)
   const create = kind === 'create'
-  const linking = kind === 'edit' && (input.fields?.testLink !== undefined || input.fields?.testLinks !== undefined)
+  const linking = kind === 'edit' && (input.fields?.testLink !== undefined || input.fields?.testLinks !== undefined ||
+    input.fields?.sourceLink !== undefined)
   const catalogEdit = kind === 'edit' && (input.fields?.tags !== undefined || input.fields?.version !== undefined)
   const choosingModel = (kind === 'edit' && input.fields?.productModel !== undefined) ||
     (kind === 'archivePlan' && input.plan?.productModel !== undefined)
@@ -132,7 +133,7 @@ async function mutate(tx, input, session, directory, events) {
   const planning = kind === 'testPlan' && ['create', 'settings', 'copy'].includes(input.action)
   const reviewing = kind === 'baseline' && input.action === 'freeze'
   const mentioning = events && kind === 'comment' && typeof input.text === 'string' && input.text.includes('@')
-  const users = assigning || assigningCase || verifyOwner || maintaining || planning || reviewing || mentioning
+  const users = assigning || assigningCase || verifyOwner || maintaining || planning || reviewing || mentioning || kind === 'defectSource'
     ? await members(tx) : [actor]
   const byId = new Map(locked.map((issue) => [issue.id, issue]))
   /** @type {{ id: number } | undefined} */
@@ -190,6 +191,8 @@ async function mutate(tx, input, session, directory, events) {
     check(library, '用例库存储不可用', 503)
     await library.flush()
     await tx.query('UPDATE projects SET "libraryRev"=$2 WHERE id=$1', [project.id, project.libraryRev])
+  } else if (project && kind === 'defectSource') {
+    await tx.query('UPDATE projects SET "defectSources"=$2 WHERE id=$1', [project.id, JSON.stringify(project.defectSources)])
   } else if (project && kind === 'tag') {
     await tx.query('UPDATE projects SET "tagCatalog"=$2 WHERE id=$1', [project.id, JSON.stringify(project.tagCatalog)])
   } else if (project && kind === 'version') {
@@ -248,7 +251,7 @@ export async function openTeamPostgres(url) {
       /** @param {Mutation} input @param {string} session @param {IssueEvent[]} [events] */
       mutate(input, session, events) {
         const directory = ['project', 'rename', 'addProductModel', 'manageProductModel', 'tag', 'fault', 'menu', 'version',
-          'testPlan', 'testLibrary', 'baseline'].includes(input.kind)
+          'defectSource', 'testPlan', 'testLibrary', 'baseline'].includes(input.kind)
         return write((tx) => mutate(tx, input, session, directory, events), {
           directory, change: (result) => committedChange(input, result),
         })
