@@ -125,6 +125,11 @@ function initialize(db, transaction, atomic) {
     saveMembers: (members) => set('members', members),
     getProjects,
     saveProjects: (projects) => set('projects', projects),
+    getFaultCatalog() {
+      const data = readKey.get('faultCatalog')?.data
+      return typeof data === 'string' ? JSON.parse(data) : undefined
+    },
+    saveFaultCatalog: (catalog) => set('faultCatalog', catalog),
     libraryWriter(project, actor, session) {
       requireMember(actor, session)
       return library.writer(project)

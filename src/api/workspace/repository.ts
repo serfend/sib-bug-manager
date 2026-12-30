@@ -1,5 +1,5 @@
 import type {
-  Activity, Change, DefectFields, Issue, LibraryVersion, Member, ProductTrace, Project, Workspace,
+  Activity, Change, DefectFields, FaultCatalog, Issue, LibraryVersion, Member, ProductTrace, Project, Workspace,
 } from '../../shared/workspace-types.js'
 
 // Older clients may still submit member creation; the service rejects it explicitly.
@@ -33,6 +33,7 @@ export type IssueRelations = {
 }
 
 interface Directory {
+  getFaultCatalog(): FaultCatalog | undefined
   getFounder?(): number | undefined
   getMembers(): Member[]
   getProjects(): Project[]
@@ -57,6 +58,7 @@ export interface WorkspaceWriter extends Directory, IssueWriter {
   setSeen(member: number, time: number): void
   nextIssueId(): number
   saveProjects(projects: Project[]): void
+  saveFaultCatalog(catalog: FaultCatalog): void
   // For append-only changes: history contains pending events, not the persisted log.
   issueChanges?: IssueWriter
 }

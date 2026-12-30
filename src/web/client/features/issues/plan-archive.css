@@ -255,6 +255,47 @@
 .archive-form select {
   cursor: pointer;
 }
+.plan-caption .icon-btn { height: 20px; width: 24px; color: var(--blue); }
+.plan-caption .icon-btn svg { width: 15px; height: 15px; }
+.plan-fault { position: relative; }
+.archive-form .plan-fault:has(.fault-arrow) input { padding-right: 31px; }
+.fault-arrow {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 32px;
+  height: 100%;
+  color: var(--muted);
+}
+.fault-arrow:hover { color: var(--blue); }
+.fault-options {
+  position: absolute;
+  z-index: 4;
+  inset: calc(100% + 5px) 0 auto;
+  padding: 4px;
+  max-height: min(240px, 36dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  box-shadow: 0 6px 20px #1728431c;
+  background: white;
+  font-weight: 400;
+}
+.fault-options > div { padding: 7px 8px; }
+.fault-options .truncate { color: #697993; font-size: 12px; padding-block: 4px; }
+.fault-options [role=option] {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-wrap: anywhere;
+  border-radius: 4px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.fault-options small { display: block; }
+.fault-options [role=option]:is(:hover, [data-active=true]) { background: var(--soft); }
+.fault-options [aria-selected=true] { color: var(--blue); font-weight: 500; }
 .archive-form select[data-empty=true] {
   color: var(--muted);
 }

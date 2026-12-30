@@ -30,6 +30,7 @@ import {
   Mail,
   Wrench,
 } from 'lucide-react'
+import { initialFaultCatalog } from '../../../shared/fault-catalog.mjs'
 import { pageTag, tagTitle } from '../../../shared/issue-tags.mjs'
 import { BusinessManagement } from './business-management'
 import type { TestLink } from '../../../shared/workspace-types'
@@ -369,6 +370,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     else show(name)
   }
   const context = { user, project, issues, members, directory: data.members, projects: data.projects,
+    faultCatalog: data.faultCatalog ?? initialFaultCatalog,
     canLeaveDialog, change: changeFor(project), toast, open, go, visitPlan, changePlanTab }
   const detailProject = current && visibleProject(current.project)
   const detailContext = !detailProject || detailProject.id === project.id ? context : { ...context,

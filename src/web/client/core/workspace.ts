@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { Change, Issue, Member, Project } from '../../../shared/workspace-types'
+import type { Change, FaultCatalog, Issue, Member, Project } from '../../../shared/workspace-types'
 import type { PlanArrival } from './navigation'
 
 export type { Activity, Draft, Issue, Member, Project, Workspace } from '../../../shared/workspace-types'
@@ -14,6 +14,7 @@ export const Context = createContext<{
   members: Member[]
   directory: Member[]
   projects: Project[]
+  faultCatalog: FaultCatalog
   project: Project
   issues: Issue[]
   canLeaveDialog: React.RefObject<(() => boolean) | null>

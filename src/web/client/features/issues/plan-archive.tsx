@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { Archive, CheckCircle2, ChevronDown, CopyPlus, FileText, LockKeyhole, Plus } from 'lucide-react'
 import { hasSubmittedPlan, planFields } from '../../../../shared/verification-plan.mjs'
 import { productModelsFor, productModelText } from '../../../../shared/product-model.mjs'
-import { canManageProductModels } from '../../../../shared/permissions.mjs'
+import { canChange, canManageProductModels } from '../../../../shared/permissions.mjs'
 import { acceptanceState, issueKey } from '../../../../shared/workspace.mjs'
 import type { ArchivedPlan, PlanFields } from '../../../../shared/workspace-types'
 import { canDiscard, usePageGuard, useSubmission, type DraftStatus } from '../../core/draft-guard'
@@ -14,6 +14,7 @@ import { PlanModelField, ProductModelManagement } from './product-model-manageme
 import type { useIssueAttachments } from './attachments'
 import { PlanAttachments, PlanEvidence, usePlanEvidence } from './plan-evidence'
 import { PlanInputs } from './plan-fields'
+import { FaultManagement } from './fault-management'
 
 const documentFields = [planFields[0], { key: 'productModel', label: '产品型号' } as const, ...planFields.slice(1)]
 const requiredFields = planFields.filter((field) => field.required)
@@ -226,7 +227,7 @@ function PlanForm({ issue, draft, background, canEdit, latest, close }: FormProp
     name: '', steps: '', expected: '', conclusion: '', productModel: initialModel,
     ...Object.fromEntries(planFields.map(({ key }) => [key, source?.[key] ?? ''])),
   }))
-  const [managing, manage] = useState(false)
+  const [managing, manage] = useState<'models' | 'faults'>()
   const unavailable = !!plan.productModel && !models.includes(plan.productModel)
   const [rev, rebase] = useState(draft.rev)
   const [rejected, reject] = useState(false)
@@ -238,7 +239,8 @@ function PlanForm({ issue, draft, background, canEdit, latest, close }: FormProp
   const missing = requiredFields.filter(({ key }) => !plan[key].trim())
   const disabled = !canEdit || busy || conflict || unavailable || media.invalid || !!missing.length
   const status = { ...background, busy: busy || background.busy, modified }
-  const showModels = managing && canEdit && canManageProductModels(user)
+  const showModels = managing === 'models' && canEdit && canManageProductModels(user)
+  const showFaults = managing === 'faults' && canEdit && canChange(user, 'fault')
   usePageGuard(showModels ? undefined : status)
   function dismiss() {
     if (canDiscard({ busy, modified })) close()
@@ -312,17 +314,21 @@ function PlanForm({ issue, draft, background, canEdit, latest, close }: FormProp
       )}
       <form id={form} className="archive-form" onSubmit={submit}>
         <PlanInputs id={form} issue={issue} plan={plan} set={set} media={media} disabled={busy || !canEdit}
-
+          manageFaults={canChange(user, 'fault') ? () => manage('faults') : undefined}
           model={<PlanModelField models={models} value={plan.productModel} unavailable={unavailable}
-            disabled={busy || !canEdit} manage={() => manage(true)}
+            disabled={busy || !canEdit} manage={() => manage('models')}
             onChange={(productModel) => set({ ...plan, productModel })} />} />
       </form>
     </Modal>
   )
   // Keep local input state (including the import undo history) while managing the catalog.
   return <>
-    <div hidden={showModels} onPaste={media.paste}>{editor}</div>
-    {showModels && <ProductModelManagement background={status} current={plan.productModel} close={() => manage(false)}
-      select={(productModel) => { set({ ...plan, productModel }); manage(false) }} />}
+    <div hidden={showModels || showFaults} onPaste={media.paste}>{editor}</div>
+    {showModels && <ProductModelManagement background={status} current={plan.productModel} close={() => manage(undefined)}
+      select={(productModel) => { set({ ...plan, productModel }); manage(undefined) }} />}
+    {showFaults && <Modal title="故障分类管理" close={() => manage(undefined)}
+      footer={<button className="btn" onClick={() => manage(undefined)}>返回方案</button>}>
+      <FaultManagement key={project.id} />
+    </Modal>}
   </>
 }

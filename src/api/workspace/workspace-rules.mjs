@@ -14,7 +14,7 @@ export const valid = (value, max) => typeof value === 'string' && !!value.trim()
 /** @param {Member} member @param {unknown} kind */
 export function checkChange(member, kind) {
   if (kind === 'member' && isAdmin(member)) check(false, '请使用邀请链接添加成员', 403)
-  const management = kind === 'project' || kind === 'rename' || kind === 'member' || kind === 'tag' || kind === 'version'
+  const management = kind === 'project' || kind === 'rename' || kind === 'member' || kind === 'tag' || kind === 'version' || kind === 'fault'
   check(canChange(member, kind), management ? '仅项目管理员可操作' : '当前角色无权执行此操作', 403)
 }
 

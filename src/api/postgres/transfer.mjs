@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { isAdmin } from '../../shared/permissions.mjs'
 import { validTagCatalog } from '../../shared/issue-tags.mjs'
 import { validFavorites } from '../../shared/menu-favorites.mjs'
+import { faultCatalogError } from '../../shared/fault-catalog.mjs'
 import { productModelError } from '../../shared/product-model.mjs'
 import { projectTree } from '../../shared/project-tree.mjs'
 import { statesFor } from '../../shared/workspace.mjs'
@@ -216,6 +217,10 @@ export function directorySources(sqlite) {
   }
   // Project configuration is stored in columns; issues carry immutable copies in extra.
   const byId = new Map(projects.map((project) => [project.id, project]))
+  const faults = sqlite.prepare("SELECT data FROM workspace WHERE key='faultCatalog'").get()
+  if (faults && faultCatalogError(JSON.parse(faults.data), new Set(byId.keys()))) {
+    throw Error('PostgreSQL: 故障分类配置无效')
+  }
   const memberIds = new Set(members.map((m) => String(m.id)))
   for (const { workflow, defectProfile, libraryPolicy, testPlans, tagCatalog, productModels, versionCatalog } of projects) {
     if (productModels !== undefined && (!Array.isArray(productModels) || new Set(productModels).size !== productModels.length ||
@@ -279,6 +284,7 @@ export function directorySources(sqlite) {
         baselines: p.baselines ? JSON.stringify(p.baselines) : null }))
     }, 'id', 1),
     ...librarySources(sqlite, projects),
+    table('fault_catalog', 'singleton data', () => faults ? [{ singleton: true, data: faults.data }] : []),
     table('members', 'id name role workspace readOnly', () =>
       members.map((m) => ({ ...m, workspace: m.workspace === true, readOnly: m.readOnly ?? null })), 'id', 100001),
     table('member_projects', 'member project position', () =>

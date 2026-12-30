@@ -154,6 +154,21 @@ export type IssueTag = TagFields & { id: number; archived?: true }
 export type TagCatalog = { rev: number; items: IssueTag[] }
 export type ProjectVersion = { name: string; archived?: true }
 export type VersionCatalog = { rev: number; defaultId: number; items: ProjectVersion[] }
+export type FaultItem = { id: number; name: string; groupId?: number }
+export type FaultPreset = {
+  id: number; name: string; parentId?: number
+  items: FaultItem[]
+  // Inherited IDs stay stable when the source is renamed. Null hides an inherited item.
+  overrides: { id: number; name: string | null }[]
+}
+export type FaultCatalog = { rev: number; presets: FaultPreset[]; assignments: Record<number, number> }
+export type FaultChange = { kind: 'fault'; rev: number } & (
+  | { action: 'preset'; presetId?: number; name: string; parentId?: number }
+  | { action: 'removePreset'; presetId: number }
+  | { action: 'save'; presetId: number; id?: number; name: string; groupId?: number }
+  | { action: 'remove' | 'restore'; presetId: number; id: number }
+  | { action: 'apply'; presetId: number; projectIds: number[] }
+)
 export type Project = {
   tagCatalog?: TagCatalog
   versionCatalog?: VersionCatalog
@@ -166,6 +181,7 @@ export type Project = {
 }
 export interface Workspace {
   actor: number
+  faultCatalog?: FaultCatalog
   issues: Issue[]
   members: Member[]
   projects: Project[]
@@ -175,6 +191,7 @@ export interface Workspace {
 export type IssueFields = Partial<Draft & Pick<Issue, 'state'>>
 type Target = Pick<Issue, 'id'> & Partial<Pick<Issue, 'rev'>>
 export type Change =
+  | FaultChange
   | { kind: 'version'; action: 'save'; rev: number; id?: number; name: string }
   | { kind: 'version'; action: 'archive' | 'restore' | 'default'; rev: number; id: number }
   | { kind: 'tag'; action: 'save'; rev: number; id?: number; fields: TagFields }

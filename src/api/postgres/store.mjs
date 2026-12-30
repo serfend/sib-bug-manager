@@ -1,5 +1,5 @@
 // @ts-check
-/** @import { Issue, LibraryQuery, LibrarySearch, Member, Project } from '../../shared/workspace-types.js' */
+/** @import { FaultCatalog, Issue, LibraryQuery, LibrarySearch, Member, Project } from '../../shared/workspace-types.js' */
 /** @import { IssueEvent, Mutation, MutationResult } from '../workspace/repository.js' */
 /** @import { Transaction } from './transaction.js' */
 import { applyWorkspaceChange, readWorkspace } from '../workspace/workspace-service.mjs'
@@ -27,13 +27,22 @@ async function getSeen(tx, id) {
   return row?.time
 }
 
+/** @param {Transaction} tx @returns {Promise<FaultCatalog | undefined>} */
+async function loadFaultCatalog(tx) {
+  /** @type {{ data: string } | undefined} */
+  const row = await tx.one('SELECT data FROM fault_catalog')
+  return row && JSON.parse(row.data)
+}
+
 /** @param {Transaction} tx @param {Member} actor @param {Issue[]} issues */
 async function snapshot(tx, actor, issues) {
   const users = await members(tx)
   const items = await projects(tx)
   const seen = await getSeen(tx, actor.id)
   const founderId = isAdmin(actor) ? await founder(tx) : undefined
+  const catalog = await loadFaultCatalog(tx)
   return readWorkspace({
+    getFaultCatalog: () => catalog,
     getFounder: () => founderId,
     getMembers: () => users,
     getProjects: () => items,
@@ -115,9 +124,12 @@ async function mutate(tx, input, session, directory, events) {
   const next = create ? await tx.one("SELECT nextval(pg_get_serial_sequence('issues','id')) AS id") : undefined
   /** @type {Map<number, Issue>} */
   const dirty = new Map()
-  /** @type {{ seen?: number; project?: Project }} */
+  const catalog = kind === 'fault' ? await loadFaultCatalog(tx) : undefined
+  /** @type {{ seen?: number; project?: Project; fault?: FaultCatalog }} */
   const pending = {}
   const result = applyWorkspaceChange({
+    getFaultCatalog: () => catalog,
+    saveFaultCatalog: (fault) => { pending.fault = fault },
     getFounder: () => founderId,
     library: library?.writer,
     getMembers: () => users,
@@ -134,6 +146,10 @@ async function mutate(tx, input, session, directory, events) {
     setSeen: (_, time) => { pending.seen = time },
   }, input, Date.now(), events)
   const { seen, project } = pending
+  if (pending.fault) {
+    await tx.query('INSERT INTO fault_catalog(data) VALUES ($1) ON CONFLICT(singleton) DO UPDATE SET data=excluded.data',
+      [JSON.stringify(pending.fault)])
+  }
   if (seen !== undefined) {
     await tx.query(`INSERT INTO seen(member,time) VALUES ($1,$2)
       ON CONFLICT(member) DO UPDATE SET time=greatest(seen.time,excluded.time)`, [actor.id, seen])
@@ -205,7 +221,7 @@ export async function openTeamPostgres(url) {
       }),
       /** @param {Mutation} input @param {string} session @param {IssueEvent[]} [events] */
       mutate(input, session, events) {
-        const directory = ['project', 'rename', 'addProductModel', 'manageProductModel', 'tag', 'version', 'testPlan', 'testLibrary', 'baseline'].includes(input.kind)
+        const directory = ['project', 'rename', 'addProductModel', 'manageProductModel', 'tag', 'fault', 'version', 'testPlan', 'testLibrary', 'baseline'].includes(input.kind)
         return write((tx) => mutate(tx, input, session, directory, events), {
           directory, change: (result) => committedChange(input, result),
         })

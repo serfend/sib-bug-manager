@@ -17,6 +17,7 @@ export function committedChange(input, result) {
     case 'project':
     case 'rename':
     case 'tag':
+    case 'fault':
     case 'version':
     case 'addProductModel':
     case 'manageProductModel':
@@ -97,8 +98,8 @@ export function createWorkspaceSync(defaultSource, { historyLimit = 1024 } = {})
     }
     const result = { type: 'delta', cursor: token(upper) }
     if (directory) {
-      const { members, projects } = await source.metadata(actor)
-      Object.assign(result, { members, projects })
+      const { members, projects, faultCatalog } = await source.metadata(actor)
+      Object.assign(result, { members, projects, ...(faultCatalog && { faultCatalog }) })
     }
     for (const id of seen) (result.seen ??= {})[id] = await source.getSeen(id)
     if (!ids.size) return result

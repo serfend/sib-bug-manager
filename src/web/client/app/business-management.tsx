@@ -1,17 +1,19 @@
 import type { ReactNode } from 'react'
-import { Box, ChevronDown, FolderKanban, LockKeyhole, Tags } from 'lucide-react'
+import { Box, ChevronDown, FolderKanban, ListTree, LockKeyhole, Tags } from 'lucide-react'
 import { canChange, canManageProductModels } from '../../../shared/permissions.mjs'
 import { useBrowse } from '../core/journey'
 import { businessSettings } from '../core/navigation'
 import { useApp } from '../core/workspace'
 import { ProductModelManagement, modelManagement } from '../features/issues/product-model-management'
 import { TagManagement, tagManagement } from '../features/issues/tag-management'
+import { FaultManagement } from '../features/issues/fault-management'
 import { Popup, SelectionGroup } from '../ui/controls'
 import './business-management.css'
 
 const catalogs = [
   { id: 'tags', name: tagManagement, icon: Tags, panel: TagManagement },
   { id: 'models', name: modelManagement, icon: Box, panel: ProductModelManagement, allowed: canManageProductModels },
+  { id: 'faults', name: '故障分类管理', icon: ListTree, panel: FaultManagement },
 ]
 
 export function BusinessManagement({ children }: { children: (close: () => void) => ReactNode }) {

@@ -6,6 +6,7 @@ import { modules } from '../../../../shared/workspace.mjs'
 import type { PlanFields } from '../../../../shared/workspace-types'
 import type { Issue } from '../../core/workspace'
 import { SelectionGroup } from '../../ui/controls'
+import { PlanFault } from './plan-fault'
 import { PlanEvidenceInput, type usePlanEvidence } from './plan-evidence'
 
 type Field = (typeof planFields)[number]
@@ -66,13 +67,14 @@ function FillFromIssue({ issue, plan, disabled, set }: {
   )
 }
 
-export function PlanInputs({ id, issue, plan, media, disabled, model, set }: {
+export function PlanInputs({ id, issue, plan, media, disabled, model, set, manageFaults }: {
   id: string
   issue: Issue
   plan: PlanFields
   media: ReturnType<typeof usePlanEvidence>
   disabled: boolean
   model: ReactNode
+  manageFaults?: () => void
   set: (plan: PlanFields) => void
 }) {
   const [touched, touch] = useState<Partial<Record<Field['key'], boolean>>>({})
@@ -86,6 +88,10 @@ export function PlanInputs({ id, issue, plan, media, disabled, model, set }: {
     const value = plan[key] ?? ''
     const update = (text: string) => set({ ...plan, [key]: text })
     const props = { id: id + key, 'aria-label': label, value, disabled }
+    if (key === 'faultGroup' || key === 'faultDetail') return (
+      <PlanFault key={key} id={id + key} field={key} label={label} placeholder={hints[key]}
+        plan={plan} disabled={disabled} set={set} manage={manageFaults} />
+    )
     if (kind === 'media') return (
       <PlanEvidenceInput key={key} label={label} max={max} media={media} />
     )

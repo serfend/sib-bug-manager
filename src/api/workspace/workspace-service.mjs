@@ -12,6 +12,7 @@ import { scopedLibrary, shareLibraries } from './library-access.mjs'
 import { updateBaseline } from './test-baselines.mjs'
 import { updateTag } from './issue-tags.mjs'
 import { updateVersion } from './project-versions.mjs'
+import { scopedFaultCatalog, updateFaultCatalog } from './fault-catalog.mjs'
 import { check, checkChange, hasAccess, valid } from './workspace-rules.mjs'
 
 /** @param {Member[]} members @param {Set<number>} allowed */
@@ -86,8 +87,10 @@ export function readWorkspace(repository, actor, seen) {
     if (index !== -1) directory[index] = { ...directory[index], canAddProductModel: true }
   }
   if (actor && scoped) shareLibraries(actor, all, directory)
+  const faultCatalog = repository.getFaultCatalog?.()
   return {
     actor: actor?.id,
+    ...(faultCatalog && { faultCatalog: scoped ? scopedFaultCatalog(faultCatalog, projects) : faultCatalog }),
     members: directory,
     // An independently granted child must not reveal its hidden parent's ID.
     projects: projects.map(({ parentId, ...p }) => {
@@ -131,6 +134,8 @@ export function applyWorkspaceChange(repository, input, time, events) {
       return
     case 'tag':
       return updateTag(repository, input)
+    case 'fault':
+      return updateFaultCatalog(repository, input)
     case 'version':
       return updateVersion(repository, input)
     case 'testPlan':
