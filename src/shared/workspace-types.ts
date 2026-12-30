@@ -1,9 +1,13 @@
+export type IssueAction = keyof typeof import('./permissions.mjs').issueActions
+export type IssueLimit = 'reported' | 'assigned' | 'related' | 'none'
+export type IssueRules = Partial<Record<IssueAction, IssueLimit>>
 export interface Member {
   id: number
   name: string
   role: string
   projects?: number[]
   readOnly?: Record<number, 'issues' | 'tests' | 'all'>
+  issueRules?: Record<number, IssueRules>
   workspace?: boolean
   // Session capability, never taken from a client mutation.
   canAddProductModel?: true

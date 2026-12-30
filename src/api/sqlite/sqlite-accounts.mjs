@@ -165,11 +165,11 @@ export function sqliteAccounts({ db, getMembers, getFounder, transaction, get, s
     changeMember(_digest, change) {
       transaction(() => {
         const members = getMembers()
-        const { id, role, projects, workspace = false, readOnly } = change(members, get('projects'))
+        const { id, role, projects, workspace = false, readOnly, issueRules } = change(members, get('projects'))
         const openIssue = !workspace && snapshot().issues.some((i) =>
           i.state !== 3 && !projects.includes(i.project) && ownerIds(i).includes(id))
         check(!openIssue, '请先转交该成员在移除项目中的未关闭缺陷', 409)
-        Object.assign(members.find((m) => m.id === id), { role, projects, workspace, readOnly })
+        Object.assign(members.find((m) => m.id === id), { role, projects, workspace, readOnly, issueRules })
         set('members', members)
         if (!workspace && !projects.length) db.prepare('DELETE FROM sessions WHERE member=?').run(id)
       })

@@ -20,8 +20,9 @@ async function replaceSession(tx, member, { previous, digest, expires }) {
   await tx.query('INSERT INTO sessions(digest,member,expires) VALUES ($1,$2,$3)', [digest, member, expires])
 }
 
-async function setAccess(tx, id, { role, workspace = false, projects: ids, readOnly }) {
-  await tx.query('UPDATE members SET role=$1,workspace=$2,"readOnly"=$4 WHERE id=$3', [role, workspace, id, readOnly ?? null])
+async function setAccess(tx, id, { role, workspace = false, projects: ids, readOnly, issueRules }) {
+  await tx.query('UPDATE members SET role=$1,workspace=$2,"readOnly"=$4,"issueRules"=$5 WHERE id=$3',
+    [role, workspace, id, readOnly ?? null, issueRules ?? null])
   await tx.query('DELETE FROM member_projects WHERE member=$1', [id])
   if (!ids.length) return
   await tx.query(`INSERT INTO member_projects(member,project,position)
@@ -72,7 +73,7 @@ export function postgresAccounts(db) {
         const actor = await requireSession(tx, digest)
         const row = await invite(tx, code)
         const access = inviteAccess(row, actor)
-        await setAccess(tx, actor.id, { role: actor.role, readOnly: actor.readOnly, ...access })
+        await setAccess(tx, actor.id, { role: actor.role, readOnly: actor.readOnly, issueRules: actor.issueRules, ...access })
         await tx.query('DELETE FROM invites WHERE id=$1', [row.id])
         return row.project
       }, { directory: true })

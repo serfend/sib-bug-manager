@@ -217,7 +217,9 @@ test('offline import verifies content, retains ids and rejects merges, broken fi
     await call('auth/register', owner)
     const invite = { role: '开发工程师', project: 1 }
     const { code } = await call('admin/invites', invite)
-    await request(source)('auth/register', { ...owner, code, name: '成员乙', login: 'second' })
+    const { member } = await request(source)('auth/register', { ...owner, code, name: '成员乙', login: 'second' })
+    await call('admin/member', { id: member, role: invite.role, projects: [1],
+      issueRules: { 1: { comment: 'related', priority: 'assigned', upload: 'none' } } })
     pending = await call('admin/invites', { ...invite, name: '成员丙', login: 'third' })
     const { result: parentId } = await call('changes', { kind: 'project', name: '上级' })
     await call('changes', { kind: 'rename', project: 1, name: owner.project, parentId })

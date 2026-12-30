@@ -294,8 +294,9 @@ export function directorySources(sqlite) {
     }, 'id', 1),
     ...librarySources(sqlite, projects),
     table('fault_catalog', 'singleton data', () => faults ? [{ singleton: true, data: faults.data }] : []),
-    table('members', 'id name role workspace readOnly', () =>
-      members.map((m) => ({ ...m, workspace: m.workspace === true, readOnly: m.readOnly ?? null })), 'id', 100001),
+    table('members', 'id name role workspace readOnly issueRules', () =>
+      members.map((m) => ({ ...m, workspace: m.workspace === true,
+        readOnly: m.readOnly ?? null, issueRules: m.issueRules ?? null })), 'id', 100001),
     table('member_projects', 'member project position', () =>
       members.flatMap(({ id, projects }) => projects.map((project, position) => ({ member: id, project, position }))),
       'member,position'),

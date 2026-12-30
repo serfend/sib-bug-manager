@@ -1,6 +1,6 @@
 import express from 'express'
 import { attachmentKindHeader, isAttachmentImage } from '../../shared/attachments.mjs'
-import { canDeleteAttachment, canWriteIssues } from '../../shared/permissions.mjs'
+import { canDeleteAttachment } from '../../shared/permissions.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 import { MB, limits, filename, inspect, checkQuota } from '../attachments/attachment-validation.mjs'
 import { sqliteAttachments } from '../sqlite/sqlite-attachments.mjs'
@@ -32,8 +32,7 @@ export function mountAttachments(app, store) {
   })
   app.get(base, async (req, res) => {
     const { files, actor, project } = await attachments.list(context(req))
-    const writable = canWriteIssues(actor, project)
-    const attachmentsList = files.map((file) => ({ ...file, canDelete: writable && canDeleteAttachment(actor, file) }))
+    const attachmentsList = files.map((file) => ({ ...file, canDelete: canDeleteAttachment(actor, file, project) }))
     res.json({ attachments: attachmentsList, limits })
   })
   const raw = express.raw({ type: 'application/octet-stream', limit: limits.file, inflate: false })
@@ -44,7 +43,7 @@ export function mountAttachments(app, store) {
     const file = await attachments.upload(context(req), { name, ...details, data: req.body }, checkQuota)
     req.sibResult = file.id
     broadcast({ issues: [Number(req.params.id)] })
-    res.status(201).json({ ...file, canDelete: true })
+    res.status(201).json(file)
   })
   app.get(item, async (req, res) => {
     const file = await attachments.download(context(req))
@@ -62,8 +61,8 @@ export function mountAttachments(app, store) {
     res.end(file.data)
   })
   app.delete(item, async (req, res) => {
-    await attachments.remove(context(req), (actor, file) =>
-      check(canDeleteAttachment(actor, file), '仅有协作权限的上传者或项目管理员可以删除附件', 403),
+    await attachments.remove(context(req), (actor, file, project) =>
+      check(canDeleteAttachment(actor, file, project), '当前无权删除此缺陷附件', 403),
     )
     broadcast({ issues: [Number(req.params.id)] })
     res.status(204).end()

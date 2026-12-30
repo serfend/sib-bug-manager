@@ -7,7 +7,7 @@ import {
 import { tagsFor } from '../../shared/issue-tags.mjs'
 import { versionsFor } from '../../shared/project-versions.mjs'
 import { canSelectModel, productModelError, productModelText } from '../../shared/product-model.mjs'
-import { canAssignOwners, canWriteIssues } from '../../shared/permissions.mjs'
+import { canAssignOwners, canIssue, canWriteIssues, issueActions, issueFieldAction } from '../../shared/permissions.mjs'
 import { ownerIds, sameOwners, validOwnerIds } from '../../shared/issue-owners.mjs'
 import { mentions } from '../../shared/mentions.mjs'
 import {
@@ -78,8 +78,9 @@ function ownerNames(ids, members, project) {
  * @param {Member[]} members
  * @param {Member} actor
  * @param {WorkspaceWriter} repository
+ * @param {boolean} [creating]
  */
-function applyFields(issue, fields, members, actor, repository) {
+function applyFields(issue, fields, members, actor, repository, creating = false) {
   // A combined patch must not grant itself access by assigning the actor first.
   const original = { ...issue }
   const changes = []
@@ -93,6 +94,12 @@ function applyFields(issue, fields, members, actor, repository) {
   }
   for (const [field, value] of Object.entries(fields)) {
     check(editable(field) && (gsx || !Object.hasOwn(gsxFields, field)))
+    if (field !== 'state' && field !== 'owner' && field !== 'owners') {
+      const action = issueFieldAction(field)
+      const initial = creating && (action === 'edit' || (field === 'priority' && value === original.priority) ||
+        (field === 'tags' && Array.isArray(value) && !value.length))
+      check(initial || canIssue(actor, action, original), '当前无权' + issueActions[action][0], 403)
+    }
     if (field === 'owner' || field === 'owners') {
       // New clients may send both representations. Validate and apply them as one change.
       if (field === 'owner' && Object.hasOwn(fields, 'owners')) continue
@@ -240,7 +247,7 @@ function applyFields(issue, fields, members, actor, repository) {
  */
 function createIssue(repository, { project, fields }, { user, members, time, events }) {
   check(typeof project === 'number')
-  check(canWriteIssues(user, project), '无权在该项目创建缺陷', 403)
+  check(canIssue(user, 'create', { project, reporter: user.id }), '无权在该项目创建缺陷', 403)
   const target = repository.getProjects().find((p) => p.id === project)
   check(target && fields && (target.defectProfile === 'gsx' || fields.title) && !fields.state)
   /** @type {Issue} */
@@ -265,7 +272,7 @@ function createIssue(repository, { project, fields }, { user, members, time, eve
     rev: 1,
     history: [{ user: user.id, time, action: '创建了缺陷' }],
   }
-  const { linkAction } = applyFields(issue, fields, members, user, repository)
+  const { linkAction } = applyFields(issue, fields, members, user, repository, true)
   if (linkAction) issue.history[0].action += '，' + linkAction
   if (issue.sampleChange) issue.history[0].action += '，' + sampleChangeAction(undefined, issue.sampleChange)
   const owners = ownerIds(issue)
@@ -356,6 +363,8 @@ export function mutateIssues(repository, input, context) {
     const issue = changes.getIssue(target.id)
     check(issue && hasAccess(user, issue.project), '缺陷不存在或无权访问', 404)
     check(kind === 'watch' || canWriteIssues(user, issue.project), '该项目的缺陷仅可查看', 403)
+    if (kind === 'comment' || kind === 'archivePlan')
+      check(canIssue(user, kind, issue), '当前无权' + issueActions[kind][0], 403)
     if (kind === 'edit' || kind === 'archivePlan') {
       check(issue.rev === target.rev, '有其他成员更新了此缺陷，请查看最新内容后再提交', 409)
       if (kind === 'archivePlan') archivePlan(issue, input, context, repository)

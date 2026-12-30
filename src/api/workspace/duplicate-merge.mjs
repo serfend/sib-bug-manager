@@ -25,7 +25,7 @@ export function changeDuplicate(changes, input, { user, time }) {
   const primary = changes.getIssue(targets[1].id)
   check(source && primary && source.project === project && primary.project === project && hasAccess(user, project),
     '缺陷不存在于当前项目或无权访问', 404)
-  check(canManageDuplicate(user, source, primary), '归并与撤销需要双方缺陷的验收权限', 403)
+  check(canManageDuplicate(user, source, primary), '归并与撤销需要双方缺陷的归并权限', 403)
   check(source.rev === targets[0].rev && primary.rev === targets[1].rev, '缺陷已更新，请重新比对双方内容', 409)
   check(!source.duplicateSources?.length && !primary.duplicateOf, '不支持链式归并，请先撤销已有关系', 409)
 

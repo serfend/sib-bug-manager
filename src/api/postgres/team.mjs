@@ -3,13 +3,16 @@
 import { check, hasAccess } from '../workspace/workspace-rules.mjs'
 
 const memberFields = `
-  m.id, m.name, m.role, m.workspace, m."readOnly",
+  m.id, m.name, m.role, m.workspace, m."readOnly", m."issueRules",
   ARRAY(SELECT project FROM member_projects WHERE member=m.id ORDER BY position) AS projects`
 
 /** @param {Transaction} tx @returns {Promise<Member[]>} */
 export async function members(tx) {
   const rows = await tx.all('SELECT ' + memberFields + ' FROM members m ORDER BY m.id')
-  for (const row of rows) if (!row.readOnly) delete row.readOnly
+  for (const row of rows) {
+    if (!row.readOnly) delete row.readOnly
+    if (!row.issueRules) delete row.issueRules
+  }
   return rows
 }
 /** @param {Transaction} tx */
@@ -42,6 +45,7 @@ export async function current(tx, digest) {
   const actor = await tx.one(`SELECT ${memberFields} FROM members m JOIN sessions s ON m.id=s.member
     WHERE s.digest=$1 AND s.expires>$2`, [digest, Date.now()])
   if (actor && !actor.readOnly) delete actor.readOnly
+  if (actor && !actor.issueRules) delete actor.issueRules
   return actor
 }
 

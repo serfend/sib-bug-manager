@@ -18,11 +18,13 @@ import { check, checkChange, hasAccess, valid } from './workspace-rules.mjs'
 /** @param {Member[]} members @param {Set<number>} allowed */
 function visibleMembers(members, allowed) {
   if (!allowed.size) return []
-  return members.flatMap(({ readOnly, ...member }) => {
+  return members.flatMap(({ readOnly, issueRules, ...member }) => {
     const projects = (member.projects ?? []).filter((id) => allowed.has(id))
     if (!hasWorkspaceAccess(member) && !projects.length) return []
     const limits = Object.entries(readOnly ?? {}).filter(([id]) => allowed.has(Number(id)))
-    return [{ ...member, projects, ...(limits.length && { readOnly: Object.fromEntries(limits) }) }]
+    const rules = Object.entries(issueRules ?? {}).filter(([id]) => allowed.has(Number(id)))
+    return [{ ...member, projects, ...(limits.length && { readOnly: Object.fromEntries(limits) }),
+      ...(rules.length && { issueRules: Object.fromEntries(rules) }) }]
   })
 }
 

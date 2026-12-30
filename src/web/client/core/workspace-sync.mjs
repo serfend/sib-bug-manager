@@ -1,4 +1,4 @@
-import { sameLimits } from '../../../shared/permissions.mjs'
+import { sameIssueRules, sameLimits } from '../../../shared/permissions.mjs'
 
 // Workspace issues are always ordered by descending id, including after replay.
 function merge(data, { issues, projects, members, seen, faultCatalog }) {
@@ -45,6 +45,7 @@ function retainSnapshot(current, next) {
   if (!current.projects.every((p) => after.visible.has(p.id))) return
   // Apply permission changes immediately, but never expose the incoming first page.
   return before.member.role === after.member.role && sameLimits(before.member.readOnly, after.member.readOnly)
+    && sameIssueRules(before.member.issueRules, after.member.issueRules)
     ? current : { ...next, issues: current.issues }
 }
 

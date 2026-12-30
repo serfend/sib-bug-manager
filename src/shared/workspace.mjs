@@ -1,4 +1,4 @@
-import { canAccept, canAssignOwners, canCollaborate, canWriteIssues } from './permissions.mjs'
+import { canAccept, canAssignOwners, canCollaborate, canIssue, canWriteIssues } from './permissions.mjs'
 import { allowsDefectTransition, defectWorkflows } from './defect-workflow.mjs'
 import { hasSubmittedPlan } from './verification-plan.mjs'
 export { roles } from './permissions.mjs'
@@ -63,9 +63,24 @@ export const issueKey = (id) => 'SIB-' + id
 export const acceptanceState = 3
 export const moveMessages = {
   workflow: '无法移至此状态，请检查处理流程',
-  permission: '仅测试工程师、有协作权限的创建人或项目管理员可以验收',
+  permission: '仅测试工程师、有协作权限的创建人或项目管理员可以验收，且需具备该缺陷的验收权限',
   assignment: '当前无权限修改负责人',
+  transition: '当前无权执行此状态变更',
   plan: '请先提交验证方案，再确认验收',
+}
+
+/** @returns {import('./workspace-types.js').IssueAction} */
+function transitionAction(from, to) {
+  switch (to) {
+    case 'pending': return from === 'closed' ? 'reopen' : 'return'
+    case 'in_progress': return from === 'fixed' || from === 'awaiting_verification' ? 'return' : 'progress'
+    case 'fixed': case 'awaiting_verification': return 'resolve'
+    case 'submitted': case 'reopened': return 'reopen'
+    case 'rejected': return 'reject'
+    case 'suspended': return 'suspend'
+    case 'released': return 'release'
+    default: throw Error('未知缺陷目标状态：' + to)
+  }
 }
 
 /** @returns {keyof typeof moveMessages | undefined} */
@@ -74,6 +89,10 @@ export const moveBlocker = (issue, state, user) => {
   if (!flow || !Number.isInteger(issue?.state) || !Number.isInteger(state) ||
       !(issue.project === undefined ? canCollaborate(user) : canWriteIssues(user, issue.project)) ||
       !allowsDefectTransition(flow.key, flow.version, flow.keys[issue.state], flow.keys[state])) return 'workflow'
+  // Exiting acceptance in an eight-state workflow also requires the destination action.
+  if (issue.state === acceptanceState && !canIssue(user, 'reopen', issue)) return 'transition'
+  if (state !== acceptanceState && !canIssue(user, transitionAction(flow.keys[issue.state], flow.keys[state]), issue))
+    return 'transition'
   if (state === 1 && issue.owner === 0 && !canAssignOwners(user, issue)) return 'assignment'
   if (state !== acceptanceState) return
   if (!canAccept(user, issue)) return 'permission'

@@ -1,5 +1,7 @@
 // @ts-check
-/** @import { Member, Issue, LibraryAccess, Project } from './workspace-types.js' */
+/** @import { Member, Issue, IssueAction, IssueLimit, LibraryAccess, Project } from './workspace-types.js' */
+/** @typedef {Pick<Issue, 'reporter'> & Partial<Pick<Issue, 'project' | 'owner' | 'owners'>>} IssueTarget */
+import { ownerIds } from './issue-owners.mjs'
 
 // Role strings are persisted in both databases. Keep the four original slots stable.
 export const roles = ['项目管理员', '开发工程师', '测试工程师', '产品经理', '观察员']
@@ -73,21 +75,111 @@ export function libraryAccess(member, project) {
   return canCollaborate(member) ? 'maintain' : 'read'
 }
 
-/** @param {Member} member @param {Pick<Issue, 'reporter'> & {project?: number}} issue */
-export const canAccept = (member, issue) =>
-  (issue.project === undefined ? canCollaborate(member) : canWriteIssues(member, issue.project)) &&
-  (isAdmin(member) || member.role === tester || issue.reporter === member.id)
+// Stable keys are stored as sparse restrictions. An omitted action inherits the role.
+export const issueActions = {
+  create: ['新建缺陷', '填写初始内容；指派、优先级、标签和关联另行校验'],
+  edit: ['编辑内容', '标题、描述、模块、版本、环境、型号及扩展字段'],
+  priority: ['调整优先级', '设置或更改缺陷优先级'],
+  tags: ['修改标签', '添加或移除现有标签，不含标签目录管理'],
+  assign: ['指派负责人', '领取、增减或更换负责人'],
+  progress: ['开始处理', '进入处理中；自动领取还需指派权限'],
+  resolve: ['提交验证', '转为待验证或已修复'],
+  return: ['退回重做', '从待验证或已修复退回处理中，或从处理中退回待处理'],
+  accept: ['缺陷验收', '验收关闭，或在看板流程中验收发布；须已提交方案'],
+  reopen: ['重新打开', '离开已验收状态，或转为重新打开'],
+  reject: ['拒绝缺陷', '转为已拒绝'],
+  suspend: ['挂起缺陷', '转为挂起'],
+  release: ['发布缺陷', '八状态流程中转为已发布'],
+  comment: ['发表评论', '评论和提及项目成员'],
+  upload: ['上传附件', '添加文件、截图及测量数据'],
+  deleteAttachment: ['删除附件', '非管理员只能删除本人上传的附件'],
+  linkTests: ['关联测试', '关联或解除测试计划、用例及执行记录'],
+  sampleChange: ['样品变更', '维护样品变更内容与验证方式'],
+  archivePlan: ['归档验证方案', '提交新方案或基于历史版本再次归档'],
+  duplicate: ['归并重复缺陷', '归并与撤销均须有双方的归并权限'],
+}
+export const issueActionKeys = /** @type {IssueAction[]} */ (Object.keys(issueActions))
 
-export { canAccept as canAssignOwners }
+/** @param {string} field @returns {IssueAction} */
+export function issueFieldAction(field) {
+  switch (field) {
+    case 'owner': case 'owners': return 'assign'
+    case 'testLink': case 'testLinks': return 'linkTests'
+    case 'priority': case 'tags': case 'sampleChange': return field
+    default: return 'edit'
+  }
+}
+
+/** @param {IssueAction} action @returns {IssueLimit[]} */
+export function issueLimitOptions(action) {
+  if (action === 'create' || action === 'deleteAttachment') return ['none']
+  return ['reported', 'assigned', 'related', 'none']
+}
+
+/** @param {Member['issueRules']} a @param {Member['issueRules']} b */
+export function sameIssueRules(a, b) {
+  return Object.keys(a ?? {}).length === Object.keys(b ?? {}).length &&
+    Object.entries(a ?? {}).every(([id, rules]) => {
+      const other = b?.[Number(id)]
+      return other && issueActionKeys.every((key) => rules[key] === other[key])
+    })
+}
+
+/** @param {Member} member @param {IssueAction} action @param {number} [project]
+ * @returns {IssueLimit | 'all' | 'both'} */
+export function issueScope(member, action, project) {
+  if (!Object.hasOwn(issueActions, action) || !canCollaborate(member)) return 'none'
+  if (isAdmin(member)) return 'all'
+  if (project !== undefined && !canWriteIssues(member, project)) return 'none'
+  const limit = project === undefined ? undefined : member.issueRules?.[project]?.[action]
+  if (limit !== undefined && !issueLimitOptions(action).includes(limit)) return 'none'
+  if (limit === 'none') return 'none'
+  if (member.role !== tester && (action === 'assign' || action === 'accept' || action === 'duplicate')) {
+    // A role downgrade must retain an existing assignee restriction as well.
+    return limit === 'assigned' ? 'both' : 'reported'
+  }
+  return limit ?? 'all'
+}
+
+/** @param {Member} member @param {IssueAction} action @param {IssueTarget} issue */
+export function canIssue(member, action, issue) {
+  const scope = issueScope(member, action, issue.project)
+  if (scope === 'all') return true
+  if (scope === 'none') return false
+  const reported = issue.reporter === member.id
+  if (scope === 'reported') return reported
+  const assigned = ownerIds({ owner: issue.owner ?? 0, owners: issue.owners }).includes(member.id)
+  if (scope === 'both') return reported && assigned
+  return scope === 'assigned' ? assigned : reported || assigned
+}
+
+/** @param {Member} member @param {Pick<Project, 'id' | 'defectProfile'>} project @param {boolean} [linked] */
+export function canCreateIssue(member, project, linked = false) {
+  const target = { project: project.id, reporter: member.id }
+  return canIssue(member, 'create', target) &&
+    (project.defectProfile !== 'gsx' || canIssue(member, 'assign', target)) &&
+    (!linked || canIssue(member, 'linkTests', target))
+}
+
+/** @param {Member} member @param {IssueTarget} issue */
+export const canEditIssueForm = (member, issue) =>
+  canIssue(member, 'edit', issue) || canIssue(member, 'tags', issue) ||
+  canIssue(member, 'sampleChange', issue) || canIssue(member, 'linkTests', issue)
+
+/** @param {Member} member @param {IssueTarget} issue */
+export const canAccept = (member, issue) => canIssue(member, 'accept', issue)
+
+/** @param {Member} member @param {IssueTarget} issue */
+export const canAssignOwners = (member, issue) => canIssue(member, 'assign', issue)
 
 /** @param {Member} member @param {Issue} source @param {Issue} primary */
 export const canManageDuplicate = (member, source, primary) =>
   source.project === primary.project && hasAccess(member, source.project) &&
-  canAccept(member, source) && canAccept(member, primary)
+  canIssue(member, 'duplicate', source) && canIssue(member, 'duplicate', primary)
 
-/** @param {Member} member @param {{ user: number }} file */
-export const canDeleteAttachment = (member, file) =>
-  canCollaborate(member) && (isAdmin(member) || file.user === member.id)
+/** @param {Member} member @param {{ user: number }} file @param {number} [project] */
+export const canDeleteAttachment = (member, file, project) =>
+  issueScope(member, 'deleteAttachment', project) !== 'none' && (isAdmin(member) || file.user === member.id)
 
 /**
  * Without a project this checks the role ceiling only. The server still checks
@@ -103,10 +195,11 @@ export function canChange(member, kind, project) {
     case 'watch':
       return project === undefined || hasAccess(member, project)
     case 'create':
-    case 'edit':
     case 'duplicate':
     case 'archivePlan':
     case 'comment':
+      return issueScope(member, kind, project) !== 'none'
+    case 'edit': // Patch permissions depend on the actual fields and issue.
       return project === undefined ? canCollaborate(member) : canWriteIssues(member, project)
     case 'testPlan':
     case 'baseline':

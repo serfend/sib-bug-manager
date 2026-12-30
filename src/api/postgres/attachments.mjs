@@ -1,5 +1,6 @@
 import { attachmentLabel } from '../../shared/attachments.mjs'
-import { check, checkAttachmentWrite, hasAccess } from '../workspace/workspace-rules.mjs'
+import { check, checkAttachmentWrite, checkIssueUpload, hasAccess } from '../workspace/workspace-rules.mjs'
+import { canDeleteAttachment } from '../../shared/permissions.mjs'
 import { verifyBytes } from '../attachments/attachment-files.mjs'
 import { checksum, postgresFiles } from './files.mjs'
 import { requireSession, teamWriter } from './team.mjs'
@@ -9,11 +10,13 @@ const columns = 'id, "user", name, type, size, width, height, created, kind'
 const metadata = (tx, issue) =>
   tx.all(`SELECT ${columns} FROM attachments WHERE issue=$1 ORDER BY id`, [issue])
 
-async function authorize(tx, ctx, writing = false, lock = writing) {
+async function authorize(tx, ctx, operation = 'read', lock = operation !== 'read') {
   const actor = await requireSession(tx, ctx.session)
-  const issue = await tx.one('SELECT project FROM issues WHERE id=$1' + (lock ? ' FOR UPDATE' : ''), [ctx.issue])
+  const fields = operation === 'upload' ? "project, reporter, owner, extra::json->'owners' AS owners" : 'project'
+  const issue = await tx.one('SELECT ' + fields + ' FROM issues WHERE id=$1' + (lock ? ' FOR UPDATE' : ''), [ctx.issue])
   check(issue && hasAccess(actor, issue.project), '缺陷不存在或无权访问', 404)
-  if (writing) checkAttachmentWrite(actor, issue.project)
+  if (operation === 'upload') checkIssueUpload(actor, issue)
+  if (operation === 'delete') checkAttachmentWrite(actor, issue.project)
   return { actor, project: issue.project }
 }
 
@@ -39,7 +42,7 @@ export async function postgresAttachments(db) {
 
   return {
     authorize(_actor, ctx, method) {
-      if (method === 'POST') return db.read((tx) => authorize(tx, ctx, true, false))
+      if (method === 'POST') return db.read((tx) => authorize(tx, ctx, 'upload', false))
     },
     list(ctx) {
       return db.read(async (tx) => ({
@@ -49,7 +52,7 @@ export async function postgresAttachments(db) {
     },
     upload(ctx, { name, type, data, width, height, kind }, checkQuota) {
       return write(async (tx) => {
-        const { actor } = await authorize(tx, ctx, true)
+        const { actor, project } = await authorize(tx, ctx, 'upload')
         checkQuota(await metadata(tx, ctx.issue), data.length)
         const time = Date.now()
         const sha256 = checksum(data)
@@ -59,7 +62,7 @@ export async function postgresAttachments(db) {
           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING ${columns}`,
           [ctx.issue, actor.id, name, type, data.length, width, height, time, kind, key ? null : data, key, sha256])
         await record(tx, ctx.issue, actor, time, '上传了' + attachmentLabel(kind) + '「' + name + '」')
-        return file
+        return { ...file, canDelete: canDeleteAttachment(actor, file, project) }
       }, { change: () => ({ issues: [ctx.issue] }) })
     },
     download(ctx) {
@@ -76,9 +79,9 @@ export async function postgresAttachments(db) {
     },
     remove(ctx, checkDelete) {
       return write(async (tx) => {
-        const { actor } = await authorize(tx, ctx, true)
+        const { actor, project } = await authorize(tx, ctx, 'delete')
         const file = await find(tx, ctx, false)
-        checkDelete(actor, file)
+        checkDelete(actor, file, project)
         if (file.key) {
           check(files, '请先恢复附件存储配置', 503)
           tx.afterCommit(() => files.discard(file.key))

@@ -3,7 +3,8 @@ import { test } from 'node:test'
 import { startService } from '../../api/service.mjs'
 import { canMove, roles } from '../../shared/workspace.mjs'
 import {
-  accessLevel, assignableRoles, canChange, canCollaborate, canDeleteAttachment, hasAccess,
+  accessLevel, assignableRoles, canChange, canCollaborate, canDeleteAttachment, canIssue, hasAccess,
+  issueActionKeys, issueScope,
 } from '../../shared/permissions.mjs'
 import { isolated, temporaryCluster } from '../fixtures/postgres-cluster.mjs'
 import { archiveInput } from '../fixtures/verification-plan.mjs'
@@ -68,6 +69,40 @@ test('legacy roles keep their workflow; read-only reporters and unknown operatio
     assert.equal(canMove({ state: 2, reporter: 1, planVersion: 1 }, 3, member), writable)
     assert.equal(canMove({ state: 2, reporter: 2, planVersion: 1 }, 3, member), ['管理', '验收'].includes(level))
     assert.equal(canMove({ state: 0, reporter: 1 }, 3, member), false)
+  }
+})
+
+test('action restrictions narrow roles and cover every workflow without conflating release and acceptance', () => {
+  const user = { role: '测试工程师', id: 7, projects: [1] }
+  const issue = { project: 1, reporter: 8, owner: 9, owners: [9, 7], planVersion: 1 }
+  for (const action of issueActionKeys) {
+    assert.ok(canIssue(user, action, issue))
+    assert.ok(!canIssue({ ...user, readOnly: { 1: 'issues' } }, action, issue))
+    assert.ok(!canIssue({ ...user, issueRules: { 1: { [action]: 'none' } } }, action, issue))
+    assert.ok(!canIssue({ ...user, role: '观察员' }, action, issue))
+    assert.ok(!canIssue({ ...user, projects: [] }, action, issue))
+  }
+  for (const action of ['assign', 'accept', 'duplicate']) {
+    assert.ok(!canIssue({ ...user, role: '开发工程师' }, action, issue))
+    assert.ok(!canIssue({ ...user, role: '产品经理' }, action, issue))
+    const scoped = { ...user, issueRules: { 1: { [action]: 'assigned' } } }
+    assert.ok(canIssue(scoped, action, issue))
+    const developer = { ...scoped, role: '开发工程师' }
+    assert.ok(!canIssue(developer, action, issue))
+    assert.ok(!canIssue(developer, action, { ...issue, reporter: user.id, owners: undefined }))
+    assert.ok(canIssue(developer, action, { ...issue, reporter: user.id }))
+  }
+  assert.equal(issueScope(user, 'toString', 1), 'none')
+  for (const [workflow, state, next, action] of [
+    ['legacy', 0, 1, 'progress'], ['legacy', 1, 0, 'return'], ['legacy', 1, 2, 'resolve'],
+    ['legacy', 2, 1, 'return'], ['scrum', 2, 1, 'return'],
+    ['legacy', 2, 3, 'accept'], ['legacy', 3, 0, 'reopen'], ['kanban', 2, 3, 'accept'],
+    ['kanban', 0, 5, 'reject'], ['kanban', 0, 6, 'suspend'], ['scrum', 2, 5, 'release'],
+    ['scrum', 2, 4, 'reopen'], ['scrum', 3, 0, 'reopen'], ['hybrid', 3, 2, 'reopen'], ['waterfall', 3, 2, 'resolve'],
+  ]) {
+    const target = { ...issue, state, workflow }
+    assert.ok(canMove(target, next, user))
+    assert.ok(!canMove(target, next, { ...user, issueRules: { 1: { [action]: 'none' } } }))
   }
 })
 
@@ -264,6 +299,57 @@ async function exercise(service) {
   await reporter('changes', edit(theirs, 3, { owner: dev }), 403)
   await reporter('changes', edit(theirs, 3, { title: '仅修改标题' }))
   assert.deepEqual((await issues())[0].owners, [dev, owner])
+
+  const { result: shared } = await admin('changes', { ...create('共同负责'), fields: { title: '共同负责', owners: [owner, dev] } })
+  const { result: outside } = await admin('changes', create('其他人的待办'))
+  const rules = { create: 'none', edit: 'assigned', priority: 'assigned', tags: 'none', comment: 'related',
+    upload: 'assigned', deleteAttachment: 'none', linkTests: 'none', sampleChange: 'none',
+    archivePlan: 'none', accept: 'none', duplicate: 'none', progress: 'assigned' }
+  const limited = { ...grant, issueRules: { 1: rules, 2: { edit: 'none' } } }
+  for (const issueRules of [null, [], { 1: {} }, { 1: [] }, { 1: { edit: 'all' } }, { 1: { create: 'assigned' } },
+    { 1: { constructor: 'none' } }, { '01': rules }, { 3: rules }]) {
+    await admin('admin/member', { ...grant, issueRules }, 400)
+  }
+  const beforeRules = await reporter('sync')
+  await admin('admin/member', limited)
+  const updated = await reporter('sync?cursor=' + beforeRules.cursor)
+  assert.equal(updated.type, 'reset')
+  assert.deepEqual(updated.members.find((m) => m.id === dev).issueRules, limited.issueRules)
+  assert.deepEqual((await viewer('workspace')).members.find((m) => m.id === dev).issueRules, { 1: rules })
+  await admin('admin/member', { ...grant, issueRules: {}, base: grant }, 409)
+  await admin('admin/member', grant) // An older client must not reset action restrictions.
+  const both = [{ id: shared, rev: 1 }, { id: outside, rev: 1 }]
+  for (const input of [
+    create('无权创建'), edit(outside, 1, { owner: dev, title: '先指派后改标题' }),
+    edit(outside, 1, { owners: [dev], state: 1 }), edit(shared, 1, { tags: [1] }),
+    edit(shared, 1, { testLink: null }), edit(shared, 1, { testLinks: [] }),
+    edit(shared, 1, { sampleChange: { changed: false } }), archiveInput(shared, 1),
+    { kind: 'edit', targets: both, fields: { priority: 0 }, project: 2 },
+    { kind: 'comment', targets: both, text: '单条越权，全批回滚' },
+  ]) await reporter('changes', { ...input, issueRules: {}, reporter: dev }, 403)
+  await reporter('changes', { kind: 'duplicate', action: 'merge', project: 1, targets: both }, 403)
+  assert.deepEqual((await reporter('workspace')).issues, updated.issues)
+  await reporter('changes', edit(shared, 1, { title: '共同负责人可编辑', priority: 0 }))
+  await reporter('changes', { kind: 'comment', targets: [{ id: shared }], text: '已核对' })
+  await reporter('changes', create('未限制的项目可新建', 2))
+  await reporter(files(outside), Buffer.from('blocked'), 403)
+  const stored = await reporter(files(shared), Buffer.from('allowed'), 201)
+  assert.equal(stored.canDelete, false)
+  await reporter(files(shared) + '/' + stored.id, undefined, 403, 'DELETE')
+  await admin('admin/member', { ...grant, base: limited, issueRules: { 1: {
+    edit: 'none', assign: 'none', upload: 'none', priority: 'none', linkTests: 'none', tags: 'none',
+  } } })
+  await reporter(files(shared) + '/' + stored.id, undefined, 204, 'DELETE')
+  await reporter('changes', edit(outside, 1, { state: 1 }), 403)
+  for (const fields of [{ owner: dev }, { priority: 1 }, { tags: [0] }, { testLink: { planId: 1 } }]) {
+    await reporter('changes', { ...create('受限字段'), fields: { title: '受限字段', ...fields } }, 403)
+  }
+  const { result: newId } = await reporter('changes', {
+    ...create('只允许新建'), fields: { title: '只允许新建', priority: 2, tags: [], owner: 0 },
+  })
+  await reporter('changes', edit(newId, 1, { title: '不能修改' }), 403)
+  await admin('admin/member', { ...grant, issueRules: {} })
+  await reporter('changes', edit(newId, 1, { title: '解除限制' }))
 }
 
 test('SQLite HTTP: observer invitation, live role changes, project scope and write gates', async (t) => {

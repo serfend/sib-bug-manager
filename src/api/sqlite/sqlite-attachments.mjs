@@ -1,5 +1,6 @@
 import { attachmentLabel } from '../../shared/attachments.mjs'
-import { check, checkAttachmentWrite } from '../workspace/workspace-rules.mjs'
+import { check, checkAttachmentWrite, checkIssueUpload } from '../workspace/workspace-rules.mjs'
+import { canDeleteAttachment } from '../../shared/permissions.mjs'
 import { openAttachmentStorage } from './attachment-storage.mjs'
 
 export function sqliteAttachments({ db, getIssue, getMembers, saveIssue, transaction }) {
@@ -41,7 +42,7 @@ export function sqliteAttachments({ db, getIssue, getMembers, saveIssue, transac
   return {
     authorize(actor, ctx, method) {
       check(actor && getMembers().some((m) => m.id === actor.id), '请先登录', 401)
-      if (method === 'POST') checkAttachmentWrite(actor, issueFor(ctx).issue.project)
+      if (method === 'POST') checkIssueUpload(actor, issueFor(ctx).issue)
     },
     list(ctx) {
       const { actor, issue } = issueFor(ctx)
@@ -50,7 +51,7 @@ export function sqliteAttachments({ db, getIssue, getMembers, saveIssue, transac
     upload(ctx, { name, type, width, height, kind, data }, checkQuota) {
       return storage.change(transaction, ({ attach }) => {
         const { actor, issue } = issueFor(ctx)
-        checkAttachmentWrite(actor, issue.project)
+        checkIssueUpload(actor, issue)
         checkQuota(list.all(issue.id), data.length)
         const time = Date.now()
         const { lastInsertRowid } = insert.run(
@@ -59,7 +60,8 @@ export function sqliteAttachments({ db, getIssue, getMembers, saveIssue, transac
         )
         attach(lastInsertRowid, data)
         record(issue, actor, time, '上传了' + attachmentLabel(kind) + '「' + name + '」')
-        return find.get(issue.id, lastInsertRowid)
+        const file = find.get(issue.id, lastInsertRowid)
+        return { ...file, canDelete: canDeleteAttachment(actor, file, issue.project) }
       })
     },
     download(ctx) {
@@ -77,7 +79,7 @@ export function sqliteAttachments({ db, getIssue, getMembers, saveIssue, transac
         const { actor, issue } = issueFor(ctx)
         checkAttachmentWrite(actor, issue.project)
         const file = fileFor(ctx)
-        checkDelete(actor, file)
+        checkDelete(actor, file, issue.project)
         detach(file.id)
         remove.run(issue.id, file.id)
         record(issue, actor, Date.now(), '删除了' + attachmentLabel(file.kind) + '「' + file.name + '」')

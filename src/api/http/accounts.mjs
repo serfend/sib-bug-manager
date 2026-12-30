@@ -3,7 +3,9 @@ import { promisify } from 'node:util'
 import express from 'express'
 import { maxUpload } from '../hot-package.mjs'
 import { loginId, validLogin, validName, loginHint, nameHint } from '../../shared/account-identity.mjs'
-import { assignableRoles, hasAccess, hasWorkspaceAccess, isAdmin, sameLimits } from '../../shared/permissions.mjs'
+import {
+  assignableRoles, hasAccess, hasWorkspaceAccess, isAdmin, issueActions, issueLimitOptions, sameIssueRules, sameLimits,
+} from '../../shared/permissions.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 import { sqliteAccounts } from '../sqlite/sqlite-accounts.mjs'
 
@@ -19,10 +21,16 @@ function preset({ invitee, login }) {
   if (invitee || login) return { name: invitee || undefined, login: login || undefined }
 }
 
-function validLimits(value, projects) {
+function validLimits(value, projects, valid = (area) => ['issues', 'tests', 'all'].includes(area)) {
   return value === undefined || (value && typeof value === 'object' && !Array.isArray(value) &&
     Object.entries(value).every(([key, area]) => String(Number(key)) === key &&
-      projects.has(Number(key)) && ['issues', 'tests', 'all'].includes(area)))
+      projects.has(Number(key)) && valid(area)))
+}
+
+function validIssueRules(rules) {
+  return rules && typeof rules === 'object' && !Array.isArray(rules) && Object.keys(rules).length > 0 &&
+    Object.entries(rules).every(([key, limit]) =>
+      Object.hasOwn(issueActions, key) && issueLimitOptions(key).includes(limit))
 }
 
 export function installAccounts(router, store, broadcast, updates) {
@@ -271,7 +279,7 @@ export function installAccounts(router, store, broadcast, updates) {
     res.json({ ok: true })
   })
   router.post('/api/admin/member', async (req, res) => {
-    const { id, role, projects, base, workspace = false, readOnly } = req.body
+    const { id, role, projects, base, workspace = false, readOnly, issueRules } = req.body
     await accounts.changeMember(req.sibSession, (members, items) => {
       const target = members.find((m) => m.id === id)
       check(target && !isAdmin(target) && assignableRoles.includes(role), '不能更改管理员权限或授予无效角色', 403)
@@ -280,13 +288,14 @@ export function installAccounts(router, store, broadcast, updates) {
         check(
           assignableRoles.includes(base?.role) && (base.workspace === undefined || typeof base.workspace === 'boolean') &&
             Array.isArray(base.projects) &&
-            base.projects.every(Number.isSafeInteger) && validLimits(base.readOnly, allowed),
+            base.projects.every(Number.isSafeInteger) && validLimits(base.readOnly, allowed) &&
+            validLimits(base.issueRules, allowed, validIssueRules),
           '原始成员权限不正确',
         )
         const original = new Set(base.projects)
         const current = new Set(target.projects)
         check(
-          sameLimits(target.readOnly, base.readOnly) &&
+          sameLimits(target.readOnly, base.readOnly) && sameIssueRules(target.issueRules, base.issueRules) &&
             target.role === base.role && !!target.workspace === !!base.workspace && original.size === current.size &&
             [...current].every((project) => original.has(project)),
           '成员权限已变更，请重新载入最新权限',
@@ -298,11 +307,14 @@ export function installAccounts(router, store, broadcast, updates) {
         (workspace ? !projects.length : projects.every((p) => allowed.has(p))))
       const scope = workspace ? allowed : new Set(projects)
       check(validLimits(readOnly, scope), '项目读写权限无效')
+      check(validLimits(issueRules, scope, validIssueRules), '缺陷操作权限无效')
       // Older clients may omit the field. Never silently widen a retained project's permissions.
-      const limits = readOnly ?? Object.fromEntries(Object.entries(target.readOnly ?? {})
-        .filter(([key]) => scope.has(Number(key))))
+      function retained(value) {
+        const entries = Object.entries(value ?? {}).filter(([key]) => scope.has(Number(key)))
+        return entries.length ? Object.fromEntries(entries) : undefined
+      }
       return { id, role, workspace, projects: [...new Set(projects)],
-        readOnly: Object.keys(limits).length ? limits : undefined }
+        readOnly: retained(readOnly ?? target.readOnly), issueRules: retained(issueRules ?? target.issueRules) }
     })
     res.json({ ok: true })
     broadcast()
