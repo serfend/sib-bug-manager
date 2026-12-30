@@ -5,6 +5,7 @@ import { basename, join } from 'node:path'
 export function stageVersion(stage, npm, increment, extra = []) {
   const files = [...extra, 'package-lock.json', 'package.json']
   const originals = files.map(file => readFileSync(file))
+  const previous = JSON.parse(originals[files.indexOf('package.json')]).version
   const staged = files.map(file => join(stage, basename(file)))
   staged.forEach((file, i) => writeFileSync(file, originals[i]))
   npm(['--prefix', stage, 'version', increment, '--no-git-tag-version', '--ignore-scripts'])
@@ -46,5 +47,5 @@ export function stageVersion(stage, npm, increment, extra = []) {
       rmSync(lockDir, { recursive: true })
     }
   }
-  return { version, commit }
+  return { version, previous, commit }
 }

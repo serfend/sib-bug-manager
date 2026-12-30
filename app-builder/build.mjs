@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { stageVersion } from '../src/tools/version.mjs'
-import { buildHotPackage, hotPackageName } from '../src/tools/hot-release.mjs'
+import { buildHotPackage, hotPackageName, reportHotUpgrade } from '../src/tools/hot-release.mjs'
 import { buildApk } from './apk/build.mjs'
 import { buildIpa } from './ipa/build.mjs'
 
@@ -79,7 +79,7 @@ export function releaseClients(target, flags, npm, build = builders) {
   const stage = mkdtempSync(join('release', '.clients-'))
   let pendingWebVersion = false
   try {
-    const { version, commit } = stageVersion(stage, npm, 'minor', [manifest])
+    const { version, previous, commit } = stageVersion(stage, npm, 'minor', [manifest])
     const product = read(join(stage, 'product.json'))
     if (!product.artifact_base_name || !/^[a-zA-Z0-9-]+$/.test(product.artifact_base_name) ||
         !Number.isInteger(product.build_number) || product.build_number < 0 || product.build_number >= 2100000000)
@@ -114,6 +114,7 @@ export function releaseClients(target, flags, npm, build = builders) {
     commit(output, artifacts)
     pendingWebVersion = false
     console.log('客户端发布完成：' + resolve(output))
+    reportHotUpgrade(previous, version, output)
   } finally {
     if (pendingWebVersion) rmSync('dist/version.json', { force: true })
     rmSync(stage, { recursive: true, force: true, maxRetries: 3 })

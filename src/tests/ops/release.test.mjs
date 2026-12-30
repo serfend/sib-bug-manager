@@ -137,6 +137,7 @@ test('a failed desktop build does not consume a release; the server ZIP runs out
 
   const retry = run('backend')
   assert.equal(retry.status, 0, retry.stdout + retry.stderr)
+  assert.match(retry.stderr, /v1\.2\.9 → v1\.2\.10 未能验证热更新兼容性/)
   assert.ok(existsSync(join(output, 'SibTrack-HotUpdate-1.2.10.sibhot')))
   assert.ok(!existsSync(join(output, previousServer)))
   assert.ok(existsSync(join(output, previousSetup)))
@@ -201,6 +202,7 @@ test('a failed desktop build does not consume a release; the server ZIP runs out
     writeFileSync(join(root, 'package.json'), JSON.stringify({ ...read('package.json'), scripts }))
     const all = run()
     assert.equal(all.status, 0, all.stdout + all.stderr)
+    assert.match(all.stdout, /v1\.2\.10 → v1\.2\.11 可热更新/)
     assert.match(all.stderr, /仍在运行 SibTrack 1\.2\.10，尚未切换到 1\.2\.11/)
     assert.ok(existsSync(join(output, 'SibTrack-Server-1.2.11.zip')))
     assert.ok(existsSync(join(output, 'SibTrack-HotUpdate-1.2.11.sibhot')))
@@ -232,4 +234,13 @@ test('a failed desktop build does not consume a release; the server ZIP runs out
   assert.ok(!existsSync(existing + '.zip'))
   assert.equal(read('package.json').version, '1.2.11')
   assert.equal(read('package-lock.json').version, '1.2.11')
+
+  // A changed server fingerprint must warn the publisher, even on a desktop-only release.
+  const basePath = 'release/SibTrack-Server-1.2.11/dist/version.json'
+  writeFileSync(join(root, basePath), JSON.stringify({ ...read(basePath), server: 'b'.repeat(64) }))
+  scripts['desktop:installer'] = `node -e "require('fs').writeFileSync('release/SibTrack-Setup-1.2.12-x64.exe','test')" --`
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ ...read('package.json'), scripts }))
+  const desktop = run('desktop')
+  assert.equal(desktop.status, 0, desktop.stdout + desktop.stderr)
+  assert.match(desktop.stderr, /v1\.2\.11 → v1\.2\.12 无法热更新。服务端或数据接口已变化/)
 })

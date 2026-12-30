@@ -2,9 +2,28 @@ import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sig
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
-import { magic, readWebPackage, webFile } from '../api/hot-package.mjs'
+import { incompatibilities, magic, readWebPackage, validVersion, webFile } from '../api/hot-package.mjs'
 
 export const hotPackageName = version => 'SibTrack-HotUpdate-' + version + '.sibhot'
+
+// Check the previous local server build, not the newly rebuilt dist or a live installation.
+export function reportHotUpgrade(previous, version, output) {
+  const label = `本地服务端发布包 v${previous} → v${version}`
+  try {
+    if (!validVersion(previous)) throw Error()
+    const file = join('release', 'SibTrack-Server-' + previous, 'dist/version.json')
+    const base = JSON.parse(readFileSync(file, 'utf8'))
+    if (base.format !== 1 || base.version !== previous || !base.publicKey) throw Error()
+    const next = readWebPackage(readFileSync(join(output, hotPackageName(version))), base.publicKey)
+    if (next.version !== version) throw Error()
+    const reasons = incompatibilities(next, base, previous)
+    if (reasons.length) console.warn(`${label} 无法热更新。${reasons.join(' ')}`)
+    else console.log(`${label} 可热更新，实际应用前仍需在目标服务上检查。`)
+  } catch (error) {
+    if (error.message.startsWith('签名')) console.warn(`${label} 无法热更新。${error.message}`)
+    else console.warn(`${label} 未能验证热更新兼容性，请核对旧版发布清单，或使用完整版本。`)
+  }
+}
 
 function signingKey() {
   const path = process.env.SIB_HOT_SIGNING_KEY || '.data/release-ed25519.pem'

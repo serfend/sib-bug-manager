@@ -7,7 +7,7 @@ import { path7za } from '7zip-bin'
 import { buildSync } from 'esbuild'
 import { localOrigin, runningVersion } from '../deploy/server/running.mjs'
 import { archiveReleases } from './release-archive.mjs'
-import { buildHotPackage, hotPackageName } from './hot-release.mjs'
+import { buildHotPackage, hotPackageName, reportHotUpgrade } from './hot-release.mjs'
 import { stageVersion } from './version.mjs'
 
 function packageServer(stage, name, npm) {
@@ -52,7 +52,7 @@ export async function release(target, npm) {
   const stage = mkdtempSync(join('release', '.pending-'))
   let pendingWebVersion = false
   try {
-    const { version, commit } = stageVersion(stage, npm, 'patch')
+    const { version, previous, commit } = stageVersion(stage, npm, 'patch')
     const server = target === 'desktop' ? undefined : `SibTrack-Server-${version}`
     const outputs = [hotPackageName(version)]
     if (server) outputs.push(server, server + '.zip')
@@ -86,6 +86,7 @@ export async function release(target, npm) {
     }
     console.log(`SibTrack ${version} 发布完成：`)
     for (const name of artifacts) console.log(resolve('release', name))
+    reportHotUpgrade(previous, version, 'release')
     if (server) await reportServer(server, version)
   } finally {
     rmSync(stage, { recursive: true, force: true, maxRetries: 3 })
