@@ -2,9 +2,10 @@
 /** @import { Activity, DefectKey, Issue, IssueFields, Member } from '../../shared/workspace-types.js' */
 /** @import { IssueMutation, MutationContext, WorkspaceWriter } from './repository.js' */
 import {
-  statesFor, prioritiesFor, modules, versions, environmentsFor, issueKey, moveBlocker, moveMessages,
+  statesFor, prioritiesFor, modules, environmentsFor, issueKey, moveBlocker, moveMessages,
 } from '../../shared/workspace.mjs'
 import { tagsFor } from '../../shared/issue-tags.mjs'
+import { versionsFor } from '../../shared/project-versions.mjs'
 import { productModelError, productModelsFor, productModelText } from '../../shared/product-model.mjs'
 import { canWriteIssues } from '../../shared/permissions.mjs'
 import { mentions } from '../../shared/mentions.mjs'
@@ -61,7 +62,7 @@ function applyFields(issue, fields, members, actor, repository) {
   const gsx = issue.defectProfile === 'gsx'
   const options = {
     state: statesFor(issue.workflow), priority: prioritiesFor(issue.defectProfile),
-    environment: environmentsFor(issue.defectProfile), module: modules, version: versions,
+    environment: environmentsFor(issue.defectProfile), module: modules,
   }
   for (const [field, value] of Object.entries(fields)) {
     check(editable(field) && (gsx || !Object.hasOwn(gsxFields, field)))
@@ -130,6 +131,12 @@ function applyFields(issue, fields, members, actor, repository) {
       check((!gsx && field === 'owner' && value === 0) || member,
         labels[field] + '需要该项目的协作权限')
       display = member?.name.replaceAll('，', ',') || '未分配'
+    } else if (field === 'version') {
+      const project = repository.getProjects().find((p) => p.id === issue.project)
+      check(project && typeof value === 'number' && Number.isInteger(value), '版本无效')
+      const version = versionsFor(project.versionCatalog).items[value]
+      check(version && (!version.archived || value === issue.version), '版本无效或已归档，请重新选择')
+      display = version.name.replaceAll('，', ',')
     } else if (field === 'tags') {
       const ids = fields.tags
       const tags = tagsFor(repository.getProjects().find((p) => p.id === issue.project)?.tagCatalog)
@@ -203,7 +210,7 @@ function createIssue(repository, { project, fields }, { user, members, time, eve
     priority: 2,
     description: '',
     module: 0,
-    version: 0,
+    version: versionsFor(target.versionCatalog).defaultId,
     environment: 1,
     tags: [],
     followers: [user.id],

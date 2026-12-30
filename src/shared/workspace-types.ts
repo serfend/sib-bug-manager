@@ -152,8 +152,11 @@ export type Draft = DefectFields & ProductTrace & Pick<
 export type TagFields = { name: string; color: string; description: string; parentId?: number }
 export type IssueTag = TagFields & { id: number; archived?: true }
 export type TagCatalog = { rev: number; items: IssueTag[] }
+export type ProjectVersion = { name: string; archived?: true }
+export type VersionCatalog = { rev: number; defaultId: number; items: ProjectVersion[] }
 export type Project = {
   tagCatalog?: TagCatalog
+  versionCatalog?: VersionCatalog
   id: number; name: string; parentId?: number; workflow?: WorkflowKey; testPlans?: TestPlan[]; libraryRev?: number
   productModels?: string[]
   libraryPolicy?: LibraryPolicy
@@ -172,6 +175,8 @@ export interface Workspace {
 export type IssueFields = Partial<Draft & Pick<Issue, 'state'>>
 type Target = Pick<Issue, 'id'> & Partial<Pick<Issue, 'rev'>>
 export type Change =
+  | { kind: 'version'; action: 'save'; rev: number; id?: number; name: string }
+  | { kind: 'version'; action: 'archive' | 'restore' | 'default'; rev: number; id: number }
   | { kind: 'tag'; action: 'save'; rev: number; id?: number; fields: TagFields }
   | { kind: 'tag'; action: 'archive' | 'restore'; rev: number; id: number }
   | { kind: 'addProductModel'; name: string }

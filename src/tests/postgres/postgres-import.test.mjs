@@ -48,6 +48,7 @@ test('collaboration data survives team import, re-login and undo after retest', 
     const call = request(source)
     const change = (input) => call('changes', { project: 1, ...input })
     actor = (await call('auth/register', owner)).member
+    const { result: version } = await change({ kind: 'version', action: 'save', rev: 0, name: 'v3.0' })
     const { code } = await call('admin/invites', { project: 1, role: '测试工程师' })
     const { member } = await request(source)('auth/register', { ...viewer, code })
     await change({ kind: 'testLibrary', action: 'access', member, access: 'none', rev: 0 })
@@ -69,7 +70,7 @@ test('collaboration data survives team import, re-login and undo after retest', 
       await change({ kind: 'create', fields: { title, testLink: { planId: 1, caseId: 1, run: 1 } } })
     }
     await change({ kind: 'duplicate', action: 'merge', targets: targets(1) })
-    const view = { page: '测试计划', planId: 1, q: '登录', filters: {}, mode: '列表', sort: 'updated',
+    const view = { page: '测试计划', planId: 1, q: '登录', filters: { version }, mode: '列表', sort: 'updated',
       asc: false, hidden: [], compact: false, size: 20 }
     for (const scope of ['personal', 'team']) {
       views = await call('shared-views', { actor, project: 1, scope, rev: 0, action: 'create', name: '回归', view })

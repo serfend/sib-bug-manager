@@ -42,6 +42,16 @@ test('PostgreSQL snapshots and scoped deltas preserve explicit plan versions and
     await store.mutate({ ...clear, actor }, 'admin')
     const result = await store.snapshot(null, 'admin')
     assert.deepEqual(result.projects.map((p) => p.testPlans[0].details.targetVersion), [undefined, 0])
+    const version = { kind: 'version', action: 'save', actor, project: 1, name: 'v3.0', rev: 0 }
+    const id = await store.mutate(version, 'admin')
+    await assert.rejects(store.mutate(version, 'admin'), { status: 409 })
+    await store.mutate({ ...edit, actor, rev: 3, details: { ...details, targetVersion: id } }, 'admin')
+    const issue = await store.mutate({ kind: 'create', actor, project: 1, fields: { title: '版本验证' } }, 'admin')
+    await store.mutate({ kind: 'edit', actor, targets: [{ id: issue, rev: 1 }], fields: { version: id } }, 'admin')
+    const updated = await store.snapshot(null, 'member')
+    assert.equal(updated.projects[0].versionCatalog.items[id].name, 'v3.0')
+    assert.equal(updated.projects[0].testPlans[0].details.targetVersion, id)
+    assert.equal(updated.issues[0].version, id)
   } finally {
     await store.close()
   }

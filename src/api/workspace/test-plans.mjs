@@ -4,7 +4,8 @@
 /** @typedef {Pick<TestCase, 'assignee' | 'priority'>} Assignment */
 import { caseHistory, caseResults, validDate } from '../../shared/defect-fields.mjs'
 import { canWriteTests } from '../../shared/permissions.mjs'
-import { priorities, versions } from '../../shared/workspace.mjs'
+import { priorities } from '../../shared/workspace.mjs'
+import { versionsFor } from '../../shared/project-versions.mjs'
 import { check, valid } from './workspace-rules.mjs'
 
 const planTarget = ['kind', 'action', 'actor', 'project', 'planId', 'rev']
@@ -17,7 +18,7 @@ const planFields = ['category', 'targetVersion', 'owner', 'state', 'startDate', 
 
 /**
  * @param {WorkspaceWriter} repository
- * @param {number} project
+ * @param {import('../../shared/workspace-types.js').Project} project
  * @param {TestPlanDetails | undefined} details
  * @param {boolean} copy
  * @param {number | null} [previousVersion]
@@ -28,7 +29,11 @@ function planDetails(repository, project, details, copy, previousVersion) {
     Object.keys(details).every((key) => planFields.includes(key)), '计划属性无效')
   const { category, owner, state, startDate, dueDate, actualEnd, summary } = details
   const { targetVersion = previousVersion } = details
-  check(targetVersion == null || (Number.isInteger(targetVersion) && versions[targetVersion]), '计划目标版本无效')
+  if (targetVersion != null) {
+    const version = versionsFor(project.versionCatalog).items[targetVersion]
+    check(Number.isInteger(targetVersion) && version && (!version.archived || targetVersion === previousVersion),
+      '计划目标版本无效或已归档')
+  }
   check(['普通测试', '迭代测试', '发布测试'].includes(category), '计划分类无效')
   check(['未开始', '进行中', '已完成'].includes(state), '计划状态无效')
   check([startDate, dueDate, actualEnd].every((date) =>
@@ -37,7 +42,7 @@ function planDetails(repository, project, details, copy, previousVersion) {
   check(copy || !startDate || !actualEnd || startDate <= actualEnd, '实际结束日期不能早于开始日期')
   check(typeof summary === 'string' && summary.length <= 2000, '测试总结不能超过 2000 字')
   const member = repository.getMembers().find((m) => m.id === owner)
-  check(member && canWriteTests(member, project), '负责人需要该项目的协作权限')
+  check(member && canWriteTests(member, project.id), '负责人需要该项目的协作权限')
   return {
     category, owner, startDate, dueDate, state: copy ? '未开始' : state,
     ...(targetVersion != null && { targetVersion }),
@@ -204,7 +209,7 @@ export function updateTestPlan(repository, input, actor, time) {
     const copy = input.action === 'copy'
     check(valid(name, 256) && !plans.some((p) => (copy || p !== plan) && p.name === name.trim()), '计划名称无效或已存在')
     const details = input.action === 'rename' || (input.action === 'create' && input.details === undefined)
-      ? undefined : planDetails(repository, project.id, input.details, copy,
+      ? undefined : planDetails(repository, project, input.details, copy,
         input.action === 'settings' ? plan?.details?.targetVersion : undefined)
     if (!plan || copy) {
       const id = plans.reduce((max, p) => Math.max(max, p.id), 0) + 1

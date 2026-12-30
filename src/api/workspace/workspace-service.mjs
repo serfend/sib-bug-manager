@@ -11,6 +11,7 @@ import { updateLibrary } from './test-library.mjs'
 import { scopedLibrary, shareLibraries } from './library-access.mjs'
 import { updateBaseline } from './test-baselines.mjs'
 import { updateTag } from './issue-tags.mjs'
+import { updateVersion } from './project-versions.mjs'
 import { check, checkChange, hasAccess, valid } from './workspace-rules.mjs'
 
 /** @param {Member[]} members @param {Set<number>} allowed */
@@ -130,6 +131,8 @@ export function applyWorkspaceChange(repository, input, time, events) {
       return
     case 'tag':
       return updateTag(repository, input)
+    case 'version':
+      return updateVersion(repository, input)
     case 'testPlan':
       return updateTestPlan(repository, input, user, time)
     case 'testLibrary':

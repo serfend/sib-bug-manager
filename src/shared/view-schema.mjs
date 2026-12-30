@@ -1,4 +1,5 @@
-import { environmentsFor, modules, prioritiesFor, statesFor, versions } from './workspace.mjs'
+import { environmentsFor, modules, prioritiesFor, statesFor } from './workspace.mjs'
+import { versionsFor } from './project-versions.mjs'
 import { legacyNames, pageTag, tagPage, tagsFor } from './issue-tags.mjs'
 import { productModelError } from './product-model.mjs'
 import { verificationLabels } from './sample-change.mjs'
@@ -16,7 +17,6 @@ export const sampleFilterOptions = {
 
 const options = {
   module: modules,
-  version: versions,
   ...sampleFilterOptions,
 }
 
@@ -33,7 +33,7 @@ export function nameError(name, views, exceptId) {
   return ''
 }
 
-function validFilter([key, value], workflow, profile, catalog) {
+function validFilter([key, value], workflow, profile, catalog, versionCatalog) {
   if (key === 'productModel') return !productModelError(value) && value === value.trim()
   if (!Number.isSafeInteger(value) || value < 0) return false
   if (value > 2147483647) return false
@@ -42,6 +42,7 @@ function validFilter([key, value], workflow, profile, catalog) {
   if (key === 'environment') return value < environmentsFor(profile).length
   if (key === 'reporter') return value > 0
   if (key === 'tag') return !!tagsFor(catalog)[value]
+  if (key === 'version') return !!versionsFor(versionCatalog).items[value]
   return key === 'owner' || (Object.hasOwn(options, key) && value < options[key].length)
 }
 
@@ -51,14 +52,14 @@ const fields = new Set(['page', 'filters', 'q', 'mode', 'sort', 'asc', 'hidden',
 
 // The wire format is closed: never store extra data such as issue rows or selections.
 export function validSharedView(view, project) {
-  return validView(view, pages, project.workflow, project.defectProfile, project.tagCatalog) &&
+  return validView(view, pages, project.workflow, project.defectProfile, project.tagCatalog, project.versionCatalog) &&
     Object.keys(view).every((key) => fields.has(key)) &&
     view.q.length <= 512 && !/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u.test(view.q) &&
     (!view.planId || project.testPlans?.some((plan) => plan.id === view.planId))
 }
 
 // Reject a damaged snapshot as a whole: dropping just one filter could broaden a bulk edit.
-export function validView(view, pages, workflow, profile, catalog) {
+export function validView(view, pages, workflow, profile, catalog, versionCatalog) {
   if (!view || typeof view.page !== 'string') return false
   const tag = pageTag(view.page)
   if (!pages.includes(view.page) && (tag < legacyNames.length || tagPage(tag) !== view.page)) return false
@@ -74,7 +75,7 @@ export function validView(view, pages, workflow, profile, catalog) {
     filters &&
     typeof filters === 'object' &&
     !Array.isArray(filters) &&
-    Object.entries(filters).every((entry) => validFilter(entry, workflow, profile, catalog)) &&
+    Object.entries(filters).every((entry) => validFilter(entry, workflow, profile, catalog, versionCatalog)) &&
     (view.page === '测试计划' ? Number.isSafeInteger(view.planId) && view.planId > 0 : view.planId === undefined) &&
     (tag < 0 || filters.tag === tag) &&
     typeof q === 'string' &&

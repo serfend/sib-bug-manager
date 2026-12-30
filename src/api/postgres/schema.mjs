@@ -130,6 +130,7 @@ const migrations = [
   toolsTable,
   `ALTER TABLE members ADD COLUMN "readOnly" jsonb;`,
   postgresLogsSchema,
+  'ALTER TABLE projects ADD COLUMN "versionCatalog" text;',
 ]
 
 /** @param {import('./transaction.js').Transaction} tx */

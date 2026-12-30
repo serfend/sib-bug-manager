@@ -10,11 +10,12 @@ export function postgresSharedViews(db) {
       const actor = await requireSession(tx, session)
       const needsPlans = input.view?.planId || input.action === 'default'
       const project = input.project ? await tx.one(
-        `SELECT id,workflow,"defectProfile","tagCatalog",CASE WHEN $2 THEN "testPlans" END AS plans
+        `SELECT id,workflow,"defectProfile","tagCatalog","versionCatalog",CASE WHEN $2 THEN "testPlans" END AS plans
           FROM projects WHERE id=$1`, [input.project, !!needsPlans]) : undefined
       checkViewAccess(actor, input, project)
       if (project?.plans) project.testPlans = JSON.parse(project.plans)
       if (project?.tagCatalog) project.tagCatalog = JSON.parse(project.tagCatalog)
+      if (project?.versionCatalog) project.versionCatalog = JSON.parse(project.versionCatalog)
       const rows = await tx.all('SELECT member,rev,payload FROM shared_views WHERE project=$1 AND member IN (0,$2)',
         [input.project, actor.id])
       const users = input.view?.filters?.owner || input.view?.filters?.reporter ? await members(tx) : []

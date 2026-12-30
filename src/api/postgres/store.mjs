@@ -80,10 +80,10 @@ async function mutate(tx, input, session, directory, events) {
   checkChange(actor, kind)
   const create = kind === 'create'
   const linking = kind === 'edit' && (input.fields?.testLink !== undefined || input.fields?.testLinks !== undefined)
-  const tagging = kind === 'edit' && input.fields?.tags !== undefined
+  const catalogEdit = kind === 'edit' && (input.fields?.tags !== undefined || input.fields?.version !== undefined)
   const choosingModel = (kind === 'edit' && input.fields?.productModel !== undefined) ||
     (kind === 'archivePlan' && input.plan?.productModel !== undefined)
-  const items = directory || create || linking || tagging || choosingModel ? await projects(tx) : []
+  const items = directory || create || linking || catalogEdit || choosingModel ? await projects(tx) : []
   const founderId = kind === 'addProductModel' || kind === 'manageProductModel' ? await founder(tx) : undefined
   let library
   if (kind === 'testLibrary') {
@@ -154,6 +154,8 @@ async function mutate(tx, input, session, directory, events) {
     await tx.query('UPDATE projects SET "libraryRev"=$2 WHERE id=$1', [project.id, project.libraryRev])
   } else if (project && kind === 'tag') {
     await tx.query('UPDATE projects SET "tagCatalog"=$2 WHERE id=$1', [project.id, JSON.stringify(project.tagCatalog)])
+  } else if (project && kind === 'version') {
+    await tx.query('UPDATE projects SET "versionCatalog"=$2 WHERE id=$1', [project.id, JSON.stringify(project.versionCatalog)])
   } else if (project && (kind === 'addProductModel' || kind === 'manageProductModel')) {
     await tx.query('UPDATE projects SET "productModels"=$2 WHERE id=$1', [project.id, JSON.stringify(project.productModels)])
   } else if (project && kind === 'baseline' && input.action !== 'plan') {
@@ -203,7 +205,7 @@ export async function openTeamPostgres(url) {
       }),
       /** @param {Mutation} input @param {string} session @param {IssueEvent[]} [events] */
       mutate(input, session, events) {
-        const directory = ['project', 'rename', 'addProductModel', 'manageProductModel', 'tag', 'testPlan', 'testLibrary', 'baseline'].includes(input.kind)
+        const directory = ['project', 'rename', 'addProductModel', 'manageProductModel', 'tag', 'version', 'testPlan', 'testLibrary', 'baseline'].includes(input.kind)
         return write((tx) => mutate(tx, input, session, directory, events), {
           directory, change: (result) => committedChange(input, result),
         })
