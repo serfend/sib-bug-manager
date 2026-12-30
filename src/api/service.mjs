@@ -83,6 +83,7 @@ export async function startService({
       const notifier = issueNotifications ?? createFeishuNotifier(feishuBots)
       return mountWorkspace(app, store, teamEventTransport, notifier, frontend?.updates, {
         logs, key: mailKey(usePostgres ? undefined : teamFile, mailKeyHex), send: sendMail,
+        relay: { filename: teamFile, host, logs },
         syncHolidays: teamFile !== ':memory:' || !!holidayFetch, holidayFetch,
         directory: usePostgres || teamFile === ':memory:' ? process.cwd() : dirname(teamFile),
       })

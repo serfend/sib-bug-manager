@@ -1,0 +1,7 @@
+# Opt in on the business host only. Use the node's reachable IPv4 in TURN settings.
+services:
+  api:
+    ports:
+      - "3478:3478/udp"
+      - "3478:3478/tcp"
+      - "49160-49259:49160-49259/udp"

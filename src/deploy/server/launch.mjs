@@ -11,7 +11,7 @@ import { activeProgram, runWorker, supervise, updateRoot } from './supervisor.mj
 const settings = new Set([
   'HOST', 'PORT', 'SIB_NO_BROWSER', 'SIB_DB', 'SIB_ATTACHMENT_ROOT', 'SIB_SETUP_KEY',
   'SIB_TEAM_POSTGRES_URL', 'SIB_CORS_ORIGINS', 'SIB_SECURE_COOKIE', 'SIB_CROSS_SITE_COOKIE', 'SIB_MAIL_KEY',
-  'SIB_TRUST_PROXY_HOPS',
+  'SIB_TRUST_PROXY_HOPS', 'SIB_TURN_FILE', 'SIB_CHAT_ICE_SERVERS',
 ])
 
 function configure(root) {
@@ -93,6 +93,7 @@ export async function launchServer(frontend, dist) {
   for (const web of new Set([dist, join(program, 'dist')])) {
     if (sqlite && env.SIB_DB && env.SIB_DB !== ':memory:') checkStorage(web, env.SIB_DB + '.team')
     if (env.SIB_ATTACHMENT_ROOT) checkStorage(web, env.SIB_ATTACHMENT_ROOT)
+    if (env.SIB_TURN_FILE) checkStorage(web, env.SIB_TURN_FILE)
   }
   const host = env.HOST || '127.0.0.1'
   const port = Number(env.PORT ?? 18423)

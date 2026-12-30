@@ -23,9 +23,10 @@ import { mountRoutes } from './http/workspace-routes.mjs'
 import { loadRoutes } from './hot-routes.mjs'
 import { createEventStreams } from './http/event-streams.mjs'
 import { createResourceMonitor } from './monitor/resources.mjs'
+import { createTurn } from './turn/service.mjs'
 import { sqliteHistory } from './monitor/history.mjs'
 
-export async function mountWorkspace(app, store, transport, issueNotifications, updates, { key, send, logs, directory, syncHolidays, holidayFetch }) {
+export async function mountWorkspace(app, store, transport, issueNotifications, updates, { key, send, logs, directory, syncHolidays, holidayFetch, relay }) {
   const router = express.Router()
   const sync = createWorkspaceSync(store.sync ? null : sqliteSyncSource(store))
   const broadcast = (change) => {
@@ -63,7 +64,9 @@ export async function mountWorkspace(app, store, transport, issueNotifications, 
 
   // Own database adapters, authorization, live sessions and streams across route swaps.
   const holidays = createHolidayService(store.holidays ?? sqliteHolidays(store, accounts), holidayFetch)
+  const turn = createTurn(relay)
   const context = {
+    turn,
     model,
     holidays,
     notifyMoments: streams.moments,
@@ -105,7 +108,7 @@ export async function mountWorkspace(app, store, transport, issueNotifications, 
   return {
     endStreams: streams.endStreams,
     close() {
-      const saving = Promise.all([stopReminders(), resources.close(), holidays.close(), model.knowledge.close()])
+      const saving = Promise.all([stopReminders(), resources.close(), holidays.close(), model.knowledge.close(), turn.close()])
       streams.endStreams()
       issueNotifications?.close()
       reminders?.close()
