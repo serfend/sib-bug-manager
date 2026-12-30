@@ -8,6 +8,9 @@ import { check } from '../workspace/workspace-rules.mjs'
 
 export { isMailAddress }
 
+/** @param {{enabled: boolean, keyReady: boolean, hasPassword: boolean}} config */
+export const mailAvailable = (config) => config.enabled && config.keyReady && config.hasPassword
+
 /**
  * @typedef {{ enabled: boolean, host: string, port: number, secure: boolean, user: string,
  *   from: string, senderName: string, origin: string, revision: number }} Settings

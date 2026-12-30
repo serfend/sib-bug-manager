@@ -42,6 +42,11 @@ async function replaceSession(tx, member, session) {
   if (session.method) await record(tx, member, session, 'success')
 }
 
+async function revokeCredentials(tx, member) {
+  await tx.query('DELETE FROM sessions WHERE member=$1', [member])
+  await tx.query("UPDATE mail_preferences SET data=(data::jsonb - 'loginCode')::text WHERE member=$1", [member])
+}
+
 async function setAccess(tx, id, { role, workspace = false, projects: ids, readOnly, issueRules }) {
   await tx.query('UPDATE members SET role=$1,workspace=$2,"readOnly"=$4,"issueRules"=$5 WHERE id=$3',
     [role, workspace, id, readOnly ?? null, issueRules ?? null])
@@ -158,6 +163,21 @@ export function postgresAccounts(db) {
         await replaceSession(tx, member, session)
       }, { directory: true, changed: !!session.rotating })
     },
+    emailLogin(email, change, session) {
+      return write(async tx => {
+        const row = await tx.one(`SELECT p.member,p.data FROM mail_preferences p JOIN accounts a ON a.member=p.member
+          WHERE p.data::jsonb->>'loginEmail'=$1 AND NOT a.disabled FOR UPDATE OF p`, [email])
+        if (!row) return
+        const profile = JSON.parse(row.data)
+        const result = change(profile, row.member)
+        if (!result) return
+        await tx.query('UPDATE mail_preferences SET data=$1 WHERE member=$2', [JSON.stringify(profile), row.member])
+        if (!session) return result
+        if (!result.verified) return record(tx, row.member, session, 'failed')
+        await replaceSession(tx, row.member, session)
+        return row.member
+      }, { directory: !!session, changed: session?.rotating ? Boolean : false })
+    },
     logout(digest) {
       return write((tx) => tx.query('DELETE FROM sessions WHERE digest=$1', [digest]), { directory: true })
     },
@@ -165,7 +185,7 @@ export function postgresAccounts(db) {
       return write(async (tx) => {
         check((await requireSession(tx, session.previous)).id === id, '登录已失效，请重新登录', 401)
         await tx.query('UPDATE accounts SET salt=$1,hash=$2 WHERE member=$3', [salt, hash, id])
-        await tx.query('DELETE FROM sessions WHERE member=$1', [id])
+        await revokeCredentials(tx, id)
         await replaceSession(tx, id, session)
       }, { directory: true })
     },
@@ -193,7 +213,7 @@ export function postgresAccounts(db) {
         const updated = await tx.one('UPDATE accounts SET disabled=$1 WHERE member=$2 AND disabled<>$1 RETURNING member',
           [disabled, id])
         check(updated, '账号状态已变更，请刷新后重试', 409)
-        if (disabled) await tx.query('DELETE FROM sessions WHERE member=$1', [id])
+        if (disabled) await revokeCredentials(tx, id)
       }, true)
     },
     invites(digest) {

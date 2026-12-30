@@ -155,6 +155,7 @@ const migrations = [
   resourceHistorySchema,
   'CREATE TABLE menu_catalog (singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton), data text NOT NULL);',
   'CREATE TABLE department_catalog (singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton), data text NOT NULL);',
+  `CREATE UNIQUE INDEX login_email ON mail_preferences ((data::jsonb->>'loginEmail'))`,
 ]
 
 /** @param {import('./transaction.js').Transaction} tx */

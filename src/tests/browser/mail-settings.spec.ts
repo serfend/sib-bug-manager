@@ -63,6 +63,7 @@ test('admin saves and tests a disabled SMTP account, then enables it without res
   })
   const password = dialog.getByLabel('密码或授权码')
   await dialog.getByLabel('SMTP 服务器').fill(configured.host)
+  await expect(dialog.getByLabel('SMTP 账号')).toHaveAttribute('autocomplete', 'username')
   await dialog.getByLabel('SMTP 账号').fill(configured.user)
   await dialog.getByLabel('发件邮箱').fill(configured.from)
   await dialog.getByLabel('测试收件邮箱').fill(email)

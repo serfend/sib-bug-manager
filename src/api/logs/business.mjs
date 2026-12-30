@@ -4,6 +4,8 @@ import { isMenuKey } from '../../shared/menu-favorites.mjs'
 const actions = {
   'auth/register': ['账号', '注册并登录'],
   'auth/login': ['账号', '登录'],
+  'auth/login-code': ['账号', '申请登录验证码'],
+  'auth/email-login': ['账号', '邮箱验证码登录'],
   'auth/logout': ['账号', '退出登录'],
   'auth/devices/revoke': ['账号', '下线登录设备'],
   'auth/password': ['账号', '修改密码'],

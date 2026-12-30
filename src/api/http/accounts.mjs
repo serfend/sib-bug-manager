@@ -9,7 +9,8 @@ import {
   assignable, hasAccess, hasWorkspaceAccess, isAdmin, issueActions, issueLimitOptions, sameIssueRules, sameLimits,
 } from '../../shared/permissions.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
-import { sqliteAccounts } from '../sqlite/sqlite-accounts.mjs'
+import { mailAvailable } from '../notifications/mail.mjs'
+import { mountEmailLogin } from './email-login.mjs'
 import { loginQuery } from '../workspace/login-activity.mjs'
 import { clientInfo } from './client-info.mjs'
 
@@ -38,8 +39,7 @@ function validIssueRules(rules) {
       Object.hasOwn(issueActions, key) && issueLimitOptions(key).includes(limit))
 }
 
-export function installAccounts(router, store, broadcast, updates) {
-  const accounts = store.accounts ?? sqliteAccounts(store)
+export function installAccounts(router, accounts, broadcast, updates, { mail, key }) {
   const cookie = 'sib_' + accounts.cookieId
   const crossSite = process.env.SIB_CROSS_SITE_COOKIE === '1'
   const cookieOptions = {
@@ -95,11 +95,20 @@ export function installAccounts(router, store, broadcast, updates) {
       busy--
     }
   }
+  async function confirmPassword(id, password) {
+    check(typeof password === 'string' && password.length > 0 && password.length <= 128, '请输入当前密码')
+    await passwordWork('password:' + id, async () => {
+      const row = await accounts.byMember(id)
+      const verified = await hashPassword(password, row.salt)
+      check(timingSafeEqual(row.hash, verified), '当前密码不正确')
+    })
+  }
   router.get('/api/auth/status', async (req, res) => {
     req.sibActor = await current(req)
     res.json({
       initialized: await accounts.initialized(),
       member: req.sibActor?.id,
+      emailLogin: await mail.settings().then(mailAvailable, () => false),
       setupKey: !!process.env.SIB_SETUP_KEY,
       teamOnly: true,
     })
@@ -108,6 +117,7 @@ export function installAccounts(router, store, broadcast, updates) {
     if (req.method !== 'GET') check(req.is('application/json') && req.body, '请求格式不正确')
     next()
   })
+  mountEmailLogin(router, { accounts, mail, key, issueSession, ticket, broadcast })
   router.post('/api/auth/invite', async (req, res) => {
     res.set('Cache-Control', 'no-store')
     req.sibActor = await current(req)
@@ -442,5 +452,5 @@ export function installAccounts(router, store, broadcast, updates) {
     res.json({ ok: true })
     broadcast()
   })
-  return { current, currentSession: accounts.current, founder: accounts.founder }
+  return { current, currentSession: accounts.current, founder: accounts.founder, confirmPassword }
 }

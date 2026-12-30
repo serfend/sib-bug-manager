@@ -12,7 +12,7 @@ import { mountStepEvidence } from './step-evidence.mjs'
 // Registration runs synchronously before publishing a new router. Keep storage setup in the host.
 export function mountRoutes(router, { store, accounts, storage, mail, key, sync, broadcast, notifyChat, notifyMoments, issueNotifications, reminders, views }) {
   mountAdminMail(router, mail, accounts)
-  mountMailPreferences(router, { storage, mail, key })
+  mountMailPreferences(router, { storage, mail, key, confirmPassword: accounts.confirmPassword })
   mountSharedViews(router, views)
   mountTeamTools(router, store, accounts)
   mountMoments(router, store.moments, notifyMoments)

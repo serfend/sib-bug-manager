@@ -14,7 +14,7 @@ type Server = {
 }
 type Preferences = {
   available: boolean; email: string; assigned: boolean; mentioned: boolean; status: boolean
-  code?: string
+  code?: string; emailLogin?: boolean; password?: string
 }
 type Action = 'save' | 'test' | 'code' | 'unbind'
 
@@ -76,8 +76,8 @@ function useMailForm<T extends Server | Preferences>(path: string, { actor, clos
         done?.()
       } catch (e) {
         const message = e instanceof Error && e.name === 'Error' ? e.message : ''
-        const secret = 'password' in payload ? payload.password : 'code' in payload ? payload.code : ''
-        report(message && !(typeof secret === 'string' && secret && message.includes(secret))
+        const secrets = ['password' in payload && payload.password, 'code' in payload && payload.code]
+        report(message && !secrets.some(secret => typeof secret === 'string' && secret && message.includes(secret))
           ? message : '未收到服务端确认，请稍后重试')
       }
     })
@@ -142,7 +142,7 @@ function SystemMail(props: Props) {
         <fieldset className="mail-grid" disabled={locked}>
           <label className="mail-check mail-wide">
             <input type="checkbox" checked={draft.enabled} onChange={e => edit({ enabled: e.target.checked })} />
-            启用工作区邮件提醒
+            启用工作区邮件提醒和验证码登录
           </label>
           <label className="field">SMTP 服务器
             <input required maxLength={253} placeholder="smtp.example.com" spellCheck={false} value={draft.host}
@@ -165,7 +165,7 @@ function SystemMail(props: Props) {
             </label>
           </div>
           <label className="field">SMTP 账号
-            <input required maxLength={254} spellCheck={false} value={draft.user}
+            <input name="smtp-user" autoComplete="username" required maxLength={254} spellCheck={false} value={draft.user}
               onChange={e => edit({ user: e.target.value })} />
           </label>
           <label className="field">密码或授权码
@@ -210,6 +210,7 @@ function MailPreferences(props: Props) {
   const [cooldown, count] = useState(0)
   const email = draft?.email.trim().replace(/@.*$/, domain => domain.toLowerCase()) ?? ''
   const verify = !!email && email !== saved?.email
+  const confirmLogin = draft?.emailLogin && (verify || !saved?.emailLogin)
   const locked = busy || (!saved?.available && !saved?.email)
   useEffect(() => {
     if (!cooldown) return
@@ -224,10 +225,13 @@ function MailPreferences(props: Props) {
     event.preventDefault()
     if (locked || !draft || !modified || !email) return
     const { assigned, mentioned, status, code } = draft
-    void post('save', { email, assigned, mentioned, status, code: verify ? code : undefined }, '邮件提醒设置已保存')
+    void post('save', { email, assigned, mentioned, status, code: verify ? code : undefined,
+      emailLogin: draft.emailLogin, password: confirmLogin ? draft.password : undefined }, '邮件提醒设置已保存')
   }
   function unbind() {
-    if (!saved?.email || !window.confirm('解除绑定后将不再接收邮件提醒，确定解绑吗？')) return
+    if (!saved?.email || !window.confirm(saved.emailLogin
+      ? '解绑后将关闭验证码登录和邮件提醒，请使用密码登录。确定解绑吗？'
+      : '解除绑定后将不再接收邮件提醒，确定解绑吗？')) return
     const { assigned, mentioned, status } = saved
     void post('unbind', { email: '', assigned, mentioned, status }, '已解除邮箱绑定')
   }
@@ -243,10 +247,10 @@ function MailPreferences(props: Props) {
     </div>
   </div>}>
     {draft && <form id={form} onSubmit={save}>
-      {!draft.available && <div role="status" className="warning">系统邮箱未启用，暂时无法验证邮箱或接收提醒。</div>}
+      {!draft.available && <div role="status" className="warning">系统邮箱未启用，暂时无法使用验证码或接收提醒。</div>}
       <label className="field">收件邮箱
         <input ref={input} type="email" required maxLength={254} disabled={busy || !draft.available} value={draft.email}
-          placeholder="name@example.com" onChange={e => edit({ email: e.target.value, code: '' })} />
+          placeholder="name@example.com" onChange={e => edit({ email: e.target.value, code: '', password: '' })} />
       </label>
       {draft.available && (verify || !saved?.email) && <div className="mail-inline">
         <label className="field">邮箱验证码
@@ -258,6 +262,18 @@ function MailPreferences(props: Props) {
           {pending === 'code' ? '发送中…' : cooldown ? cooldown + ' 秒后重发' : '发送验证码'}
         </button>
       </div>}
+      <fieldset className="mail-events mail-login" disabled={busy || (!draft.available && !saved?.emailLogin)}>
+        <legend>账号安全</legend>
+        <label className="mail-check"><input type="checkbox" checked={!!draft.emailLogin}
+          onChange={e => edit({ emailLogin: e.target.checked || (saved?.emailLogin ? false : undefined), password: '' })} />
+          启用验证码登录</label>
+        <small>开启后，能接收邮件的人即可登录本账号。请勿使用共享邮箱。</small>
+        {confirmLogin && <label className="field">当前密码
+          <input type="password" required maxLength={128} autoComplete="current-password"
+            placeholder="确认你的账号密码" value={draft.password ?? ''}
+            onChange={e => edit({ password: e.target.value })} />
+        </label>}
+      </fieldset>
       <fieldset className="mail-events" disabled={locked}>
         <legend>提醒范围</legend>
         <label className="mail-check"><input type="checkbox" checked={draft.assigned}

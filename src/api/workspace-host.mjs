@@ -4,6 +4,7 @@ import { sqliteSyncSource } from './sqlite/sync-source.mjs'
 import { createWorkspaceSync } from './sync/workspace-sync.mjs'
 import { openWorkspaceEvents } from './sync/workspace-events.mjs'
 import { installAccounts } from './http/accounts.mjs'
+import { sqliteAccounts } from './sqlite/sqlite-accounts.mjs'
 import { sqliteMail } from './sqlite/mail.mjs'
 import { createMailService } from './notifications/mail.mjs'
 import { createMailNotifier } from './notifications/mail-notifier.mjs'
@@ -26,15 +27,16 @@ export async function mountWorkspace(app, store, transport, issueNotifications, 
     if (!store.sync) sync.record(change)
     events.broadcast()
   }
-  const accounts = installAccounts(router, store, () => broadcast({ directory: true }), updates)
+  const identities = store.accounts ?? sqliteAccounts(store)
+  const storage = store.mail ?? sqliteMail(store, identities)
+  const mail = createMailService({ storage, key, send })
+  const accounts = installAccounts(router, identities, () => broadcast({ directory: true }), updates, { mail, key })
   router.get('/api/admin/logs', async (req, res) => {
     res.json(await logs.list(req.query))
   })
   router.get('/api/admin/resources', async (req, res) => {
     res.json(await resources.snapshot(req.query))
   })
-  const storage = store.mail ?? sqliteMail(store, accounts)
-  const mail = createMailService({ storage, key, send })
   const reminders = key && createMailNotifier({ storage, mail })
   const streams = createEventStreams(accounts, store.eventTransport?.audience)
   router.get('/api/events', streams.connect)

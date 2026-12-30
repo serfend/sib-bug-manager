@@ -1,4 +1,7 @@
 // @ts-check
+export const loginCodeMinutes = 5
+export const loginResendSeconds = 60
+
 /** @param {string} value */
 export function hostname(value) {
   return value.length <= 253 && value.split('.').every((label) =>

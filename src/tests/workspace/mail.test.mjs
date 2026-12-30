@@ -132,6 +132,125 @@ async function exercise(t, postgres = false) {
 test('SQLite: verified, private reminders follow only committed changes and active accounts', exercise)
 test('PostgreSQL: shared SMTP settings and verification, only the writer sends', isolated, (t) => exercise(t, true))
 
+async function emailLogin(t, postgres = false) {
+  const services = []
+  t.after(() => Promise.all(services.map(server => server.close())))
+  const teamPostgresUrl = postgres ? (await temporaryCluster(t)).url : undefined
+  const inbox = []
+  const start = async () => {
+    const service = await startService({
+      port: 0, filename: ':memory:', teamPostgresUrl, mailKeyHex: '26'.repeat(32),
+      sendMail: async (_, message) => { inbox.push(message) },
+    })
+    services.push(service)
+    return service
+  }
+  const a = await start()
+  const b = postgres ? await start() : a
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const admin = client(a)
+  const user = client(b)
+  const { call } = client(a)
+  const login = 'dev@example.org'
+  const pass = 'test-login-password'
+  await admin.register('admin')
+  const invitation = await admin.call('admin/invites', { project: 1, role: '开发工程师' })
+  const id = await user.register(login, invitation.code)
+  const send = (to = email, server = a) => call('auth/login-code', { email: to }, 202, server)
+  const verify = (code, status = 401, server = b) => call('auth/email-login', { email, code }, status, server)
+  const latest = async () => {
+    for (let i = 0; i < 100 && !inbox.length; i++) await wait(10)
+    assert.equal(inbox.length, 1)
+    const message = inbox.pop()
+    assert.equal(message.to, email)
+    assert.match(message.subject, /登录验证码/)
+    assert.match(message.text, /5 分钟/)
+    return message.text.match(/\b\d{6}\b/)[0]
+  }
+  assert.equal((await call('auth/status')).emailLogin, false)
+  await call('auth/login-code', { email }, 503)
+  await admin.call('admin/mail', { ...config, password, enabled: true })
+  assert.equal((await call('auth/status')).emailLogin, true)
+  await call('auth/login-code', { email: 'bad' }, 400)
+  await send(login)
+  assert.equal(inbox.length, 0)
+  await user.call('mail/code', { email })
+  const binding = inbox.pop().text.match(/\d{6}/)[0]
+  await user.call('mail', { ...preferences, code: binding })
+  await send()
+  await verify(binding)
+  assert.equal(inbox.length, 0)
+  const enable = { ...preferences, assigned: false, mentioned: false, status: false, emailLogin: true }
+  await user.call('mail', enable, 400)
+  await user.call('mail', { ...enable, password: 'wrong' }, 400)
+  await user.call('mail', { ...enable, password: pass })
+  assert.equal((await user.call('mail')).emailLogin, true)
+  await admin.call('mail/code', { email })
+  await admin.call('mail', { ...enable, password: pass, code: inbox.pop().text.match(/\d{6}/)[0] }, 409)
+  assert.equal((await admin.call('mail')).email, '')
+
+  const unknown = await send('unknown@example.org')
+  assert.deepEqual(await send('  OWNER@EXAMPLE.TEST '), unknown)
+  assert.deepEqual(await send(email, b), unknown)
+  const first = await latest()
+  for (const value of ['12345', '1234567', '１２３４５６', 'A23456', 123456]) await verify(value, 400)
+  const wrong = first === '000000' ? '111111' : '000000'
+  for (let i = 0; i < 5; i++) await verify(wrong, 401, i % 2 ? a : b)
+  await verify(first)
+  now += 60000
+  await send()
+  const expired = await latest()
+  now += 300000
+  await verify(expired)
+  await send()
+  const replaced = await latest()
+  now += 60000
+  await send(email, b)
+  const current = await latest()
+  if (replaced !== current) await verify(replaced)
+  await user.call('mail', { ...preferences, mentioned: false })
+  const responses = await Promise.all([a, b].map(server => fetch(server.url + '/team/api/auth/email-login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, code: current }),
+  })))
+  assert.deepEqual(responses.map(r => r.status).sort(), [200, 401])
+  const success = responses.find(r => r.ok)
+  assert.match(success.headers.get('set-cookie'), /HttpOnly/)
+  assert.equal((await success.json()).member, id)
+  await verify(current)
+  const history = await user.call('auth/login-history?actor=' + id)
+  assert.ok(history.rows.some(row => row.method === 'email' && row.result === 'success'))
+  assert.ok(history.rows.some(row => row.method === 'email' && row.result === 'failed'))
+  for (const value of [history, await user.call('workspace'), await admin.call('admin/users')])
+    assert.doesNotMatch(JSON.stringify(value), /owner@example\.test|loginCode|loginEmail/)
+
+  now += 60000
+  await send()
+  const stopped = await latest()
+  await admin.call('admin/user-status', { id, disabled: true })
+  now += 60000
+  await send()
+  await verify(stopped)
+  assert.equal(inbox.length, 0)
+  await admin.call('admin/user-status', { id, disabled: false })
+  await verify(stopped)
+  await send()
+  const changed = await latest()
+  await user.call('auth/login', { login, password: pass })
+  await user.call('auth/password', { oldPassword: pass, password: 'a-new-test-password' })
+  await verify(changed)
+  now += 60000
+  await send()
+  const unlinked = await latest()
+  await user.call('mail', { ...preferences, email: '' })
+  await verify(unlinked)
+  await send()
+  assert.equal(inbox.length, 0)
+}
+
+test('SQLite: only opted-in verified email can issue a short-lived single-use login code', emailLogin)
+test('PostgreSQL: email login cooldown, attempts and consumption span instances', isolated, t => emailLogin(t, true))
+
 test('owner invitations are not mail subscriptions; only verified, opted-in assignments notify', async (t) => {
   const inbox = []
   const server = await startService({

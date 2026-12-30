@@ -1,4 +1,5 @@
 import { checkConfigWrite, recipientFor } from '../notifications/mail-storage.mjs'
+import { check } from '../workspace/workspace-rules.mjs'
 import { requireSession, teamWriter } from './team.mjs'
 
 export function postgresMail(db) {
@@ -19,12 +20,17 @@ export function postgresMail(db) {
         const actor = await requireSession(tx, session)
         // Lock the account even on the first code request, before the profile exists.
         if (change) await tx.query('SELECT member FROM accounts WHERE member=$1 FOR UPDATE', [actor.id])
-        const row = await tx.one('SELECT data FROM mail_preferences WHERE member=$1', [actor.id])
+        const row = await tx.one('SELECT data FROM mail_preferences WHERE member=$1' + (change ? ' FOR UPDATE' : ''), [actor.id])
         const value = row ? JSON.parse(row.data) : {}
         if (!change) return value
         const next = change(value)
-        await tx.query(`INSERT INTO mail_preferences(member,data) VALUES ($1,$2)
-          ON CONFLICT(member) DO UPDATE SET data=excluded.data`, [actor.id, JSON.stringify(next)])
+        try {
+          await tx.query(`INSERT INTO mail_preferences(member,data) VALUES ($1,$2)
+            ON CONFLICT(member) DO UPDATE SET data=excluded.data`, [actor.id, JSON.stringify(next)])
+        } catch (error) {
+          check(error.constraint !== 'login_email', '此邮箱已用于其他账号的验证码登录', 409)
+          throw error
+        }
         return next
       }
       return change ? write(run, { changed: false }) : db.read(run)

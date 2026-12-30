@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react'
-import { ArrowRight, ChevronDown, Eye, EyeOff, LoaderCircle, LockKeyhole, LogOut, Plus, RotateCcw, Settings } from 'lucide-react'
+import { ArrowRight, ChevronDown, Eye, EyeOff, LoaderCircle, LockKeyhole, LogOut, Mail, Plus, RotateCcw, Settings } from 'lucide-react'
+import { isMailAddress } from '../../../../shared/mail-address.mjs'
 import { canChange } from '../../../../shared/permissions.mjs'
 import { navigationMenus, menuTitle } from '../../../../shared/menu-catalog.mjs'
 import type { WorkflowKey } from '../../../../shared/workspace-types'
@@ -14,6 +15,7 @@ import { request, signOut, type SessionStatus } from './session'
 import { AcceptInvite, InviteSummary, useInvitePreview } from './accept-invite'
 import { SystemUpdate } from '../updates/system-update'
 import { MailDialog } from '../notifications/mail-dialog'
+import { EmailLoginForm } from './email-login'
 
 function Logo() {
   return (
@@ -122,6 +124,9 @@ export function NoProjects({ data, refresh }: { data: Workspace; refresh: () => 
         {admin && (management?.hidden || management?.disabled) && <button className="btn" disabled={locked} onClick={recover}>
           <RotateCcw size={16} />恢复菜单管理入口
         </button>}
+        <button className="btn" disabled={locked} onClick={() => show('邮件提醒')}>
+          <Mail size={16} />邮件提醒
+        </button>
         <button className="btn" disabled={busy} onClick={() => signOut().catch((e) => setError(e.message))}>
           <LogOut size={16} />
           退出登录
@@ -133,6 +138,7 @@ export function NoProjects({ data, refresh }: { data: Workspace; refresh: () => 
     </Modal>}
     {admin && dialog === toolManagement && <TeamTools administrator={admin} close={close} />}
     {admin && dialog === '系统邮箱' && <MailDialog title="系统邮箱" actor={admin.id} close={close} />}
+    {dialog === '邮件提醒' && <MailDialog title="邮件提醒" actor={data.actor} close={close} />}
     {admin && dialog === '系统更新' && <SystemUpdate actor={admin.id} close={close} />}
     {admin && dialog === operationsManagement && <Modal title={operationsManagement} close={close}>
       <Operations actor={admin.id} embedded />
@@ -151,6 +157,11 @@ export function Login({ status, entering, onSuccess }: LoginProps) {
   const [member, setMember] = useState(status.member)
   const { preview, loading, error: previewError } = useInvitePreview(invite, member)
   const [register, mode] = useState(!!invite)
+  const [useCode, setUseCode] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [login, setLogin] = useState('')
+  const [email, setEmail] = useState('')
+  const sent = useRef(new Map<string, number>())
   const [error, report] = useState('')
   const [busy, setBusy] = useState(false)
   const [visible, showPassword] = useState(false)
@@ -158,6 +169,7 @@ export function Login({ status, entering, onSuccess }: LoginProps) {
   const pending = useRef(false)
   const first = !status.initialized
   const join = first || register
+  const byEmail = !join && useCode
   const preset = register && !first ? preview?.preset : undefined
   const checking = register && !first && loading
   const heading = first ? '创建团队空间' : register ? '加入团队' : '登录团队空间'
@@ -173,24 +185,29 @@ export function Login({ status, entering, onSuccess }: LoginProps) {
     if (form.current.contains(document.activeElement)) return
     const fields = Array.from(form.current.querySelectorAll<HTMLInputElement>('input:not([type="hidden"])'))
     fields.find((field) => !field.value)?.focus()
-  }, [join, checking, preset])
+  }, [join, checking, preset, byEmail])
   useEffect(() => {
     if (error && !join && matchMedia('(pointer: fine)').matches)
       form.current?.querySelector<HTMLInputElement>('[name="password"]')?.select()
   }, [error, join])
 
-  async function submit(e: FormEvent<HTMLFormElement>) {
+  function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (pending.current || checking) return
     const values = Object.fromEntries(new FormData(e.currentTarget))
     if (typeof values.login === 'string') values.login = values.login.trim()
     if (typeof values.code === 'string') values.code = values.code.trim().split('#invite=').pop()!
+    return authenticate(values)
+  }
+  async function authenticate(values: object) {
+    if (pending.current || sending) return
     pending.current = true
     report('')
     showPassword(false)
     setBusy(true)
     try {
-      const result = await request(join ? 'auth/register' : 'auth/login', values, AbortSignal.timeout(20000))
+      const path = join ? 'auth/register' : byEmail ? 'auth/email-login' : 'auth/login'
+      const result = await request(path, values, AbortSignal.timeout(20000))
       if (!join && (loading || preview || previewError)) {
         pending.current = false
         setBusy(false)
@@ -243,6 +260,26 @@ export function Login({ status, entering, onSuccess }: LoginProps) {
         {preview && <InviteSummary preview={preview} />}
         {checking && <p role="status">正在加载邀请…</p>}
         {previewError && <p role="alert">{previewError}</p>}
+        {!join && <div className="sign-method" role="group" aria-label="登录方式">
+          {[false, true].map(code => <label key={String(code)}>
+            <input type="radio" name="method" checked={code === byEmail} disabled={busy || sending}
+              onChange={() => {
+                if (!byEmail) {
+                  const account = form.current?.querySelector<HTMLInputElement>('[name="login"]')?.value.trim() ?? ''
+                  setLogin(account)
+                  if (!email && isMailAddress(account)) setEmail(account)
+                }
+                showPassword(false)
+                report('')
+                setUseCode(code)
+              }} />
+            {code ? <Mail size={16} /> : <LockKeyhole size={16} />}
+            {code ? '验证码登录' : '密码登录'}
+          </label>)}
+        </div>}
+        {byEmail ? <EmailLoginForm available={!!status.emailLogin} email={email} setEmail={setEmail}
+          sent={sent.current} sending={sending} setSending={setSending} busy={busy} progress={progress}
+          error={error} report={report} authenticate={authenticate} /> :
         <form key={preset ? invite : join ? 'register' : 'login'} ref={form} onSubmit={submit} onInput={() => error && report('')}>
           {first && status.setupKey && (
             <label className="field">
@@ -290,7 +327,7 @@ export function Login({ status, entering, onSuccess }: LoginProps) {
             <input
               disabled={busy || checking}
               readOnly={!!preset?.login}
-              defaultValue={preset?.login}
+              defaultValue={join ? preset?.login : login}
               title={preset?.login}
               autoComplete={preset?.login ? 'off' : 'username'}
               autoCapitalize="none"
@@ -337,7 +374,7 @@ export function Login({ status, entering, onSuccess }: LoginProps) {
             {busy ? progress : action}
             {busy ? <LoaderCircle className="sign-spinner" size={16} /> : <ArrowRight size={16} />}
           </button>
-        </form>
+        </form>}
         {preset ? (
           <div className="sign-actions">
             <button className="link" disabled={busy} onClick={() => {
@@ -354,10 +391,11 @@ export function Login({ status, entering, onSuccess }: LoginProps) {
           <div className="sign-actions">
             <button
               className="link"
-              disabled={busy || checking}
+              disabled={busy || checking || sending}
               onClick={() => {
                 if (pending.current) return
                 mode(!register)
+                setUseCode(false)
                 showPassword(false)
                 report('')
               }}

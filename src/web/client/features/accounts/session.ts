@@ -1,6 +1,6 @@
 import { apiFetch } from '../../core/api'
 
-export type SessionStatus = { initialized: boolean; member?: number; setupKey: boolean }
+export type SessionStatus = { initialized: boolean; member?: number; setupKey: boolean; emailLogin?: boolean }
 
 export async function loadSessionStatus(signal: AbortSignal): Promise<SessionStatus> {
   const response = await apiFetch('auth/status', {

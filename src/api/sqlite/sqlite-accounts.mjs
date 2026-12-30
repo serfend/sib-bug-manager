@@ -7,6 +7,7 @@ import { ownerIds } from '../../shared/issue-owners.mjs'
 import { checkIdentityAvailable, inviteAccess, projectInvitees } from '../workspace/invites.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 import { loginPage, loginValues, revokeQuery, sessionValues, sqliteLoginSchema } from '../workspace/login-activity.mjs'
+import { mailPreferencesTable } from '../notifications/mail-storage.mjs'
 
 // All callbacks passed to the SQLite transaction must finish synchronously.
 export function sqliteAccounts({ db, getMembers, getFounder, getRoleCatalog, transaction, get, set, snapshot }) {
@@ -17,6 +18,8 @@ export function sqliteAccounts({ db, getMembers, getFounder, getRoleCatalog, tra
     CREATE TABLE IF NOT EXISTS sessions (
       digest TEXT PRIMARY KEY, member INTEGER NOT NULL REFERENCES accounts(member), expires INTEGER NOT NULL
     );
+    ${mailPreferencesTable};
+    CREATE UNIQUE INDEX IF NOT EXISTS login_email ON mail_preferences(json_extract(data,'$.loginEmail'));
   `)
   if (!db.prepare("SELECT 1 FROM workspace WHERE key='cookieId'").get()) {
     set('cookieId', randomBytes(9).toString('base64url'))
@@ -90,6 +93,11 @@ export function sqliteAccounts({ db, getMembers, getFounder, getRoleCatalog, tra
     db.prepare('DELETE FROM sessions WHERE expires<=? OR digest=?').run(Date.now(), session.previous)
     db.prepare('INSERT INTO sessions(digest,member,expires,sid,started,seen,ip,device) VALUES (?,?,?,?,?,?,?,?)')
       .run(...sessionValues(id, session))
+    if (session.method) record(id, session, 'success')
+  }
+  function revokeCredentials(id) {
+    db.prepare('DELETE FROM sessions WHERE member=?').run(id)
+    db.prepare("UPDATE mail_preferences SET data=json_remove(data,'$.loginCode') WHERE member=?").run(id)
   }
   return {
     cookieId: get('cookieId'),
@@ -196,6 +204,21 @@ export function sqliteAccounts({ db, getMembers, getFounder, getRoleCatalog, tra
         replaceSession(member, session)
       })
     },
+    emailLogin(email, change, session) {
+      return transaction(() => {
+        const row = db.prepare(`SELECT p.member,p.data FROM mail_preferences p JOIN accounts a ON a.member=p.member
+          WHERE json_extract(p.data,'$.loginEmail')=? AND a.disabled=0`).get(email)
+        if (!row) return
+        const profile = JSON.parse(row.data)
+        const result = change(profile, row.member)
+        if (!result) return
+        db.prepare('UPDATE mail_preferences SET data=? WHERE member=?').run(JSON.stringify(profile), row.member)
+        if (!session) return result
+        if (!result.verified) return record(row.member, session, 'failed')
+        replaceSession(row.member, session)
+        return row.member
+      })
+    },
     logout(digest) {
       db.prepare('DELETE FROM sessions WHERE digest=?').run(digest)
     },
@@ -203,7 +226,7 @@ export function sqliteAccounts({ db, getMembers, getFounder, getRoleCatalog, tra
       transaction(() => {
         check(current(session.previous)?.id === id, '登录已失效，请重新登录', 401)
         db.prepare('UPDATE accounts SET salt=?,hash=? WHERE member=?').run(salt, hash, id)
-        db.prepare('DELETE FROM sessions WHERE member=?').run(id)
+        revokeCredentials(id)
         replaceSession(id, session)
       })
     },
@@ -243,7 +266,7 @@ export function sqliteAccounts({ db, getMembers, getFounder, getRoleCatalog, tra
         const result = db.prepare('UPDATE accounts SET disabled=? WHERE member=? AND disabled=?')
           .run(Number(disabled), id, Number(!disabled))
         check(result.changes, '账号状态已变更，请刷新后重试', 409)
-        if (disabled) db.prepare('DELETE FROM sessions WHERE member=?').run(id)
+        if (disabled) revokeCredentials(id)
       })
     },
     invites() {
