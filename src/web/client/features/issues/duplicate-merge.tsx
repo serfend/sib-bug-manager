@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom'
 import { ArrowLeft, ChevronRight, GitMerge, RotateCcw, Search, Undo2 } from 'lucide-react'
 import { linkedTest, testLinksOf } from '../../../../shared/defect-fields.mjs'
 import { canAccept, canManageDuplicate } from '../../../../shared/permissions.mjs'
-import { issueKey, modules, statesFor, versions } from '../../../../shared/workspace.mjs'
+import { issueKey, modules, statesFor } from '../../../../shared/workspace.mjs'
+import { versionsFor } from '../../../../shared/project-versions.mjs'
 import { apiFetch } from '../../core/api'
 import { useApp, type Issue } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
@@ -29,7 +30,7 @@ function Impact({ issue, label, files }: { issue: Issue; label: string; files?: 
   return <section className="dup-side" aria-label={label}>
     <b>{label} · {issueKey(issue.id)}</b>
     <strong>{issue.title}</strong>
-    <span>{statesFor(issue.workflow)[issue.state]} · P{issue.priority} · {modules[issue.module]} · {versions[issue.version]}</span>
+    <span>{statesFor(issue.workflow)[issue.state]} · P{issue.priority} · {modules[issue.module]} · {versionsFor(project.versionCatalog).items[issue.version]?.name}</span>
     <span>负责人：{issue.owner ? names(issue.owner) : '未分配'}</span>
     <span>评论 {issue.history.filter((h) => h.text).length} · 附件 {files ?? '…'} · 关注 {issue.followers.length}</span>
     {!!issue.followers.length && <details>
