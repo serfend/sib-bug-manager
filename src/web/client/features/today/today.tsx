@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import {
   AlarmClock, Bug, CalendarClock, ChevronLeft, ChevronRight, CircleCheck, ClipboardCheck,
   FlaskConical, Inbox, ListTodo, ShieldCheck,
@@ -9,8 +9,9 @@ import { prioritiesFor } from '../../../../shared/workspace.mjs'
 import { myWork, type JumpTarget } from '../../core/navigation'
 import { useApp, type Issue } from '../../core/workspace'
 import { IconButton, SelectionGroup } from '../../ui/controls'
-import { localDay, personalWork, taskPage, type Filters, type Task } from './tasks.mjs'
 import { SearchForm, SearchInput } from '../../ui/search-form'
+import { personalWork, taskPage, type Filters, type Task } from './tasks.mjs'
+import { useLocalDay } from './use-local-day'
 import './today.css'
 
 const categories = {
@@ -22,29 +23,6 @@ const categories = {
 }
 const initial: Filters = { category: 'all', project: 0, query: '', risk: 'all', page: 1 }
 export type TodayMemory = { filters?: Filters; task?: string; index?: number }
-
-function useLocalDay() {
-  const [day, setDay] = useState(() => localDay())
-  useEffect(() => {
-    let timer: number
-    function refresh() {
-      window.clearTimeout(timer)
-      const now = new Date()
-      setDay(localDay(now))
-      const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
-      timer = window.setTimeout(refresh, next.getTime() - now.getTime())
-    }
-    refresh()
-    window.addEventListener('focus', refresh)
-    document.addEventListener('visibilitychange', refresh)
-    return () => {
-      window.clearTimeout(timer)
-      window.removeEventListener('focus', refresh)
-      document.removeEventListener('visibilitychange', refresh)
-    }
-  }, [])
-  return day
-}
 
 function Deadline({ task: { days, due, category } }: { task: Task }) {
   if (days == null) return <span className="today-due dim">无期限</span>

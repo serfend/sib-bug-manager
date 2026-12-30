@@ -3,8 +3,8 @@ import type { Activity, Issue, Workspace } from '../../shared/workspace-types'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
-async function setup(page: Page, empty = false) {
-  const now = new Date()
+async function setup(page: Page, sample: 'recent' | 'empty' | 'year' = 'recent') {
+  const now = sample === 'year' ? new Date(2026, 8, 16) : new Date()
   now.setHours(16, 30, 0, 0)
   await page.clock.setFixedTime(now)
   function time(days: number, hour: number, minute: number) {
@@ -28,7 +28,7 @@ async function setup(page: Page, empty = false) {
       { id: 2, name: '陈良', role: '开发工程师', projects: [1, 2] },
       { id: 1, name: '林晓', role: '测试工程师', projects: [1, 2, 3] },
     ],
-    issues: empty ? [] : [
+    issues: sample === 'empty' ? [] : [
       issue(139, 2, '取消订单后优惠券未自动退回', 2, [
         { user: 2, time: time(1, 14, 30), text: '其他人的评论' },
         { user: 1, time: time(0, 15, 42), text: '已在预发布环境复测，优惠券余额恢复正常。' },
@@ -48,6 +48,28 @@ async function setup(page: Page, empty = false) {
       issue(128, 1, '消息中心未读数量更新不及时', 5),
       issue(127, 4, '不应出现在个人主页', 0),
     ],
+  }
+  if (sample === 'year') {
+    let seed = 17
+    const random = () => (seed = seed * 16807 % 2147483647) / 2147483647
+    for (let days = 7; days <= 380; days++) {
+      const weekday = new Date(time(days, 10, 0)).getDay()
+      if (random() < (weekday % 6 ? 0.2 : 0.9)) continue
+      const n = Math.floor(random() ** 2 * 10)
+      const updates = Array.from({ length: n }, (_, i) => ({
+        user: 1, time: time(days, 11, i), action: '修改了优先级',
+      }))
+      data.issues.push(issue(201 + days * 2, days % 3 + 1, '订单回归验证', days, updates))
+    }
+    const project = data.projects[0]
+    project.testPlans = [{ id: 1, name: '客户端回归', rev: 1, cases: [{
+      id: 1, code: 'APP-023', title: '弱网环境下重新加载消息列表', module: '消息', result: 1,
+      executor: 1, executed: time(0, 14, 20),
+    }] }]
+    project.baselines = [{
+      id: 1, name: '移动端发布验收', description: '', rev: 1, owner: 2, reviewer: 1, created: time(2, 11, 20),
+      planId: 1, planName: '客户端回归', completed: time(0, 10, 45), items: [], decisions: [],
+    }]
   }
   await page.route('**/team/api/**', (route) => {
     const path = new URL(route.request().url()).pathname
@@ -167,14 +189,140 @@ test('mobile navigation, project member shortcut and draft guard work independen
 })
 
 test('the menu remains accessible and an empty account can reach its settings', async ({ page }) => {
-  await setup(page, true)
+  await setup(page, 'empty')
   await button(page, '账号菜单').click()
   const menu = page.getByRole('dialog', { name: '账号菜单' })
   await expect(menu.getByRole('button', { name: '退出登录' })).toBeVisible()
   await menu.getByRole('button', { name: '个人主页' }).click()
+  await expect(page.locator('.usage-total')).toHaveText('暂无活动')
+  await expect(page.locator('.usage-grid [data-level="0"]')).toHaveCount(365)
   await button(page, '业务').click()
   await expect(page.getByText('暂无缺陷动态')).toBeVisible()
   await button(page, '配置').click()
   await button(page, '设置邮件提醒').click()
   await expect(page.getByRole('dialog', { name: '邮件提醒' })).toBeVisible()
+})
+
+test('usage heatmap filters the year, previews daily work and restores the selected date', async ({ page }, info) => {
+  await setup(page, 'year')
+  await button(page, '个人主页').click()
+  const heat = page.getByRole('region', { name: '使用热度' })
+  const today = heat.locator('[aria-current=date]')
+  const details = heat.getByRole('region', { name: '当日活动' })
+  const filter = heat.getByRole('group', { name: '活动类型' })
+  await expect(heat.locator('[data-day]')).toHaveCount(365)
+  await expect(today).toHaveAccessibleName(/2026年9月16日 周三.*5 次活动/)
+  await page.mouse.move(0, 0)
+  await page.screenshot({ path: info.outputPath('calendar.png'), animations: 'disabled' })
+  await today.hover()
+  await expect(page.getByRole('tooltip')).toContainText('缺陷 3 · 测试 1 · 评审 1')
+  await page.screenshot({ path: info.outputPath('hover.png'), animations: 'disabled' })
+  await today.click()
+  await expect(details.locator('.usage-entry')).toHaveCount(5)
+  await page.mouse.move(0, 0)
+  await page.screenshot({ path: info.outputPath('day.png'), animations: 'disabled' })
+  await details.locator('.usage-entry').first().click()
+  await expect(page.locator('.detail-project')).toHaveText('订单中心')
+  await page.keyboard.press('Escape')
+  await expect(today).toHaveAttribute('aria-pressed', 'true')
+  await filter.getByText('测试').click()
+  await expect(details.locator('.usage-entry')).toHaveCount(1)
+  await expect(details).toContainText('APP-023')
+  await expect(heat.locator('.usage-total')).toHaveText('1 次活动')
+  await details.locator('.usage-entry').click()
+  await expect(page.locator('.crumbs')).toContainText('测试评审')
+  await page.goBack()
+  await expect(details).toContainText('APP-023')
+  await button(page, '收起当日活动').click()
+  await expect(today).toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await expect(heat.locator('[data-day="2026-09-09"]')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(details).toContainText('暂无活动')
+  await page.keyboard.press('Escape')
+  await expect(details).toHaveCount(0)
+  await filter.getByText('全部').click()
+  await button(page, '热度时间范围：近一年').click()
+  await button(page, '2025 年').click()
+  await expect(heat.locator('[data-day]').first()).toHaveAttribute('data-day', '2025-01-01')
+  await expect(heat.locator('[data-day]').last()).toHaveAttribute('data-day', '2025-12-31')
+  await button(page, '热度时间范围：2025 年').click()
+  await button(page, '2026 年').click()
+  await expect(heat.locator('[data-day]').last()).toHaveAttribute('data-day', '2026-09-16')
+  await button(page, '热度时间范围：2026 年').click()
+  await button(page, '近一年').click()
+  await expect(heat.locator('[data-day]')).toHaveCount(365)
+})
+
+test.describe('touch calendar', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test('opens at the latest week and supports paging and tapping a day', async ({ page }, info) => {
+    await setup(page, 'year')
+    await button(page, '展开导航').tap()
+    await button(page, '个人主页').tap()
+    const heat = page.getByRole('region', { name: '使用热度' })
+    const today = heat.locator('[aria-current=date]')
+    await expect(today).toBeInViewport()
+    await expect(button(page, '查看更晚的日期')).toBeDisabled()
+    await page.screenshot({ path: info.outputPath('compact.png'), animations: 'disabled' })
+    await button(page, '查看更早的日期').tap()
+    await expect(today).not.toBeInViewport()
+    await button(page, '查看更晚的日期').tap()
+    await expect(today).toBeInViewport()
+    await today.tap()
+    await expect(heat).toContainText('取消订单后优惠券未自动退回')
+    await heat.getByRole('group', { name: '活动类型' }).getByText('评审').tap()
+    await expect(heat.locator('.usage-entry')).toHaveCount(1)
+    await expect(heat.locator('.usage-entry')).toContainText('移动端发布验收')
+    await page.setViewportSize({ width: 320, height: 700 })
+    await expect(today).toBeInViewport()
+    expect(await heat.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+    await today.tap()
+    await expect(heat.locator('.usage-details')).toHaveCount(0)
+  })
+})
+
+test('menu shortcuts, section navigation, direct links and browser history', async ({ page }, info) => {
+  await setup(page)
+  await button(page, '个人主页').click()
+  const profile = page.getByRole('region', { name: '个人主页' })
+  await profile.getByRole('button', { name: /我关注的/ }).press('Enter')
+  await expect(profile.locator('.profile-issue')).toHaveCount(3)
+  await button(page, '配置').click()
+  await button(page, '业务').click()
+  await expect(profile.locator('.profile-issue')).toHaveCount(3)
+  await page.goBack()
+  await expect(profile.getByRole('button', { name: '用户资料' })).toBeVisible()
+  await profile.getByRole('button', { name: /界面动效/ }).click()
+  await expect(profile.getByRole('button', { name: '开启' })).toBeFocused()
+  await profile.getByRole('button', { name: '关闭' }).click()
+  await page.mouse.move(0, 0)
+  await page.screenshot({ path: info.outputPath('settings.png'), animations: 'disabled' })
+  await button(page, '账号').click()
+  await expect(page).toHaveURL(/#profile\/account$/)
+  await expect(profile).toContainText('质量保障部')
+  await expect(profile).not.toContainText(/近 7 天动态|默认首页|界面动效/)
+  await page.mouse.move(0, 0)
+  await page.screenshot({ path: info.outputPath('account.png'), animations: 'disabled' })
+  await button(page, '返回个人主页').click()
+  await expect(profile.getByRole('button', { name: /界面动效/ })).toContainText('关闭')
+  await button(page, '更换头像').click()
+  await expect(page.getByRole('dialog', { name: '修改头像' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.goto('/#profile/business')
+  await expect(profile.locator('.profile-event')).toHaveCount(10)
+  await page.reload()
+  await expect(profile.locator('.profile-event')).toHaveCount(10)
+  await button(page, '个人主页').click()
+  await expect(page).toHaveURL(/#profile$/)
+  for (const name of ['业务', '配置', '账号']) {
+    await button(page, name).click()
+    await expect(button(page, name)).toHaveAttribute('aria-current', 'page')
+    for (const width of [320, 390, 768, 921, 1001, 1280]) {
+      await page.setViewportSize({ width, height: 844 })
+      for (const item of ['main', '.topbar'])
+        expect(await page.locator(item).evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+    }
+  }
 })

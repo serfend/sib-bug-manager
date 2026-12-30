@@ -14,6 +14,7 @@ import { EditableAvatar } from './avatar-editor'
 import { localDay } from '../today/tasks.mjs'
 import { ActivityList, dayLabel, issueActivity, More, ProfileIssue, recentDays, Week } from './profile-activity'
 import { ProfileCounts, ProfileMenu, ProfileNavigation } from './profile-menu'
+import { ProfileHeatmap } from './profile-heatmap'
 import { UserProfile } from './user-profile'
 
 const batch = 20
@@ -70,6 +71,7 @@ export function PersonalProfile(props: ProfileProps) {
         <ProfileCounts rows={rows} visible={visible} openSection={openSection} />}
     </div>
     {!section ? <>
+      <ProfileHeatmap key={user.id} rows={rows} visible={visible} jump={jump} />
       <ProfileMenu projects={visible.size} pinned={pinned} openSection={openSection} show={show} />
     </> :
       section === 'settings' ? <ProfileSettings {...props} /> :

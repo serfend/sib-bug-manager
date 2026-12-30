@@ -164,8 +164,8 @@ export function SelectionGroup({ className = 'switcher', ...props }: HTMLAttribu
     }} />
 }
 
-function IconHint({ anchor, text, dismiss }: {
-  anchor: HTMLButtonElement; text: string; dismiss: () => void
+export function IconHint({ anchor, text, dismiss }: {
+  anchor: HTMLButtonElement; text: ReactNode; dismiss: () => void
 }) {
   const hint = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
