@@ -6,7 +6,9 @@ import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
 import { stamp } from '../../core/time'
 import { useApp, type Member } from '../../core/workspace'
 import { IconButton, Modal } from '../../ui/controls'
+import { DepartmentInput } from '../../ui/department-picker'
 import { Avatar } from '../../ui/people'
+import { departmentOptions, useTransfers } from '../issues/use-transfers'
 import { AvatarEditor } from './avatar-editor'
 import { request } from './session'
 import './user-profile.css'
@@ -25,6 +27,7 @@ function ProfileEditor({ member, account, close, save, reload }: {
   member: Member; account: AccountProfile; close: () => void; save: (value: Profile) => void; reload: (resume: boolean) => void
 }) {
   const { user } = useApp()
+  const { departmentSource } = useTransfers(true, true)
   const formId = useId()
   const form = useRef<HTMLFormElement>(null)
   const [busy, run] = useSubmission()
@@ -81,6 +84,12 @@ function ProfileEditor({ member, account, close, save, reload }: {
       {keys.map((key) => {
         const { label, max } = profileFields[key]
         const error = invalid === key && profileError(key, draft[key])
+        if (key === 'department') return <div key={key} className="field">{label}
+          <DepartmentInput label={label} name={key} value={draft.department} disabled={busy} maxLength={max}
+            placeholder={hints.department} aria-invalid={!!error} aria-describedby={error ? formId + key : undefined}
+            onChange={department => change({ ...draft, department })} {...departmentOptions(departmentSource)} />
+          {error && <span id={formId + key} role="alert">{error}</span>}
+        </div>
         const props = {
           name: key, value: draft[key], disabled: busy, maxLength: max, placeholder: hints[key],
           'aria-label': label, 'aria-invalid': !!error, 'aria-describedby': error ? formId + key : undefined,
