@@ -19,7 +19,7 @@ export function IssuePermissions({ member, project, locked, update, back }: {
   const rules = member.issueRules?.[project.id] ?? {}
   const count = Object.keys(rules).length
   const legacy = !project.workflow || project.workflow === 'legacy'
-  const unused = (action: IssueAction) => (legacy && ['reject', 'suspend', 'release'].includes(action)) ||
+  const unused = (action: IssueAction) => (legacy && ['reject', 'release'].includes(action)) ||
     (project.workflow === 'kanban' && action === 'release')
   function set(action: IssueAction, value: string) {
     const next = { ...rules }

@@ -35,7 +35,9 @@ export const statesFor = (workflow) => lookup(workflow)?.labels ?? []
 export const transitionsFor = (workflow) => lookup(workflow)?.transitions ?? []
 export const states = statesFor()
 export const transitions = transitionsFor()
-export const actions = ['开始处理', '提交验证', '确认验收', '重新打开']
+export const actions = ['开始处理', '提交验证', '确认验收', '重新打开', '恢复处理']
+/** @param {WorkflowKey} [workflow] */
+export const suspensionState = (workflow) => lookup(workflow)?.keys.indexOf('suspended') ?? -1
 export const priorities = ['紧急', '高', '中', '低']
 export const modules = [
   '订单管理',

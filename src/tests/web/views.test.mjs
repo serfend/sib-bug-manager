@@ -100,7 +100,7 @@ test('ignores corrupt storage and invalid snapshots without widening filters or 
   const invalid = [
     { page: '项目概览' },
     { filters: { tag: 1 } },
-    { filters: { tag: 0, state: 4 } },
+    { filters: { tag: 0, state: 5 } },
     { filters: { tag: 0, owner: -1 } },
     { filters: { tag: 0, constructor: 0 } },
     { hidden: ['title'] },

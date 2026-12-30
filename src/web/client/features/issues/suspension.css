@@ -1,0 +1,73 @@
+.wake-info, .wake-fields {
+  color: var(--body);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.wake-info {
+  margin-top: 10px;
+  padding: 10px 13px 12px;
+  background: #f1f6ff;
+  border-radius: 6px;
+}
+.wake-head, .wake-head strong, .wake-head label, .wake-tools, .wake-row,
+.wake-dates, .wake-dates span, .wake-row label, .wake-row > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.wake-head, .wake-tools, .wake-row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.wake-head { margin-bottom: 5px; min-height: 28px; }
+.wake-head strong { color: var(--ink); font-size: 14px; }
+.wake-head strong svg { color: var(--blue); }
+.wake-head label { cursor: pointer; }
+.wake-head input { margin: 0; accent-color: var(--blue); width: 15px; height: 15px; }
+.wake-dates { flex-wrap: wrap; }
+.wake-dates:not(:empty) { margin-top: 8px; }
+.wake-dates span {
+  background: white;
+  color: #315db5;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.wake-dates .wake-sent { color: #087658; }
+.wake-subject { display: grid; gap: 3px; overflow-wrap: anywhere; }
+.wake-fields {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  margin-top: 16px;
+}
+.wake-fields:not(:last-child) { margin-bottom: 16px; }
+.wake-hint { color: #637188; font-size: 12px; margin-block: 6px 12px; }
+.wake-fields > :last-child { margin-bottom: 0; }
+.wake-row {
+  border-bottom: 1px solid var(--line);
+  padding: 9px 0;
+  font-variant-numeric: tabular-nums;
+}
+.wake-row input {
+  width: 76px;
+  height: 34px;
+  padding: 4px 6px;
+  text-align: center;
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  color: var(--ink);
+}
+.wake-row input:focus { border-color: var(--blue); box-shadow: 0 0 0 2px var(--soft); }
+.wake-row > span { color: #536580; }
+.wake-error { color: #b52537; margin-top: 6px; }
+.wake-tools { margin: 10px 0; }
+.wake-tools .link { min-height: 30px; }
+.wake-tools .link:nth-child(2) { color: #536580; }
+@media (max-width: 395px) {
+  .wake-row input { width: 60px; }
+  .wake-row > span { font-size: 12px; }
+  .wake-row > span svg { display: none; }
+  .wake-row label { gap: 4px; }
+  .wake-row { gap: 3px; }
+}

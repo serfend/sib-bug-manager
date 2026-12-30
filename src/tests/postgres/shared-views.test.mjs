@@ -77,7 +77,7 @@ async function exercise(teamPostgresUrl) {
     assert.deepEqual((await person.get(0)).home, { home: 'today', rev: 8 })
     for (const invalid of [
       { results: [{ id: 2 }] }, { filters: { owner: 88 } }, { query: '未知 = 1' },
-      { filters: { priority: 99 } }, { filters: { state: 4 } }, { q: 'x'.repeat(513) },
+      { filters: { priority: 99 } }, { filters: { state: 99 } }, { q: 'x'.repeat(513) },
       { sort: 'affiliation' }, { page: '测试计划', planId: 1 }, { hidden: ['title'] },
     ]) await person.save({ ...create, view: { ...view, ...invalid } }, 400)
     const team = { scope: 'team' }

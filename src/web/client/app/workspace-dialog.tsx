@@ -26,10 +26,10 @@ export function WorkspaceDialog({
   close,
   switchProject,
   messages,
-  seen,
+  isUnread,
 }: ProjectDialogProps & {
   messages: Message[]
-  seen: number
+  isUnread: (event: Message['event']) => boolean
 }) {
   const { user, project } = useApp()
   if (title === '分享' || (title === '邀请成员' && isAdmin(user)))
@@ -40,7 +40,7 @@ export function WorkspaceDialog({
     return title === '系统邮箱' && !isAdmin(user) ? null : <MailDialog title={title} actor={user.id} close={close} />
   if (title === '系统更新' && isAdmin(user)) return <SystemUpdate actor={user.id} close={close} />
   if (title === '消息中心')
-    return <MessageCenter title={title} close={close} messages={messages} seen={seen} />
+    return <MessageCenter title={title} close={close} messages={messages} isUnread={isUnread} />
   if (title === '帮助中心')
     return (
       <Modal title={title} close={close}>

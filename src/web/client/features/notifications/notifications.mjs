@@ -4,6 +4,7 @@ import { mentions } from '../../../../shared/mentions.mjs'
 export { appendMention } from '../../../../shared/mentions.mjs'
 
 export function relevance(issue, event, member) {
+  if (event.wake) return event.wake.recipients.includes(member.id) ? 'wake' : undefined
   if (event.user === member.id) return
   if (mentions(event.text, member.name)) return 'mention'
   if (ownerIds(issue).includes(member.id) || issue.reporter === member.id || issue.followers.includes(member.id)) {
@@ -33,7 +34,7 @@ export function advance(previous, workspace, member, { mode, preview }) {
       if (!reason) continue
       const mentioned = reason === 'mention'
       const assigned = assignedIds(event).includes(member.id)
-      if (mode === 'direct' && !mentioned && !assigned) continue
+      if (mode === 'direct' && !mentioned && !assigned && !event.wake) continue
       changes.push({ issue, event, mentioned, assigned })
     }
   }
@@ -54,7 +55,7 @@ export function advance(previous, workspace, member, { mode, preview }) {
     body: changes.length + ' 条缺陷动态，点击查看',
   }
   if (preview && changes.length === 1) {
-    message.title = issueKey(issue.id) + ' · ' + author + ' ' + subject
+    message.title = issueKey(issue.id) + ' · ' + (event.wake ? event.action : author + ' ' + subject)
     message.body = issue.title
   }
   return { cursor, message }

@@ -1,6 +1,7 @@
 // @ts-check
 /** @import { IssueEvent, Mutation } from './workspace/repository.js' */
 import { openSqliteRepository } from './sqlite/sqlite-repository.mjs'
+import { deliverReminders } from './workspace/suspension.mjs'
 import { applyWorkspaceChange, createWorkspaceService } from './workspace/workspace-service.mjs'
 
 export { check, hasAccess } from './workspace/workspace-rules.mjs'
@@ -16,6 +17,26 @@ export function openStore(filename) {
   try {
     const { libraryPage, librarySearch } = repository
     const service = createWorkspaceService(repository)
+    const due = db.prepare(`SELECT id FROM issues WHERE extra LIKE '%"suspension":%'
+      AND json_extract(extra,'$.suspension.next') <= ? AND json_extract(extra,'$.duplicateOf') IS NULL
+      ORDER BY id LIMIT 100`)
+    function wakeSuspensions(now = Date.now()) {
+      return transaction(() => {
+        const rows = due.all(now)
+        if (!rows.length) return []
+        const members = getMembers()
+        const changes = repository.issueChanges ?? repository
+        const ids = []
+        for (const row of rows) {
+          const issue = changes.getIssue(Number(row.id))
+          if (issue && deliverReminders(issue, members, now)) {
+            changes.saveIssue(issue)
+            ids.push(issue.id)
+          }
+        }
+        return ids
+      })
+    }
     /** @param {Mutation} input @param {string} [session] @param {IssueEvent[]} [events] */
     function mutate(input, session, events) {
       if (['menu', 'fault', 'addProductModel', 'manageProductModel'].includes(input.kind)) return transaction(() => {
@@ -29,7 +50,7 @@ export function openStore(filename) {
       })
     }
     // Accounts and attachments share this connection and its synchronous transaction.
-    return { snapshot: service.snapshot, mutate, libraryPage, librarySearch, close, db, getMembers, getProjects,
+    return { snapshot: service.snapshot, mutate, wakeSuspensions, libraryPage, librarySearch, close, db, getMembers, getProjects,
       getFounder: repository.getFounder, getFaultCatalog: repository.getFaultCatalog, getRoleCatalog: repository.getRoleCatalog,
       getMenuCatalog: repository.getMenuCatalog,
       getSeen, listSeen, getIssue, saveIssue, transaction, get, set }

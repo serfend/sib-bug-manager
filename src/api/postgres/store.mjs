@@ -20,8 +20,10 @@ import { postgresChat } from './chat.mjs'
 import { postgresMoments } from './moments.mjs'
 import { postgresAttachments } from './attachments.mjs'
 import { postgresStepEvidence } from './step-evidence.mjs'
-import { loadIssues, saveChanges } from './issues.mjs'
 import { libraryPage, librarySearch, loadLibrary } from './library.mjs'
+import { appendHistory, loadIssues, saveChanges } from './issues.mjs'
+import { issueCodec } from '../workspace/issue-codec.mjs'
+import { deliverReminders } from '../workspace/suspension.mjs'
 
 /** @param {Transaction} tx @param {number} id */
 async function getSeen(tx, id) {
@@ -227,6 +229,23 @@ export async function openTeamPostgres(url) {
       attachments: await postgresAttachments(db),
       stepEvidence: postgresStepEvidence(db),
       eventTransport: eventTransport(db),
+      wakeSuspensions: (now = Date.now()) => write(async tx => {
+        /** @type {import('../workspace/repository.js').IssueRow[]} */
+        const rows = await tx.all(`SELECT * FROM issues WHERE extra LIKE '%"suspension":%'
+          AND (extra::json->'suspension'->>'next')::bigint <= $1 AND extra::json->>'duplicateOf' IS NULL
+          ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED`, [now])
+        if (!rows.length) return []
+        const users = await members(tx)
+        const ids = []
+        for (const row of rows) {
+          const issue = issueCodec.issueFrom(row)
+          if (!deliverReminders(issue, users, now)) continue
+          await tx.query('UPDATE issues SET extra=$2 WHERE id=$1', [issue.id, issueCodec.issueExtra(issue)])
+          await appendHistory(tx, issue.id, issue.history)
+          ids.push(issue.id)
+        }
+        return ids
+      }, { changed: ids => ids.length > 0, change: issues => ({ issues }) }),
       close: db.close,
       /** @param {Member | undefined} _actor @param {string} session */
       snapshot: (_actor, session) => db.read(async (/** @type {Transaction} */ tx) => {

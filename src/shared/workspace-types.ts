@@ -36,6 +36,7 @@ export interface Activity {
   toState?: number
   assignedTo?: number
   assignedIds?: number[]
+  wake?: { day: number; recipients: number[] }
   user: number
   time: number
   text?: string
@@ -136,7 +137,9 @@ export type DefectFields = Partial<Record<DefectKey, string>> & {
   testLinks?: TestLink[] | null
 }
 export type WorkflowKey = 'legacy' | 'scrum' | 'kanban' | 'waterfall' | 'hybrid'
+export type Suspension = { since: number; pending: number[]; sent: number[]; next?: number }
 export interface Issue extends DefectFields, ProductTrace {
+  suspension?: Suspension
   sourceIds?: number[]
   duplicateOf?: number
   duplicateSources?: number[]
@@ -285,7 +288,7 @@ export type Change =
         } }
     ))
   | { kind: 'create'; fields: IssueFields & Pick<Issue, 'title'> }
-  | { kind: 'edit'; targets: Required<Target>[]; fields: IssueFields }
+  | { kind: 'edit'; targets: Required<Target>[]; fields: IssueFields; reminderDays?: number[] }
   | { kind: 'duplicate'; action: 'merge' | 'undo'; targets: [source: Required<Target>, primary: Required<Target>] }
   | { kind: 'archivePlan'; targets: Required<Target>[]; plan: PlanFields; basedOn?: number }
   | { kind: 'watch'; targets: Target[]; watch: boolean }

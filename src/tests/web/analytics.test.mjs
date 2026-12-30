@@ -14,14 +14,14 @@ test('empty ranges and large constant balances contain no synthetic activity', (
   assert.equal(empty.passRate, null)
   for (const day of empty.days) {
     assert.equal(day.total, 0)
-    assert.deepEqual(day.counts, [0, 0, 0, 0])
+    assert.deepEqual(day.counts, [0, 0, 0, 0, 0])
   }
   const issues = Array(12000).fill({ state: 3, created: at(-30), updated: at(4), history: [] })
   const range = analyze(issues, 7, at(7))
   assert.equal(range.closed, 0)
   assert.equal(range.created, 0)
   assert.equal(range.meanClose, null)
-  for (const day of range.days) assert.deepEqual(day.counts, [0, 0, 0, 12000])
+  for (const day of range.days) assert.deepEqual(day.counts, [0, 0, 0, 12000, 0])
 })
 
 test('structured histories give the correct end-of-day balances for an arbitrary scope', () => {
@@ -38,7 +38,7 @@ test('structured histories give the correct end-of-day balances for an arbitrary
   for (const [index, day] of days.entries()) {
     const end = days[index + 1]?.time ?? Infinity
     const existing = scope.filter((issue) => issue.created < end)
-    const counts = [0, 0, 0, 0]
+    const counts = [0, 0, 0, 0, 0]
     for (const issue of existing) {
       const steps = issue.history.filter((event) => event.time < end).length
       counts[steps]++
@@ -111,11 +111,11 @@ test('structured changes win; count each cycle even with tied times and out-of-o
   assert.deepEqual(
     stats.days.map((d) => d.counts),
     [
-      [0, 0, 0, 1],
-      [0, 0, 0, 1],
+      [0, 0, 0, 1, 0],
+      [0, 0, 0, 1, 0],
     ],
   )
-  assert.deepEqual(analyze([issue], 1, at(4, 3)).days[0].counts, [0, 0, 1, 0])
+  assert.deepEqual(analyze([issue], 1, at(4, 3)).days[0].counts, [0, 0, 1, 0, 0])
 })
 
 test('respect creation, prior state, today cutoff and incomplete legacy data without guessing events', () => {
@@ -135,10 +135,10 @@ test('respect creation, prior state, today cutoff and incomplete legacy data wit
   assert.deepEqual(
     days.map((d) => d.counts),
     [
-      [0, 0, 0, 0],
-      [0, 0, 1, 0],
-      [0, 2, 0, 0],
-      [0, 1, 0, 1],
+      [0, 0, 0, 0, 0],
+      [0, 0, 1, 0, 0],
+      [0, 2, 0, 0, 0],
+      [0, 1, 0, 1, 0],
     ],
   )
   assert.equal(closed, 0)
@@ -179,8 +179,8 @@ test('local midnights include the next day exactly, even across 23/25-hour days'
     assert.deepEqual(
       result.days.map((d) => d.counts),
       [
-        [2, 0, 0, 0],
-        [2, 1, 0, 0],
+        [2, 0, 0, 0, 0],
+        [2, 1, 0, 0, 0],
       ],
     )
   }

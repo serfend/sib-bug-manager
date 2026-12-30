@@ -4,7 +4,7 @@ import { issueColumns } from '../../web/client/features/issues/columns.mjs'
 import { matchesQuery, parseQuery } from '../../web/client/features/issues/query.mjs'
 import { parseViews } from '../../web/client/features/issues/views.mjs'
 
-const legacy = ['待处理', '处理中', '待验证', '已关闭']
+const legacy = ['待处理', '处理中', '待验证', '已关闭', '挂起']
 const kanban = ['新提交', '处理中', '已修复', '已发布', '重新打开', '已拒绝', '挂起']
 const eight = ['新提交', '处理中', '已修复', '关闭', '重新打开', '已发布', '已拒绝', '挂起']
 const workflows = { legacy, kanban, scrum: eight, waterfall: eight, hybrid: eight }
@@ -39,7 +39,7 @@ test('saved filters validate against the current workflow and reject invalid vie
   })
   const rows = Array.from({ length: 9 }, (_, i) => record(i))
   const raw = JSON.stringify([...rows, record(-1), record(1.1), record('07')])
-  assert.deepEqual(parseViews(raw, ['缺陷管理']), rows.slice(0, 4))
+  assert.deepEqual(parseViews(raw, ['缺陷管理']), rows.slice(0, 5))
   for (const [workflow, labels] of Object.entries(workflows)) {
     assert.deepEqual(parseViews(raw, ['缺陷管理'], workflow), rows.slice(0, labels.length))
   }

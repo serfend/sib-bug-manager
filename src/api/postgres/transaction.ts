@@ -7,5 +7,5 @@ export interface Transaction {
 
 export type TeamWriter = <T>(
   work: (tx: Transaction) => Promise<T>,
-  options?: { directory?: boolean; changed?: boolean; change?: (result: T) => unknown },
+  options?: { directory?: boolean; changed?: boolean | ((result: T) => boolean); change?: (result: T) => unknown },
 ) => Promise<T>

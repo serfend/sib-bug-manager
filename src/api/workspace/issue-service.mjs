@@ -21,6 +21,7 @@ import { validDefectText } from './defect-profile.mjs'
 import { applyTestLinks } from './test-links.mjs'
 import { applySourceLink } from './defect-sources.mjs'
 import { changeDuplicate } from './duplicate-merge.mjs'
+import { updateSuspension } from './suspension.mjs'
 
 export const maxIssueTargets = 100
 /** @satisfies {Record<keyof IssueFields, string>} */
@@ -297,15 +298,18 @@ function createIssue(repository, { project, fields }, { user, members, time, eve
 
 /**
  * @param {Issue} issue
- * @param {IssueFields} fields
+ * @param {Extract<IssueMutation, {kind: 'edit'}>} input
  * @param {MutationContext} context
  * @param {WorkspaceWriter} repository
  */
-function editIssue(issue, fields, { user, members, time, events }, repository) {
+function editIssue(issue, { fields, reminderDays }, { user, members, time, events }, repository) {
   check(fields && typeof fields === 'object')
+  if (reminderDays !== undefined) check(canIssue(user, 'suspend', issue), '无权设置挂起提醒', 403)
   const { state } = issue
   const previous = ownerIds(issue)
-  const { action } = applyFields(issue, fields, members, user, repository)
+  const edit = applyFields(issue, fields, members, user, repository)
+  const reminder = updateSuspension(issue, state, reminderDays, time)
+  const action = [edit.action, reminder].filter(Boolean).join('，')
   if (!action) return false
 
   issue.rev++
@@ -377,7 +381,7 @@ export function mutateIssues(repository, input, context) {
     if (kind === 'edit' || kind === 'archivePlan') {
       check(issue.rev === target.rev, '有其他成员更新了此缺陷，请查看最新内容后再提交', 409)
       if (kind === 'archivePlan') archivePlan(issue, input, context, repository)
-      else if (!editIssue(issue, input.fields, context, repository)) continue
+      else if (!editIssue(issue, input, context, repository)) continue
     } else if (kind === 'comment') {
       const { text } = input
       check(valid(text, 2000))

@@ -106,7 +106,7 @@ test('saved sample criteria scope the list, board, status metrics and CSV togeth
   await expect(titles).toHaveText(['批号异常', '浓度异常'])
   await page.locator('.metric').filter({ hasText: '待验证' }).click()
   await expect(titles).toHaveText(['浓度异常'])
-  await expect(page.locator('.metric b')).toHaveText(['2', '1', '0', '1', '0'])
+  await expect(page.locator('.metric b')).toHaveText(['2', '1', '0', '1', '0', '0'])
   await page.locator('.metric').filter({ hasText: '缺陷总数' }).click()
   await expect(titles).toHaveText(['批号异常', '浓度异常'])
   const downloaded = page.waitForEvent('download')

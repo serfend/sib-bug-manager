@@ -78,7 +78,7 @@ export function teamWriter(db) {
       ? 'SELECT pg_advisory_xact_lock(1936286324, 2)'
       : 'SELECT pg_advisory_xact_lock_shared(1936286324, 2)')
     const result = await work(tx)
-    if (changed) {
+    if (typeof changed === 'function' ? changed(result) : changed) {
       // Unlike a sequence, this row advances in commit order and rolls back with the write.
       const { revision } = await tx.one('UPDATE settings SET revision=revision+1 RETURNING revision')
       await tx.query('INSERT INTO workspace_changes(revision,change) VALUES ($1,$2)', [revision, change(result)])

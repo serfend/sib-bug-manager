@@ -110,7 +110,7 @@ test('saved reporter scope drives board, metrics and CSV until the chip is remov
   await button(page, '历史分诊').click()
   const titles = page.locator('.board button strong')
   await expect(titles).toHaveText(['支付超时', '退款失败'])
-  await expect(page.locator('.metric b')).toHaveText(['2', '1', '0', '0', '1'])
+  await expect(page.locator('.metric b')).toHaveText(['2', '1', '0', '0', '1', '0'])
   const downloaded = page.waitForEvent('download')
   await button(page, '导出').click()
   const csv = await readFile(await (await downloaded).path(), 'utf8')

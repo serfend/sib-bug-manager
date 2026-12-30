@@ -332,8 +332,10 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     }
     return result.sort((a, b) => b.event.time - a.event.time)
   }, [data.issues, user])
-  const seen = data.seen[user.id] ?? now - 12 * 3600000
-  const unread = messages.length > 0 && messages[0].event.time > seen
+  // A scheduled reminder stays unread until the recipient explicitly marks it read.
+  const seen = data.seen[user.id]
+  const isUnread = (event: Message['event']) => event.time > (seen ?? (event.wake ? 0 : now - 12 * 3600000))
+  const unread = messages.some(({ event }) => isUnread(event))
   const toast = (text: string, tone: keyof typeof noticeIcons = 'info') => {
     clearTimeout(timer.current)
     timer.current = window.setTimeout(() => setAlert(undefined), 3400)
@@ -752,7 +754,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               close={visit.panel ? back : () => show('')}
               switchProject={changeProject}
               messages={messages}
-              seen={seen}
+              isUnread={isUnread}
             />
           )
         )}

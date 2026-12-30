@@ -8,6 +8,7 @@ import { sqliteAccounts } from './sqlite/sqlite-accounts.mjs'
 import { sqliteMail } from './sqlite/mail.mjs'
 import { createMailService } from './notifications/mail.mjs'
 import { createMailNotifier } from './notifications/mail-notifier.mjs'
+import { startSuspensionScheduler } from './notifications/suspension-scheduler.mjs'
 import { sqliteViews } from './sqlite/shared-views.mjs'
 import { sqliteTools } from './sqlite/team-tools.mjs'
 import { sqliteChat } from './sqlite/chat.mjs'
@@ -88,10 +89,11 @@ export async function mountWorkspace(app, store, transport, issueNotifications, 
     } : store.eventTransport,
   })
   const resources = createResourceMonitor(directory, store.resourceHistory ?? sqliteHistory(store.db))
+  const stopReminders = startSuspensionScheduler(store, broadcast)
   return {
     endStreams: streams.endStreams,
     close() {
-      const saving = resources.close()
+      const saving = Promise.all([stopReminders(), resources.close()])
       streams.endStreams()
       issueNotifications?.close()
       reminders?.close()

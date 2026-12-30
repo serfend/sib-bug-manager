@@ -56,9 +56,10 @@ test('daily flow counts each verification rejection without changing end-of-day 
     await expect(slider).toHaveAttribute('aria-valuetext', /，验证退回 0$/)
 
     await button('日末存量').click()
-    await expect(legend).toHaveText(['待处理', '处理中', '待验证', '已关闭'])
+    await expect(lines).toHaveCount(5)
+    await expect(legend).toHaveText(['待处理', '处理中', '待验证', '已关闭', '挂起'])
     await slider.press('End')
-    await expect(slider).toHaveAttribute('aria-valuetext', /，待处理 0，处理中 1，待验证 0，已关闭 0$/)
+    await expect(slider).toHaveAttribute('aria-valuetext', /，待处理 0，处理中 1，待验证 0，已关闭 0，挂起 0$/)
   } finally {
     store.close()
   }

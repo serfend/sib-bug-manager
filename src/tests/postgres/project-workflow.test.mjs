@@ -12,9 +12,9 @@ import { archiveInput } from '../fixtures/verification-plan.mjs'
 
 // Independent v1 fixture in persisted index order (not the template's display order).
 const legacy = {
-  labels: ['待处理', '处理中', '待验证', '已关闭'],
-  paths: [[], [1], [1, 2], [1, 2, 3]],
-  next: [[1], [0, 2], [1, 3], [0]],
+  labels: ['待处理', '处理中', '待验证', '已关闭', '挂起'],
+  paths: [[], [1], [1, 2], [1, 2, 3], [4]],
+  next: [[1, 4], [0, 2, 4], [1, 3, 4], [0], [0, 1]],
 }
 const kanban = {
   labels: ['新提交', '处理中', '已修复', '已发布', '重新打开', '已拒绝', '挂起'],
@@ -104,6 +104,24 @@ test('SQLite validates all v1 state pairs including legacy and unchanged diagona
   const store = openStore(':memory:')
   t.after(store.close)
   await exercise(store)
+})
+
+test('concurrent PostgreSQL reminder workers append each due reminder only once', isolated, async t => {
+  const { url } = await temporaryCluster(t)
+  const store = await openTeamPostgres(url)
+  try {
+    const { change, snapshot, owner } = await team(store)
+    const id = await change({ kind: 'create', project: 1, fields: { title: '等待复测', owner } })
+    await change({ kind: 'edit', fields: { state: 4 }, targets: [{ id, rev: 1 }] })
+    const issue = (await snapshot()).issues[0]
+    const run = () => store.wakeSuspensions(issue.suspension.next)
+    assert.deepEqual((await Promise.all([run(), run()])).flat(), [id])
+    const after = (await snapshot()).issues[0]
+    assert.deepEqual(after.suspension.sent, [7])
+    assert.deepEqual(after.history.at(-1).wake, { day: 7, recipients: [owner] })
+    assert.deepEqual(after.suspension.pending, [15, 31])
+    assert.deepEqual(await run(), [])
+  } finally { await store.close() }
 })
 
 test('PostgreSQL and SQLite agree for every v1 state pair, activity, revision and assignee', isolated, async (t) => {

@@ -62,7 +62,7 @@ test('return to pending fits 320px, locks both actions and preserves drafts thro
   await expect(draft).toBeVisible()
   await back.click()
   await expect(flow.locator('.status')).toHaveText('待处理')
-  await expect(flow.getByRole('button')).toHaveText(['开始处理'])
+  await expect(flow.getByRole('button')).toHaveText(['转为挂起', '开始处理'])
   const latest = page.locator('.activity').first()
   await expect(latest).toContainText('将状态修改为 待处理')
   await expect(latest).not.toContainText('验证未通过')

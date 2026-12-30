@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useBrowse } from '../../core/journey'
-import { AtSign, CheckCheck, Inbox, MailCheck, Search, X } from 'lucide-react'
+import { AtSign, BellRing, CheckCheck, Inbox, MailCheck, Search, X } from 'lucide-react'
 import { issueKey } from '../../../../shared/workspace.mjs'
 import { relative, stamp } from '../../core/time'
 import { useApp, type Activity, type Issue } from '../../core/workspace'
@@ -21,12 +21,12 @@ export function MessageCenter({
   title,
   close,
   messages,
-  seen,
+  isUnread,
 }: {
   title: string
   close: () => void
   messages: Message[]
-  seen: number
+  isUnread: (event: Activity) => boolean
 }) {
   const { directory, projects, change, open } = useApp()
   const [filter, setFilter] = useBrowse<(typeof filters)[number]>('filter', filters[0])
@@ -54,13 +54,13 @@ export function MessageCenter({
         event,
         mentioned,
         sender,
-        author: sender?.name || '团队成员',
+        author: event.wake ? '系统提醒' : sender?.name || '团队成员',
         action: event.action || '评论了缺陷',
         project: projectNames.get(issue.project) || '项目 #' + issue.project,
       }
     })
   }, [messages, directory, projects])
-  const unread = rows.filter(({ event }) => event.time > seen)
+  const unread = rows.filter(({ event }) => isUnread(event))
   const scope =
     filter.name === '未读'
       ? unread
@@ -150,7 +150,7 @@ export function MessageCenter({
           position.top = e.currentTarget.closest('.dialog-body')?.scrollTop ?? 0
           open(issue.id)
         }}>
-          <Avatar member={sender} size={32} />
+          {event.wake ? <BellRing size={25} color="var(--blue)" /> : <Avatar member={sender} size={32} />}
           <span>
             <strong>{author}</strong> {action}
             <small title={stamp(event.time)}>{relative(event.time)}</small>
@@ -160,7 +160,7 @@ export function MessageCenter({
             </p>
             {event.text && <p>{event.text}</p>}
           </span>
-          {event.time > seen && <i role="img" aria-label="未读" />}
+          {isUnread(event) && <i role="img" aria-label="未读" />}
         </button>
       ))}
     </Modal>

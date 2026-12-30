@@ -86,5 +86,5 @@ test('explicit legacy workflow and implicit legacy history preserve verification
   const legacy = analyze([issue], 3, at(3))
   assert.deepEqual(analyze([issue], 3, at(3), 'legacy'), legacy)
   assert.equal(legacy.passRate, 0.5)
-  assert.deepEqual(legacy.days.at(-1).counts, [0, 0, 0, 1])
+  assert.deepEqual(legacy.days.at(-1).counts, [0, 0, 0, 1, 0])
 })

@@ -58,9 +58,15 @@
   --tint: #ffebe9;
 }
 .m8,
+.workflow-5 .m5,
 .s7 {
   --accent: #65718b;
   --tint: #edf0f5;
+}
+.metrics.workflow-5 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@media (min-width: 701px) and (max-width: 1140px) {
+  .metrics.workflow-5 .metric { padding-inline: 8px; min-width: 0; }
+  .metrics.workflow-5 .spark { width: min(38%, 100% - 64px); }
 }
 .plan-bar progress.plan-state-bar {
   accent-color: var(--accent);
@@ -86,22 +92,22 @@
   }
 }
 @media (max-width: 700px) {
-  .metrics.workflow-8 {
+  .metrics:is(.workflow-5, .workflow-8) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .metrics:is(.workflow-7, .workflow-8) {
+  .metrics:is(.workflow-5, .workflow-7, .workflow-8) {
     padding: 0;
     overflow: hidden;
   }
-  .metrics:is(.workflow-7, .workflow-8) .metric {
+  .metrics:is(.workflow-5, .workflow-7, .workflow-8) .metric {
     min-width: 0;
     padding-block: 7px;
     gap: 1px;
   }
   .metrics.workflow-7 .metric:nth-child(4n+1),
-  .metrics.workflow-8 .metric:nth-child(3n+1) { border-left: 0; }
+  .metrics:is(.workflow-5, .workflow-8) .metric:nth-child(3n+1) { border-left: 0; }
   .metrics.workflow-7 .metric:nth-child(n+5),
-  .metrics.workflow-8 .metric:nth-child(n+4) { border-top: 1px solid var(--line); }
+  .metrics:is(.workflow-5, .workflow-8) .metric:nth-child(n+4) { border-top: 1px solid var(--line); }
 }
 .metric > span {
   display: flex;

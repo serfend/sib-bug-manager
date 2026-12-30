@@ -12,10 +12,11 @@ function template(key, states) {
 
 // Legacy state positions are persisted; the last target is the primary action.
 const legacy = [
-  state('pending', '待处理', ['in_progress']),
-  state('in_progress', '处理中', ['pending', 'awaiting_verification']),
-  state('awaiting_verification', '待验证', ['in_progress', 'closed']),
+  state('pending', '待处理', ['suspended', 'in_progress']),
+  state('in_progress', '处理中', ['suspended', 'pending', 'awaiting_verification']),
+  state('awaiting_verification', '待验证', ['suspended', 'in_progress', 'closed']),
   state('closed', '已关闭', ['pending']),
+  state('suspended', '挂起', ['pending', 'in_progress']),
 ]
 
 const kanban = [

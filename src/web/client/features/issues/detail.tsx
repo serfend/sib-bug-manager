@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import {
   acceptanceState, actions, canMove, issueKey, moveBlocker, moveMessages, statesFor, transitionsFor,
 } from '../../../../shared/workspace.mjs'
-import { ArrowRight, AtSign, ChevronLeft, ChevronRight, Link, MessagesSquare, Pencil, RotateCcw, Send, Star } from 'lucide-react'
+import { ArrowRight, AtSign, BellRing, ChevronLeft, ChevronRight, Link, MessagesSquare, Pencil, RotateCcw, Send, Star } from 'lucide-react'
 import { sourceKey, sourceTypes } from '../../../../shared/defect-sources.mjs'
 import { productModelText } from '../../../../shared/product-model.mjs'
 import { ownerFields } from '../../../../shared/issue-owners.mjs'
@@ -309,9 +309,9 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
         const member = directory.find((m) => m.id === h.user)
         return (
           <div className="activity" key={j}>
-            <MemberAvatar member={member} size={29} />
+            {h.wake ? <BellRing size={23} color="var(--blue)" /> : <MemberAvatar member={member} size={29} />}
             <div>
-              <strong>{member?.name ?? '成员 #' + h.user}</strong> {h.action}
+              <strong>{h.wake ? '系统提醒' : member?.name ?? '成员 #' + h.user}</strong> {h.action}
               <small title={stamp(h.time)}>{relative(h.time)}</small>
               {h.text && <p>{h.text}</p>}
             </div>
