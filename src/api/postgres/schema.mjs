@@ -4,7 +4,10 @@ import { mailPreferencesTable } from '../notifications/mail-storage.mjs'
 import { stepEvidenceSchema } from './step-evidence.mjs'
 import { sharedViewsSchema } from './shared-views.mjs'
 import { toolSourceCheck } from '../workspace/team-tools.mjs'
-import { chatAnnouncementTable, chatAttachmentTable, chatCardColumns, chatInboxTable, chatMemberSettings, chatMessageState, chatTables } from '../workspace/chat.mjs'
+import {
+  chatAnnouncementTable, chatAttachmentTable, chatCardColumns, chatInboxTable, chatMemberSettings,
+  chatMessageState, chatNotificationColumns, chatTables, chatTodoColumns,
+} from '../workspace/chat.mjs'
 import { momentTables } from '../workspace/moments.mjs'
 import { momentAudienceTable, momentGroupTables, momentHistoryTable } from '../workspace/moment-audience.mjs'
 import { friendshipTable } from '../workspace/chat-friends.mjs'
@@ -184,6 +187,7 @@ const migrations = [
   presenceTables,
   calendarSchema,
   forwardTable,
+  chatNotificationColumns + chatTodoColumns,
 ]
 
 /** @param {import('./transaction.js').Transaction} tx */

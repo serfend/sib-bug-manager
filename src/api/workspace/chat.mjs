@@ -71,6 +71,16 @@ export const chatCardColumns = `
   ALTER TABLE chat_messages ADD COLUMN card_id text;
   ALTER TABLE chat_messages ADD COLUMN card_name text;`
 
+export const chatNotificationColumns = `
+  ALTER TABLE chat_members ADD COLUMN delivery text;
+  ALTER TABLE chat_members ADD COLUMN folded integer NOT NULL DEFAULT 0;
+  ALTER TABLE chat_members ADD COLUMN notifications text;
+  ALTER TABLE chat_members ADD COLUMN seen_todo bigint NOT NULL DEFAULT 0;`
+
+export const chatTodoColumns = `
+  ALTER TABLE chat_message_state ADD COLUMN todo_version bigint NOT NULL DEFAULT 0;
+  ALTER TABLE chat_message_state ADD COLUMN todo_by integer;`
+
 export const chatAttachmentTable = `
   CREATE TABLE IF NOT EXISTS chat_attachments (
     message bigint NOT NULL REFERENCES chat_messages(id) ON DELETE CASCADE,

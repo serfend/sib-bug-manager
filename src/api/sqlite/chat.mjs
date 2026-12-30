@@ -1,6 +1,9 @@
 // @ts-check
 /** @import { ChatInput } from '../workspace/chat.mjs' */
-import { chatAnnouncementTable, chatAttachmentTable, chatCardColumns, chatInboxTable, chatMemberSettings, chatMessageState, chatTables, chatTransaction, checkChatAccess } from '../workspace/chat.mjs'
+import {
+  chatAnnouncementTable, chatAttachmentTable, chatCardColumns, chatInboxTable, chatMemberSettings, chatMessageState,
+  chatNotificationColumns, chatTables, chatTodoColumns, chatTransaction, checkChatAccess,
+} from '../workspace/chat.mjs'
 import { hasAccess } from '../workspace/workspace-rules.mjs'
 import { chatContactsTable } from '../workspace/chat-contacts.mjs'
 import { friendshipTable } from '../workspace/chat-friends.mjs'
@@ -29,6 +32,10 @@ export function sqliteChat(store, accounts) {
       db.exec('ALTER TABLE chat_rooms ADD COLUMN owner integer')
     }
     const memberColumns = new Set(db.prepare('PRAGMA table_info(chat_members)').all().map(c => c.name))
+    if (!memberColumns.has('delivery')) db.exec(chatNotificationColumns)
+    if (!db.prepare('PRAGMA table_info(chat_message_state)').all().some(c => c.name === 'todo_version')) {
+      db.exec(chatTodoColumns)
+    }
     if (!memberColumns.has('remark')) {
       db.exec("ALTER TABLE chat_members ADD COLUMN remark text NOT NULL DEFAULT ''")
     }
