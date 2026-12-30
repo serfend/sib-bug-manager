@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react'
 import { FilePenLine, Headset, Network } from 'lucide-react'
 import {
   Activity, Aperture, BookOpen, BriefcaseBusiness, Bug, Building2, ChartNoAxesCombined, ChartPie, ClipboardCheck,
-  Database, ExternalLink, FolderCog, GitPullRequest, Layers, LayoutDashboard, ListTodo,
+  Database, ExternalLink, FolderCog, FolderTree, GitPullRequest, Layers, LayoutDashboard, ListTodo, Map as ProjectMap,
   Mailbox, MessagesSquare, PackageOpen, PanelsTopLeft, ScrollText, Settings, ShieldCheck, Timer, UserRoundCog,
   UsersRound, Workflow, Wrench, type LucideIcon,
 } from 'lucide-react'
@@ -11,7 +11,7 @@ import { toolLinkError } from '../../../../shared/team-tools.mjs'
 import type { Workspace } from '../../core/workspace'
 
 const icons: Record<string, LucideIcon> = {
-  我的工作台: ListTodo, 朋友圈: Aperture, 团队工具: Wrench, 业务管理: BriefcaseBusiness,
+  我的工作台: ListTodo, 项目架构: ProjectMap, 朋友圈: Aperture, 团队工具: Wrench, 业务管理: BriefcaseBusiness, 项目关系: FolderTree,
   用户管理: UserRoundCog, 部门管理: Building2, 权限管理: ShieldCheck, 业务配置: Database, 系统管理: Settings, 菜单管理: PanelsTopLeft,
   工具管理: Wrench, 系统邮箱: Mailbox, 系统更新: PackageOpen, 运维管理: Activity, 系统日志: ScrollText,
   项目概览: LayoutDashboard, 即时沟通: MessagesSquare, 缺陷跟踪: Workflow, 缺陷管理: Bug,

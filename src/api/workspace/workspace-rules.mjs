@@ -3,6 +3,9 @@
 import { canChange, canIssue, canWriteIssues, canWriteTests, isAdmin } from '../../shared/permissions.mjs'
 export { hasAccess } from '../../shared/permissions.mjs'
 
+/** @param {Member} user @param {number | undefined} founder */
+export const isFoundingAdmin = (user, founder) => isAdmin(user) && user.id === founder
+
 /** @param {unknown} ok @param {string} [clientCode] @returns {asserts ok} */
 export function check(ok, message = '提交的内容不正确', status = 400, clientCode = undefined) {
   if (!ok) throw Object.assign(new Error(message), { status, clientCode })

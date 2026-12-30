@@ -2,8 +2,8 @@ import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Ban, Bookmark, ChevronRight, LockKeyhole, Star, type LucideIcon } from 'lucide-react'
 import { adminMenus, menuGroups, menuTitle } from '../../../shared/menu-catalog.mjs'
 import type { MenuEntry } from '../../../shared/workspace-types'
-import { canChange, canWriteBaselines, canWriteIssues, canWriteTests, isAdmin } from '../../../shared/permissions.mjs'
-import { baselinePage, chatPage, libraryPage, momentsPage, myWork, pages, sourcePages } from '../core/navigation'
+import { canChange, canWriteBaselines, canWriteIssues, canWriteTests, isAdmin, isFounder } from '../../../shared/permissions.mjs'
+import { baselinePage, chatPage, libraryPage, momentsPage, myWork, pages, projectManagement, sourcePages } from '../core/navigation'
 import { useApp } from '../core/workspace'
 import { libraryScopes } from '../features/issues/library-scope'
 import { useViewShortcuts } from '../features/issues/view-controls'
@@ -50,7 +50,7 @@ export function SidebarNavigation({ section, navigate, showDialog, favorites, to
     return menus.flatMap(item => {
       const { key } = item
       if (item.parent !== parent || item.hidden || (!admin && adminMenus.includes(key)) ||
-        (key === libraryPage && !libraries.size)) return []
+        (key === projectManagement && !isFounder(user)) || (key === libraryPage && !libraries.size)) return []
       const items = Object.hasOwn(menuGroups, key) ? entries(key) : undefined
       if (items && !items.length) return []
       return [{ ...item, items, readOnly: readOnly[key] }]

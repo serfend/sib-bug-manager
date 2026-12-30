@@ -1,6 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { chatHash, chatPage, menuManagement, menusHash, momentsHash, momentsPage, pageTitle, profileHash, profilePage,
-  departmentManagement, departmentsHash,
+  architectureHash, departmentManagement, departmentsHash, projectArchitecture, projectManagement, projectsHash,
   type PlanArrival, type ProfileSection } from './navigation'
 import type { Filter, Review } from './workspace'
 import { sourceTypeFor } from './navigation'
@@ -70,6 +70,8 @@ export function useJourney(start: () => Visit, main: RefObject<HTMLElement | nul
     const data = { journey: session.current, index }
     const url = next.selected ? '#' + next.selected :
       sourceTypeFor(next.screen.page) ? '#sources/' + sourceTypeFor(next.screen.page) :
+      next.screen.page === projectManagement ? projectsHash :
+      next.screen.page === projectArchitecture ? architectureHash :
       next.screen.page === menuManagement ? menusHash :
       next.screen.page === departmentManagement ? departmentsHash :
       next.screen.page === momentsPage ? momentsHash :

@@ -1,4 +1,5 @@
 import { checkRevision, checkViewAccess, viewResult, viewsTable } from '../workspace/shared-views.mjs'
+import { projectManagement } from '../../shared/menu-favorites.mjs'
 
 export function sqliteViews(store, accounts) {
   const { db } = store
@@ -9,7 +10,7 @@ export function sqliteViews(store, accounts) {
   return (input, req) => store.transaction(() => {
     const actor = accounts.current(req)
     const project = input.project ? store.getProjects().find((p) => p.id === input.project) : undefined
-    checkViewAccess(actor, input, project)
+    checkViewAccess(actor, input, project, input.key === projectManagement ? accounts.founder() : undefined)
     const rows = read.all(input.project, actor.id)
     const { result, write } = viewResult(rows, input, project, input.view ? store.getMembers() : [])
     if (write) {

@@ -1,10 +1,10 @@
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { Check, Plus } from 'lucide-react'
+import { ArrowRight, Check, Plus } from 'lucide-react'
 import { isAdmin } from '../../../shared/permissions.mjs'
 import { projectTree } from '../../../shared/project-tree.mjs'
 import type { WorkflowKey } from '../../../shared/workspace-types'
-import { useApp } from '../core/workspace'
 import { WorkflowFields, WorkflowNotice, WorkflowRules } from '../ui/workflow-field'
+import { useApp, type Project } from '../core/workspace'
 import { PasswordDialog } from '../features/accounts/login'
 import { SystemUpdate } from '../features/updates/system-update'
 import { VersionManagement } from '../features/release/version-management'
@@ -31,7 +31,7 @@ export function WorkspaceDialog({
   messages: Message[]
   isUnread: (event: Message['event']) => boolean
 }) {
-  const { user, project } = useApp()
+  const { user, project, change } = useApp()
   if (title === '分享' || (title === '邀请成员' && isAdmin(user)))
     return <InviteDialog key={project.id + user.role} close={close} share={title === '分享'} />
   if (title === '修改密码') return <PasswordDialog close={close} />
@@ -68,27 +68,38 @@ export function WorkspaceDialog({
   return (
     <ProjectDialog
       key={`${title}:${user.id}:${user.role}:${project.id}`}
+      project={project}
+      change={change}
       title={title}
       close={close}
-      switchProject={switchProject}
+      saved={(id) => { if (title !== '项目设置') switchProject(id) }}
     />
   )
 }
 
-function ProjectDialog({ title, close, switchProject }: ProjectDialogProps) {
-  const { user, project, projects, change } = useApp()
-  const settings = title === '项目设置'
+export function ProjectDialog({ title, close, saved, project, change, destination }: Omit<ProjectDialogProps, 'switchProject'> & {
+  saved: (id: number) => void
+  destination?: number | null
+  project: Project
+  change: ReturnType<typeof useApp>['change']
+}) {
+  const { user, projects } = useApp()
+  const moving = title === '调整上级'
+  const settings = title === '项目设置' || moving || title === '编辑项目'
   const admin = isAdmin(user)
   const formId = useId()
-  const input = useRef<HTMLInputElement>(null)
+  const form = useRef<HTMLFormElement>(null)
   const [name, setName] = useState(settings ? project.name : '')
   const [workflow, selectWorkflow] = useState<WorkflowKey>(settings ? project.workflow ?? 'legacy' : 'legacy')
   const [defectProfile, selectProfile] = useState<'gsx' | undefined>(settings ? project.defectProfile : undefined)
   const [base, setBase] = useState(project)
   const [parentId, setParentId] = useState(
-    settings ? project.parentId : title === '新建子项目' ? project.id : undefined,
+    moving && destination !== undefined ? destination ?? undefined :
+      settings ? project.parentId : title === '新建子项目' ? project.id : undefined,
   )
   const parents = projectTree(projects, settings ? project.id : undefined)
+  const descendants = projects.length - parents.length - 1
+  const parentName = (id?: number) => projects.find((p) => p.id === id)?.name ?? '顶级项目'
   const invalidParent = parentId !== undefined && !parents.some((row) => row.project.id === parentId)
   const parentChanged = settings && project.parentId !== base.parentId
   const moved = settings && parentId !== base.parentId
@@ -101,7 +112,7 @@ function ProjectDialog({ title, close, switchProject }: ProjectDialogProps) {
   const error = conflict ? '' : validation
 
   useLayoutEffect(() => {
-    if (admin && !locked) input.current?.focus()
+    if (admin && !locked) form.current?.querySelector<HTMLElement>(moving ? 'select' : 'input')?.focus()
   }, [admin, locked])
 
   function confirmSettings() {
@@ -113,7 +124,7 @@ function ProjectDialog({ title, close, switchProject }: ProjectDialogProps) {
   }
   function invalid(message: string) {
     report(message)
-    input.current?.focus()
+    form.current?.querySelector('input')?.focus()
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -135,15 +146,15 @@ function ProjectDialog({ title, close, switchProject }: ProjectDialogProps) {
         settings ? () => setRejected(project) : undefined,
       )
       // A dismissed or replaced form no longer owns navigation, even if its write succeeded.
-      if (!input.current || result === undefined) return
+      if (!form.current || result === undefined) return
       close()
-      if (!settings) switchProject(result)
+      saved(settings ? project.id : result)
     })
   }
   return (
     <Modal
       title={settings && !admin ? '项目信息' : title}
-      small
+      small={moving}
       close={close}
       footer={
         <>
@@ -152,9 +163,9 @@ function ProjectDialog({ title, close, switchProject }: ProjectDialogProps) {
             {busy ? '关闭窗口' : admin ? '取消' : '关闭'}
           </button>
           {admin && (
-            <button type="submit" form={formId} className="btn primary" disabled={locked || invalidParent}>
+            <button type="submit" form={formId} className="btn primary" disabled={locked || invalidParent || (moving && !moved)}>
               {!settings && <Plus size={16} />}
-              {settings ? '保存' : parentId ? '创建子项目' : '创建项目'}
+              {moving ? '确认移动' : settings ? '保存' : parentId ? '创建子项目' : '创建项目'}
             </button>
           )}
         </>
@@ -183,13 +194,12 @@ function ProjectDialog({ title, close, switchProject }: ProjectDialogProps) {
           )}
         </div>
       )}
-      <form id={formId} onSubmit={submit} aria-busy={busy}>
+      <form ref={form} id={formId} onSubmit={submit} aria-busy={busy} className={moving ? undefined : 'project-workflow-form'}>
         <label className="field">
           项目名称
           <input
-            ref={input}
             name="name"
-            disabled={!admin || locked}
+            disabled={!admin || locked || moving}
             maxLength={18}
             value={settings && !admin ? project.name : name}
             aria-invalid={!!error}
@@ -228,7 +238,12 @@ function ProjectDialog({ title, close, switchProject }: ProjectDialogProps) {
             </select>
           </label>
         )}
-        {<WorkflowFields value={workflow} select={selectWorkflow} disabled={locked} readOnly={settings}
+        {(moving || moved) && !conflict && !invalidParent && <div className="project-move-preview" role="status">
+          {moved && <div>{parentName(base.parentId)}<ArrowRight size={16} /><strong>{parentName(parentId)}</strong></div>}
+          {descendants > 0 && <p>将同时移动 {descendants} 个下级项目。</p>}
+          <p>移动不改变项目成员权限和缺陷归属。</p>
+        </div>}
+        {!moving && <WorkflowFields value={workflow} select={selectWorkflow} disabled={locked} readOnly={settings}
           profile={defectProfile} selectProfile={selectProfile} />}
       </form>
       {title === '项目设置' && <p>当前角色：{user.roleName ?? user.role}</p>}

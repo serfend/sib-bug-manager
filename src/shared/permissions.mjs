@@ -15,6 +15,9 @@ export const assignable = (id, catalog = defaultRoles) =>
 /** @param {Member} member */
 export const isAdmin = (member) => member.role === admin
 
+/** @param {Member} member */
+export const isFounder = (member) => isAdmin(member) && member.founder === true
+
 /** The server issues this capability only to the founding account. @param {Member} member */
 export const canManageProductModels = (member) => isAdmin(member) && member.canAddProductModel === true
 

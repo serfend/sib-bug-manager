@@ -15,6 +15,7 @@ import {
   FolderPlus,
   ListTodo,
   Layers,
+  Map as MapIcon,
   Menu,
   MessagesSquare,
   PanelLeftClose,
@@ -39,13 +40,13 @@ import { pageTag, tagTitle } from '../../../shared/issue-tags.mjs'
 import { BusinessManagement } from './business-management'
 import type { TestLink } from '../../../shared/workspace-types'
 import { projectTree } from '../../../shared/project-tree.mjs'
-import { canChange, canManageProductModels, canWriteTests, defaultRoles, hasAccess, isAdmin } from '../../../shared/permissions.mjs'
+import { canChange, canManageProductModels, canWriteTests, defaultRoles, hasAccess, isAdmin, isFounder } from '../../../shared/permissions.mjs'
 import { apiFetch, storageKey } from '../core/api'
 import {
   chatHash, chatPage, momentsHash, momentsPage, myWork, profilePage, profileRoute, profileSections, type ProfileSection,
   systemManagement, systemLogs, menuManagement, teamToolsPage, toolManagement, userManagement, businessManagement, businessSettings,
-  isAccountPage, isSystemPage, operationsManagement, permissionManagement,
-  departmentManagement, departmentsHash, menusHash,
+  isAccountPage, isSystemPage, operationsManagement, permissionManagement, projectManagement, projectsHash,
+  architectureHash, projectArchitecture, departmentManagement, departmentsHash, menusHash,
   pages, pageTitle, personal, libraryPage, baselinePage, type JumpTarget, type PlanArrival,
 } from '../core/navigation'
 import { BrowseMemory, destination, useJourney } from '../core/journey'
@@ -95,6 +96,9 @@ const Chat = lazy(() => import('../features/chat/chat').catch(() => ({
 })))
 
 const searchPage = '全局搜索'
+const ProjectManagement = lazy(() => import('../features/projects/project-management').catch(() => ({
+  default: () => <div role="alert" className="empty">项目目录加载失败<button className="link" onClick={() => location.reload()}>刷新页面</button></div>,
+})))
 const noticeIcons = { info: Info, success: CircleCheck, error: CircleAlert }
 const DepartmentManagement = lazy(() => import('../features/accounts/department-management').catch(() => ({
   default: () => <div className="empty" role="alert">
@@ -191,6 +195,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   function canVisit(id: number, name: string) {
     const target = data.projects.find((p) => p.id === id)
     if (!target || !hasAccess(user, id) || disabled(name)) return false
+    if (name === projectManagement) return isFounder(user)
     if (isAccountPage(name) || isSystemPage(name)) return isAdmin(user)
     if (name === libraryPage) return libraryScopes([target], user).size > 0
     return true
@@ -199,7 +204,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     const id = Number(location.hash.slice(1))
     const home = data.issues.find((i) => i.id === id)?.project ?? +sessionStorage[projectKey]
     const route = profileRoute(location.hash)
-    const first =
+    const first = location.hash === projectsHash ? projectManagement :
+      location.hash === architectureHash ? projectArchitecture :
       location.hash === menusHash ? menuManagement :
       location.hash === departmentsHash ? departmentManagement :
       location.hash === chatHash ? chatPage : location.hash === momentsHash ? momentsPage :
@@ -271,6 +277,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       }
       if (location.hash.startsWith('#invite=')) return location.reload()
       if (location.hash.startsWith('#project=')) return followProject()
+      if (location.hash === projectsHash) return write({ screen: destination(project.id, projectManagement) }, false, true)
+      if (location.hash === architectureHash) return write({ screen: destination(project.id, projectArchitecture) }, false, true)
       if (location.hash === menusHash) return write({ screen: destination(project.id, menuManagement) }, false, true)
       if (location.hash === departmentsHash) return write({ screen: destination(project.id, departmentManagement) }, false, true)
       if (location.hash === momentsHash) return write({ screen: destination(project.id, momentsPage) }, false, true)
@@ -314,11 +322,11 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
         ? '菜单管理已禁用，可在账号菜单恢复入口' : '该菜单已禁用') : '内容已变更或当前账号没有访问权限')
     }
   }, [accessible, projectId, project.id, selected, current?.project, modal])
-  const businessPage = isAccountPage(page) || page === businessSettings
+  const businessPage = isAccountPage(page) || page === projectManagement || page === businessSettings
   const systemPage = isSystemPage(page)
   const menuLabel = (key: string) => menus.get(key)?.label ?? pageTitle(key)
   const workspacePage = page === myWork || page === momentsPage || page === teamToolsPage || page === profilePage ||
-    isAccountPage(page) || systemPage
+    isAccountPage(page) || page === projectManagement || page === projectArchitecture || systemPage
   const members = data.members.filter((m) => hasAccess(m, project.id))
   const teammates = members.filter((m) => m.id !== actor)
   const issues = useMemo(() => rows.filter((i) => i.project === project.id), [rows, project.id])
@@ -628,6 +636,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
             {detailProject && detailProject !== project ?
               <div className="crumbs"><FolderKanban size={17} /><span className="truncate">{detailProject.name}</span></div> :
               page === myWork ? <div className="crumbs"><ListTodo size={17} /><strong className="truncate">{menuLabel(page)}</strong></div> :
+              page === projectArchitecture ? <div className="crumbs"><MapIcon size={17} /><strong className="truncate">{menuLabel(page)}</strong></div> :
               page === momentsPage ? <div className="crumbs"><Aperture size={17} /><strong className="truncate">{menuLabel(page)}</strong></div> :
               page === teamToolsPage ? <div className="crumbs"><Wrench size={17} /><strong className="truncate">{menuLabel(page)}</strong></div> :
               page === profilePage ? <div className="crumbs">{screen.profile ?
@@ -694,6 +703,18 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               page === profilePage ? <PersonalProfile rows={rows} jump={jump} show={showDialog} online={online}
                 section={screen.profile} openSection={openProfile}
                 pinned={pinned} savingHome={savingHome} toggleHome={toggleHome} /> :
+              page === projectArchitecture ? <Suspense fallback={<div role="status" className="empty">正在加载项目架构…</div>}>
+                <ProjectManagement rows={rows} browse={{ recent: recentProjects(), jump, menus }}
+                  visit={(id, module) => {
+                    const name = module ?? [...pages, chatPage].find(key => !disabled(key) && !menus.get(key)?.hidden)
+                    if (!name) return toast('当前没有可进入的项目页面')
+                    if (!canVisit(id, name)) return toast('项目不存在或当前账号没有访问权限')
+                    enter(destination(id, name), true)
+                  }} />
+              </Suspense> :
+              page === projectManagement && isFounder(user) ? <Suspense fallback={<div role="status" className="empty">正在加载项目管理…</div>}>
+                <ProjectManagement rows={rows} changeFor={changeFor} visit={(id) => jump({ kind: 'project', project: id })} />
+              </Suspense> :
               page === businessSettings ? <BusinessManagement>
                 {(close) => <ProjectList recent={recentProjects()} choose={(id) => {
                   close()

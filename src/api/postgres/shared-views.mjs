@@ -1,5 +1,6 @@
 import { checkRevision, checkViewAccess, viewResult, viewsTable } from '../workspace/shared-views.mjs'
-import { members, requireSession, teamWriter } from './team.mjs'
+import { founder, members, requireSession, teamWriter } from './team.mjs'
+import { projectManagement } from '../../shared/menu-favorites.mjs'
 
 export const sharedViewsSchema = viewsTable
 
@@ -12,7 +13,7 @@ export function postgresSharedViews(db) {
       const project = input.project ? await tx.one(
         `SELECT id,workflow,"defectProfile","tagCatalog","versionCatalog",CASE WHEN $2 THEN "testPlans" END AS plans
           FROM projects WHERE id=$1`, [input.project, !!needsPlans]) : undefined
-      checkViewAccess(actor, input, project)
+      checkViewAccess(actor, input, project, input.key === projectManagement ? await founder(tx) : undefined)
       if (project?.plans) project.testPlans = JSON.parse(project.plans)
       if (project?.tagCatalog) project.tagCatalog = JSON.parse(project.tagCatalog)
       if (project?.versionCatalog) project.versionCatalog = JSON.parse(project.versionCatalog)

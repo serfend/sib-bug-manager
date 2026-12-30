@@ -22,6 +22,7 @@ export interface Member {
   issueRules?: Record<number, IssueRules>
   workspace?: boolean
   // Session capability, never taken from a client mutation.
+  founder?: true
   canAddProductModel?: true
   // Only on the signed-in member. No project metadata for independently shared libraries.
   libraryShares?: LibraryShare[]

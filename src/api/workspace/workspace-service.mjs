@@ -5,8 +5,8 @@ import { hasWorkspaceAccess, isAdmin } from '../../shared/permissions.mjs'
 import { defectWorkflows } from '../../shared/defect-workflow.mjs'
 import { projectTree } from '../../shared/project-tree.mjs'
 import { mutateIssues } from './issue-service.mjs'
-import { updateProductModel, canAddProductModel } from './product-models.mjs'
 import { updateSource } from './defect-sources.mjs'
+import { updateProductModel } from './product-models.mjs'
 import { updateTestPlan } from './test-plans.mjs'
 import { updateLibrary } from './test-library.mjs'
 import { scopedLibrary, shareLibraries } from './library-access.mjs'
@@ -14,8 +14,8 @@ import { updateBaseline } from './test-baselines.mjs'
 import { updateTag } from './issue-tags.mjs'
 import { updateVersion } from './project-versions.mjs'
 import { scopedFaultCatalog, updateFaultCatalog } from './fault-catalog.mjs'
-import { check, checkChange, hasAccess, valid } from './workspace-rules.mjs'
 import { memberMenus, updateMenuCatalog } from './menu-catalog.mjs'
+import { check, checkChange, hasAccess, isFoundingAdmin, valid } from './workspace-rules.mjs'
 
 /** @param {Member[]} members @param {Set<number>} allowed */
 function visibleMembers(members, allowed) {
@@ -86,9 +86,9 @@ export function readWorkspace(repository, actor, seen) {
   const allowed = new Set(projects.map((p) => p.id))
   const members = repository.getMembers()
   const directory = scoped ? visibleMembers(members, allowed) : members.slice()
-  if (actor && canAddProductModel(repository, actor)) {
+  if (actor && isFoundingAdmin(actor, repository.getFounder?.())) {
     const index = directory.findIndex((m) => m.id === actor.id)
-    if (index !== -1) directory[index] = { ...directory[index], canAddProductModel: true }
+    if (index !== -1) directory[index] = { ...directory[index], founder: true, canAddProductModel: true }
   }
   if (actor && scoped) shareLibraries(actor, all, directory)
   const faultCatalog = repository.getFaultCatalog?.()

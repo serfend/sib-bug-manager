@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { isAdmin } from '../../shared/permissions.mjs'
-import { adminMenus, isMenuKey, updateFavorites } from '../../shared/menu-favorites.mjs'
+import { adminMenus, isMenuKey, projectManagement, updateFavorites } from '../../shared/menu-favorites.mjs'
 import { nameError, validSharedView } from '../../shared/view-schema.mjs'
-import { check, hasAccess } from './workspace-rules.mjs'
+import { check, hasAccess, isFoundingAdmin } from './workspace-rules.mjs'
 
 // Zero member = project-wide definitions; zero project = account home, never a shared row.
 export const viewsTable = `
@@ -15,14 +15,14 @@ export const viewsTable = `
     CHECK (project > 0 OR member > 0)
   );`
 
-export function checkViewAccess(actor, request, project) {
+export function checkViewAccess(actor, request, project, founder) {
   check(actor && actor.id === request.actor, '登录身份已变化，请刷新页面', 401)
   if (request.project !== 0) {
     check(project && project.id === request.project && hasAccess(actor, project.id), '项目不存在或无权访问', 403)
   }
   if (request.scope === 'team') check(isAdmin(actor), '仅项目管理员可管理团队视图', 403)
   if (request.action === 'favorite' && request.selected && adminMenus.includes(request.key))
-    check(isAdmin(actor), '无权收藏该菜单', 403)
+    check(request.key === projectManagement ? isFoundingAdmin(actor, founder) : isAdmin(actor), '无权收藏该菜单', 403)
 }
 
 export function checkRevision(ok) {

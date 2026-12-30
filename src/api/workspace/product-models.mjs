@@ -1,12 +1,11 @@
 // @ts-check
 /** @import { Member, ProductModelProfile } from '../../shared/workspace-types.js' */
 /** @import { Mutation, WorkspaceWriter } from './repository.js' */
-import { isAdmin } from '../../shared/permissions.mjs'
 import {
   builtInModels, hasModelName, modelIconSize, modelProfile, modelProfileError, productModelError, productModelsFor, productModelText,
 } from '../../shared/product-model.mjs'
 import { validPngIcon } from '../attachments/attachment-validation.mjs'
-import { check } from './workspace-rules.mjs'
+import { check, isFoundingAdmin } from './workspace-rules.mjs'
 
 /** @param {ProductModelProfile} profile */
 export function storedProfileError(profile) {
@@ -16,18 +15,13 @@ export function storedProfileError(profile) {
   return icon && typeof icon === 'object' && !validPngIcon(icon.png, modelIconSize) ? '型号图标无效或已损坏' : ''
 }
 
-/** @param {Pick<WorkspaceWriter, 'getFounder'>} repository @param {Member} user */
-export function canAddProductModel(repository, user) {
-  return isAdmin(user) && user.id === repository.getFounder?.()
-}
-
 /**
  * @param {WorkspaceWriter} repository
  * @param {Extract<Mutation, { kind: 'addProductModel' | 'manageProductModel' }>} input
  * @param {Member} user
  */
 export function updateProductModel(repository, input, user) {
-  check(canAddProductModel(repository, user), input.kind === 'addProductModel'
+  check(isFoundingAdmin(user, repository.getFounder?.()), input.kind === 'addProductModel'
     ? '仅建队的超级管理员可新增产品型号' : '仅建队的超级管理员可管理产品型号', 403)
   const projects = repository.getProjects()
   const project = projects.find((p) => p.id === input.project)

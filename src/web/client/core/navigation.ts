@@ -4,6 +4,8 @@ import { menuManagement } from '../../../shared/menu-catalog.mjs'
 
 export { menuManagement }
 export { pageTitle, projectArchitecture, projectManagement } from '../../../shared/menu-catalog.mjs'
+export const projectsHash = '#projects'
+export const architectureHash = '#architecture'
 export const menusHash = '#menus'
 
 export const myWork = '我的工作台'

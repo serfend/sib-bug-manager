@@ -134,3 +134,19 @@
   color: var(--muted);
   margin: 14px 0;
 }
+.project-move-preview {
+  background: var(--soft);
+  color: var(--body);
+  padding: 13px 15px;
+  border-radius: 7px;
+  font-size: 13px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.project-move-preview > div {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.project-move-preview :is(svg, strong) { color: var(--blue); }

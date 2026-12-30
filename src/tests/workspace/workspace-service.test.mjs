@@ -2,6 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { roles } from '../../shared/workspace.mjs'
 import { projectTree } from '../../shared/project-tree.mjs'
+import { isFounder } from '../../shared/permissions.mjs'
+import { checkViewAccess } from '../../api/workspace/shared-views.mjs'
 import { createWorkspaceService } from '../../api/workspace/workspace-service.mjs'
 import { archiveInput } from '../fixtures/verification-plan.mjs'
 
@@ -68,6 +70,21 @@ test('workspace scopes members, projects, issues and seen times independently of
   assert.throws(() => mutate({ actor: 2, kind: 'create', project: 2, fields: { title: '不可见' } }), {
     status: 403,
   })
+})
+
+test('only the signed-in founding admin gets the global project menu and can favorite it', () => {
+  const owner = { id: 7, name: '建队人', role: roles[0] }
+  const peer = { id: 3, name: '管理员', role: roles[0] }
+  const service = createWorkspaceService({
+    getMembers: () => [owner, peer], getProjects: () => [{ id: 1, name: '一组' }],
+    getFounder: () => owner.id, getSeen: () => 0, listIssues: () => [],
+  })
+  assert.deepEqual(service.snapshot(owner).members.map(isFounder), [true, false])
+  assert.deepEqual(service.snapshot(peer).members.map(isFounder), [false, false])
+  const favorite = { project: 0, key: '项目关系', action: 'favorite', selected: true }
+  checkViewAccess(owner, { ...favorite, actor: owner.id }, undefined, owner.id)
+  assert.throws(() => checkViewAccess(peer, { ...favorite, actor: peer.id, founder: true }, undefined, owner.id),
+    { status: 403 })
 })
 
 test('only admins manage projects and team members must join by invitation', () => {
