@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { isAdmin } from '../../shared/permissions.mjs'
+import { adminMenus, isMenuKey, updateFavorites } from '../../shared/menu-favorites.mjs'
 import { nameError, validSharedView } from '../../shared/view-schema.mjs'
 import { check, hasAccess } from './workspace-rules.mjs'
 
@@ -20,6 +21,8 @@ export function checkViewAccess(actor, request, project) {
     check(project && project.id === request.project && hasAccess(actor, project.id), '项目不存在或无权访问', 403)
   }
   if (request.scope === 'team') check(isAdmin(actor), '仅项目管理员可管理团队视图', 403)
+  if (request.action === 'favorite' && request.selected && adminMenus.includes(request.key))
+    check(isAdmin(actor), '无权收藏该菜单', 403)
 }
 
 export function checkRevision(ok) {
@@ -96,9 +99,17 @@ export function viewResult(rows, input, project, members) {
   checkRevision(result[scope].rev === rev)
   let value
   if (scope === 'home') {
-    only(input, ['home'])
-    check(input.action === 'home' && ['today', 'issues'].includes(input.home), '首页选项无效')
-    value = { home: input.home }
+    let { home, favorites = [] } = result.home
+    if (input.action === 'favorite') {
+      only(input, ['key', 'selected'])
+      check(isMenuKey(input.key) && typeof input.selected === 'boolean', '菜单收藏参数无效')
+      favorites = updateFavorites(favorites, input)
+    } else {
+      only(input, ['home'])
+      check(input.action === 'home' && ['today', 'issues'].includes(input.home), '首页选项无效')
+      home = input.home
+    }
+    value = favorites.length ? { home, favorites } : { home }
   } else value = editViews(result[scope], input, project, members)
   result[scope] = { ...value, rev: rev + 1 }
   const write = { project: projectId, member: scope === 'team' ? 0 : actor, rev, payload: JSON.stringify(value) }

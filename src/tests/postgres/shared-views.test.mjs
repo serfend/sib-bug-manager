@@ -58,6 +58,23 @@ async function exercise(teamPostgresUrl) {
     assert.deepEqual((await admin.get(0)).home, { home: 'issues', rev: 0 })
     await person.save({ ...home, home: 'issues' }, 409)
     await person.save({ ...home, rev: 1, home: 'issues' })
+    const star = { project: 0, scope: 'home', action: 'favorite', key: '测试计划', selected: true, rev: 2 }
+    await person.save({ ...star, actor: owner }, 400)
+    await person.save({ ...star, key: '系统日志' }, 403)
+    await person.save({ ...star, key: '未知菜单' }, 400)
+    await person.save({ ...star, selected: 'false' }, 400)
+    await person.save({ ...star, home: 'today' }, 400)
+    await person.save(star)
+    await person.save({ ...star, key: '缺陷管理' }, 409)
+    await person.save({ ...star, key: '缺陷管理', rev: 3 })
+    await person.save({ ...star, rev: 4 })
+    await person.save({ ...home, rev: 5 })
+    assert.deepEqual((await person.get(0)).home, { home: 'today', favorites: ['测试计划', '缺陷管理'], rev: 6 })
+    assert.deepEqual((await admin.get(0)).home, { home: 'issues', rev: 0 })
+    await person.save({ ...star, selected: false, rev: 6 })
+    assert.deepEqual((await person.get(0)).home, { home: 'today', favorites: ['缺陷管理'], rev: 7 })
+    await person.save({ ...star, key: '缺陷管理', selected: false, rev: 7 })
+    assert.deepEqual((await person.get(0)).home, { home: 'today', rev: 8 })
     for (const invalid of [
       { results: [{ id: 2 }] }, { filters: { owner: 88 } }, { query: '未知 = 1' },
       { filters: { priority: 99 } }, { filters: { state: 4 } }, { q: 'x'.repeat(513) },

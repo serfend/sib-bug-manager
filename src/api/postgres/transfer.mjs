@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { isAdmin } from '../../shared/permissions.mjs'
 import { validTagCatalog } from '../../shared/issue-tags.mjs'
+import { validFavorites } from '../../shared/menu-favorites.mjs'
 import { productModelError } from '../../shared/product-model.mjs'
 import { projectTree } from '../../shared/project-tree.mjs'
 import { statesFor, versions } from '../../shared/workspace.mjs'
@@ -169,7 +170,8 @@ function viewSource(sqlite, projects, members) {
   function valid(row) {
     const data = JSON.parse(row.payload)
     if (row.member !== 0 && !accounts.has(row.member)) return false
-    if (row.project === 0) return row.member !== 0 && ['today', 'issues'].includes(data.home)
+    if (row.project === 0) return row.member !== 0 && ['today', 'issues'].includes(data.home) &&
+      (data.favorites === undefined || validFavorites(data.favorites))
     const project = projects.get(row.project)
     if (!project || !Array.isArray(data.views) || data.views.length > 50) return false
     const seen = new Set()
