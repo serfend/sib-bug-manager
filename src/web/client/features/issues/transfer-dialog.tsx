@@ -6,6 +6,7 @@ import { availableTransfer, matchTransfer, transferError } from '../../../../sha
 import { modules, prioritiesFor } from '../../../../shared/workspace.mjs'
 import { useApp, type Member } from '../../core/workspace'
 import { Modal, Popup } from '../../ui/controls'
+import { DepartmentInput } from '../../ui/department-picker'
 import { MemberMenu } from '../../ui/member-picker'
 import { Avatar } from '../../ui/people'
 import type { DepartmentOption } from './use-transfers'
@@ -79,9 +80,9 @@ export function TransferEditor({ current, contacts, items, departments, save, bu
   const [auto, setAuto] = useState(!!current?.match)
   const [match, setMatch] = useState<TransferMatch>(current?.match ?? {})
   const [validation, warn] = useState('')
-  const list = useId()
   const form = useId()
   function changeTeam(value: string) {
+    warn('')
     setDepartment(value)
     const manager = departments.find(d => d.name === value)?.managerId
     if (suggested || !ids.length) {
@@ -125,11 +126,13 @@ export function TransferEditor({ current, contacts, items, departments, save, bu
             <button type="button" aria-pressed={byTeam} onClick={() => setTeam(true)}><Building2 size={16} />指定部门</button>
           </div>
         </div>
-        {byTeam && <label className="field">接收部门 <em aria-hidden>*</em>
-          <input aria-label="接收部门" maxLength={40} list={list} value={department}
-            onChange={e => changeTeam(e.target.value)} placeholder="选择或输入部门名称" />
-          <datalist id={list}>{departments.map(d => <option key={d.name} value={d.name} />)}</datalist>
-        </label>}
+        {byTeam && <div className="field">接收部门 <em aria-hidden>*</em>
+          <DepartmentInput label="接收部门" maxLength={40} value={department} disabled={busy}
+            onChange={changeTeam} placeholder="选择或输入部门名称"
+            options={departments.map(({ name, managerId }) => ({
+              name, value: name, detail: managerId ? contacts.get(managerId)?.name : undefined,
+            }))} />
+        </div>}
         <div className="field">接收人 <em aria-hidden>*</em>
           <Popup name="选择接收人" className="select" wide={324}
             trigger={<><span className={ids.length ? '' : 'dim'}>{ids.length ? '已选 ' + ids.length + ' 人' : '选择项目成员'}</span>
