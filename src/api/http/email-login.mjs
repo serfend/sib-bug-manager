@@ -1,5 +1,6 @@
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto'
 import { isMailAddress, loginCodeMinutes, loginResendSeconds } from '../../shared/mail-address.mjs'
+import { codeMail } from '../../shared/mail-policies.mjs'
 import { mailAvailable } from '../notifications/mail.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 import { clientIp } from './client-info.mjs'
@@ -31,10 +32,10 @@ export function mountEmailLogin(router, { accounts, mail, key, issueSession, tic
     rates.set(ip, rate)
     const settings = await mail.settings()
     check(mailAvailable(settings), unavailable, 503)
-    return settings.revision
+    return settings
   }
 
-  function reserve(email, revision) {
+  function reserve(email, settings) {
     const code = String(randomInt(1000000)).padStart(6, '0')
     return accounts.emailLogin(email, (profile, member) => {
       const now = Date.now()
@@ -43,28 +44,27 @@ export function mountEmailLogin(router, { accounts, mail, key, issueSession, tic
       const recent = last?.times.filter(time => now - time < 60 * minute) ?? []
       if (recent.length >= 10) return
       profile.loginCode = {
-        digest: proof(key, member, email, revision, now, code).toString('hex'),
+        digest: proof(key, member, email, settings.revision, now, code).toString('hex'),
         sentAt: now, times: [...recent, now], attempts: 5,
       }
       return { digest: profile.loginCode.digest, message: {
-        to: profile.preferences.email, subject: 'SibTrack 登录验证码',
-        text: `你的 SibTrack 登录验证码是 ${code}，${loginCodeMinutes} 分钟内有效，仅可使用一次。请勿向任何人透露。若非本人操作，请忽略此邮件。`,
+        to: profile.preferences.email, scene: 'login', render: context => codeMail('login', code, context),
       } }
     })
   }
 
   router.post('/api/auth/login-code', async (req, res) => {
     const email = address(req.body.email)
-    const revision = await config(req, 'send', 20)
+    const settings = await config(req, 'send', 20)
     check(sending < 8, '邮件发送繁忙，请稍后重试', 429)
     sending++
     try {
-      const reserved = await reserve(email, revision)
+      const reserved = await reserve(email, settings)
       // Never reveal registration, opt-in, cooldown or delivery through the public response.
       res.status(202).json({ ok: true })
       if (!reserved) return
       try {
-        await mail.send(reserved.message, revision)
+        await mail.send(reserved.message, settings.revision)
       } catch {
         console.warn('登录验证码邮件发送失败，请检查系统邮箱配置及网络连接')
         // Keep the cooldown. A late failure must not cancel a newer delivery.
@@ -83,7 +83,7 @@ export function mountEmailLogin(router, { accounts, mail, key, issueSession, tic
     const email = address(req.body.email)
     const { code } = req.body
     check(typeof code === 'string' && /^[0-9]{6}$/.test(code), '请输入 6 位数字验证码')
-    const revision = await config(req, 'login', 60)
+    const { revision } = await config(req, 'login', 60)
     const rotating = !!ticket(req)
     await issueSession(req, res, 'email', async session => {
       const id = await accounts.emailLogin(email, (profile, member) => {

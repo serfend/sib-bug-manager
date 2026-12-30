@@ -132,6 +132,69 @@ async function exercise(t, postgres = false) {
 test('SQLite: verified, private reminders follow only committed changes and active accounts', exercise)
 test('PostgreSQL: shared SMTP settings and verification, only the writer sends', isolated, (t) => exercise(t, true))
 
+test('SQLite: private scene settings apply to account mail, assignment availability and tests', async t => {
+  const sent = []
+  const service = await startService({
+    filename: ':memory:', port: 0, mailKeyHex: '42'.repeat(32),
+    sendMail: async (_, message) => sent.push(message),
+  })
+  t.after(() => service.close())
+  const admin = client(service)
+  await admin.register('admin')
+  const { policies } = await admin.call('admin/mail')
+  policies.assigned.enabled = false
+  policies.verify.body = '来自 {{发件人}} 服务组'
+  policies.mentioned.subject = '项目提及 {{缺陷编号}}'
+  await admin.call('admin/mail', { revision: 0, policies })
+  const saved = await admin.call('admin/mail', { ...config, revision: 1, enabled: true, password })
+  assert.deepEqual(saved.policies, policies)
+  assert.deepEqual(await admin.call('admin/mail'), saved)
+  assert.deepEqual(await admin.call('mail/availability'), { available: false })
+  assert.equal((await admin.call('mail')).available, true)
+  assert.doesNotMatch(JSON.stringify(await admin.call('workspace')), /项目提及|服务组/)
+  await admin.call('mail/code', { email })
+  assert.match(sent[0].text, /\d{6}，10 分钟内有效.*\n\n来自 SibTrack 服务组/)
+  await admin.call('admin/mail/test', { to: email, revision: 2, scene: 'mentioned', subject: 'ignored' })
+  assert.equal(sent[1].subject, '【测试】项目提及 SIB-42')
+  await admin.call('admin/mail/test', { to: email, revision: 2, scene: '__proto__' }, 400)
+  assert.equal(sent.length, 2)
+})
+
+test('SQLite: binding uses its direct sender and login falls back through the security pool with one valid code', async t => {
+  const sent = []
+  const service = await startService({
+    filename: ':memory:', port: 0, mailKeyHex: '84'.repeat(32),
+    sendMail: async (smtp, message) => {
+      sent.push({ from: smtp.from, ...message })
+      if (smtp.user === config.user) throw Object.assign(Error('refused'), { code: 'EAUTH' })
+    },
+  })
+  t.after(() => service.close())
+  const admin = client(service)
+  const actor = await admin.register('admin')
+  const { policies } = await admin.call('admin/mail')
+  policies.login.body = '{{发件人}}'
+  const account = { ...config, id: 'a-security', name: '安全邮件', senderName: '安全中心', enabled: true,
+    user: 'codes', from: 'security@example.test', password: 'private-backup' }
+  const routing = { primaryEnabled: true, accounts: [account],
+    pools: [{ id: 'p-codes', name: '安全验证池', members: ['primary', account.id] }],
+    routes: { codes: 'p-codes', verify: account.id } }
+  const saved = await admin.call('admin/mail', { ...config, password, enabled: true, policies, routing })
+  assert.doesNotMatch(JSON.stringify(saved), /private-backup/)
+  assert.doesNotMatch(JSON.stringify(await admin.call('workspace')), /安全验证池|security@example/)
+  await admin.call('mail/code', { email })
+  assert.equal(sent[0].from, account.from)
+  await admin.call('mail', { ...preferences, emailLogin: true, password: 'test-login-password', code: sent[0].text.match(/\d{6}/)[0] })
+  const guest = client(service)
+  await guest.call('auth/login-code', { email }, 202)
+  for (let i = 0; i < 100 && sent.length < 3; i++) await wait(10)
+  assert.deepEqual(sent.map(item => item.from), [account.from, config.from, account.from])
+  assert.ok(sent[2].text.endsWith('安全中心'))
+  const code = sent[2].text.match(/\d{6}/)[0]
+  assert.equal(sent[1].text.match(/\d{6}/)[0], code)
+  assert.equal((await guest.call('auth/email-login', { email, code })).member, actor)
+})
+
 async function emailLogin(t, postgres = false) {
   const services = []
   t.after(() => Promise.all(services.map(server => server.close())))

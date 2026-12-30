@@ -1,5 +1,6 @@
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto'
 import { isMailAddress, mailAvailable as available } from '../notifications/mail.mjs'
+import { bindingCodeMinutes, codeMail } from '../../shared/mail-policies.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 
 const defaults = { email: '', assigned: true, mentioned: true, status: true }
@@ -17,14 +18,14 @@ function proof(key, actor, email, time, code) {
 
 function verified(key, actor, email, code, profile) {
   const { challenge, sentAt } = profile
-  if (!key || !challenge || Date.now() - sentAt >= 10 * minute || typeof code !== 'string' || !/^\d{6}$/.test(code))
+  if (!key || !challenge || Date.now() - sentAt >= bindingCodeMinutes * minute || typeof code !== 'string' || !/^\d{6}$/.test(code))
     return false
   return timingSafeEqual(proof(key, actor, email, sentAt, code), Buffer.from(challenge.digest, 'hex'))
 }
 
 export function mountMailPreferences(router, { storage, mail, key, confirmPassword }) {
   let sending = 0
-  const result = (profile, config) => ({ ...(profile.preferences ?? defaults), available: available(config),
+  const result = (profile, config) => ({ ...(profile.preferences ?? defaults), available: available(config, 'verify'),
     ...(profile.loginEmail && { emailLogin: true }) })
 
   // Assignment UI needs only channel and scenario availability, never an address or subscription.
@@ -44,7 +45,7 @@ export function mountMailPreferences(router, { storage, mail, key, confirmPasswo
   router.post('/api/mail/code', async (req, res) => {
     const email = address(req.body.email)
     const config = await mail.settings()
-    check(available(config), '系统邮件提醒尚未启用', 409)
+    check(available(config, 'verify'), '系统邮件提醒尚未启用', 409)
     check(sending < 4, '邮件发送繁忙，请稍后重试', 429)
     sending++
     try {
@@ -56,10 +57,7 @@ export function mountMailPreferences(router, { storage, mail, key, confirmPasswo
         const digest = proof(key, req.sibActor.id, email, sentAt, code).toString('hex')
         return { ...profile, sentAt, challenge: { digest, attempts: 5 } }
       })
-      await mail.send({
-        to: email, subject: 'SibTrack 收件邮箱验证',
-        text: '你的邮箱验证码是 ' + code + '，10 分钟内有效。请勿转发。若非本人操作，请忽略此邮件。',
-      }, config.revision)
+      await mail.send({ to: email, scene: 'verify', render: context => codeMail('verify', code, context) }, config.revision)
       res.json({ ok: true })
     } finally {
       sending--
@@ -82,7 +80,7 @@ export function mountMailPreferences(router, { storage, mail, key, confirmPasswo
         check(password !== undefined, '开启验证码登录需要确认当前密码')
       }
       if (changed) {
-        check(available(config), '系统邮件提醒尚未启用', 409)
+        check(available(config, 'verify'), '系统邮件提醒尚未启用', 409)
         if (!verified(key, actor, email, code, profile)) {
           // Return instead of throwing so the failed attempt commits before the HTTP error.
           if (challenge && --challenge.attempts === 0) delete profile.challenge
