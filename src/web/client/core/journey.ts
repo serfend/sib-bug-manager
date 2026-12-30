@@ -89,8 +89,9 @@ export function useJourney(start: () => Visit, main: RefObject<HTMLElement | nul
     dismiss()
     setVisit(next)
   }
+  const canBack = () => cursor.current > 0 && entries.current.has(cursor.current - 1)
   function back() {
-    if (cursor.current && entries.current.has(cursor.current - 1)) {
+    if (canBack()) {
       // Explicit close already went through the dialog's discard confirmation.
       restoring.current = true
       history.back()
@@ -157,5 +158,5 @@ export function useJourney(start: () => Visit, main: RefObject<HTMLElement | nul
         !screen.arrival?.baseline && !screen.arrival?.library && screen.arrival?.result == null) return screen
     }
   }
-  return { visit, enter, write, back, recent, recentProjects, changePlanTab, ownsHash: () => history.state?.journey === session.current }
+  return { visit, enter, write, back, canBack, recent, recentProjects, changePlanTab, ownsHash: () => history.state?.journey === session.current }
 }

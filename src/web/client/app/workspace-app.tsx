@@ -67,6 +67,7 @@ import { TeamTools } from '../features/issues/team-tools'
 import { SidebarNavigation } from './project-navigation'
 import { CalendarSettings, MenuManagement, ModelSettings, Operations, SystemLogs } from '../features/system/menu'
 import { useDesktop } from '../features/notifications/desktop'
+import { capture, searchPage, shortcutActions, shortcutPage, useShortcuts } from '../features/shortcuts/shortcuts'
 import { useCapture } from '../features/capture/use-capture'
 import type { Message } from '../features/notifications/message-center'
 import { relevance } from '../features/notifications/notifications.mjs'
@@ -119,7 +120,6 @@ const Chat = lazy(() => import('../features/chat/chat').catch(() => ({
   </div>,
 })))
 
-const searchPage = '全局搜索'
 const ProjectManagement = lazy(() => import('../features/projects/project-management').catch(() => ({
   default: () => <div role="alert" className="empty">项目目录加载失败<button className="link" onClick={() => location.reload()}>刷新页面</button></div>,
 })))
@@ -224,7 +224,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     if (name === libraryPage) return libraryScopes([target], user).size > 0
     return true
   }
-  const { visit, enter, write, back, recent, recentProjects, changePlanTab, ownsHash } = useJourney(() => {
+  const { visit, enter, write, back, canBack, recent, recentProjects, changePlanTab, ownsHash } = useJourney(() => {
     const id = Number(location.hash.slice(1))
     const home = data.issues.find((i) => i.id === id)?.project ?? +sessionStorage[projectKey]
     const route = profileRoute(location.hash)
@@ -261,19 +261,6 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   const parent = data.projects.find((p) => p.id === project.parentId)
   const [workMemory] = useState(() => new WeakMap<typeof screen, TodayMemory>())
   if (!workMemory.has(screen)) workMemory.set(screen, {})
-  useLayoutEffect(() => {
-    function find(e: KeyboardEvent) {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k' ||
-          e.isComposing || e.repeat || e.defaultPrevented) return
-      if (document.querySelector('[role="dialog"], dialog:modal') ||
-          (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.closest('textarea, input, select')))) return
-      e.preventDefault()
-      expand(false)
-      showDialog(searchPage)
-    }
-    document.addEventListener('keydown', find)
-    return () => document.removeEventListener('keydown', find)
-  }, [visit])
   useDesktop(data, actor, (target) => {
     if (target.actor && actor !== target.actor) return
     if (target.issue && target.issue === selected && !modal) return
@@ -394,7 +381,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       }
       return enter(destination(project.id, name), true)
     }
-    enter(destination(project.id, name, filter), page === profilePage || page === businessSettings ||
+    enter(destination(project.id, name, filter), page === profilePage || page === businessSettings || page === chatPage ||
       (page !== name && pages.includes(page) && page !== pages[1]))
   }
   function openProfile(profile: ProfileSection, shortcut?: string) {
@@ -532,6 +519,21 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     enter(destination(project.id, name))
   }
   const screenshot = useCapture(toast)
+  const actions = shortcutActions(menus, key => canVisit(project.id, key), isAdmin(user), canCreateIssue(user, project))
+  const shortcuts = useShortcuts(actor, actions, key => {
+    if (key === capture) return void screenshot.start()
+    if (modal || current || canLeaveDialog.current?.() === false) return
+    if (key === chatPage) {
+      if (page === chatPage) {
+        return canBack() ? back() : navigate(fallback)
+      }
+    }
+    if (key === shortcutPage) return openProfile('shortcuts')
+    if (key === profilePage) return go(profilePage)
+    if (['项目设置', '系统邮箱', '系统更新', searchPage, '消息中心', '新建缺陷', '帮助中心'].includes(key)) return showDialog(key)
+    navigate(key)
+  }, toast)
+  const searchKey = shortcuts.keys[searchPage]?.replace('Ctrl+', 'Control+')
   return (
     <Context.Provider value={context}>
     <PresenceContext.Provider value={{ presence: online ? chat.presence : undefined, setPresence: chat.setPresence }}>
@@ -729,7 +731,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               </span>
             )}
             <button className="work-find" aria-label={searchPage} title={searchPage}
-              aria-keyshortcuts="Control+k Meta+k" onClick={() => showDialog(searchPage)}>
+              aria-keyshortcuts={searchKey?.startsWith('Control+') ? searchKey + ' ' + searchKey.replace('Control+', 'Meta+') : searchKey || undefined}
+              onClick={() => showDialog(searchPage)}>
               <Search size={17} /><span>{searchPage}</span>
             </button>
             {!workspacePage && !businessPage && <><div className="group">
@@ -744,7 +747,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
             {collapsed && page !== chatPage && !menus.get(chatPage)?.hidden &&
               <IconButton className="icon-btn bell desktop" name="打开即时沟通" disabled={disabled(chatPage)}
               icon={MessagesSquare} onClick={() => navigate(chatPage)}>{chat.unread > 0 && <i />}</IconButton>}
-            <IconButton className="icon-btn capture-trigger" name="截图" icon={Scan} onClick={screenshot.start} />
+            <IconButton className="icon-btn capture-trigger" name={capture} icon={Scan} onClick={screenshot.start} />
             <IconButton className="icon-btn bell" name="消息中心" icon={Bell} onClick={() => showDialog('消息中心')}>
               {unread && <i />}
             </IconButton>
@@ -769,7 +772,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                 <Moments key={actor} inbox={momentInbox} />
               </Suspense> :
               page === profilePage ? <PersonalProfile rows={rows} jump={jump} show={showDialog} online={online}
-                section={screen.profile} openSection={openProfile}
+                section={screen.profile} openSection={openProfile} shortcuts={shortcuts}
                 pinned={pinned} savingHome={savingHome} toggleHome={toggleHome} /> :
               page === projectArchitecture ? <Suspense fallback={<ChunkSkeleton label={menuLabel(page)} layout="projects" />}>
                 <ProjectManagement rows={rows} browse={{ recent: recentProjects(), jump, menus }}

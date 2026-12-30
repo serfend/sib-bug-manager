@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity as Pulse, Aperture, Bug, CalendarDays, ChevronRight, FolderKanban,
-  House, Inbox, KeyRound, Layers, ListTodo, Mail, ShieldCheck,
+  House, Inbox, Keyboard, KeyRound, Layers, ListTodo, Mail, ShieldCheck,
 } from 'lucide-react'
 import { hasWorkspaceAccess } from '../../../../shared/permissions.mjs'
 import { useBrowse } from '../../core/journey'
@@ -18,6 +18,8 @@ import { ProfileCounts, ProfileMenu, ProfileNavigation, useProfileProjects } fro
 import { ProfileHeatmap } from './profile-heatmap'
 import { UserProfile } from './user-profile'
 import { LoginActivity } from './login-activity'
+import { ShortcutSettings } from '../shortcuts/settings'
+import type { ShortcutPreferences } from '../shortcuts/shortcuts'
 
 const batch = 20
 const tabs = ['缺陷动态', ...personal]
@@ -31,6 +33,7 @@ type ProfileProps = {
   pinned: boolean
   savingHome: boolean
   toggleHome: () => void
+  shortcuts: ShortcutPreferences
 }
 
 export function PersonalProfile(props: ProfileProps) {
@@ -77,6 +80,7 @@ export function PersonalProfile(props: ProfileProps) {
       <ProfileMenu projects={visible.size} pinned={pinned} openSection={openSection} show={show} />
     </> :
       section === 'settings' ? <ProfileSettings key={user.id} {...props} /> :
+      section === 'shortcuts' ? <ShortcutSettings key={user.id} preferences={props.shortcuts} openSection={openSection} /> :
       section === 'login' ? <LoginActivity key={user.id} shortcut={shortcut} /> :
       section === 'account' ? <UserProfile key={user.id} member={user} actions={
         <button className="btn" onClick={() => show('修改密码')}><KeyRound size={15} />修改密码</button>
@@ -85,7 +89,7 @@ export function PersonalProfile(props: ProfileProps) {
   </section>
 }
 
-function ProfileSettings({ pinned, savingHome, toggleHome, show }: Pick<ProfileProps, 'pinned' | 'savingHome' | 'toggleHome' | 'show'>) {
+function ProfileSettings({ pinned, savingHome, toggleHome, show, openSection }: ProfileProps) {
   return <div className="profile-settings">
     <section className="profile-start" data-shortcut="home">
       <h3><House size={17} />默认首页</h3>
@@ -100,6 +104,10 @@ function ProfileSettings({ pinned, savingHome, toggleHome, show }: Pick<ProfileP
       </SelectionGroup>
     </section>
     <div data-shortcut="motion"><MotionSettings /></div>
+    <section>
+      <h3><Keyboard size={17} />快捷键</h3>
+      <button className="btn" onClick={() => openSection('shortcuts')}>设置快捷键<ChevronRight size={15} /></button>
+    </section>
     <MomentHistorySettings />
     <section>
       <h3><Mail size={17} />邮件提醒</h3>

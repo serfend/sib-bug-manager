@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   Activity, Aperture, ArrowRight, Bell, BriefcaseBusiness, Camera, ChevronRight, FolderKanban, House,
-  History, IdCard, KeyRound, ListTodo, Mail, MonitorSmartphone, Plus, ShieldAlert, ShieldCheck,
+  History, IdCard, Keyboard, KeyRound, ListTodo, Mail, MonitorSmartphone, Plus, ShieldAlert, ShieldCheck,
   SlidersHorizontal, Sparkles, UserRound, type LucideIcon,
 } from 'lucide-react'
 import { hasAccess } from '../../../../shared/permissions.mjs'
@@ -23,7 +23,8 @@ const groups = [
 export function ProfileNavigation({ section, openSection }: Navigation & { section: ProfileSection }) {
   return <div className="profile-nav" role="navigation" aria-label="个人菜单">
     {groups.map(({ section: key, icon: Icon }) => <button key={key}
-      aria-current={section === key ? 'page' : undefined} onClick={() => openSection(key)}>
+      aria-current={section === key ? 'page' : section === 'shortcuts' && key === 'settings' ? 'location' : undefined}
+      onClick={() => openSection(key)}>
       <Icon size={16} />{profileSections[key]}
     </button>)}
   </div>
@@ -127,6 +128,7 @@ export function ProfileMenu({ projects, pinned, openSection, show }: Navigation 
     settings: <>
       <Shortcut icon={House} label="默认首页" value={pinned ? myWork : pages[1]} onClick={() => openSection('settings', 'home')} />
       <Shortcut icon={Sparkles} label="界面动效" value={motion} onClick={() => openSection('settings', 'motion')} />
+      <Shortcut icon={Keyboard} label="快捷键" onClick={() => openSection('shortcuts')} />
       <Shortcut icon={Aperture} label="朋友圈" value="可见时间" onClick={() => openSection('settings', 'moments')} />
       <Shortcut icon={Mail} label="邮件提醒" onClick={() => show('邮件提醒')} />
     </>,

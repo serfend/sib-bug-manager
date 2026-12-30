@@ -1,0 +1,79 @@
+.shortcut-settings { container: shortcuts / inline-size; }
+.shortcut-heading, .shortcut-heading label, .shortcut-native, .shortcut-native label,
+.shortcut-groups h3, .shortcut-row { display: flex; align-items: center; }
+.shortcut-heading { gap: 10px; flex-wrap: wrap; padding: 6px 0 24px; }
+.shortcut-heading h2 { color: var(--ink); margin-right: auto; font-size: 19px; }
+.shortcut-heading label {
+  height: 36px;
+  padding: 0 11px;
+  gap: 7px;
+  color: var(--light);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+}
+.shortcut-heading label:focus-within { border-color: var(--blue); }
+.shortcut-heading input { width: 170px; height: 32px; border: 0; box-shadow: none; padding: 0; outline: none; }
+.shortcut-native { gap: 8px 24px; flex-wrap: wrap; margin: -4px 0 22px; font-size: 13px; }
+.shortcut-native label { gap: 7px; cursor: pointer; }
+.shortcut-native input { width: 16px; height: 16px; accent-color: var(--blue); }
+.shortcut-settings [role=alert] { color: #b84323; }
+.shortcut-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 4%; }
+.shortcut-groups h3 {
+  gap: 10px;
+  margin: 0;
+  padding: 9px 12px;
+  color: #315890;
+  font-size: 14px;
+  border-radius: 5px;
+  background: #f1f5fc;
+}
+.shortcut-groups h3 small { color: #63748f; font-size: 12px; font-weight: 400; }
+.shortcut-row {
+  min-height: 51px;
+  padding: 6px 5px 6px 12px;
+  border-bottom: 1px solid var(--line);
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.shortcut-row > svg { color: #647995; margin-right: 6px; }
+.shortcut-row .grow { flex-basis: 0; overflow-wrap: anywhere; }
+.shortcut-row small { width: 100%; text-align: right; padding-right: 35px; }
+.shortcut-row > :is(i, .icon-btn) { width: 28px; height: 28px; color: #8290a4; }
+.shortcut-row .icon-btn svg { width: 14px; }
+.shortcut-binding {
+  color: #728198;
+  font-size: 13px;
+  gap: 5px;
+  min-height: 34px;
+  min-width: 84px;
+  padding: 0 7px;
+  border-radius: 5px;
+  justify-content: flex-end;
+}
+.shortcut-binding:is(:hover, [aria-pressed=true]) { background: var(--soft); color: var(--blue); }
+.shortcut-binding[aria-pressed=true] { outline: 1px solid var(--blue); }
+.shortcut-binding kbd {
+  color: #354862;
+  background: #f9fafc;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  font-family: inherit;
+  text-align: center;
+  min-width: 25px;
+  padding: 2px 6px;
+  border: 1px solid #d5ddea;
+  border-bottom-width: 2px;
+  border-radius: 5px;
+}
+@container shortcuts (max-width: 790px) {
+  .shortcut-groups { grid-template-columns: 1fr; }
+}
+@container shortcuts (max-width: 490px) {
+  .shortcut-heading label { order: 1; width: 100%; }
+  .shortcut-heading input { flex: 1; }
+  .shortcut-row { padding-inline: 2px; font-size: 13px; }
+  .shortcut-row > svg { display: none; }
+  .shortcut-binding { gap: 3px; padding-inline: 3px; }
+  .shortcut-binding kbd { min-width: 21px; padding-inline: 4px; font-size: 12px; }
+}

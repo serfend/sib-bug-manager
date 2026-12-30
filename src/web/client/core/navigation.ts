@@ -24,7 +24,7 @@ export const momentsHash = '#moments'
 export const chatPage = '即时沟通'
 export const chatHash = '#chat'
 export const profilePage = '个人主页'
-export const profileSections = { business: '业务', settings: '配置', account: '账号', login: '登录' } as const
+export const profileSections = { business: '业务', settings: '配置', shortcuts: '快捷键', account: '账号', login: '登录' } as const
 export type ProfileSection = keyof typeof profileSections
 export const profileHash = (section?: ProfileSection) => section ? '#profile/' + section : '#profile'
 export function profileRoute(hash: string) {
