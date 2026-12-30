@@ -9,12 +9,12 @@ const columns = 'id, "user", name, type, size, width, height, created, kind'
 const metadata = (tx, issue) =>
   tx.all(`SELECT ${columns} FROM attachments WHERE issue=$1 ORDER BY id`, [issue])
 
-async function authorize(tx, ctx, writing = false) {
+async function authorize(tx, ctx, writing = false, lock = writing) {
   const actor = await requireSession(tx, ctx.session)
-  const issue = await tx.one('SELECT project FROM issues WHERE id=$1' + (writing ? ' FOR UPDATE' : ''), [ctx.issue])
+  const issue = await tx.one('SELECT project FROM issues WHERE id=$1' + (lock ? ' FOR UPDATE' : ''), [ctx.issue])
   check(issue && hasAccess(actor, issue.project), '缺陷不存在或无权访问', 404)
-  if (writing) checkAttachmentWrite(actor)
-  return actor
+  if (writing) checkAttachmentWrite(actor, issue.project)
+  return { actor, project: issue.project }
 }
 
 async function record(tx, issue, actor, time, action) {
@@ -39,17 +39,17 @@ export async function postgresAttachments(db) {
 
   return {
     authorize(_actor, ctx, method) {
-      if (method === 'POST') return db.read((tx) => authorize(tx, ctx))
+      if (method === 'POST') return db.read((tx) => authorize(tx, ctx, true, false))
     },
     list(ctx) {
       return db.read(async (tx) => ({
-        actor: await authorize(tx, ctx),
+        ...await authorize(tx, ctx),
         files: await metadata(tx, ctx.issue),
       }))
     },
     upload(ctx, { name, type, data, width, height, kind }, checkQuota) {
       return write(async (tx) => {
-        const actor = await authorize(tx, ctx, true)
+        const { actor } = await authorize(tx, ctx, true)
         checkQuota(await metadata(tx, ctx.issue), data.length)
         const time = Date.now()
         const sha256 = checksum(data)
@@ -76,7 +76,7 @@ export async function postgresAttachments(db) {
     },
     remove(ctx, checkDelete) {
       return write(async (tx) => {
-        const actor = await authorize(tx, ctx, true)
+        const { actor } = await authorize(tx, ctx, true)
         const file = await find(tx, ctx, false)
         checkDelete(actor, file)
         if (file.key) {

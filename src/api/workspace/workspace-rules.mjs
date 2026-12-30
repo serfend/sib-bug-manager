@@ -1,6 +1,6 @@
 // @ts-check
 /** @import { Member } from '../../shared/workspace-types.js' */
-import { canChange, canCollaborate, isAdmin } from '../../shared/permissions.mjs'
+import { canChange, canWrite, isAdmin } from '../../shared/permissions.mjs'
 export { hasAccess } from '../../shared/permissions.mjs'
 
 /** @param {unknown} ok @param {string} [clientCode] @returns {asserts ok} */
@@ -18,7 +18,7 @@ export function checkChange(member, kind) {
   check(canChange(member, kind), management ? '仅项目管理员可操作' : '当前角色无权执行此操作', 403)
 }
 
-/** @param {Member} member */
-export function checkAttachmentWrite(member) {
-  check(canCollaborate(member), '当前角色仅可查看和下载附件', 403)
+/** @param {Member} member @param {number} project @param {'issues' | 'tests'} [area] */
+export function checkAttachmentWrite(member, project, area = 'issues') {
+  check(canWrite(member, project, area), '当前角色仅可查看和下载附件', 403)
 }

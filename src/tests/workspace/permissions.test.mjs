@@ -191,6 +191,47 @@ async function exercise(service) {
   await admin('admin/member', setRole('观察员'))
   await admin('changes', edit(id, 5, { state: 0 }))
   assert.equal((await viewer('workspace')).issues.find((i) => i.id === id).owner, 0)
+
+  const grant = { id: dev, role: '测试工程师', projects: [1, 2] }
+  await admin('admin/member', grant)
+  const owned = await reporter(files(id), Buffer.from('own'), 201)
+  const old = await reporter('sync')
+  for (const readOnly of [{ 3: 'all' }, { 1: 'admin' }, { '01': 'tests' }, [], null]) {
+    await admin('admin/member', { ...grant, readOnly }, 400)
+  }
+  const mixed = { ...grant, readOnly: { 1: 'issues', 2: 'tests' } }
+  await admin('admin/member', { ...mixed, base: grant })
+  await admin('admin/member', { ...grant, readOnly: {}, base: grant }, 409)
+  const fresh = await reporter('sync?cursor=' + old.cursor)
+  assert.equal(fresh.type, 'reset')
+  assert.deepEqual(fresh.members.find((m) => m.id === dev).readOnly, mixed.readOnly)
+  assert.deepEqual((await viewer('workspace')).members.find((m) => m.id === dev).readOnly, { 1: 'issues' })
+  const firstIssue = fresh.issues.find((i) => i.id === id)
+  const other = fresh.issues.find((i) => i.id === hidden)
+  const batch = [{ id: hidden, rev: other.rev }, { id, rev: firstIssue.rev }]
+  await reporter('changes', { ...create('身份不符'), actor: owner }, 409)
+  for (const input of [
+    create('只读项目'), { kind: 'edit', fields: { priority: 1 }, targets: batch, project: 2 },
+    { kind: 'comment', targets: batch, text: '跨项目', project: 2 },
+    archiveInput(id, firstIssue.rev), { kind: 'baseline', action: 'freeze', project: 2 },
+    { kind: 'testPlan', action: 'create', name: '禁止建计划', project: 2 },
+    { kind: 'testLibrary', action: 'save', project: 2 },
+  ]) await reporter('changes', { ...input, readOnly: {} }, 403)
+  await admin('changes', edit(id, firstIssue.rev, { owner: dev }), 400)
+  assert.deepEqual((await reporter('workspace')).issues, fresh.issues)
+  assert.equal((await reporter(files(id))).attachments.find((f) => f.id === owned.id).canDelete, false)
+  assert.equal(await reporter(files(id) + '/' + owned.id), 'own')
+  await reporter(files(id) + '/' + owned.id, undefined, 403, 'DELETE')
+  await reporter(files(id), Buffer.from('no'), 403)
+  await reporter('changes', { kind: 'watch', watch: true, targets: [{ id: second }] })
+  await reporter('changes', create('可写缺陷', 2))
+  await reporter('changes', { kind: 'testPlan', action: 'create', name: '可写计划', project: 1 })
+  await admin('changes', { kind: 'testLibrary', action: 'access', project: 2, member: dev, access: 'maintain', rev: 0 })
+  await reporter('changes', { kind: 'testLibrary', action: 'plan', project: 2, items: [] }, 403)
+  await admin('admin/member', { ...grant, workspace: true, projects: [] })
+  await reporter('changes', create('工作区授权保留限制'), 403)
+  await admin('admin/member', { ...grant, readOnly: {} })
+  await reporter('changes', create('解除限制'))
 }
 
 test('SQLite HTTP: observer invitation, live role changes, project scope and write gates', async (t) => {

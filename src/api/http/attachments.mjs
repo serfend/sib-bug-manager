@@ -1,7 +1,7 @@
 import express from 'express'
 import { attachmentKindHeader, isAttachmentImage } from '../../shared/attachments.mjs'
-import { canDeleteAttachment } from '../../shared/permissions.mjs'
-import { check, checkAttachmentWrite } from '../workspace/workspace-rules.mjs'
+import { canDeleteAttachment, canWriteIssues } from '../../shared/permissions.mjs'
+import { check } from '../workspace/workspace-rules.mjs'
 import { MB, limits, filename, inspect, checkQuota } from '../attachments/attachment-validation.mjs'
 import { sqliteAttachments } from '../sqlite/sqlite-attachments.mjs'
 
@@ -28,12 +28,12 @@ export function mountAttachments(app, store) {
   app.use(base, async (req, res, next) => {
     res.set('Cache-Control', 'no-store')
     await attachments.authorize(req.sibActor, context(req), req.method)
-    if (req.method === 'POST') checkAttachmentWrite(req.sibActor)
     next()
   })
   app.get(base, async (req, res) => {
-    const { files, actor } = await attachments.list(context(req))
-    const attachmentsList = files.map((file) => ({ ...file, canDelete: canDeleteAttachment(actor, file) }))
+    const { files, actor, project } = await attachments.list(context(req))
+    const writable = canWriteIssues(actor, project)
+    const attachmentsList = files.map((file) => ({ ...file, canDelete: writable && canDeleteAttachment(actor, file) }))
     res.json({ attachments: attachmentsList, limits })
   })
   const raw = express.raw({ type: 'application/octet-stream', limit: limits.file, inflate: false })

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import express from 'express'
-import { canDeleteAttachment, hasAccess } from '../../shared/permissions.mjs'
+import { canDeleteAttachment, canWriteTests, hasAccess } from '../../shared/permissions.mjs'
 import { evidenceLimits as limits, maskEvidenceLog } from '../../shared/step-evidence.mjs'
 import { verifyBytes } from '../attachments/attachment-files.mjs'
 import { inspect } from '../attachments/attachment-validation.mjs'
@@ -13,10 +13,11 @@ function number(value, min = 1) {
   return n
 }
 
-function metadata(run, { id, step, user, type, size, created }, actor) {
+function metadata({ run, project }, { id, step, user, type, size, created }, actor) {
   const prefix = '第' + run + '轮-' + (step ? '步骤' + step : '整体') + '-' + id.slice(0, 8)
   const name = prefix + (type === 'image/png' ? '.png' : '.log')
-  return { id, step, user, type, size, created, name, canDelete: canDeleteAttachment(actor, { user }) }
+  return { id, step, user, type, size, created, name,
+    canDelete: canWriteTests(actor, project) && canDeleteAttachment(actor, { user }) }
 }
 
 async function inspectEvidence(data) {
@@ -55,7 +56,7 @@ export function mountStepEvidence(router, store, accounts) {
   router.get(base, async (req, res) => {
     const ctx = context(req)
     const { files, actor } = await perform(ctx, 'list')
-    res.json({ files: files.map((file) => metadata(ctx.run, file, actor)), limits })
+    res.json({ files: files.map((file) => metadata(ctx, file, actor)), limits })
   })
   const raw = express.raw({ type: 'application/octet-stream', limit: limits.file, inflate: false })
   router.post(item, async (req, _res, next) => {
@@ -66,7 +67,7 @@ export function mountStepEvidence(router, store, accounts) {
     const ctx = context(req)
     const details = await inspectEvidence(req.body)
     const file = await perform(ctx, 'upload', { ...details, id: ctx.id, step: ctx.step, user: ctx.actor })
-    res.status(201).json(metadata(ctx.run, file, req.sibActor))
+    res.status(201).json(metadata(ctx, file, req.sibActor))
   })
   router.get(item, async (req, res) => {
     const ctx = context(req)
@@ -76,7 +77,7 @@ export function mountStepEvidence(router, store, accounts) {
     } catch {
       check(false, '附件校验失败，请联系管理员', 503)
     }
-    const { name, type } = metadata(ctx.run, file, req.sibActor)
+    const { name, type } = metadata(ctx, file, req.sibActor)
     res.set({
       'Content-Type': type === 'image/png' ? type : 'text/plain; charset=utf-8',
       'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(name),

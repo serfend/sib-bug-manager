@@ -11,7 +11,7 @@ export const evidenceValues = (ctx, { type, size, created, sha256, data }) =>
 export function verifyEvidenceTarget(ctx, actor, plans, writing) {
   check(actor && actor.id === ctx.actor, '登录已失效，请重新登录', 401)
   check(hasAccess(actor, ctx.project), '项目不存在或无权访问', 403)
-  if (writing) checkAttachmentWrite(actor)
+  if (writing) checkAttachmentWrite(actor, ctx.project, 'tests')
   const plan = plans?.find((p) => p.id === ctx.plan)
   const item = plan?.cases.find((c) => c.id === ctx.caseId)
   // Reset entries count towards the immutable history position, but are not executions.

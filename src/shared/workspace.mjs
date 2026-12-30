@@ -1,4 +1,4 @@
-import { canAccept, canCollaborate } from './permissions.mjs'
+import { canAccept, canCollaborate, canWriteIssues } from './permissions.mjs'
 import { allowsDefectTransition, defectWorkflows } from './defect-workflow.mjs'
 import { hasSubmittedPlan } from './verification-plan.mjs'
 export { roles } from './permissions.mjs'
@@ -71,7 +71,7 @@ export const moveMessages = {
 export const moveBlocker = (issue, state, user) => {
   const flow = lookup(issue?.workflow)
   if (!flow || !Number.isInteger(issue?.state) || !Number.isInteger(state) ||
-      !canCollaborate(user) ||
+      !(issue.project === undefined ? canCollaborate(user) : canWriteIssues(user, issue.project)) ||
       !allowsDefectTransition(flow.key, flow.version, flow.keys[issue.state], flow.keys[state])) return 'workflow'
   if (state !== acceptanceState) return
   if (!canAccept(user, issue)) return 'permission'

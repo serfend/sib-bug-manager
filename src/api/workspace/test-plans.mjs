@@ -3,9 +3,9 @@
 /** @import { Mutation, WorkspaceWriter } from './repository.js' */
 /** @typedef {Pick<TestCase, 'assignee' | 'priority'>} Assignment */
 import { caseHistory, caseResults, validDate } from '../../shared/defect-fields.mjs'
-import { canCollaborate } from '../../shared/permissions.mjs'
+import { canWriteTests } from '../../shared/permissions.mjs'
 import { priorities, versions } from '../../shared/workspace.mjs'
-import { check, hasAccess, valid } from './workspace-rules.mjs'
+import { check, valid } from './workspace-rules.mjs'
 
 const planTarget = ['kind', 'action', 'actor', 'project', 'planId', 'rev']
 const saveKeys = [...planTarget, 'caseId', 'fields']
@@ -37,7 +37,7 @@ function planDetails(repository, project, details, copy, previousVersion) {
   check(copy || !startDate || !actualEnd || startDate <= actualEnd, '实际结束日期不能早于开始日期')
   check(typeof summary === 'string' && summary.length <= 2000, '测试总结不能超过 2000 字')
   const member = repository.getMembers().find((m) => m.id === owner)
-  check(member && hasAccess(member, project) && canCollaborate(member), '负责人需要该项目的协作权限')
+  check(member && canWriteTests(member, project), '负责人需要该项目的协作权限')
   return {
     category, owner, startDate, dueDate, state: copy ? '未开始' : state,
     ...(targetVersion != null && { targetVersion }),
@@ -59,7 +59,7 @@ function copyCase({ id, code, title, module, priority, assignee, source }) {
 function validateAssignment(repository, project, { assignee, priority }) {
   if (assignee != null) {
     const member = repository.getMembers().find((m) => m.id === assignee)
-    check(member && hasAccess(member, project) && canCollaborate(member), '指派人需要该项目的协作权限')
+    check(member && canWriteTests(member, project), '指派人需要该项目的协作权限')
   }
   if (priority != null) check(Number.isInteger(priority) && priorities[priority], '用例优先级无效')
 }
@@ -192,7 +192,7 @@ function bulkCases(repository, project, plan, { caseIds, patch }, actor, time) {
 export function updateTestPlan(repository, input, actor, time) {
   const projects = repository.getProjects()
   const project = projects.find((p) => p.id === input.project)
-  check(project && hasAccess(actor, project.id), '项目不存在或无权访问', 403)
+  check(project && canWriteTests(actor, project.id), '项目不存在或无权修改测试计划', 403)
   const plans = project.testPlans ??= []
   const plan = input.action === 'create' ? undefined : plans.find((p) => p.id === input.planId)
   if (input.action !== 'create') {

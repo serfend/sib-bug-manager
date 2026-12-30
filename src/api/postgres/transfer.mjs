@@ -273,8 +273,8 @@ export function directorySources(sqlite) {
         baselines: p.baselines ? JSON.stringify(p.baselines) : null }))
     }, 'id', 1),
     ...librarySources(sqlite, projects),
-    table('members', 'id name role workspace', () =>
-      members.map((m) => ({ ...m, workspace: m.workspace === true })), 'id', 100001),
+    table('members', 'id name role workspace readOnly', () =>
+      members.map((m) => ({ ...m, workspace: m.workspace === true, readOnly: m.readOnly ?? null })), 'id', 100001),
     table('member_projects', 'member project position', () =>
       members.flatMap(({ id, projects }) => projects.map((project, position) => ({ member: id, project, position }))),
       'member,position'),

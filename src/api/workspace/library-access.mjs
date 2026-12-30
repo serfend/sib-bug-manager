@@ -1,7 +1,7 @@
 // @ts-check
 /** @import { LibraryResults, LibrarySearch, LibraryVersion, Member, Project } from '../../shared/workspace-types.js' */
 /** @import { Mutation } from './repository.js' */
-import { canCollaborate, hasAccess, isAdmin, libraryAccess } from '../../shared/permissions.mjs'
+import { canCollaborate, canWriteTests, hasAccess, isAdmin, libraryAccess } from '../../shared/permissions.mjs'
 import { check } from './workspace-rules.mjs'
 
 /** @typedef {Extract<Mutation, { kind: 'testLibrary' }>} LibraryMutation */
@@ -37,7 +37,7 @@ export function requireLibrary(actor, project, input) {
   if (!input) return
   if (input.action === 'access') check(isAdmin(actor), '仅管理员可设置库权限', 403)
   else check(access === 'maintain', '无权维护用例库', 403)
-  if (input.action === 'plan') check(hasAccess(actor, project.id), '项目不存在或无权访问', 403)
+  if (input.action === 'plan') check(canWriteTests(actor, project.id), '项目不存在或无权修改测试计划', 403)
 }
 
 /** @param {Project} project @param {Member[]} members @param {Extract<LibraryMutation, { action: 'access' }>} input */

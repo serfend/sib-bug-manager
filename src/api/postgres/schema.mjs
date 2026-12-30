@@ -127,6 +127,7 @@ const migrations = [
   `ALTER TABLE projects ADD COLUMN "tagCatalog" text;`,
   migrateProductModels,
   toolsTable,
+  `ALTER TABLE members ADD COLUMN "readOnly" jsonb;`,
 ]
 
 /** @param {import('./transaction.js').Transaction} tx */

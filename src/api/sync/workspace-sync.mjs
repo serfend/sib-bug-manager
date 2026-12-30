@@ -51,7 +51,7 @@ export function createWorkspaceSync(defaultSource, { historyLimit = 1024 } = {})
     const secret = shared ? source.key : key
     const size = Math.min(200, Math.max(1, Number.parseInt(limit, 10) || 100))
     // The authenticated principal, never a value from the URL, determines visibility.
-    const scope = JSON.stringify(actor ? [actor.id, actor.role, actor.workspace === true, actor.projects] : null)
+    const scope = JSON.stringify(actor ? [actor.id, actor.role, actor.workspace === true, actor.projects, actor.readOnly] : null)
     function token(sequence, before = 0) {
       const prefix = sequence + '.' + before + '.'
       return prefix + createHmac('sha256', secret).update(prefix + scope).digest('base64url')

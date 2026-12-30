@@ -3,7 +3,7 @@ import { promisify } from 'node:util'
 import express from 'express'
 import { maxUpload } from '../hot-package.mjs'
 import { loginId, validLogin, validName, loginHint, nameHint } from '../../shared/account-identity.mjs'
-import { assignableRoles, hasAccess, hasWorkspaceAccess, isAdmin } from '../../shared/permissions.mjs'
+import { assignableRoles, hasAccess, hasWorkspaceAccess, isAdmin, sameLimits } from '../../shared/permissions.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 import { sqliteAccounts } from '../sqlite/sqlite-accounts.mjs'
 
@@ -17,6 +17,12 @@ const ttl = 7 * 86400000
 // "name" on an invite preview is the project name, not the recipient.
 function preset({ invitee, login }) {
   if (invitee || login) return { name: invitee || undefined, login: login || undefined }
+}
+
+function validLimits(value, projects) {
+  return value === undefined || (value && typeof value === 'object' && !Array.isArray(value) &&
+    Object.entries(value).every(([key, area]) => String(Number(key)) === key &&
+      projects.has(Number(key)) && ['issues', 'tests', 'all'].includes(area)))
 }
 
 export function installAccounts(router, store, broadcast, updates) {
@@ -257,31 +263,38 @@ export function installAccounts(router, store, broadcast, updates) {
     res.json({ ok: true })
   })
   router.post('/api/admin/member', async (req, res) => {
-    const { id, role, projects, base, workspace = false } = req.body
+    const { id, role, projects, base, workspace = false, readOnly } = req.body
     await accounts.changeMember(req.sibSession, (members, items) => {
       const target = members.find((m) => m.id === id)
       check(target && !isAdmin(target) && assignableRoles.includes(role), '不能更改管理员权限或授予无效角色', 403)
+      const allowed = new Set(items.map((p) => p.id))
       if (base !== undefined) {
         check(
           assignableRoles.includes(base?.role) && (base.workspace === undefined || typeof base.workspace === 'boolean') &&
             Array.isArray(base.projects) &&
-            base.projects.every(Number.isSafeInteger),
+            base.projects.every(Number.isSafeInteger) && validLimits(base.readOnly, allowed),
           '原始成员权限不正确',
         )
         const original = new Set(base.projects)
         const current = new Set(target.projects)
         check(
-          target.role === base.role && !!target.workspace === !!base.workspace && original.size === current.size &&
+          sameLimits(target.readOnly, base.readOnly) &&
+            target.role === base.role && !!target.workspace === !!base.workspace && original.size === current.size &&
             [...current].every((project) => original.has(project)),
           '成员权限已变更，请重新载入最新权限',
           409,
           'MEMBER_ACCESS_CHANGED',
         )
       }
-      const allowed = items.map((p) => p.id)
       check(typeof workspace === 'boolean' && Array.isArray(projects) &&
-        (workspace ? !projects.length : projects.every((p) => allowed.includes(p))))
-      return { id, role, workspace, projects: [...new Set(projects)] }
+        (workspace ? !projects.length : projects.every((p) => allowed.has(p))))
+      const scope = workspace ? allowed : new Set(projects)
+      check(validLimits(readOnly, scope), '项目读写权限无效')
+      // Older clients may omit the field. Never silently widen a retained project's permissions.
+      const limits = readOnly ?? Object.fromEntries(Object.entries(target.readOnly ?? {})
+        .filter(([key]) => scope.has(Number(key))))
+      return { id, role, workspace, projects: [...new Set(projects)],
+        readOnly: Object.keys(limits).length ? limits : undefined }
     })
     res.json({ ok: true })
     broadcast()

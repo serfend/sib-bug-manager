@@ -6,7 +6,7 @@ import {
 } from '../../shared/workspace.mjs'
 import { tagsFor } from '../../shared/issue-tags.mjs'
 import { productModelError, productModelsFor, productModelText } from '../../shared/product-model.mjs'
-import { canCollaborate } from '../../shared/permissions.mjs'
+import { canWriteIssues } from '../../shared/permissions.mjs'
 import { mentions } from '../../shared/mentions.mjs'
 import {
   isTraceKey, productionChoice, productionError, productionSummary, sameProduction, traceError, traceLabels,
@@ -126,8 +126,8 @@ function applyFields(issue, fields, members, actor, repository) {
       check(field === 'title' ? valid(value, gsx ? 255 : 120) : typeof value === 'string' && value.length <= 5000,
         labels[field] + '无效或超长')
     } else if (field === 'owner' || field === 'tester') {
-      const member = members.find((m) => m.id === value && hasAccess(m, issue.project))
-      check((!gsx && field === 'owner' && value === 0) || (member && canCollaborate(member)),
+      const member = members.find((m) => m.id === value && canWriteIssues(m, issue.project))
+      check((!gsx && field === 'owner' && value === 0) || member,
         labels[field] + '需要该项目的协作权限')
       display = member?.name.replaceAll('，', ',') || '未分配'
     } else if (field === 'tags') {
@@ -163,7 +163,7 @@ function applyFields(issue, fields, members, actor, repository) {
   const recheck = legacy ? reopened || started : previousState !== issue.state && issue.state !== 3
   if (recheck && issue.owner) {
     const owner = members.find((m) => m.id === issue.owner)
-    if (!owner || !hasAccess(owner, issue.project) || !canCollaborate(owner)) {
+    if (!owner || !canWriteIssues(owner, issue.project)) {
       issue.owner = 0
       if (!started) changes.push('将负责人修改为 未分配（原负责人已无项目协作权限）')
     }
@@ -187,7 +187,7 @@ function applyFields(issue, fields, members, actor, repository) {
  */
 function createIssue(repository, { project, fields }, { user, members, time, events }) {
   check(typeof project === 'number')
-  check(hasAccess(user, project), '无权访问该项目', 403)
+  check(canWriteIssues(user, project), '无权在该项目创建缺陷', 403)
   const target = repository.getProjects().find((p) => p.id === project)
   check(target && fields && (target.defectProfile === 'gsx' || fields.title) && !fields.state)
   /** @type {Issue} */
@@ -297,6 +297,7 @@ export function mutateIssues(repository, input, context) {
   for (const target of targets) {
     const issue = changes.getIssue(target.id)
     check(issue && hasAccess(user, issue.project), '缺陷不存在或无权访问', 404)
+    check(kind === 'watch' || canWriteIssues(user, issue.project), '该项目的缺陷仅可查看', 403)
     if (kind === 'edit' || kind === 'archivePlan') {
       check(issue.rev === target.rev, '有其他成员更新了此缺陷，请查看最新内容后再提交', 409)
       if (kind === 'archivePlan') archivePlan(issue, input, context, repository)

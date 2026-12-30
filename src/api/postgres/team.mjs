@@ -3,11 +3,15 @@
 import { check, hasAccess } from '../workspace/workspace-rules.mjs'
 
 const memberFields = `
-  m.id, m.name, m.role, m.workspace,
+  m.id, m.name, m.role, m.workspace, m."readOnly",
   ARRAY(SELECT project FROM member_projects WHERE member=m.id ORDER BY position) AS projects`
 
 /** @param {Transaction} tx @returns {Promise<Member[]>} */
-export const members = (tx) => tx.all('SELECT ' + memberFields + ' FROM members m ORDER BY m.id')
+export async function members(tx) {
+  const rows = await tx.all('SELECT ' + memberFields + ' FROM members m ORDER BY m.id')
+  for (const row of rows) if (!row.readOnly) delete row.readOnly
+  return rows
+}
 /** @param {Transaction} tx */
 export async function founder(tx) {
   /** @type {{ member: number } | undefined} */
@@ -30,9 +34,11 @@ export async function projects(tx) {
 }
 
 /** @param {Transaction} tx @param {string} digest @returns {Promise<Member | undefined>} */
-export function current(tx, digest) {
-  return tx.one(`SELECT ${memberFields} FROM members m JOIN sessions s ON m.id=s.member
+export async function current(tx, digest) {
+  const actor = await tx.one(`SELECT ${memberFields} FROM members m JOIN sessions s ON m.id=s.member
     WHERE s.digest=$1 AND s.expires>$2`, [digest, Date.now()])
+  if (actor && !actor.readOnly) delete actor.readOnly
+  return actor
 }
 
 /** @param {Transaction} tx @param {string} digest @returns {Promise<Member>} */

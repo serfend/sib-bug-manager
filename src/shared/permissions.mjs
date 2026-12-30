@@ -33,6 +33,28 @@ export const hasAccess = (member, project) =>
 /** @param {Member} member */
 export const canCollaborate = (member) => accessLevel(member.role) !== '只读'
 
+/** Project overrides can only reduce a role's permissions.
+ * @param {Member} member @param {number} project @param {'issues' | 'tests'} area
+ */
+export function canWrite(member, project, area) {
+  if (!hasAccess(member, project) || !canCollaborate(member)) return false
+  const limit = member.readOnly?.[project]
+  return isAdmin(member) || limit === undefined ||
+    (area === 'issues' ? limit === 'tests' : limit === 'issues')
+}
+
+/** @param {Member} member @param {number} project */
+export const canWriteIssues = (member, project) => canWrite(member, project, 'issues')
+
+/** @param {Member} member @param {number} project */
+export const canWriteTests = (member, project) => canWrite(member, project, 'tests')
+
+/** @param {Member['readOnly']} a @param {Member['readOnly']} b */
+export function sameLimits(a, b) {
+  return Object.keys(a ?? {}).length === Object.keys(b ?? {}).length &&
+    Object.entries(a ?? {}).every(([id, limit]) => b?.[Number(id)] === limit)
+}
+
 /**
  * An explicit grant replaces project inheritance, never the role's write ceiling.
  * @param {Member} member
@@ -42,15 +64,19 @@ export const canCollaborate = (member) => accessLevel(member.role) !== '只读'
 export function libraryAccess(member, project) {
   if (isAdmin(member)) return 'maintain'
   const grant = project.libraryPolicy?.grants[member.id]
-  if (grant === undefined && !hasAccess(member, project.id)) return 'none'
+  if (grant === undefined) {
+    if (!hasAccess(member, project.id)) return 'none'
+    return canWriteTests(member, project.id) ? 'maintain' : 'read'
+  }
   if (grant === 'read') return 'read'
-  if (grant !== undefined && grant !== 'maintain') return 'none'
+  if (grant !== 'maintain') return 'none'
   return canCollaborate(member) ? 'maintain' : 'read'
 }
 
-/** @param {Member} member @param {Pick<Issue, 'reporter'>} issue */
+/** @param {Member} member @param {Pick<Issue, 'reporter'> & {project?: number}} issue */
 export const canAccept = (member, issue) =>
-  canCollaborate(member) && (isAdmin(member) || member.role === tester || issue.reporter === member.id)
+  (issue.project === undefined ? canCollaborate(member) : canWriteIssues(member, issue.project)) &&
+  (isAdmin(member) || member.role === tester || issue.reporter === member.id)
 
 /** @param {Member} member @param {Issue} source @param {Issue} primary */
 export const canManageDuplicate = (member, source, primary) =>

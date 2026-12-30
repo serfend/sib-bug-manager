@@ -19,13 +19,13 @@ async function fixture(t) {
   const db = new DatabaseSync(':memory:')
   const members = [
     { id: 1, name: '管理员', role: '项目管理员' },
-    { id: 2, name: '开发', role: '开发工程师' },
-    { id: 3, name: '测试', role: '测试工程师' },
+    { id: 2, name: '开发', role: '开发工程师', projects: [1] },
+    { id: 3, name: '测试', role: '测试工程师', projects: [1] },
   ]
   db.exec('CREATE TABLE issues (id INTEGER PRIMARY KEY, data TEXT NOT NULL)')
   const saveIssue = (issue) =>
     db.prepare('INSERT OR REPLACE INTO issues VALUES (?,?)').run(issue.id, JSON.stringify(issue))
-  for (const id of [8, 9]) saveIssue({ id, title: '未修改', rev: 4, updated: 1, history: [] })
+  for (const id of [8, 9]) saveIssue({ id, project: 1, title: '未修改', rev: 4, updated: 1, history: [] })
   const getIssue = (id) => {
     const row = db.prepare('SELECT data FROM issues WHERE id=?').get(id)
     return row && JSON.parse(row.data)

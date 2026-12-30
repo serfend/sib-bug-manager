@@ -39,17 +39,18 @@ export function sqliteAttachments({ db, getIssue, getMembers, saveIssue, transac
     saveIssue({ ...issue, updated: time, history: [...issue.history, { user: actor.id, time, action }] })
   }
   return {
-    authorize(actor) {
+    authorize(actor, ctx, method) {
       check(actor && getMembers().some((m) => m.id === actor.id), '请先登录', 401)
+      if (method === 'POST') checkAttachmentWrite(actor, issueFor(ctx).issue.project)
     },
     list(ctx) {
       const { actor, issue } = issueFor(ctx)
-      return { actor, files: list.all(issue.id) }
+      return { actor, project: issue.project, files: list.all(issue.id) }
     },
     upload(ctx, { name, type, width, height, kind, data }, checkQuota) {
       return storage.change(transaction, ({ attach }) => {
         const { actor, issue } = issueFor(ctx)
-        checkAttachmentWrite(actor)
+        checkAttachmentWrite(actor, issue.project)
         checkQuota(list.all(issue.id), data.length)
         const time = Date.now()
         const { lastInsertRowid } = insert.run(
@@ -74,7 +75,7 @@ export function sqliteAttachments({ db, getIssue, getMembers, saveIssue, transac
     remove(ctx, checkDelete) {
       storage.change(transaction, ({ detach }) => {
         const { actor, issue } = issueFor(ctx)
-        checkAttachmentWrite(actor)
+        checkAttachmentWrite(actor, issue.project)
         const file = fileFor(ctx)
         checkDelete(actor, file)
         detach(file.id)
