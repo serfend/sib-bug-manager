@@ -125,6 +125,9 @@
 }
 .thread-message[data-mine="true"] .thread-meta { justify-content: flex-end; }
 .thread-message[data-mine="true"] .chat-sender-role { order: 1; }
+.thread-message[data-mine="true"] .thread-member-name { order: 2; }
+.thread-meta .thread-member-name { display: block; }
+.thread-meta :is(time, .thread-receipt) { flex: none; }
 .thread-meta strong {
   font-weight: 500;
   color: #52617a;
@@ -183,10 +186,11 @@ button.thread-receipt:hover,
   max-width: calc(100% - 6px);
   max-height: 114px;
 }
-.thread-bubble mark {
-  color: #2055cd;
-  background: #edf3ff;
-  border-radius: 3px;
+.thread-bubble mark.chat-mention,
+.thread-editor .chat-mention {
+  color: #1756d5;
+  background: transparent;
+  font-weight: 600;
 }
 .thread-quote {
   width: 100%;

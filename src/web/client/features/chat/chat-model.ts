@@ -68,6 +68,8 @@ export type InboxProps = {
 }
 
 export type MembersProps = {
+  query: string
+  setQuery: (query: string) => void
   room: ChatRoom
   enabled: number[]
   close: () => void
