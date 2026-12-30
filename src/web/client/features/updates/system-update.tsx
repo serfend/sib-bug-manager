@@ -1,7 +1,7 @@
 import { Component, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  ArrowRight, CircleAlert, CircleCheck, Download, FileUp, FolderSearch, History, LoaderCircle, PackageCheck,
+  ArrowRight, CircleAlert, CircleCheck, FileUp, FolderSearch, History, LoaderCircle, PackageCheck,
   Monitor, RefreshCw, RotateCcw, Server, ShieldCheck, TriangleAlert, X,
 } from 'lucide-react'
 import { apiFetch, apiPath } from '../../core/api'
@@ -9,6 +9,7 @@ import { useSubmission } from '../../core/draft-guard'
 import { Context } from '../../core/workspace'
 import { Modal } from '../../ui/controls'
 import { incompatibleDesktop } from '../notifications/desktop'
+import { FullInstall } from './full-install'
 import {
   fullUpgrade, installerName, isPackage, matchInstaller, maxSize, PackageError, scanFolder,
   type Review, type Selection, type Status,
@@ -100,37 +101,22 @@ function failure(error: unknown) {
   return error instanceof Error && error.name === 'Error' ? error.message : '未收到服务端确认，请重新检查当前版本。'
 }
 
-function FullInstall({ full, match, pick }: { full: Review; match: Selection['match']; pick: () => void }) {
+function RequiredFile({ full, match }: { full: Review; match: Selection['match'] }) {
   const desktop = full.deployment === 'desktop'
   const file = match?.file
-  const verified = file && !match.problem
   const name = installerName(full.target, desktop ? 'desktop' : 'server')
-  function save() {
-    if (!file || !verified) return
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(file)
-    link.download = name
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(link.href), 60000)
-  }
   return (
     <section className="update-full">
-      <strong>{verified ? '已匹配完整升级包' : '需要完整升级'} · {desktop ? '本机独立版' : '共享服务端'}</strong>
+      <strong>{full.token ? '完整升级' : '需要完整升级'} · {desktop ? '本机独立版' : '共享服务端'}</strong>
       <div className="update-file">
         {desktop ? <Monitor size={18} /> : <Server size={18} />}
         <bdi>{file?.webkitRelativePath || name}</bdi>
-        {verified && <span><ShieldCheck size={15} />校验通过</span>}
       </div>
       {match?.problem && <p role="alert">{match.problem}</p>}
-      <p>{desktop ? '从托盘退出后，备份数据和附件，再运行安装程序。'
-        : '停服并备份数据库和附件。解压到新目录，核对 server.env 和数据路径后运行 start.bat。'}</p>
-      <div className="update-actions">
-        {verified && <button className="link" onClick={save}><Download size={15} />另存已验证的完整包</button>}
-        <button className="link" onClick={pick}><FileUp size={15} />{verified ? '更换文件' : '匹配完整包'}</button>
-      </div>
-      {!verified && <details><summary>其他部署方式</summary>
+      <p>请选择上方同名文件进行本机校验。校验通过后可{full.fullToken ? '确认升级' : '查看手动升级步骤'}。</p>
+      <details><summary>其他部署方式</summary>
         {desktop ? '共享服务端' : '本机独立版'}：<bdi>{installerName(full.target, desktop ? 'server' : 'desktop')}</bdi>
-      </details>}
+      </details>
     </section>
   )
 }
@@ -140,7 +126,7 @@ export function SystemUpdate({ actor, close }: { actor: number; close: () => voi
   const [{ review: hot, folder, full, match }, setSelection] = useState<Selection>({})
   const [preferHot, setPreferHot] = useState(false)
   const upgrade = preferHot ? undefined : full
-  const review = upgrade && folder ? undefined : hot
+  const review = upgrade && (folder || hot?.token) ? undefined : hot
   const [progress, setProgress] = useState('')
   const [restore, setRestore] = useState(false)
   const [done, setDone] = useState(false)
@@ -193,13 +179,14 @@ export function SystemUpdate({ actor, close }: { actor: number; close: () => voi
         } else if (picker.webkitdirectory) {
           const result = await scanFolder(files, inspect, setProgress, controller.signal)
           controller.signal.throwIfAborted()
-          setPreferHot(!!result.review && (!result.match?.file || !!result.match.problem))
+          setPreferHot(!!result.review && (result.full === result.review || !result.match?.file || !!result.match.problem))
           setSelection(result)
         } else {
           const file = files[0]
           if (!isPackage(file) || !file.size || file.size > maxSize)
             throw Error('请选择不超过 16 MB 的 .sibhot 热更新包，不能使用 ZIP 或安装程序。')
           const result = await inspect(file)
+          setPreferHot(!!result.token)
           setSelection({ review: result, full: fullUpgrade(result) })
         }
       } catch (err) {
@@ -235,6 +222,37 @@ export function SystemUpdate({ actor, close }: { actor: number; close: () => voi
     if (restore && !done) setRestore(false)
     else close()
   }
+  const pickers = <>
+    <input hidden ref={input} type="file" accept=".sibhot" aria-label="热更新包" disabled={busy}
+      onChange={event => void select(event.currentTarget)} />
+    <input hidden ref={installers} type="file" multiple accept={status?.deployment === 'desktop' ? '.exe' : '.zip'}
+      aria-label="完整升级包" disabled={busy} onChange={event => void select(event.currentTarget)} />
+    {supportsFolders && <input hidden ref={directory} type="file" webkitdirectory="" multiple
+      aria-label="热更新文件夹" disabled={busy} onChange={event => void select(event.currentTarget)} />}
+  </>
+  const skipped = folder && !!folder.skipped.length && (
+    <details className="update-skipped" open={!review && !match?.file}>
+      <summary>{upgrade && match?.file ? '热更新检查结果' :
+        `共 ${folder.total} 个更新包，${folder.total - folder.skipped.length} 个可用，跳过 ${folder.skipped.length} 个`}</summary>
+      {folder.skipped.map(({ path, reason }) => (
+        <div key={path}><bdi>{path}</bdi><small>{reason}</small></div>
+      ))}
+    </details>
+  )
+  if (available && !pending && !restore && !done && upgrade && match?.file && !match.problem) {
+    return createPortal(
+      <FullInstall full={upgrade} file={match.file} actor={actor} pick={() => installers.current?.click()}
+        close={close} reload={reload} reset={() => setSelection({})}>
+        {pickers}
+        {error && <p role="alert">{error}</p>}
+        {skipped}
+        <div className="update-footnote">
+          <button className="link" onClick={() => setSelection({})}>重新选择</button>
+          {hot?.token && <button className="link" onClick={() => setPreferHot(true)}>改用兼容热更新 v{hot.target}</button>}
+        </div>
+      </FullInstall>, document.body,
+    )
+  }
   return createPortal(
     <Modal title="系统更新" close={cancel} footer={
       <>
@@ -247,6 +265,8 @@ export function SystemUpdate({ actor, close }: { actor: number; close: () => voi
           <button className="btn primary" disabled={busy} onClick={apply}>
             {busy ? '正在切换…' : restore ? '确认恢复' : '确认应用'}
           </button>
+        ) : upgrade && !pending ? (
+          <button className="btn primary" onClick={() => installers.current?.click()}><FileUp size={15} />匹配完整包</button>
         ) : !status && error ? (
           <button className="btn primary" onClick={() => retry(attempt + 1)}>重新检查</button>
         ) : null}
@@ -286,12 +306,7 @@ export function SystemUpdate({ actor, close }: { actor: number; close: () => voi
             {(status.warning || incompatibleDesktop) && <div className="update-state attention">
               <TriangleAlert size={19} /><span>{status.warning || desktopMessage}</span>
             </div>}
-            <input hidden ref={input} type="file" accept=".sibhot" aria-label="热更新包" disabled={busy}
-              onChange={event => void select(event.currentTarget)} />
-            <input hidden ref={installers} type="file" multiple accept={status.deployment === 'desktop' ? '.exe' : '.zip'}
-              aria-label="完整升级包" disabled={busy} onChange={event => void select(event.currentTarget)} />
-            {supportsFolders && <input hidden ref={directory} type="file" webkitdirectory="" multiple
-              aria-label="热更新文件夹" disabled={busy} onChange={event => void select(event.currentTarget)} />}
+            {pickers}
             {pending ? (
               <div className="update-state" role="status">
                 <LoaderCircle className="sign-spinner" size={20} />
@@ -321,24 +336,14 @@ export function SystemUpdate({ actor, close }: { actor: number; close: () => voi
                 <CircleAlert size={20} /><strong>未找到可用的热更新包，当前版本未变</strong>
               </div>
             ) : null}
-            {!pending && upgrade && <FullInstall full={upgrade} match={match} pick={() => installers.current?.click()} />}
+            {!pending && upgrade && <RequiredFile full={upgrade} match={match} />}
             {!pending && full && hot?.token && (
               <button className="link" disabled={busy} onClick={() => setPreferHot(!preferHot)}>
                 {preferHot ? '查看完整升级 v' + full.target : '改用兼容热更新 v' + hot.target}
               </button>
             )}
-            {!pending && folder && (folder.skipped.length ? (
-              <details className="update-skipped" open={!review && !match?.file}>
-                <summary>{upgrade && match?.file ? '热更新检查结果' :
-                  `共 ${folder.total} 个更新包，${folder.total - folder.skipped.length} 个可用，跳过 ${folder.skipped.length} 个`}</summary>
-                {folder.skipped.map(({ path, reason }) => (
-                  <div key={path}><bdi>{path}</bdi><small>{reason}</small></div>
-                ))}
-              </details>
-            ) : (
-              <small>共 {folder.total} 个更新包，全部可用</small>
-            ))}
-            {!pending && !review && !match?.file && <div className="update-pickers">
+            {!pending && folder && (skipped || <small>共 {folder.total} 个更新包，全部可用</small>)}
+            {!pending && !review && !hot?.token && !match?.file && <div className="update-pickers">
               <button className="update-pick" onClick={() => input.current?.click()} disabled={busy}>
                 <FileUp size={26} />
                 <strong>选择热更新包</strong>
@@ -351,8 +356,8 @@ export function SystemUpdate({ actor, close }: { actor: number; close: () => voi
               </button>}
             </div>}
             <div className="update-footnote">
-              {match?.file && !review ? <button className="link" disabled={busy} onClick={() => setSelection({})}>重新选择</button>
-                : <span>{upgrade ? '完整包仅在本机校验，不会自动安装。' : status.apiEnabled
+              {upgrade && !review ? <button className="link" disabled={busy} onClick={() => setSelection({})}>重新选择</button>
+                : <span>{upgrade ? '校验不会修改当前版本。' : status.apiEnabled
                   ? '支持网页和业务 API 热更新。' : '仅更新网页资源，不替换服务端或桌面程序。'}</span>}
               {status.version !== status.base && <button className="link" disabled={busy}
                 onClick={() => { setRestore(true); setSelection({}); report('') }}>

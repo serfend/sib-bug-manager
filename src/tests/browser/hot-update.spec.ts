@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { digest, magic, maxUpload, readWebPackage } from '../../api/hot-package.mjs'
 import { startService } from '../../api/service.mjs'
+import { desktopInstaller } from '../../desktop/main/installer.mjs'
 import { webFrontend } from '../../web/host.mjs'
 import { buildHotPackage, prepareHotPackage } from '../../tools/hot-release.mjs'
 
@@ -88,6 +89,79 @@ for (const deployment of ['server', 'desktop']) {
       const saved = await download
       expect(saved.suggestedFilename()).toBe(name)
       expect(readFileSync(await saved.path())).toEqual(readFileSync(join(nested, name)))
+      await dialog.getByText('查看升级步骤').click()
+      await expect(dialog).toContainText(deployment === 'desktop' ? '退出客户端' : '解压到新目录')
+      await dialog.screenshot({ path: info.outputPath('guide-' + deployment + '.png'), animations: 'disabled' })
+      await dialog.getByText('检查当前版本').click()
+      await expect(dialog).toContainText('当前安装版本仍为 v2.0.0')
+      await dialog.getByText('返回', { exact: true }).click()
+      if (deployment === 'server') {
+        let submitted = 0
+        frontend.updates.bindInstaller({
+          async stage(stream: AsyncIterable<Buffer>, expected: { target: string }, recheck: () => Promise<void>, unlock: () => void) {
+            const chunks = []
+            for await (const chunk of stream) chunks.push(chunk)
+            expect(Buffer.concat(chunks).toString()).toBe('fixture-server')
+            await recheck()
+            submitted++
+            return { id: 'test', target: expected.target, start: unlock }
+          },
+        })
+        await page.getByLabel('热更新文件夹', { exact: true }).setInputFiles(folder)
+        const confirm = dialog.getByRole('button', { name: '确认升级' })
+        await expect(confirm).toBeDisabled()
+        await expect(dialog).toContainText('服务端或数据接口已变化')
+        await page.setViewportSize({ width: 360, height: 740 })
+        expect(await dialog.locator('.dialog-body').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+        await dialog.screenshot({ path: info.outputPath('confirm-mobile.png'), animations: 'disabled' })
+        await page.setViewportSize({ width: 1280, height: 820 })
+        await dialog.getByRole('checkbox').check()
+        await expect(confirm).toBeEnabled()
+        await dialog.screenshot({ path: info.outputPath('confirm.png'), animations: 'disabled' })
+        expect(submitted).toBe(0)
+        await confirm.click()
+        await expect(dialog).toContainText('正在等待服务恢复')
+        expect(submitted).toBe(1)
+        frontend.updates.bindInstaller({ result: { id: 'test', target: '2.0.12', state: 'rolledBack' } })
+        await expect(dialog).toContainText('新版启动失败，已回退')
+        await dialog.screenshot({ path: info.outputPath('rollback.png'), animations: 'disabled' })
+      } else {
+        let quit: { cancel: () => void } | undefined
+        frontend.updates.bindInstaller(desktopInstaller(root, join(root, 'test.sqlite'), job => { quit = job }))
+        await page.getByLabel('热更新文件夹', { exact: true }).setInputFiles(folder)
+        const confirm = dialog.getByRole('button', { name: '确认升级' })
+        await expect(confirm).toBeDisabled()
+        await page.setViewportSize({ width: 360, height: 740 })
+        expect(await dialog.locator('.dialog-body').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+        await page.setViewportSize({ width: 1280, height: 820 })
+        await dialog.getByLabel('已保存工作，可以退出并安装').check()
+        await expect(confirm).toBeEnabled()
+        await dialog.screenshot({ path: info.outputPath('desktop-confirm.png'), animations: 'disabled' })
+        expect(quit).toBeUndefined()
+        await confirm.click()
+        await expect(dialog).toContainText('正在重启客户端')
+        expect(quit).toBeDefined()
+        quit!.cancel()
+        await expect(dialog).toContainText('已取消完整更新')
+      }
+      await dialog.getByRole('button', { name: '重新选择', exact: true }).click()
+      if (deployment === 'desktop') {
+        const both = join(root, 'both')
+        mkdirSync(both)
+        const exe = readFileSync(join(nested, desktop))
+        writeFileSync(join(both, desktop), exe)
+        const compatible = gzipSync(JSON.stringify({ ...base, version: '2.0.12', files,
+          installers: { desktop: { size: exe.length, sha256: digest(exe) } } }))
+        writeFileSync(join(both, full), Buffer.concat([magic, sign(null, compatible, key), compatible]))
+        await page.getByLabel('热更新文件夹', { exact: true }).setInputFiles(both)
+        await expect(apply).toBeEnabled()
+        await dialog.getByText('查看完整升级 v2.0.12').click()
+        await expect(dialog).not.toContainText('无法热更新')
+        await expect(dialog.getByRole('button', { name: '确认升级' })).toBeDisabled()
+        await dialog.getByText('改用兼容热更新 v2.0.12').click()
+        await expect(apply).toBeEnabled()
+      }
+      await page.getByLabel('热更新文件夹', { exact: true }).setInputFiles(folder)
       await dialog.getByText('改用兼容热更新 v2.0.9').click()
       await expect(dialog).toContainText('同时切换网页和业务 API')
       await dialog.screenshot({ path: info.outputPath('api-review.png'), animations: 'disabled' })

@@ -2,9 +2,12 @@ type Deployment = 'server' | 'desktop'
 export type Status = {
   enabled: boolean; version: string; base: string; warning?: string
   deployment?: Deployment; apiEnabled?: boolean; apiActive?: boolean
+  manualReason?: 'postgres' | 'memory' | 'launcher'
+  installation?: { id: string; target: string; state: 'installed' | 'rolledBack' | 'backupFailed' | 'cancelled' }
 }
 export type Review = Status & {
-  target: string; reasons: string[]; token?: string; apiChanged?: boolean
+  target: string; reasons: string[]; token?: string; fullToken?: string; apiChanged?: boolean
+  serverChanged?: boolean; desktopChanged?: boolean
   installers?: Partial<Record<Deployment, { size: number; sha256: string }>>
 }
 type Match = { file?: File; problem?: string }
@@ -24,14 +27,14 @@ const newer = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true
 // Existing hosts return localized reasons, not codes. Only a newer verified release
 // can be a full upgrade; never recommend the installer for a downgrade.
 export function fullUpgrade(review?: Review) {
-  if (review && !review.token && review.reasons.length && newer(review.target, review.version))
+  if (review && (review.fullToken || (!review.token && review.reasons.length)) && newer(review.target, review.version))
     return review
 }
 
 export const installerName = (version: string, mode: Deployment) => mode === 'desktop'
   ? 'SibTrack-Setup-' + version + '-x64.exe' : 'SibTrack-Server-' + version + '.zip'
 
-// Never upload installers or trust a filename as proof of authenticity.
+// Matching is local. Only the separate, confirmed install action may send the file.
 export async function matchInstaller(files: File[], review: Review, progress: (value: string) => void,
   signal: AbortSignal): Promise<Match> {
   const mode = review.deployment ?? 'server'
@@ -106,6 +109,7 @@ export async function scanFolder(
     best.review = review
   }
   if (full && best && !newer(full.target, best.review.target)) full = undefined
+  if (!full && best?.review.fullToken) full = best.review
   const match = full && await matchInstaller(files, full, progress, signal)
   return {
     review: best?.review, full, match,
