@@ -120,7 +120,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   const user = data.members.find((m) => m.id === actor)!
   const projectKey = storageKey('sibProject.' + actor)
   const visibleProject = (id: number) => data.projects.find((p) => p.id === id) ?? data.projects[0]
-  const { pinned, savingHome, toggleHome } = useHomePreference(actor,
+  const { pinned, savingHome, toggleHome, favorites, toggleFavorite } = useHomePreference(actor,
     (today) => write({ screen: destination(project.id, today ? myWork : pages[1]) }, true), (text) => toast(text))
   const [dialog, show] = useState('')
   const [link, setLink] = useState<TestLink>()
@@ -402,6 +402,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
             />
           </div>
           <SidebarNavigation section={section} navigate={navigate} showDialog={showDialog}
+            favorites={favorites} toggleFavorite={toggleFavorite}
             pin={(page === myWork || pinned) && <IconButton icon={pinned ? PinOff : Pin} onClick={toggleHome} disabled={savingHome}
               name={pinned ? '恢复缺陷管理首页' : '将我的工作台设为首页'} aria-pressed={pinned} />}>
             <Popup

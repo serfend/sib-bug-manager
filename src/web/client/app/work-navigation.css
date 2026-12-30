@@ -18,6 +18,8 @@
 .work-nav > button:first-child { flex: 1; min-width: 0; padding-right: 6px; }
 .work-nav:has(> button:first-child:hover) { background: #edf1f7; }
 .work-nav > .nav-parent:first-child { padding-right: 12px; }
+.work-nav > .nav-parent + .menu-star { position: absolute; right: 29px; }
+.work-nav > .nav-parent > .lucide-star { color: #be7906; fill: #ffd574; }
 .nav-parent small { font-weight: 600; }
 .nav-parent small + .nav-arrow { margin-left: 0; }
 .shortcut > button:first-child { min-width: 0; padding-right: 0; }
@@ -163,6 +165,23 @@ nav.project-nav { padding: 10px 0; gap: 3px; }
 }
 .work-nav .icon-btn svg { width: 15px; height: 15px; }
 .work-nav :is(.icon-btn:hover, [aria-pressed=true]) svg { color: var(--blue); }
+.work-nav .menu-star:is(:hover, :focus-visible) { background: #fff0cc; }
+.work-nav .menu-star:is(:hover, :focus-visible, [aria-pressed=true]) svg { color: #b16d00; }
+.work-nav .menu-star[aria-pressed=true] svg { fill: #ffc653; }
+@media (hover: hover) and (pointer: fine) and (min-width: 921px) {
+  .work-nav:not(:hover, :focus-within) .menu-star[aria-pressed=false] { opacity: 0; }
+}
+@media (max-width: 1320px) {
+  .sidebar-menus .nav-children { margin-left: 14px; padding-left: 5px; }
+  .sidebar-menus .nav-children button:first-child { padding-inline: 6px 2px; gap: 5px; }
+  .sidebar-menus .nav-children button.active::before { left: -6px; }
+  .sidebar-menus .work-nav > button:first-child { gap: 7px; }
+  .sidebar-menus .work-nav .icon-btn { margin-right: 1px; }
+}
+@media (max-width: 920px), (pointer: coarse) {
+  .work-nav .icon-btn { width: 34px; height: 36px; }
+  .work-nav .menu-star svg { width: 17px; height: 17px; }
+}
 .work-find {
   width: 164px;
   height: 34px;
