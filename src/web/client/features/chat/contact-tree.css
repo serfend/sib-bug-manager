@@ -1,0 +1,92 @@
+.chat-inbox .chat-inbox-title {
+  gap: 8px;
+  margin-bottom: -16px;
+}
+.chat-inbox-title .chat-create-group {
+  min-height: 34px;
+  height: 34px;
+  font-size: 13px;
+  padding: 0 10px;
+  gap: 5px;
+}
+.chat-views {
+  display: flex;
+  flex: none;
+  border-bottom: 1px solid var(--line);
+}
+.chat-views button {
+  flex: 1;
+  height: 42px;
+  position: relative;
+  font-size: 14px;
+  color: var(--muted);
+}
+.chat-views button:hover,
+.chat-views button[aria-pressed=true] { color: var(--blue); }
+.chat-views button[aria-pressed=true] { font-weight: 600; }
+.chat-views button[aria-pressed=true]::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  height: 2px;
+  width: 32px;
+  background: currentColor;
+}
+.chat-views span {
+  position: absolute;
+  left: calc(50% + 17px);
+  top: 9px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #e84054;
+}
+.chat-directory-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  height: 28px;
+  font-size: 13px;
+  margin-bottom: -6px;
+}
+.chat-directory-title .link,
+.chat-branch .link { font-size: 13px; gap: 5px; }
+.chat-branch[data-indent=true] {
+  border-left: 1px solid var(--line);
+  margin-left: 12px;
+  padding-left: 3px;
+}
+.chat-branch-heading {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 6px;
+  border-radius: 6px;
+  min-height: 38px;
+}
+.chat-branch-heading:hover { background: var(--subtle); }
+.chat-branch-heading > button:first-child {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  height: 38px;
+  padding: 0 6px;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.chat-branch-heading > button:first-child:disabled { opacity: 1; cursor: default; }
+.chat-branch-heading svg:first-child { color: var(--muted); }
+.chat-branch-heading svg:nth-child(2) { color: var(--blue); }
+.chat-branch-heading small { font-size: 12px; font-weight: 400; }
+.chat-branch-heading .icon-btn { width: 28px; height: 28px; }
+.chat-branch-heading .link { flex: none; }
+.chat-branch .chat-person { padding-left: 26px; gap: 8px; }
+.chat-branch .chat-branch .chat-branch .chat-person { padding-left: 12px; gap: 6px; }
+.chat-branch .chat-person-name { min-width: 0; }
+.chat-branch-empty {
+  padding: 8px 28px 12px;
+  color: var(--muted);
+  font-size: 13px;
+}

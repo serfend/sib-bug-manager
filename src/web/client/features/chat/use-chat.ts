@@ -4,6 +4,7 @@ import type { Member } from '../../core/workspace'
 import { chatApi, type ChatApi } from './chat-api'
 import { usePresence } from './use-presence'
 import type { ChatRoom } from './chat-model'
+import type { ContactProfile } from '../../../../shared/chat-types'
 
 type Preferences = { pinned: string[]; muted: string[] }
 function preferences(key: string): Preferences {
@@ -87,14 +88,44 @@ export function useChat(project: number, actor: number, directory: Member[], act
     setSettings({ key, value })
     try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* Keep preferences in memory. */ }
   }
-  const unread = rooms?.reduce((n, room) => n + (options.muted.includes(room.id) ? 0 : room.unread), 0) ?? 0
+  const friends = data.api === api ? data.friends ?? [] : []
+  const profiles = data.api === api ? data.profiles ?? {} : {}
+  // Respect older device-only mutes until the first explicit contact setting.
+  function profileFor(member: number): ContactProfile {
+    const id = 'd-' + Math.min(actor, member) + '-' + Math.max(actor, member)
+    return profiles[member] ?? {
+      rev: 0, remark: '', phone: '', blocked: false, muted: options.muted.includes(id),
+      hideMine: false, hideTheirs: false, chatOnly: false,
+    }
+  }
+  async function saveProfile(member: number, profile: ContactProfile) {
+    try {
+      const next = await api.contactProfile(member, profile)
+      revision.current++
+      setData(current => current.api === api ? { ...current, profiles: { ...current.profiles, [member]: next } } : current)
+    } finally {
+      refresh()
+    }
+  }
+  const requests = friends.filter(friend => friend.state === 'incoming').length
+  const unread = rooms?.reduce((n, room) => n + (options.muted.includes(room.id) ? 0 : room.unread), requests) ?? 0
+  async function friend(...args: Parameters<ChatApi['friend']>) {
+    try {
+      const next = await api.friend(...args)
+      revision.current++
+      setData(current => current.api === api ? { ...current, friends: next } : current)
+    } finally {
+      refresh()
+    }
+  }
   function upsert(room: ChatRoom) {
     revision.current++
     setData((current) => current.api !== api || !current.rooms ? current :
       { ...current, rooms: [room, ...current.rooms.filter((r) => r.id !== room.id)] })
   }
   return {
-    api, rooms, error, unread, refresh, upsert, ...options,
+    api, rooms, enabled: data.enabled ?? rooms?.find((r) => r.kind === 'project')?.members ?? [],
+    error, unread, refresh, upsert, ...options, friends, friend, requests, profiles, profileFor, saveProfile,
     togglePin: (id: string) => toggle('pinned', id),
     toggleMute: (id: string) => toggle('muted', id),
     presence: data.api === api ? data.presence : undefined, setPresence,
