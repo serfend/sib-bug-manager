@@ -2,6 +2,7 @@ import { roles } from '../../shared/workspace.mjs'
 import { checkIdentityAvailable, inviteAccess, projectInvitees } from '../workspace/invites.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 import { current, founder, members, projects, requireSession, teamWriter } from './team.mjs'
+import { loginPage, loginValues, revokeQuery, sessionValues } from '../workspace/login-activity.mjs'
 
 const initialized = async (tx) => !!await tx.one('SELECT 1 FROM accounts LIMIT 1')
 const users = (tx) => tx.all('SELECT member AS id,login,disabled FROM accounts ORDER BY member')
@@ -16,9 +17,22 @@ async function checkIdentity(tx, name, login, except = 0) {
     FROM invites WHERE expires>$3 AND id<>$4`, [name, login, Date.now(), except]))
 }
 
-async function replaceSession(tx, member, { previous, digest, expires }) {
-  await tx.query('DELETE FROM sessions WHERE expires<=$1 OR digest=$2', [Date.now(), previous])
-  await tx.query('INSERT INTO sessions(digest,member,expires) VALUES ($1,$2,$3)', [digest, member, expires])
+function pg(sql) {
+  let index = 0
+  return sql.replaceAll('?', () => '$' + ++index)
+}
+
+async function record(tx, member, info, result) {
+  const { values, cutoff } = loginValues(member, info, result)
+  await tx.query('INSERT INTO login_history(member,time,method,result,ip,device) VALUES ($1,$2,$3,$4,$5,$6)', values)
+  await tx.query('DELETE FROM login_history WHERE time<$1', [cutoff])
+}
+
+async function replaceSession(tx, member, session) {
+  await tx.query('DELETE FROM sessions WHERE expires<=$1 OR digest=$2', [Date.now(), session.previous])
+  await tx.query('INSERT INTO sessions(digest,member,expires,sid,started,seen,ip,device) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+    sessionValues(member, session))
+  if (session.method) await record(tx, member, session, 'success')
 }
 
 async function setAccess(tx, id, { role, workspace = false, projects: ids, readOnly, issueRules }) {
@@ -43,6 +57,26 @@ export function postgresAccounts(db) {
     founder: () => db.read(founder),
     initialized: () => db.read(initialized),
     current: (digest) => db.read((tx) => current(tx, digest)),
+    loginFailed: (member, info) => db.write(tx => record(tx, member, info, 'failed')),
+    touch(digest, now, { ip, device }) {
+      return db.write(tx => tx.query(`UPDATE sessions SET seen=$1,ip=$2,device=coalesce(device,$3)
+        WHERE digest=$4 AND expires>$1 AND (seen IS NULL OR seen<$1)`, [now, ip, device, digest]))
+    },
+    activity(digest, query) {
+      return db.read(async tx => {
+        const actor = await requireSession(tx, digest)
+        return loginPage((sql, args) => tx.all(pg(sql), args), actor.id, digest, query)
+      })
+    },
+    revokeDevices(digest, scope, id) {
+      return write(async tx => {
+        const actor = await requireSession(tx, digest)
+        const [sql, args] = revokeQuery(actor.id, digest, scope, id)
+        const { rowCount } = await tx.query(pg(sql), args)
+        check(scope !== 'one' || rowCount, '该设备已退出登录，请刷新列表', 409)
+        return { count: rowCount, signedOut: !await current(tx, digest) }
+      }, { directory: true })
+    },
     invite: (digest) => db.read((tx) => invite(tx, digest)),
     preview: (digest) => db.read((tx) => tx.one(`SELECT i.project,i.role,i.expires,i.invitee,i.login,p.name
       FROM invites i LEFT JOIN projects p ON p.id=i.project

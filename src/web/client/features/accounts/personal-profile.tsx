@@ -16,6 +16,7 @@ import { ActivityList, dayLabel, issueActivity, More, ProfileIssue, recentDays, 
 import { ProfileCounts, ProfileMenu, ProfileNavigation } from './profile-menu'
 import { ProfileHeatmap } from './profile-heatmap'
 import { UserProfile } from './user-profile'
+import { LoginActivity } from './login-activity'
 
 const batch = 20
 const tabs = ['缺陷动态', ...personal]
@@ -75,6 +76,7 @@ export function PersonalProfile(props: ProfileProps) {
       <ProfileMenu projects={visible.size} pinned={pinned} openSection={openSection} show={show} />
     </> :
       section === 'settings' ? <ProfileSettings {...props} /> :
+      section === 'login' ? <LoginActivity key={user.id} shortcut={shortcut} /> :
       section === 'account' ? <UserProfile key={user.id} member={user} actions={
         <button className="btn" onClick={() => show('修改密码')}><KeyRound size={15} />修改密码</button>
       } /> :

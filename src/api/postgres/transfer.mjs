@@ -307,6 +307,10 @@ export function directorySources(sqlite) {
           avatar_png: row.avatar_png ?? null }
       }
     }),
+    table('login_history', 'id member time method result ip device', function* () {
+      if (sqlite.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='login_history'").get())
+        yield* sqlite.prepare('SELECT * FROM login_history ORDER BY id').iterate()
+    }, 'id', 1),
     table('invites', 'id digest project role expires invitee login', function* () {
       for (const row of sqlite.prepare('SELECT * FROM invites ORDER BY id').iterate()) {
         yield { invitee: null, login: null, ...row }

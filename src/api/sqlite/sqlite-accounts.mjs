@@ -4,6 +4,7 @@ import { isAdmin } from '../../shared/permissions.mjs'
 import { ownerIds } from '../../shared/issue-owners.mjs'
 import { checkIdentityAvailable, inviteAccess, projectInvitees } from '../workspace/invites.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
+import { loginPage, loginValues, revokeQuery, sessionValues, sqliteLoginSchema } from '../workspace/login-activity.mjs'
 
 // All callbacks passed to the SQLite transaction must finish synchronously.
 export function sqliteAccounts({ db, getMembers, getFounder, transaction, get, set, snapshot }) {
@@ -20,6 +21,7 @@ export function sqliteAccounts({ db, getMembers, getFounder, transaction, get, s
   }
   const maxInviteId = () => db.prepare('SELECT coalesce(max(id),0) AS id FROM invites').get().id
   transaction(() => {
+    sqliteLoginSchema(db)
     const columns = db.prepare('PRAGMA table_info(accounts)').all()
     if (!columns.some((c) => c.name === 'disabled')) {
       db.exec('ALTER TABLE accounts ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0 CHECK(disabled IN (0,1))')
@@ -70,14 +72,40 @@ export function sqliteAccounts({ db, getMembers, getFounder, transaction, get, s
     return db.prepare('SELECT member AS id,login,disabled FROM accounts ORDER BY member').all()
       .map(({ id, login, disabled }) => ({ id, login, disabled: !!disabled }))
   }
-  function replaceSession(id, { previous, digest, expires }) {
-    db.prepare('DELETE FROM sessions WHERE expires<=? OR digest=?').run(Date.now(), previous)
-    db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(digest, id, expires)
+  function record(id, info, result) {
+    const { values, cutoff } = loginValues(id, info, result)
+    db.prepare('INSERT INTO login_history(member,time,method,result,ip,device) VALUES (?,?,?,?,?,?)').run(...values)
+    db.prepare('DELETE FROM login_history WHERE time<?').run(cutoff)
+  }
+  function replaceSession(id, session) {
+    db.prepare('DELETE FROM sessions WHERE expires<=? OR digest=?').run(Date.now(), session.previous)
+    db.prepare('INSERT INTO sessions(digest,member,expires,sid,started,seen,ip,device) VALUES (?,?,?,?,?,?,?,?)')
+      .run(...sessionValues(id, session))
   }
   return {
     cookieId: get('cookieId'),
     founder: getFounder,
     initialized, invite, current,
+    loginFailed: (id, info) => transaction(() => record(id, info, 'failed')),
+    touch(digest, now, { ip, device }) {
+      db.prepare('UPDATE sessions SET seen=?,ip=?,device=coalesce(device,?) WHERE digest=? AND expires>?')
+        .run(now, ip, device, digest, now)
+    },
+    activity(digest, query) {
+      const actor = current(digest)
+      check(actor, '登录已失效，请重新登录', 401)
+      return loginPage((sql, args) => db.prepare(sql).all(...args), actor.id, digest, query)
+    },
+    revokeDevices(digest, scope, id) {
+      return transaction(() => {
+        const actor = current(digest)
+        check(actor, '登录已失效，请重新登录', 401)
+        const [sql, args] = revokeQuery(actor.id, digest, scope, id)
+        const { changes } = db.prepare(sql).run(...args)
+        check(scope !== 'one' || changes, '该设备已退出登录，请刷新列表', 409)
+        return { count: changes, signedOut: !current(digest) }
+      })
+    },
     preview(code) {
       const row = invite(code)
       if (!row) return

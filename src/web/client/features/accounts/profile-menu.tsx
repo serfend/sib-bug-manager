@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import {
   Activity, ArrowRight, BriefcaseBusiness, Camera, ChevronRight, FolderKanban, House,
-  IdCard, KeyRound, ListTodo, Mail,
+  History, IdCard, KeyRound, ListTodo, Mail, MonitorSmartphone, ShieldAlert, ShieldCheck,
   SlidersHorizontal, Sparkles, UserRound, type LucideIcon,
 } from 'lucide-react'
 import { myWork, pages, personal, personalFilters, profileSections, type ProfileSection } from '../../core/navigation'
@@ -14,6 +14,7 @@ const groups = [
   { section: 'business', icon: BriefcaseBusiness },
   { section: 'settings', icon: SlidersHorizontal },
   { section: 'account', icon: UserRound },
+  { section: 'login', icon: ShieldCheck },
 ] as const
 
 export function ProfileNavigation({ section, openSection }: Navigation & { section: ProfileSection }) {
@@ -69,6 +70,11 @@ export function ProfileMenu({ projects, pinned, openSection, show }: Navigation 
       <Shortcut icon={IdCard} label="用户资料" onClick={() => openSection('account')} />
       <Shortcut icon={Camera} label="更换头像" onClick={() => showAvatar(true)} />
       <Shortcut icon={KeyRound} label="修改密码" onClick={() => show('修改密码')} />
+    </>,
+    login: <>
+      <Shortcut icon={MonitorSmartphone} label="已登录设备" onClick={() => openSection('login', 'devices')} />
+      <Shortcut icon={History} label="登录记录" onClick={() => openSection('login', 'history')} />
+      <Shortcut icon={ShieldAlert} label="失败记录" onClick={() => openSection('login', 'failed')} />
     </>,
   }
   return <div className="profile-menu" role="navigation" aria-label="个人菜单">

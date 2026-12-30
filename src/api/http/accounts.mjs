@@ -10,6 +10,8 @@ import {
 } from '../../shared/permissions.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 import { sqliteAccounts } from '../sqlite/sqlite-accounts.mjs'
+import { loginQuery } from '../workspace/login-activity.mjs'
+import { clientInfo } from './client-info.mjs'
 
 const derive = promisify(scrypt)
 const token = () => randomBytes(32).toString('base64url')
@@ -57,9 +59,10 @@ export function installAccounts(router, store, broadcast, updates) {
     const sid = ticket(req)
     if (sid) return accounts.current(digest(sid))
   }
-  async function issueSession(req, res, work) {
+  async function issueSession(req, res, method, work) {
     const secret = token()
     const member = await work({
+      method, ...clientInfo(req),
       previous: digest(ticket(req) || ''),
       digest: digest(secret),
       expires: Date.now() + ttl,
@@ -145,7 +148,7 @@ export function installAccounts(router, store, broadcast, updates) {
       const salt = token()
       const hash = await hashPassword(password, salt)
       // Recheck setup / consume the invite atomically after password derivation.
-      await issueSession(req, res, (session) => accounts.register({
+      await issueSession(req, res, 'register', (session) => accounts.register({
         first, code: first ? null : digest(code), name: name.trim(),
         project: firstProject, login, salt, hash,
       }, session))
@@ -162,14 +165,22 @@ export function installAccounts(router, store, broadcast, updates) {
     await passwordWork('login:' + login, async () => {
       const row = await accounts.byLogin(login)
       const hash = await hashPassword(password, row?.salt ?? token())
-      check(row && timingSafeEqual(row.hash, hash), '账号或密码不正确', 401)
-      check(!row.disabled, '账号已停用，请联系管理员', 403)
-      // A password change during the asynchronous verification must invalidate this attempt too.
       const rotating = !!ticket(req)
-      await issueSession(req, res, async (session) => {
-        await accounts.login(row, { ...session, rotating })
-        return row.member
-      })
+      try {
+        check(row && timingSafeEqual(row.hash, hash), '账号或密码不正确', 401)
+        check(!row.disabled, '账号已停用，请联系管理员', 403)
+        // A password change during the asynchronous verification must invalidate this attempt too.
+        await issueSession(req, res, 'password', async (session) => {
+          await accounts.login(row, { ...session, rotating })
+          return row.member
+        })
+      } catch (error) {
+        if (row && (error.status === 401 || error.status === 403)) {
+          try { await accounts.loginFailed(row.member, { method: 'password', ...clientInfo(req) }) }
+          catch { console.warn('无法记录登录失败事件') }
+        }
+        throw error
+      }
       if (rotating) broadcast()
     })
   })
@@ -180,13 +191,37 @@ export function installAccounts(router, store, broadcast, updates) {
     res.json({ ok: true })
     broadcast()
   })
+  // Throttle activity writes without extending session expiry or counting SSE heartbeats.
+  const touched = new Map()
   router.use('/api', async (req, res, next) => {
     req.sibSession = digest(ticket(req) || '')
     req.sibActor = await current(req)
     if (!req.sibActor) return res.status(401).json({ message: '请登录团队账号' })
     const requested = req.headers['x-sib-actor'] ?? req.body?.actor
     check(requested === undefined || Number(requested) === req.sibActor.id, '登录身份已变化，请刷新页面', 409)
+    const now = Date.now()
+    if ((touched.get(req.sibSession) ?? 0) <= now - 60000) {
+      if (touched.size >= 4096) touched.delete(touched.keys().next().value)
+      touched.set(req.sibSession, now)
+      try { await accounts.touch(req.sibSession, now, clientInfo(req)) }
+      catch { console.warn('无法更新设备活动时间') }
+    }
     next()
+  })
+  for (const path of ['devices', 'login-history']) {
+    router.get('/api/auth/' + path, async (req, res) => {
+      check(req.query.actor === String(req.sibActor.id), '登录身份已变化，请刷新页面', 409)
+      res.json(await accounts.activity(req.sibSession, loginQuery(req.query, path === 'login-history')))
+    })
+  }
+  router.post('/api/auth/devices/revoke', async (req, res) => {
+    const { actor, scope, id } = req.body
+    check(actor === req.sibActor.id && ['one', 'others', 'all'].includes(scope), '请选择要下线的设备')
+    check(scope === 'one' ? typeof id === 'string' && /^[a-f0-9]{32}$/.test(id) : id === undefined)
+    const result = await accounts.revokeDevices(req.sibSession, scope, id)
+    if (result.signedOut) res.clearCookie(cookie, cookieOptions)
+    res.json(result)
+    broadcast()
   })
   router.post('/api/auth/accept', async (req, res) => {
     const { code, actor } = req.body
@@ -210,7 +245,7 @@ export function installAccounts(router, store, broadcast, updates) {
       check(timingSafeEqual(row.hash, verified), '当前密码不正确', 400)
       const salt = token()
       const hash = await hashPassword(password, salt)
-      await issueSession(req, res, async (session) => {
+      await issueSession(req, res, 'renew', async (session) => {
         await accounts.password(id, salt, hash, session)
         return id
       })

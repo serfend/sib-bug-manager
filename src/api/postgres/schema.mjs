@@ -5,6 +5,7 @@ import { stepEvidenceSchema } from './step-evidence.mjs'
 import { sharedViewsSchema } from './shared-views.mjs'
 import { toolsTable } from '../workspace/team-tools.mjs'
 import { postgresLogsSchema } from '../logs/storage.mjs'
+import { postgresLoginSchema } from '../workspace/login-activity.mjs'
 import { collectLegacyModel } from '../workspace/product-models.mjs'
 
 // Append only. Entry i is recorded as version i + 1 in the same transaction.
@@ -137,6 +138,7 @@ const migrations = [
   'ALTER TABLE accounts ADD COLUMN profile jsonb;',
   'ALTER TABLE members ADD COLUMN avatar text; ALTER TABLE accounts ADD COLUMN avatar_png bytea;',
   'ALTER TABLE system_logs ADD COLUMN ip text, ADD COLUMN login text;',
+  postgresLoginSchema,
 ]
 
 /** @param {import('./transaction.js').Transaction} tx */
