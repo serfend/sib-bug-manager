@@ -2,9 +2,6 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import {
   Bell,
   ArrowLeft,
-  Bug,
-  ChartNoAxesCombined,
-  ClipboardCheck,
   ChevronRight,
   ChevronsUpDown,
   CircleHelp,
@@ -14,7 +11,6 @@ import {
   CornerDownRight,
   FolderKanban,
   FolderPlus,
-  LayoutDashboard,
   ListTodo,
   Layers,
   Menu,
@@ -23,15 +19,9 @@ import {
   Pin,
   PinOff,
   Plus,
-  Settings,
-  Tags,
-  Box,
   Search,
   Share2,
-  BookOpen,
-  ListChecks,
   type LucideIcon,
-  UsersRound,
   UserRoundCog,
   WifiOff,
   LogOut,
@@ -55,7 +45,7 @@ import { signOut } from '../features/accounts/session'
 import { Detail } from '../features/issues/detail'
 import { Editor } from '../features/issues/editor'
 import { Issues } from '../features/issues/issues'
-import { ViewShortcuts } from '../features/issues/view-controls'
+import { ProjectNavigation } from './project-navigation'
 import { useDesktop } from '../features/notifications/desktop'
 import type { Message } from '../features/notifications/message-center'
 import { relevance } from '../features/notifications/notifications.mjs'
@@ -155,20 +145,29 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   const [now, tick] = useState(Date.now)
   const visibleIds = useMemo(() => new Set(data.projects.map((p) => p.id)), [data.projects])
   const issueIds = useMemo(() => new Set(data.issues.map((i) => i.id)), [data.issues])
+  function canVisit(id: number, name: string) {
+    const target = data.projects.find((p) => p.id === id)
+    if (!target || !hasAccess(user, id)) return false
+    if (name === userManagement) return isAdmin(user)
+    if (name === modelManagement) return canManageProductModels(user)
+    if (name === libraryPage) return libraryScopes([target], user).size > 0
+    return true
+  }
   const { visit, enter, write, back, recent, recentProjects, changePlanTab, ownsHash } = useJourney(() => {
     const id = Number(location.hash.slice(1))
     const home = data.issues.find((i) => i.id === id)?.project ?? +sessionStorage[projectKey]
     return { screen: destination(visibleProject(home).id, pinned && !location.hash ? myWork : pages[1]),
       selected: id || undefined }
   }, main, canLeaveDialog, (v) => visibleIds.has(v.screen.project) && (!v.selected || issueIds.has(v.selected)) &&
-    (v.screen.page !== userManagement || isAdmin(user)) &&
-    (v.screen.page !== modelManagement || canManageProductModels(user)),
+    canVisit(v.screen.project, v.screen.page),
     () => { show(''); expand(false) }, () => {
       write({ screen: destination(project.id, pages[1]) }, true)
       toast('内容已变更或当前账号没有访问权限')
     })
   const { screen, selected, review } = visit
-  const { project: projectId, page, initial, arrival } = screen
+  const { project: projectId, initial, arrival } = screen
+  const accessible = canVisit(projectId, screen.page)
+  const page = accessible ? screen.page : pages[1]
   const modal = dialog || visit.panel
   const project = visibleProject(projectId)
   const parent = data.projects.find((p) => p.id === project.parentId)
@@ -244,12 +243,12 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   useEffect(() => {
     // A pasted link can precede a grant. Never revive details hidden by a later revocation.
     if (current || pendingLink.current !== selected) pendingLink.current = 0
-    if (projectId !== project.id || (selected && !current && !modal && !pendingLink.current)) {
+    if (!accessible || (selected && !current && !modal && !pendingLink.current)) {
       if (modal && canLeaveDialog.current) return
       write({ screen: destination(project.id, pageTag(page) >= 0 ? pages[1] : page) }, true)
       toast('内容已变更或当前账号没有访问权限')
     }
-  }, [projectId, project.id, selected, current?.project, modal])
+  }, [accessible, projectId, project.id, selected, current?.project, modal])
   const workspacePage = page === myWork || page === userManagement
   const members = data.members.filter((m) => hasAccess(m, project.id))
   const issues = useMemo(() => rows.filter((i) => i.project === project.id), [rows, project.id])
@@ -271,12 +270,16 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     setAlert({ text, tone, id: timer.current })
   }
   function go(name: string, filter: Filter = {}) {
+    if (!canVisit(project.id, name)) return toast('当前账号没有访问权限')
     enter(destination(project.id, name, filter), page !== name && pages.includes(page) && page !== pages[1])
   }
   function changeProject(id: number, target = pages[1]) {
-    enter(destination(id, target))
+    // A just-created project may not be in the dialog's captured snapshot yet.
+    if (!hasAccess(user, id)) return toast('项目不存在或当前账号没有访问权限')
+    enter(destination(id, target === libraryPage && !canVisit(id, target) ? pages[0] : target))
   }
   function visitPlan(target: PlanArrival, name = pages[5]) {
+    if (!canVisit(target.project, name)) return toast('当前账号没有访问权限')
     enter(destination(target.project, name, target.filter, target), true)
   }
   function open(id: number, sequence?: Review) {
@@ -353,6 +356,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   const section = personal.includes(page) || pageTag(page) >= 0 ? pages[1] : page
   function navigate(name: string) {
     expand(false)
+    if (!canVisit(project.id, name)) return toast('当前账号没有访问权限')
     if (page === name) return
     if (name === pages[5]) return enter(recent(project.id, name) ?? destination(project.id, name))
     if (name === libraryPage || name === baselinePage) {
@@ -437,26 +441,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               </>
             )}
           </Popup>
-          <nav className="project-nav" aria-label="项目导航">
-            {item(pages[0], LayoutDashboard)}
-            {item(pages[1], Bug)}
-            {item(tagManagement, Tags)}
-            {canManageProductModels(user) && item(modelManagement, Box)}
-            <div className="nav-title">测试</div>
-            {item(pages[5], ListChecks)}
-            {(project.libraryAccess !== 'none' || !!user.libraryShares?.length) && item(libraryPage, BookOpen)}
-            {item(baselinePage, ClipboardCheck)}
-            <div className="nav-title">质量</div>
-            {item(pages[2], Layers)}
-            {item(pages[3], ChartNoAxesCombined)}
-            <ViewShortcuts />
-          </nav>
-          <nav className="project-admin" aria-label="项目管理">
-            {item(pages[4], UsersRound)}
-            <button onClick={() => showDialog('项目设置')}>
-              <Settings />{isAdmin(user) ? '项目设置' : '项目信息'}
-            </button>
-          </nav>
+          <ProjectNavigation section={section} navigate={navigate} settings={() => showDialog('项目设置')} />
           <Popup
             name="账号菜单"
             className="account"
