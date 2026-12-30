@@ -39,7 +39,8 @@ test('releases archive only replaced artifacts and expire them strictly after se
   const keep = ['SibTrack-Server-1.2.10.zip', 'SibTrack-Setup-1.2.11-x64.exe', 'latest.yml', 'notes.zip']
   for (const name of [...old, ...keep]) writeFileSync(join(dir, name), name)
   utimesSync(join(dir, server), 1, 1)
-  mkdirSync(join(dir, 'SibTrack-Server-1.2.9'))
+  const current = 'SibTrack-Server-1.2.10'
+  mkdirSync(join(dir, current))
   archiveReleases(dir, 'all', '1.2.10', now)
   const first = join(archive, 'v1.2.9_2026-01-01T10-00-00.000Z')
   assert.deepEqual(readdirSync(first).sort(), old.slice().sort())
@@ -47,11 +48,12 @@ test('releases archive only replaced artifacts and expire them strictly after se
     assert.ok(!existsSync(join(dir, name)))
     assert.equal(readFileSync(join(first, name), 'utf8'), name)
   }
-  for (const name of [...keep, 'SibTrack-Server-1.2.9']) assert.ok(existsSync(join(dir, name)))
+  for (const name of [...keep, current]) assert.ok(existsSync(join(dir, name)))
 
   archiveReleases(dir, 'desktop', '1.2.12', now + week)
   assert.deepEqual(readdirSync(first).sort(), old.slice().sort())
   assert.ok(existsSync(join(dir, 'SibTrack-Server-1.2.10.zip')))
+  assert.ok(existsSync(join(dir, current)))
   const second = join(archive, 'v1.2.11_2026-01-08T10-00-00.000Z')
   assert.deepEqual(readdirSync(second), ['SibTrack-Setup-1.2.11-x64.exe'])
   archiveReleases(dir, 'desktop', '1.2.13', now + week + 1)
@@ -60,6 +62,26 @@ test('releases archive only replaced artifacts and expire them strictly after se
   writeFileSync(join(second, server), 'not part of this version')
   archiveReleases(dir, 'desktop', '1.2.14', now + 2 * week + 1)
   assert.deepEqual(readdirSync(second).sort(), [server, 'notes.txt'])
+})
+
+test('a server release archives leftover launch directories and never expires their local data', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'sib archive server '))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const old = 'SibTrack-Server-1.2.8'
+  const keep = ['SibTrack-Server-1.2.11', old + '.bak', old + '.zip', 'runtime', 'backend']
+  for (const name of keep) mkdirSync(join(dir, name))
+  mkdirSync(join(dir, old, '.data'), { recursive: true })
+  writeFileSync(join(dir, old, '.data/db.sqlite'), 'data')
+  writeFileSync(join(dir, old, 'server.env'), 'config')
+  const now = Date.parse('2026-01-01T10:00:00Z')
+  archiveReleases(dir, 'backend', '1.2.10', now)
+  const moved = join(dir, 'archive/v1.2.8_2026-01-01T10-00-00.000Z', old)
+  assert.ok(!existsSync(join(dir, old)))
+  assert.ok(existsSync(moved))
+  for (const name of keep) assert.ok(existsSync(join(dir, name)))
+  archiveReleases(dir, 'backend', '1.2.10', now + 8 * 86400000)
+  assert.equal(readFileSync(join(moved, '.data/db.sqlite'), 'utf8'), 'data')
+  assert.equal(readFileSync(join(moved, 'server.env'), 'utf8'), 'config')
 })
 
 test('archive cleanup does not follow linked directories', t => {
@@ -75,7 +97,10 @@ test('archive cleanup does not follow linked directories', t => {
   rmSync(archive)
   mkdirSync(archive)
   symlinkSync(target, join(archive, 'v1.0.0_2000-01-01T00-00-00.000Z'), 'junction')
+  const linked = join(dir, 'SibTrack-Server-1.0.0')
+  symlinkSync(target, linked, 'junction')
   archiveReleases(dir, 'all', '1.1.0')
+  assert.ok(existsSync(linked))
   assert.ok(existsSync(file))
 })
 
@@ -207,7 +232,11 @@ test('a failed desktop build does not consume a release; the server ZIP runs out
     assert.ok(existsSync(join(output, 'SibTrack-Server-1.2.11.zip')))
     assert.ok(existsSync(join(output, 'SibTrack-HotUpdate-1.2.11.sibhot')))
     assert.ok(!existsSync(join(output, 'SibTrack-HotUpdate-1.2.10.sibhot')))
-    assert.equal(read('release/SibTrack-Server-1.2.10/dist/version.json').version, '1.2.10')
+    assert.ok(!existsSync(ready))
+    const archived = readdirSync(join(output, 'archive')).find(name => name.startsWith('v1.2.10_'))
+    assert.ok(archived)
+    assert.ok(existsSync(join(output, 'archive', archived, 'SibTrack-Server-1.2.10.zip')))
+    assert.equal(read(join('release/archive', archived, 'SibTrack-Server-1.2.10/dist/version.json')).version, '1.2.10')
     assert.equal(read('release/SibTrack-Server-1.2.11/dist/version.json').version, '1.2.11')
     const upgrade = join(output, 'SibTrack-Server-1.2.11')
     const conflict = launch({ PORT: port, SIB_DB: 'data folder/sib.sqlite' }, upgrade)

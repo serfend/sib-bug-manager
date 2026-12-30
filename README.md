@@ -139,7 +139,9 @@ npm run desktop
 
 默认或 `all` 同时发布两端；`backend` 只发布服务端（含网页），`desktop` 只发布 PC 端。每次成功后按 `npm version patch` 规则更新 `package.json` 和 `package-lock.json` 一次，失败不升版，不提交 Git、不打标签、不上传。仅刷新网页用 `frontend`，仅构建独立 API 用 `npm run build:backend`，这两项不升版。
 
-**旧版归档**：发布成功后，脚本将旧版 `.sibhot` 和本次发布端的旧版 ZIP、EXE 及对应的 `.blockmap` 移入 `release/archive/v<旧版本>_<归档时间 UTC>/`。单独发布一端时，另一端的发布包仍留在原处。每次成功发布时，脚本自动删除归档时间超过 7 天的发布包，恰好满 7 天仍保留。解压目录、运行数据及其他文件不参与清理。
+**旧版归档**：发布成功并检查热更新兼容性后，脚本按旧版本将产物移入 `release/archive/v<旧版本>_<归档时间 UTC>/`。每次都归档旧版 `.sibhot`；发布服务端时还会归档旧版 ZIP 和整个 `SibTrack-Server-<旧版本>/` 启动目录，发布 PC 端时还会归档旧版 EXE 及对应的 `.blockmap`。单独发布一端时，另一端的产物留在原处。
+
+每次成功发布时，脚本只清理归档超过 7 天的发布包文件，恰好满 7 天仍保留。启动目录中的配置和数据随目录一起移动，不会被自动清理。
 
 **按环境发布客户端**：先按[客户端发布说明](app-builder/README.md)设置测试服、正式服的 HTTPS 地址和工具链，再执行 `.\scripts\release.bat clients --skip-ipa`。去掉 `--skip-ipa` 时，Windows 会推送临时 GitHub 分支，用 macOS Actions 构建未签名 IPA。单渠道可用 `.\scripts\release.bat apk dev`、`exe prod` 或 `ipa prod`。这些入口按批次升一次次版本，产物在 `app-builder/dist/`，不包含服务端。
 

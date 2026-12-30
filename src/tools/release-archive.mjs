@@ -5,7 +5,10 @@ const retention = 7 * 24 * 60 * 60 * 1000
 const batch = /^v(\d+\.\d+\.\d+)_(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.\d{3}Z)$/
 const stamp = time => new Date(time).toISOString().replaceAll(':', '-')
 
-function artifactVersion(name, target = 'all') {
+function artifactVersion(entry, target = 'all') {
+  const { name } = entry
+  if (entry.isDirectory() && target !== 'desktop') return /^SibTrack-Server-(\d+\.\d+\.\d+)$/.exec(name)?.[1]
+  if (!entry.isFile()) return
   const hot = /^SibTrack-HotUpdate-(\d+\.\d+\.\d+)\.sibhot$/.exec(name)
   if (hot) return hot[1]
   if (target !== 'desktop') {
@@ -21,8 +24,9 @@ function prune(archive, cutoff) {
     if (!entry.isDirectory() || !match || match[2] >= cutoff) continue
     const dir = join(archive, entry.name)
     try {
+      // Launch directories can contain server.env and live data. Only expire package files.
       for (const file of readdirSync(dir, { withFileTypes: true })) {
-        if (file.isFile() && artifactVersion(file.name) === match[1]) unlinkSync(join(dir, file.name))
+        if (file.isFile() && artifactVersion(file) === match[1]) unlinkSync(join(dir, file.name))
       }
       if (!readdirSync(dir).length) rmdirSync(dir)
     } catch (error) {
@@ -39,8 +43,7 @@ export function archiveReleases(output, target, version, now = Date.now()) {
   if (existing) prune(archive, stamp(now - retention))
   const created = new Set()
   for (const entry of readdirSync(output, { withFileTypes: true })) {
-    if (!entry.isFile()) continue
-    const old = artifactVersion(entry.name, target)
+    const old = artifactVersion(entry, target)
     if (!old || old.localeCompare(version, 'en', { numeric: true }) >= 0) continue
     const dir = join(archive, `v${old}_${stamp(now)}`)
     if (!existing && !created.size) mkdirSync(archive)
@@ -51,7 +54,7 @@ export function archiveReleases(output, target, version, now = Date.now()) {
     try {
       renameSync(join(output, entry.name), join(dir, entry.name))
     } catch (error) {
-      console.warn('归档旧发布包失败：' + error.message)
+      console.warn('归档旧发布产物失败：' + error.message)
     }
   }
 }

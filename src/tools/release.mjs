@@ -79,14 +79,15 @@ export async function release(target, npm) {
 
     commit('release', server ? [hot, server + '.zip'] : [hot], server)
     pendingWebVersion = false
+    console.log(`SibTrack ${version} 发布完成：`)
+    for (const name of artifacts) console.log(resolve('release', name))
+    // Read the previous server manifest before moving its launch directory.
+    reportHotUpgrade(previous, version, 'release')
     try {
       archiveReleases('release', target, version)
     } catch (error) {
       console.warn('发布已成功，归档维护未完成：' + error.message)
     }
-    console.log(`SibTrack ${version} 发布完成：`)
-    for (const name of artifacts) console.log(resolve('release', name))
-    reportHotUpgrade(previous, version, 'release')
     if (server) await reportServer(server, version)
   } finally {
     rmSync(stage, { recursive: true, force: true, maxRetries: 3 })
