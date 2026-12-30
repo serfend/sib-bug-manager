@@ -146,8 +146,28 @@ button.thread-receipt:hover,
   font-size: 13px;
 }
 .thread-line { gap: 4px; }
+.thread-line:has(.message-labels) { flex-wrap: wrap; }
+.thread-line:has(.message-labels) .thread-bubble { max-width: calc(100% - 32px); }
+.message-labels {
+  display: flex;
+  align-items: center;
+  flex-basis: 100%;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+}
+.thread-message[data-mine="true"] .message-labels { justify-content: flex-end; }
+.message-labels > * { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.message-featured { color: #a76208; }
+.message-labels [data-todo="todo"] { color: #235ebe; }
+.message-labels [data-todo="done"] { color: #11735b; }
+.message-labels button:hover { text-decoration: underline; }
+.menu-item.message-delete { color: #be3636; }
+.btn.message-delete { background: #be3636; color: white; border-color: #be3636; }
+.btn.message-delete:hover:enabled { background: #a72929; border-color: #a72929; }
 .thread-actions { opacity: 0; width: 28px; height: 28px; }
-.thread-message:is(:hover, :focus-within) .thread-actions,
+:is(.thread-message, .thread-notice):is(:hover, :focus-within) .thread-actions,
 .thread-actions[aria-expanded="true"] { opacity: 1; }
 .thread-bubble {
   display: flex;

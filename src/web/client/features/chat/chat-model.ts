@@ -45,6 +45,10 @@ export type ThreadProps = {
   retry: () => void
   send: (value: Outgoing) => Promise<void>
   recall: (id: number) => Promise<void>
+  remove: (id: number) => Promise<void>
+  batch: (operation: 'delete' | 'recall', ids: number[]) => Promise<void>
+  forwarded: (id: number, signal: AbortSignal) => Promise<ForwardItem[]>
+  mark?: (id: number, change: MessageMark) => Promise<void>
   file: (id: number, position?: number) => Promise<Blob>
   writable: boolean
   read: (id: number) => void
