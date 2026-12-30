@@ -3,6 +3,7 @@ import type { MessageChange, MessageMark } from '../../../../shared/chat-types'
 import type { ChatMessage, ChatPage, ChatRoom, Outgoing } from './chat-model'
 import type { ChatState } from './use-chat'
 import { Thread } from './thread'
+import { AssistProvider } from './assist'
 
 function applyChanges(page: ChatPage, changes: Map<number, MessageChange>): ChatPage {
   if (!changes.size) return page
@@ -46,11 +47,13 @@ type Props = {
   room: ChatRoom
   writable: boolean
   visible: boolean
+  active: boolean
+  select: (id: string) => void
   focusId?: number
   locate: (id?: number) => void
 }
 
-export function Conversation({ chat, room, visible, writable, focusId, locate }: Props) {
+export function Conversation({ chat, room, visible, writable, focusId, locate, active, select }: Props) {
   const { api, refresh } = chat
   const key = room.id
   const [initialUnread] = useState(room.unread)
@@ -167,9 +170,12 @@ export function Conversation({ chat, room, visible, writable, focusId, locate }:
     apply([await api.mark(key, id, change)])
     refresh()
   }
-  return <Thread room={room} {...page} loading={loading} error={error} writable={writable} initialUnread={initialUnread}
+  return <AssistProvider chat={chat} room={room} enabled={active && writable && !focusId} select={select}
+    messages={page.messages} apply={apply}>
+    <Thread room={room} {...page} loading={loading} error={error} writable={writable} initialUnread={initialUnread}
       older={() => { if (page.more) void load(controller.signal, page.messages[0]?.id) }}
       retry={() => reload((n) => n + 1)} file={file} read={read} send={send} recall={recall}
     remove={remove} batch={batch} forwarded={forwarded} mark={writable && room.kind !== 'direct' ? mark : undefined}
       focusId={focusId} locate={locate} latest={() => locate()} />
+  </AssistProvider>
 }
