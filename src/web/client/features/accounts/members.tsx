@@ -311,10 +311,11 @@ export function MemberAccess({ rows }: { rows: Issue[] }) {
         <div key={m.id} className="access-row">
           <MemberAvatar member={m} size={35} />
           <strong className="truncate">{m.name}</strong>
-          <span className="access-role">{m.role} <Level role={m.role} /></span>
-          {canCollaborate(m) && m.readOnly?.[project.id] && <span className="access-level">
-            {{ issues: '缺陷只读', tests: '测试只读', all: '缺陷、测试只读' }[m.readOnly[project.id]]}
-          </span>}
+          <span className="access-role">{m.role}
+            {canCollaborate(m) && m.readOnly?.[project.id] ? <span className="access-level">
+              {{ issues: '缺陷只读', tests: '测试只读', all: '只读' }[m.readOnly[project.id]]}
+            </span> : <Level role={m.role} />}
+          </span>
           <small>
             {isAdmin(m) ? '全部项目' : m.workspace ? '整个工作区' : (m.projects?.length ?? 1) + ' 个项目'}
           </small>

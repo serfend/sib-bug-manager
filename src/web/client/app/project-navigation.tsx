@@ -52,7 +52,8 @@ export function ProjectNavigation({ section, navigate, settings }: {
   function item(name: string, Icon: LucideIcon, readOnly = false) {
     const label = name === responsePage ? '响应效率报表' : pageTitle(name)
     return <button className={section === name ? 'active' : ''} onClick={() => navigate(name)}
-      aria-current={section === name ? 'page' : undefined} title={readOnly ? label + ' · 只读' : undefined}>
+      aria-current={section === name ? 'page' : undefined} aria-description={readOnly ? '只读' : undefined}
+      title={readOnly ? label + ' · 只读' : undefined}>
       <Icon />{label}{readOnly && <LockKeyhole className="nav-lock" aria-hidden />}
     </button>
   }
