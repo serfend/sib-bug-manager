@@ -3,6 +3,7 @@ import test from 'node:test'
 import { setImmediate as tick } from 'node:timers/promises'
 import { createFeishuNotifier } from '../../api/notifications/feishu.mjs'
 import { createMailNotifier } from '../../api/notifications/mail-notifier.mjs'
+import { defaultPolicies } from '../../shared/mail-policies.mjs'
 import { fixtureStore } from '../fixtures/store.mjs'
 
 const settings = { enabled: true, keyReady: true, hasPassword: true, origin: 'https://tracker.test', revision: 8 }
@@ -14,7 +15,7 @@ function setup(t) {
   const storage = { recipient: async (id) => recipient(id) }
   const mail = {
     settings: async () => settings,
-    send: async (message, revision) => sent.push({ ...message, revision }),
+    send: async ({ to, render }, revision) => sent.push({ to, ...render(await mail.settings()), revision }),
   }
   const notifier = createMailNotifier({ storage, mail, warn: (...args) => warnings.push(args) })
   t.after(() => { notifier.close(); store.close() })
@@ -150,6 +151,36 @@ test('mail skips disabled settings, rechecks access while draining and isolates 
   assert.deepEqual(warnings, [['邮件通知：投递失败']])
 })
 
+test('workspace policies filter before merging and render only the eligible custom templates', async (t) => {
+  const { mail, storage, notifier, sent } = setup(t)
+  const policies = structuredClone(defaultPolicies)
+  policies.mentioned.enabled = false
+  Object.assign(policies.assigned, { trigger: 'change', subject: '{{发件人}} 分派 {{缺陷编号}}', body: '请处理', link: false })
+  Object.assign(policies.status, { trigger: 'accept', subject: '已验收', body: '{{原状态}} → {{新状态}}' })
+  mail.settings = async () => ({ ...settings, policies, senderName: '研发团队' })
+  storage.recipient = async id => ({ ...recipient(id), status: id !== 2 })
+  const event = { id: 7, project: 1, rev: 2, assignedTo: 1, statusRecipients: [1], fromState: 2, toState: 3 }
+  notifier.enqueue([
+    { id: 7, project: 1, rev: 1, created: true, assignedTo: 1 },
+    { id: 7, project: 1, rev: 1, mentioned: [1] },
+    event,
+    { ...event, id: 8, toState: 1 },
+    { ...event, id: 9, assignedTo: 2, statusRecipients: [2] },
+  ])
+  await tick()
+  assert.deepEqual(sent.map(({ subject, text }) => [subject, text]), [
+    ['研发团队 分派 SIB-7 / 已验收', '请处理\n\n待验证 → 已关闭\n\n查看缺陷：https://tracker.test/team#7'],
+    ['研发团队 分派 SIB-8', '请处理'],
+    ['研发团队 分派 SIB-9', '请处理'],
+  ])
+  policies.assigned.enabled = false
+  policies.status.trigger = 'reopen'
+  notifier.enqueue([{ ...event, rev: 3, fromState: 3, toState: 0 }])
+  await tick()
+  assert.equal(sent[3].subject, '已验收')
+  assert.match(sent[3].text, /已关闭 → 待处理/)
+})
+
 test('mail bounds queued recipients and closing drops pending deliveries', async (t) => {
   const { storage, notifier, sent, warnings } = setup(t)
   const pending = Promise.withResolvers()
@@ -163,4 +194,19 @@ test('mail bounds queued recipients and closing drops pending deliveries', async
   await tick()
   assert.deepEqual(sent, [])
   assert.deepEqual(warnings, [['邮件通知：队列已满，已丢弃超量通知']])
+})
+
+test('subscription filtering precedes routing and only reminders with matching targets merge', async t => {
+  const { mail, notifier, sent } = setup(t)
+  const routes = { reminders: 'p-team', status: 'a-qa' }
+  mail.settings = async () => ({ ...settings, routing: { routes } })
+  const event = { id: 9, project: 1, rev: 1, fromState: 0, toState: 1, assignedTo: 2, statusRecipients: [2] }
+  notifier.enqueue([event])
+  await tick()
+  assert.deepEqual(sent.map(m => m.subject), ['SibTrack · SIB-9 已指派给你', 'SibTrack · SIB-9 状态：待处理 → 处理中'])
+  routes.status = 'p-team'
+  notifier.enqueue([{ ...event, rev: 2 }])
+  await tick()
+  assert.equal(sent.length, 3)
+  assert.match(sent[2].subject, /指派.*状态/)
 })

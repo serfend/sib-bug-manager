@@ -1,29 +1,39 @@
 // @ts-check
 /** @import { IssueEvent } from '../workspace/repository.js' */
 /** @typedef {{ email: string; assigned: boolean; mentioned: boolean; status: boolean }} Recipient */
-/** @typedef {{ enabled: boolean; keyReady: boolean; hasPassword: boolean; origin: string; revision: number }} Settings */
-/** @typedef {{ to: string; subject: string; text: string }} Message */
+/** @import { MailContext, ReminderScene } from '../../shared/mail-policies.mjs' */
+/** @typedef {MailContext & { enabled: boolean; keyReady: boolean; hasPassword: boolean; revision: number;
+ *  routing?: import('../../shared/mail-routing.mjs').MailRouting }} Settings */
+/** @typedef {{ to: string; scene:ReminderScene; render(context:MailContext):{subject:string; text:string} }} Message */
 import { setImmediate as defer } from 'node:timers/promises'
-import { issueKey, statesFor } from '../../shared/workspace.mjs'
+import { acceptanceState, statesFor } from '../../shared/workspace.mjs'
 import { assignedIds } from '../../shared/issue-owners.mjs'
+import { defaultPolicies, reminderMail } from '../../shared/mail-policies.mjs'
+import { defaultRouting, routeTarget } from '../../shared/mail-routing.mjs'
 
-/** @param {IssueEvent} event @param {number} member @param {Recipient} recipient @param {string} origin */
-function reminder(event, member, recipient, origin) {
+/** @param {IssueEvent} event @param {number} member @param {Recipient} recipient @param {Settings} settings */
+function reminders(event, member, recipient, settings) {
+  const { assigned, mentioned, status } = settings.policies ?? defaultPolicies
+  /** @type {ReminderScene[]} */
   const actions = []
-  if (recipient.assigned && assignedIds(event).includes(member)) actions.push('已指派给你')
-  if (recipient.mentioned && event.mentioned) actions.push('评论中提到了你')
+  if (recipient.assigned && assigned.enabled && assignedIds(event).includes(member) &&
+    (assigned.trigger === 'all' || assigned.trigger === (event.created ? 'create' : 'change'))) actions.push('assigned')
+  if (recipient.mentioned && mentioned.enabled && event.mentioned?.includes(member)) actions.push('mentioned')
   const { id, fromState, toState } = event
-  if (recipient.status && fromState !== undefined && toState !== undefined) {
-    const states = statesFor(event.workflow)
-    actions.push('状态：' + states[fromState] + ' → ' + states[toState])
+  if (recipient.status && status.enabled && fromState !== undefined && toState !== undefined &&
+    (status.trigger === 'all' || (status.trigger === 'accept' ? toState : fromState) === acceptanceState)) {
+    actions.push('status')
   }
-  if (!actions.length) return
-  const summary = issueKey(id) + ' ' + actions.join('，')
-  return {
-    to: recipient.email,
-    subject: 'SibTrack · ' + summary,
-    text: summary + (origin ? '\n\n查看缺陷：' + origin + '/team#' + id : ''),
-  }
+  if (!actions.length) return []
+  const states = statesFor(event.workflow)
+  const issue = { id, from: fromState === undefined ? '' : states[fromState], to: toState === undefined ? '' : states[toState] }
+  // Do not merge across explicitly different senders or pools.
+  const groups = Map.groupBy(actions, scene => routeTarget(settings.routing ?? defaultRouting, scene))
+  return Array.from(groups.values(), group => ({
+    to: recipient.email, scene: group[0],
+    /** @param {MailContext} context */
+    render: context => reminderMail(group, context, issue),
+  }))
 }
 
 /**
@@ -54,18 +64,22 @@ export function createMailNotifier({ storage, mail, warn = console.warn }) {
         if (!closed) warn('邮件通知：无法读取系统配置')
         continue
       }
-      if (!settings.enabled || !settings.keyReady || !settings.hasPassword) continue
+      if (!settings.enabled || !settings.keyReady || (!settings.hasPassword && !settings.routing?.accounts.some(a => a.enabled && a.hasPassword))) continue
       for (const { event, member } of batch) {
         if (closed) return
         try {
           const recipient = await storage.recipient(member, event.project)
           if (!recipient || closed) continue
-          const message = reminder(event, member, recipient, settings.origin)
-          if (message) await mail.send(message, settings.revision)
+          for (const message of reminders(event, member, recipient, settings)) {
+            if (closed) return
+            try {
+              await mail.send(message, settings.revision)
+            } catch {
+              if (!closed) warn('邮件通知：投递失败')
+            }
+          }
         } catch {
-          // SMTP may have accepted a message before a connection error. Do not
-          // retry or log the server response, which can contain recipient data.
-          if (!closed) warn('邮件通知：投递失败')
+          if (!closed) warn('邮件通知：无法读取收件人配置')
         }
       }
     }

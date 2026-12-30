@@ -27,10 +27,11 @@ export function mountMailPreferences(router, { storage, mail, key, confirmPasswo
   const result = (profile, config) => ({ ...(profile.preferences ?? defaults), available: available(config),
     ...(profile.loginEmail && { emailLogin: true }) })
 
-  // Assignment UI needs only the workspace switch, never an address or subscription.
+  // Assignment UI needs only channel and scenario availability, never an address or subscription.
   router.get('/api/mail/availability', async (_req, res) => {
     res.set('Cache-Control', 'no-store')
-    res.json({ available: available(await mail.settings()) })
+    const config = await mail.settings()
+    res.json({ available: available(config, 'assigned') && config.policies.assigned.enabled })
   })
   router.get('/api/mail', async (req, res) => {
     res.json(result(await storage.profile(req.sibSession), await mail.settings()))
