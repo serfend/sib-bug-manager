@@ -190,6 +190,29 @@ test('transition history, sign-off, comments and watch have distinct revision an
   assert.deepEqual(getIssue(id), { ...commented, followers: [1, 2] })
 })
 
+test('handover records state, full assignment and note in one revision or rolls back', () => {
+  const { create, getIssue, mutate } = fixture()
+  const id = create(1, { owners: [1, 2] })
+  const change = { kind: 'edit', actor: 1, targets: [{ id, rev: 1 }],
+    fields: { state: 1, owners: [2, 3] }, flowNote: '  交由测试复现  ' }
+  for (const flowNote of [3, '  ', 'x'.repeat(501)]) {
+    assert.throws(() => mutate({ ...change, flowNote }), { status: 400 })
+  }
+  assert.throws(() => mutate({ ...change, fields: { priority: 0 } }), { status: 400 })
+  assert.throws(() => mutate({ ...change, fields: { state: 3, owner: 3 } }), { status: 403 })
+  assert.equal(getIssue(id).rev, 1)
+  mutate(change)
+  const current = getIssue(id)
+  assert.equal(current.rev, 2)
+  assert.equal(current.history.length, 2)
+  assert.deepEqual(current.history[1].flowOwners, [2, 3])
+  assert.equal(current.history[1].assignedTo, 3)
+  assert.equal(current.history[1].toState, 1)
+  assert.equal(current.history[1].flowNote, '交由测试复现')
+  assert.throws(() => mutate(change), { status: 409 })
+  assert.deepEqual(getIssue(id), current)
+})
+
 test('the entire batch rolls back on a late stale, inaccessible or invalid target', () => {
   const { create, edit, snapshot, getIssue } = fixture()
   const first = getIssue(create())

@@ -21,7 +21,7 @@ export type Snapshot = Omit<Workspace, 'actor'> & { actor: number | undefined }
 export type IssueColumns = Omit<Issue, keyof DefectFields | keyof ProductTrace | 'history' | 'tags' | 'followers' | 'planVersion' | 'suspension' |
   'productModel' | 'sampleChange' | 'workflow' | 'defectProfile' | 'duplicateOf' | 'duplicateSources' | 'owners' | 'sourceIds'>
 export type IssueRow = IssueColumns & { extra: string | null }
-export type EventColumns = Omit<Activity, 'archivedPlan' | 'assignedIds' | 'wake'>
+export type EventColumns = Omit<Activity, 'archivedPlan' | 'assignedIds' | 'flowOwners' | 'flowDepartment' | 'flowNote' | 'wake'>
 export type EventRow = {
   [K in keyof EventColumns]-?: undefined extends Activity[K] ? NonNullable<Activity[K]> | null : Activity[K]
 } & { extra: string | null }

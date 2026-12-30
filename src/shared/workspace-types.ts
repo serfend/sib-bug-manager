@@ -37,6 +37,10 @@ export interface Activity {
   toState?: number
   assignedTo?: number
   assignedIds?: number[]
+  // assignedIds only identifies new recipients; handovers also record who stayed.
+  flowOwners?: number[]
+  flowDepartment?: string
+  flowNote?: string
   wake?: { day: number; recipients: number[] }
   user: number
   time: number
@@ -290,7 +294,7 @@ export type Change =
         } }
     ))
   | { kind: 'create'; fields: IssueFields & Pick<Issue, 'title'> }
-  | { kind: 'edit'; targets: Required<Target>[]; fields: IssueFields; reminderDays?: number[] }
+  | { kind: 'edit'; targets: Required<Target>[]; fields: IssueFields; flowNote?: string; reminderDays?: number[] }
   | { kind: 'duplicate'; action: 'merge' | 'undo'; targets: [source: Required<Target>, primary: Required<Target>] }
   | { kind: 'archivePlan'; targets: Required<Target>[]; plan: PlanFields; basedOn?: number }
   | { kind: 'watch'; targets: Target[]; watch: boolean }

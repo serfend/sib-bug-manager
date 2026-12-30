@@ -52,6 +52,7 @@ import { ProjectHeading } from '../../ui/project-heading'
 import { SearchForm } from '../../ui/search-form'
 import { Metrics } from '../analytics/metrics'
 import { Board } from './board'
+import { TicketIndicator } from './ticket-progress'
 import { DuplicateMark } from './duplicate-merge'
 import { filterIssues } from './filters'
 import { ModelCaption, ModelCriterion, ProductModelMenu } from './product-model'
@@ -574,7 +575,7 @@ function IssueList({ model, issues, create }: {
                             clearPage()
                           }}
                         >
-                          {col}
+                          {key === 'state' ? '工单进度' : col}
                           {(key === 'priority' || key === 'updated' || sort === key) && <Icon size={13} />}
                         </button>
                       </th>
@@ -801,7 +802,7 @@ function Row({
                     ? statesFor(i.workflow).map((_, x) => x).filter((s) => i.state === s || canMove(i, s, user))
                     : undefined
                 }
-                trigger={display(k, i[k])}
+                trigger={k === 'state' ? <TicketIndicator issue={i} /> : display(k, i[k])}
               />
             </td>
           )

@@ -63,6 +63,7 @@ export const environmentsFor = (profile) => profile === 'gsx' ? gsxEnvironments 
 export { legacyNames as tags } from './issue-tags.mjs'
 export const issueKey = (id) => 'SIB-' + id
 export const acceptanceState = 3
+export const flowNoteLimit = 500
 /** @param {WorkflowKey} [workflow] */
 export function workflowPath(workflow) {
   const release = lookup(workflow)?.keys.indexOf('released') ?? -1

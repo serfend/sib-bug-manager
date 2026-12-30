@@ -2,7 +2,7 @@
 /** @import { Activity, DefectKey, Issue, IssueFields, Member } from '../../shared/workspace-types.js' */
 /** @import { IssueMutation, MutationContext, WorkspaceWriter } from './repository.js' */
 import {
-  statesFor, prioritiesFor, modules, environmentsFor, issueKey, moveBlocker, moveMessages,
+  statesFor, prioritiesFor, modules, environmentsFor, issueKey, moveBlocker, moveMessages, flowNoteLimit,
 } from '../../shared/workspace.mjs'
 import { tagsFor } from '../../shared/issue-tags.mjs'
 import { versionsFor } from '../../shared/project-versions.mjs'
@@ -307,6 +307,8 @@ function createIssue(repository, { project, fields }, { user, members, time, eve
   if (issue.sampleChange) issue.history[0].action += '，' + sampleChangeAction(undefined, issue.sampleChange)
   const owners = ownerIds(issue)
   Object.assign(issue.history[0], assignmentEvent(owners))
+  const department = issue.transferDepartment || issue.department
+  if (department) issue.history[0].flowDepartment = department
   repository.saveIssue(issue)
   events?.push({
     id: issue.id, project, rev: issue.rev, created: true, assignment: issue.owner ? 'assign' : undefined,
@@ -322,22 +324,34 @@ function createIssue(repository, { project, fields }, { user, members, time, eve
  * @param {MutationContext} context
  * @param {WorkspaceWriter} repository
  */
-function editIssue(issue, { fields, reminderDays }, { user, members, time, events }, repository) {
+function editIssue(issue, { fields, flowNote, targets, reminderDays }, { user, members, time, events }, repository) {
   check(fields && typeof fields === 'object')
   if (reminderDays !== undefined) check(canIssue(user, 'suspend', issue), '无权设置挂起提醒', 403)
+  if (flowNote !== undefined) {
+    check(targets.length === 1 && valid(flowNote, flowNoteLimit), '流转说明无效或超长')
+    check(canIssue(user, 'comment', issue), '当前无权填写流转说明', 403)
+  }
   const { state } = issue
   const previous = ownerIds(issue)
+  const previousDepartment = issue.transferDepartment || issue.department || ''
   const edit = applyFields(issue, fields, members, user, repository)
   const reminder = updateSuspension(issue, state, reminderDays, time)
   const action = [edit.action, reminder].filter(Boolean).join('，')
+  const owners = ownerIds(issue)
+  const department = issue.transferDepartment || issue.department || ''
+  const reassigned = !sameOwners(previous, owners)
+  check(flowNote === undefined || issue.state !== state || reassigned || previousDepartment !== department,
+    '请先变更状态、负责人或部门')
   if (!action) return false
 
   issue.rev++
-  const owners = ownerIds(issue)
   const before = new Set(previous)
   const added = owners.filter((id) => !before.has(id))
   /** @type {Activity} */
   const entry = { user: user.id, time, action, ...assignmentEvent(added) }
+  if (reassigned && previous.length) entry.flowOwners = owners
+  if (previousDepartment !== department) entry.flowDepartment = department
+  if (flowNote !== undefined) entry.flowNote = flowNote.trim()
   if (issue.state !== state) {
     entry.fromState = state
     entry.toState = issue.state

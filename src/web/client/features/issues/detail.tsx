@@ -1,18 +1,16 @@
 import { lazy, Suspense, useLayoutEffect, useState, useRef } from 'react'
 import { flushSync } from 'react-dom'
-import {
-  acceptanceState, actions, canMove, issueKey, moveBlocker, moveMessages, statesFor, transitionsFor,
-} from '../../../../shared/workspace.mjs'
-import { ArrowRight, AtSign, BellRing, ChevronLeft, ChevronRight, Link, MessagesSquare, Pencil, RotateCcw, Send, Star } from 'lucide-react'
+import { AtSign, BellRing, ChevronLeft, ChevronRight, Link, MessagesSquare, Pencil, Send, Star } from 'lucide-react'
+import { canMove, issueKey } from '../../../../shared/workspace.mjs'
 import { sourceKey, sourceTypes } from '../../../../shared/defect-sources.mjs'
 import { productModelText } from '../../../../shared/product-model.mjs'
-import { canChat, canEditIssueForm, canIssue, canWriteIssues, issueFieldAction } from '../../../../shared/permissions.mjs'
+import { canChat, canEditIssueForm, canIssue, issueFieldAction } from '../../../../shared/permissions.mjs'
 import { assignmentFields } from '../../../../shared/transfer-presets.mjs'
 import { OwnerPicker } from '../../ui/owner-picker'
 import { relative, stamp } from '../../core/time'
 import { targets, useApp, type Issue, type Review } from '../../core/workspace'
 import { IconButton, Modal, Popup, SelectionGroup } from '../../ui/controls'
-import { display, fields, Picker, Priority, Status } from '../../ui/issue-fields'
+import { display, fields, Picker, Priority } from '../../ui/issue-fields'
 import { MemberMenu } from '../../ui/member-picker'
 import { MemberAvatar } from '../../ui/people'
 import { appendMention } from '../notifications/notifications.mjs'
@@ -24,6 +22,7 @@ import { ProductTraceDetails } from './product-trace'
 import { DuplicateLinks } from './duplicate-merge'
 import { SampleChangeDetails } from './sample-change'
 import { PlanArchive, type PlanDraft } from './plan-archive'
+import { TicketProgress } from './ticket-progress'
 import { modelLabel } from './product-model'
 
 const ForwardIssue = lazy(() => import('../chat/forward-issue'))
@@ -66,6 +65,7 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
   const commenting = canIssue(user, 'comment', i)
   const [edit, start] = useState<Issue>()
   const [plan, setPlan] = useState<PlanDraft>()
+  const [handling, handle] = useState(false)
   const [tab, switchTo] = useState('全部动态')
   const [text, set] = useState('')
   const [sharing, share] = useState(false)
@@ -81,17 +81,9 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
     attachments: queue.pending.length > 0,
     comment: hasComment,
   }
-  usePageGuard(edit || plan ? undefined : status)
+  usePageGuard(edit || plan || handling ? undefined : status)
   const watching = i.followers.includes(user.id)
   const reporter = directory.find((m) => m.id === i.reporter)
-  const legacy = (i.workflow ?? 'legacy') === 'legacy'
-  const states = statesFor(i.workflow)
-  const destinations = transitionsFor(i.workflow)[i.state] ?? []
-  // Only the four-state workflow assigns meanings to the last two edges.
-  const back = legacy ? destinations.at(-2) : undefined
-  const forward = legacy ? destinations.slice(-1) : destinations
-  const acceptLabel = i.workflow === 'kanban' ? '确认验收并发布' : '确认验收并关闭'
-  const acceptanceBlocker = moveBlocker(i, acceptanceState, user)
   const history = i.history
     .filter((h) => tab === '全部动态' || (tab === '评论' ? !!h.text : !h.text))
     .slice()
@@ -237,28 +229,8 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
         </button>
       })}
       <DuplicateLinks issue={i} busy={status.busy} submit={merge} leave={() => canDiscard(status)} />
-      <div className={legacy ? 'flow' : 'flow workflow-flow'}>
-        <Status value={i.state} />
-        <div className="flow-actions" role="group" aria-label="状态变更" aria-busy={moving}>
-          {back !== undefined && canMove(i, back, user) && (
-            <button className="btn" disabled={moving} onClick={() => changeState(back)}>
-              <RotateCcw size={15} />
-              {back === 0 ? '退回待处理' : '退回'}
-            </button>
-          )}
-          {!editable ? <span className="access-level">只读</span> : forward.map((state) => {
-            const accepting = state === acceptanceState
-            const blocker = accepting ? acceptanceBlocker : moveBlocker(i, state, user)
-            const label = legacy ? actions[i.state] : accepting ? acceptLabel : '转为' + states[state]
-            return <button key={state} className={legacy || accepting ? 'btn primary' : 'btn'}
-              disabled={moving || !!blocker} title={blocker ? moveMessages[blocker] : undefined}
-              onClick={() => changeState(state)}>
-              {label}<ArrowRight size={15} />
-            </button>
-          })}
-        </div>
-      </div>
-      {editable && acceptanceBlocker === 'permission' && <small>{moveMessages.permission}</small>}
+      <TicketProgress issue={i} moving={moving} changeState={changeState} status={status}
+        handling={handling} handle={handle} />
       <PlanArchive issue={i} draft={plan} setDraft={setPlan} background={status} canEdit={canIssue(user, 'archivePlan', i)}
         attachments={attachments} />
       <div className="properties">
@@ -315,6 +287,7 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
               <strong>{h.wake ? '系统提醒' : member?.name ?? '成员 #' + h.user}</strong> {h.action}
               <small title={stamp(h.time)}>{relative(h.time)}</small>
               {h.text && <p>{h.text}</p>}
+              {h.flowNote && <p>{h.flowNote}</p>}
             </div>
           </div>
         )

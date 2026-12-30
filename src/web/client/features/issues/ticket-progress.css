@@ -1,0 +1,172 @@
+.ticket-indicator {
+  display: inline-grid;
+  gap: 5px;
+  vertical-align: middle;
+}
+.ticket-segments {
+  display: flex;
+  gap: 3px;
+  height: 3px;
+}
+.ticket-segments i {
+  flex: 1;
+  background: #e3e9f1;
+  border-radius: 2px;
+}
+.ticket-segments i[data-phase="done"],
+.ticket-indicator[data-state="3"] i[data-phase="current"] { background: #1aa885; }
+.ticket-segments i[data-phase="current"] { background: var(--blue); }
+.ticket-indicator[data-state="0"] i[data-phase="current"] { background: #efa226; }
+.ticket-indicator[data-state="2"] i[data-phase="current"] { background: #9361ec; }
+.ticket-segments i[data-phase="skipped"] { background: transparent; border: 1px solid #d6dfeb; }
+.ticket-indicator.on-board {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.on-board .ticket-segments { flex: 1; min-width: 54px; }
+.ticket-progress {
+  margin: 16px 0 14px;
+  padding-block: 12px 14px;
+  border-block: 1px solid var(--line);
+  container-type: inline-size;
+}
+.ticket-heading, .ticket-heading strong, .ticket-current, .ticket-current small,
+.ticket-due, .ticket-destination, .ticket-event, .ticket-event > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.ticket-heading { gap: 14px; flex-wrap: wrap; }
+.ticket-heading strong { font-size: 15px; }
+.ticket-heading strong svg { color: var(--blue); }
+.ticket-heading .link { gap: 5px; min-height: 28px; }
+.ticket-heading button:last-child { color: #536580; }
+.ticket-heading button:last-child:is(:hover, [aria-expanded=true]) { color: var(--blue); }
+.ticket-heading [aria-expanded=true] svg:last-child { transform: rotate(180deg); }
+.ticket-path {
+  display: flex;
+  list-style: none;
+  margin: 17px 0 14px;
+  padding: 0;
+  color: #758198;
+}
+.ticket-path li {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  text-align: center;
+  gap: 1px;
+}
+.ticket-path li:not(:first-child)::before {
+  content: '';
+  position: absolute;
+  right: calc(50% + 19px);
+  top: 13px;
+  width: calc(100% - 38px);
+  border-top: 2px solid var(--edge);
+}
+.ticket-path [data-phase=done] + li:is([data-phase=done], [data-phase=current])::before {
+  border-color: #69c6ae;
+}
+.ticket-path [data-phase=skipped] + li::before,
+.ticket-path li[data-phase=skipped]::before { border-top-style: dashed; }
+.ticket-path li > span {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: #8997ac;
+  background: var(--subtle);
+  border: 1px solid var(--edge);
+  margin-bottom: 5px;
+}
+.ticket-path b { font-size: 13px; font-weight: 500; }
+.ticket-path small { font-variant-numeric: tabular-nums; }
+.ticket-path [data-phase=done] { color: var(--body); }
+.ticket-path [data-phase=done] > span { background: #e0f7ee; border-color: #b2e8d8; color: #068462; }
+.ticket-path [aria-current] > span {
+  color: white;
+  border-color: transparent;
+  background: var(--blue);
+  box-shadow: 0 0 0 4px #e8efff;
+}
+.ticket-path [aria-current] b { font-weight: 650; color: var(--blue); }
+.ticket-progress .flow { margin: 0; padding: 10px 12px; }
+.ticket-current { gap: 10px; flex-wrap: wrap; }
+.ticket-current small { gap: 4px; color: #5c6d83; }
+.ticket-progress > small { display: flex; margin-top: 8px; }
+.ticket-due[data-late=true] { color: #c5383d; }
+.ticket-latest {
+  width: 100%;
+  justify-content: flex-start;
+  padding-top: 10px;
+  font-size: 13px;
+  color: var(--body);
+}
+.ticket-latest > span:first-child { flex: none; color: var(--muted); }
+.ticket-latest svg { margin-left: auto; }
+.ticket-latest:hover { color: var(--blue); }
+.ticket-log {
+  margin: 14px 0 0;
+  list-style: none;
+  padding: 2px 3px;
+}
+.ticket-older { padding: 10px 0 0 37px; }
+.ticket-log li {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--body);
+  overflow-wrap: anywhere;
+}
+.ticket-log li:not(:last-child) { padding-bottom: 16px; }
+.ticket-log li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  inset: 29px auto 4px 12px;
+  border-left: 1px solid var(--edge);
+}
+.ticket-log li > div { flex: 1; min-width: 0; }
+.ticket-log li > div > small { display: block; }
+.ticket-event { min-height: 25px; flex-wrap: wrap; gap: 2px 10px; }
+.ticket-event strong { color: var(--ink); }
+.ticket-event > span { gap: 5px; }
+.ticket-event time { font-size: 12px; color: var(--muted); margin-left: auto; }
+.ticket-log p { margin: 5px 0 0; white-space: pre-wrap; background: var(--subtle); border-radius: 5px; padding: 6px 10px; }
+.ticket-subject { margin-bottom: 18px; overflow-wrap: anywhere; font-weight: 550; }
+.ticket-subject small { display: block; margin-bottom: 2px; }
+.ticket-form { border: 0; margin: 0; padding: 0; min-width: 0; }
+.ticket-destination { gap: 12px; }
+.ticket-destination > svg { color: var(--muted); }
+.ticket-destination select { flex: 1; min-width: 0; }
+.ticket-form .field:last-child { margin: 0; }
+.ticket-form textarea + small { text-align: right; }
+@container (max-width: 430px) {
+  .ticket-heading { gap: 7px; }
+  .ticket-heading strong { font-size: 14px; }
+  .ticket-heading button { font-size: 12px; }
+  .ticket-progress .flow { padding: 9px; }
+  .ticket-progress .flow-actions { flex-basis: 100%; justify-content: flex-start; }
+  .ticket-progress .flow-actions .btn { padding-inline: 8px; gap: 4px; }
+  .ticket-progress .flow:not(.workflow-flow) .flow-actions .btn { flex: 1; }
+  .ticket-path b { font-size: 12px; }
+  .ticket-path small span { display: block; }
+  .ticket-path:has(li:nth-child(6)) b { font-size: 11px; }
+  .ticket-event time { flex-basis: 100%; }
+}
+@container (max-width: 315px) {
+  .flow:not(.workflow-flow) .flow-actions:has(.btn:nth-child(3)) .btn { padding-inline: 5px; }
+  .flow:not(.workflow-flow) .flow-actions:has(.btn:nth-child(3)) svg { display: none; }
+  .ticket-heading button svg:first-child { display: none; }
+  .ticket-heading strong { gap: 4px; }
+  .ticket-path:has(li:nth-child(6)) { flex-wrap: wrap; row-gap: 14px; }
+  .ticket-path:has(li:nth-child(6)) li { flex-basis: 33%; }
+  .ticket-path:has(li:nth-child(6)) li:nth-child(4)::before { display: none; }
+}

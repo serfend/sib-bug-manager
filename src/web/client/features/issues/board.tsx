@@ -6,6 +6,7 @@ import { targets, useApp, type Filter, type Issue } from '../../core/workspace'
 import { Priority, Status } from '../../ui/issue-fields'
 import { IssueOwners } from '../../ui/people'
 import { ModelCaption } from './product-model'
+import { TicketIndicator, useTicketTime } from './ticket-progress'
 import { DuplicateMark } from './duplicate-merge'
 
 function navigateCards(event: KeyboardEvent<HTMLDivElement>) {
@@ -48,6 +49,7 @@ export function Board({
   clearState: () => void
 }) {
   const { open, user, change, toast, project } = useApp()
+  const now = useTicketTime()
   const states = statesFor(project.workflow)
   const editable = canWriteIssues(user, project.id)
   const board = useRef<HTMLDivElement>(null)
@@ -157,6 +159,7 @@ export function Board({
                 </span>
                 <strong><DuplicateMark issue={i} />{i.title}</strong>
                 <ModelCaption value={i.productModel} />
+                <TicketIndicator issue={i} boardTime={now} />
                 <span className="line">
                   <IssueOwners issue={i} size={21} />
                   {modules[i.module]}
