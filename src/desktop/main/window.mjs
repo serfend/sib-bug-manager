@@ -1,5 +1,6 @@
 import { BrowserWindow, desktopCapturer, dialog, Menu, shell } from 'electron'
 import { toolLinkError } from '../../shared/team-tools.mjs'
+import { registerCapture } from './capture.mjs'
 
 // Keep the list of local window titles and the final consent prompt out of
 // the web client, including when the workspace is hosted remotely.
@@ -112,5 +113,6 @@ export function createMainWindow({ origin, icon, preload, desktop }) {
     return shell.openExternal(allowed(url) ? url.origin + url.pathname : origin)
   }
 
+  registerCapture({ win, preload, allowed, reveal })
   return { win, reveal, activate, openInBrowser }
 }

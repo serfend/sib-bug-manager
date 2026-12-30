@@ -15,6 +15,7 @@ async function dependencies(entry, platform) {
     platform,
     format: 'esm',
     packages: 'external',
+    loader: { '.webp': 'file' },
     bundle: true,
     metafile: true,
     outdir: 'dist',
@@ -26,6 +27,7 @@ async function dependencies(entry, platform) {
 test('the renderer and standalone API only share runtime-neutral modules', async () => {
   for (const [entry, platform, scope] of [
     ['src/web/client/main.tsx', 'browser', 'src/web/client/'],
+    ['src/web/client/features/capture/desktop.tsx', 'browser', 'src/web/client/features/capture/'],
     ['src/api/server.mjs', 'node', 'src/api/'],
   ]) {
     const graph = await dependencies(entry, platform)

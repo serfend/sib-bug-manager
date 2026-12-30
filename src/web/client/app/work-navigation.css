@@ -267,6 +267,7 @@ nav.project-nav { padding: 10px 0; gap: 3px; }
   .work-find span { display: none; }
 }
 @media (max-width: 480px) {
+  .topbar .capture-trigger { display: none; }
   .topbar { gap: 4px; }
   .topbar .crumbs { gap: 4px; overflow: hidden; }
   .topbar .crumbs button:not(:only-child) { overflow: hidden; }

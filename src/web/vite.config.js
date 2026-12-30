@@ -1,9 +1,18 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { join } from 'node:path'
 
 export default defineConfig({
   envDir: '../..',
-  build: { outDir: '../../dist', emptyOutDir: true },
+  build: {
+    outDir: '../../dist', emptyOutDir: true,
+    rollupOptions: { input: ['index.html', 'capture.html'].map(name => join(import.meta.dirname, name)) },
+  },
+  experimental: {
+    renderBuiltUrl(name, { hostId }) {
+      if (hostId === 'capture.html') return './' + name
+    },
+  },
   plugins: [react()],
   server: {
     host: '127.0.0.1',

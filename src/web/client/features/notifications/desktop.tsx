@@ -7,13 +7,15 @@ import { advance } from './notifications.mjs'
 type Target = { actor?: number; issue: number }
 interface Desktop {
   host?: string
+  screenshot?: () => Promise<boolean>
+  configureScreenshot?: (binding: string, hideWindow: boolean) => Promise<boolean>
   notify: (message: Target & { title: string; body: string }) => Promise<boolean>
   onActivate: (handler: (target: Target) => void) => () => void
 }
 
 const expected = document.querySelector<HTMLMetaElement>('meta[name="sib-desktop"]')?.content
 export const incompatibleDesktop = !!window.sibDesktop && !!expected && window.sibDesktop.host !== expected
-const desktop = incompatibleDesktop ? undefined : window.sibDesktop
+export const desktop = incompatibleDesktop ? undefined : window.sibDesktop
 declare global {
   interface Window {
     sibDesktop?: Desktop

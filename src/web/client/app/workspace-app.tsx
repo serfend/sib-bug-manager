@@ -25,6 +25,7 @@ import {
   Pin,
   PinOff,
   RotateCcw,
+  Scan,
   Plus,
   Search,
   Settings,
@@ -66,6 +67,7 @@ import { TeamTools } from '../features/issues/team-tools'
 import { SidebarNavigation } from './project-navigation'
 import { CalendarSettings, MenuManagement, ModelSettings, Operations, SystemLogs } from '../features/system/menu'
 import { useDesktop } from '../features/notifications/desktop'
+import { useCapture } from '../features/capture/use-capture'
 import type { Message } from '../features/notifications/message-center'
 import { relevance } from '../features/notifications/notifications.mjs'
 import { ChunkSkeleton } from '../ui/chunk-skeleton'
@@ -529,6 +531,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
     }
     enter(destination(project.id, name))
   }
+  const screenshot = useCapture(toast)
   return (
     <Context.Provider value={context}>
     <PresenceContext.Provider value={{ presence: online ? chat.presence : undefined, setPresence: chat.setPresence }}>
@@ -741,6 +744,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
             {collapsed && page !== chatPage && !menus.get(chatPage)?.hidden &&
               <IconButton className="icon-btn bell desktop" name="打开即时沟通" disabled={disabled(chatPage)}
               icon={MessagesSquare} onClick={() => navigate(chatPage)}>{chat.unread > 0 && <i />}</IconButton>}
+            <IconButton className="icon-btn capture-trigger" name="截图" icon={Scan} onClick={screenshot.start} />
             <IconButton className="icon-btn bell" name="消息中心" icon={Bell} onClick={() => showDialog('消息中心')}>
               {unread && <i />}
             </IconButton>
@@ -857,6 +861,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
           )
         )}
         </BrowseMemory.Provider>
+        {screenshot.editor}
         {alert && NoticeIcon && (
           <div key={alert.id} className="toast" role="status" data-tone={alert.tone}>
             <NoticeIcon size={18} aria-hidden />

@@ -25,6 +25,7 @@ function fixture(t) {
   mkdirSync(join(dist, 'assets'), { recursive: true })
   const page = '<head></head><div id="root"></div><script src="/assets/base.js"></script>'
   writeFileSync(join(dist, 'index.html'), page)
+  writeFileSync(join(dist, 'capture.html'), '/* installed only */')
   writeFileSync(join(dist, 'config.js'), '/* private config */')
   writeFileSync(join(dist, 'assets/base.js'), '/* base */')
   buildHotPackage(root, '1.0.9', { dist, key })
@@ -142,7 +143,8 @@ test('a signed API revision switches with its web assets, persists, and restores
   mkdirSync(results, { recursive: true })
   const src = mkdtempSync(join(results, 'api-source-'))
   t.after(() => rmSync(src, { recursive: true, force: true, maxRetries: 3 }))
-  for (const path of ['api', 'shared', 'desktop', 'deploy/server', 'web/host.mjs', 'web/packaged.mjs', 'tools/hot-release.mjs'])
+  for (const path of ['api', 'shared', 'desktop', 'deploy/server', 'web/host.mjs', 'web/packaged.mjs',
+    'web/capture.html', 'web/client/features/capture', 'tools/hot-release.mjs'])
     cpSync(join(import.meta.dirname, '../..', path), join(src, path), { recursive: true })
   const { buildHotPackage: build } = await import(pathToFileURL(join(src, 'tools/hot-release.mjs')).href)
   const candidate = join(root, 'candidate')

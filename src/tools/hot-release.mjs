@@ -85,9 +85,11 @@ export function prepareHotPackage(stage, version, { dist = 'dist', key = signing
     format: 1, version, api: digest(routes),
     server: fingerprint(['api', 'shared', 'deploy/server'], ['web/host.mjs', 'web/packaged.mjs'],
       [pkg.engines, ...serverPackages.map(name => lock['node_modules/' + name]?.version)], replaced),
-    desktop: fingerprint(['desktop'], [], [pkg.main, pkg.build, lock['node_modules/electron']?.version]),
+    desktop: fingerprint(['desktop', 'web/client/features/capture'], ['web/capture.html'],
+      [pkg.main, pkg.build, lock['node_modules/electron']?.version]),
   }
-  const files = filesIn(dist).filter(name => !['config.js', 'version.json'].includes(name)).map(name => {
+  // The capture window only loads the installed copy, never a hot or remote entry.
+  const files = filesIn(dist).filter(name => !['config.js', 'version.json', 'capture.html'].includes(name)).map(name => {
     if (!webFile(name)) throw Error('请核对不支持热更新的网页文件：' + name)
     return [name, readFileSync(join(dist, name), 'base64')]
   })
