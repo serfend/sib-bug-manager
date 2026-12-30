@@ -162,6 +162,24 @@ test('operation logs use the connection address unless a fixed proxy chain is tr
   }
 })
 
+test('incomplete or invalid forwarding chains cannot supply an IP for the audit log', async t => {
+  const service = await startService({ filename: ':memory:', port: 0, proxyHops: 2 })
+  t.after(() => service.close())
+  const admin = clients(service)()
+  await admin('auth/register', owner)
+  for (const chain of [
+    '192.0.2.5', '192.0.2.5, unknown', '192.0.2.5:65536, 172.19.0.1', 'not-an-ip, 172.19.0.1',
+  ]) {
+    const response = await fetch(service.url + '/team/api/admin/logs', {
+      headers: { 'X-Forwarded-For': chain, 'X-Real-IP': '192.0.2.5' },
+    })
+    assert.equal(response.status, 401)
+  }
+  const { rows } = await admin('admin/logs?stream=operations&source=HTTP')
+  assert.equal(rows.length, 4)
+  assert.ok(rows.every(row => row.ip === '127.0.0.1'))
+})
+
 test('console capture redacts credentials, preserves request IDs and isolates concurrent services', async t => {
   const issueNotifications = {
     enqueue() {

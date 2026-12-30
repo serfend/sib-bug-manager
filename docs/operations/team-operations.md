@@ -19,7 +19,7 @@ Get-Credential -UserName $target -Message 'SibTrack SSH' | Export-Clixml .data/d
 
 要使用「系统更新」，请单独使用 `compose.signed.yaml`，不要叠加静态 Web 容器。它沿用原来的 `sibtrack_data` 数据卷和回环端口，由完整服务端同时提供网页和 API。下文默认的独立 API + Nginx 模式不提供签名热更新。
 
-用正式发布流程生成完整版本，部署工作区只需 `release/SibTrack-Server-<版本>/server.cjs`、同目录的 `dist/`（含 `version.json`）和 `src/deploy/` 中的部署文件。不要上传发布私钥、开发数据库或 Windows 运行时。在 `src/deploy/.env` 保留原密钥路径和项目名，设置 `COMPOSE_FILE=compose.signed.yaml`、`SIB_SERVER_VERSION=1.2.5`（替换为完整版本号）、唯一的 `SIB_RELEASE`，HTTPS 入口使用 `SIB_SECURE_COOKIE=1`。外层代理需将网页与 API 全部转发至同一个回环端口，并允许更新检查接口上传 16 MiB。
+用正式发布流程生成完整版本，部署工作区只需 `release/SibTrack-Server-<版本>/server.cjs`、同目录的 `dist/`（含 `version.json`）和 `src/deploy/` 中的部署文件。不要上传发布私钥、开发数据库或 Windows 运行时。在 `src/deploy/.env` 保留原密钥路径和项目名，设置 `COMPOSE_FILE=compose.signed.yaml`、`SIB_SERVER_VERSION=1.2.5`（替换为完整版本号）、唯一的 `SIB_RELEASE`。经过一层可信 HTTPS 入口时，设置 `SIB_SECURE_COOKIE=1` 和 [`SIB_TRUST_PROXY_HOPS=1`](#客户端-ip)。外层代理需将网页与 API 全部转发至同一个回环端口，并允许更新检查接口上传 16 MiB。
 
 先执行下文的密钥初始化或升级备份步骤。切换模式前用旧配置停止旧服务，保留卷和旧镜像，切勿同时运行两个写实例。新配置下在 `src/deploy/` 执行：
 
@@ -61,9 +61,26 @@ node scripts/check.mjs http://127.0.0.1:18080 --web
 
 - 访问 [团队空间](http://127.0.0.1:18080/team)，私下把密钥交给建队人，完成管理员注册。随后执行 `node scripts/check.mjs http://127.0.0.1:18080 --web --initialized`。检查只读、无需账号，验证协议、纯 API、团队库可查询、匿名访问被拒及前端资源；空库必须有密钥保护。失败返回非零。
 - `SIB_RELEASE` 使用唯一镜像标签，`SIB_HTTP_PORT` 可改回环端口，`SIB_SETUP_FILE` 可指向其他密钥文件。日常在 `src/deploy/.env` 固定这些**非密**参数（含密钥路径，不含内容），或每次导出同样的环境变量。可用 `SIB_NODE_IMAGE`、`SIB_NGINX_IMAGE` 指定带摘要的已审核基础镜像；发布时留存两份成品镜像和对应部署文件。
-- 多人访问只经受控 HTTPS 入口转发到该回环端口，设置 `SIB_SECURE_COOKIE=1` 并重新 `up`，从 HTTPS 域名登录、生成邀请。外层同样要保留原始 Host（含非默认端口）、Origin、Cookie 和路径，禁用 API 缓冲与缓存，读取超时至少 90 秒，常规请求允许 5 MiB；[团队工具上传](#团队工具上传)和签名更新检查需单独设置。不要改端口映射为公网监听。Electron 连接同一 HTTPS 根地址，参见项目 README。
+- 多人访问只经一层受控 HTTPS 入口转发到该回环端口，设置 `SIB_SECURE_COOKIE=1` 和 [`SIB_TRUST_PROXY_HOPS=2`](#客户端-ip) 并重新 `up`，从 HTTPS 域名登录、生成邀请。外层同样要保留原始 Host（含非默认端口）、Origin、Cookie 和路径，禁用 API 缓冲与缓存，读取超时至少 90 秒，常规请求允许 5 MiB；[团队工具上传](#团队工具上传)和签名更新检查需单独设置。不要改端口映射为公网监听。Electron 连接同一 HTTPS 根地址，参见项目 README。
 
 - API 在容器内监听 `0.0.0.0:18423`，不发布端口，只提供团队接口和健康检查。`SIB_DB=/var/lib/sibtrack/db/sib.sqlite` 是基名，团队库实际为 `sib.sqlite.team`。Compose 卷 `<项目名>_data` 挂载整个 `/var/lib/sibtrack`，默认项目名 `sibtrack`。只运行一个写实例，不用 `down -v`，不要将数据库放到 Web 目录。
+
+### 客户端 IP
+
+已登录设备、登录记录、运维日志和邮箱验证码限流使用同一来源。若所有人都显示类似 `172.19.0.1` 的地址，先核对入口转发和信任层数，不能按地址是否为内网来猜测客户端。Docker 端口映射不算 HTTP 代理。
+
+| 到达 API 的路径 | `SIB_TRUST_PROXY_HOPS` |
+| --- | --- |
+| 直连签名版或独立服务 | 0（默认） |
+| HTTPS 入口 → 签名版或独立服务 | 1 |
+| 内置 Nginx → API | 1（普通 Compose 默认） |
+| HTTPS 入口 → 内置 Nginx → API | 2 |
+
+只有无法绕过代理且所有入口层数相同时才信任转发头。最外层代理必须覆盖客户端自带的 `X-Forwarded-For`，例如 Nginx 使用 `proxy_set_header X-Forwarded-For $remote_addr;`，直接面向客户端的 Caddy 使用默认 `reverse_proxy` 即可。后续 Nginx 逐层追加对端地址。转发链缺失、过短或可信范围内有无效地址时，服务退回连接地址。若入口本身只看到 NAT 出口地址，服务无法还原其后的设备地址。
+
+已有部署在 `src/deploy/.env` 中设置对应层数，保留原有版本、项目名和密钥路径。使用原 Compose 文件执行 `docker compose up -d --no-build --pull never --wait api` 使环境变量生效，单纯 `restart` 或网页热更新不会更新容器环境。新部署也可在每次 Compose 命令中用 `docker compose --env-file https-signed.env --env-file .env …` 或 `docker compose --env-file https-web.env --env-file .env …` 加载单层 HTTPS 入口预设；后加载的配置优先。
+
+在运维日志中核对服务启动时的代理层数，再从不同网络经 HTTPS 登录。已登录设备在下次已认证活动后更新 IP（通常每分钟最多写一次），登录记录保留每次登录当时的地址。旧记录无法从网关 IP 还原，不回填。
 
 ### 团队工具上传
 

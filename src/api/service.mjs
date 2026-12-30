@@ -107,7 +107,8 @@ export async function startService({
   return new Promise((resolve, reject) => {
     const server = app.listen(port, host, (error) => {
       if (error) return reject(error)
-      logs.info('服务', 'SibTrack ' + (frontend ? 'Web 服务' : 'API 服务') + '已启动，端口 ' + server.address().port)
+      logs.info('服务', 'SibTrack ' + (frontend ? 'Web 服务' : 'API 服务') + '已启动，端口 ' + server.address().port +
+        (proxyHops ? '，客户端 IP 信任 ' + proxyHops + ' 层代理' : '，客户端 IP 使用直连地址'))
       let closing
       resolve({
         url: 'http://' + (host.includes(':') ? '[' + host + ']' : host) + ':' + server.address().port,

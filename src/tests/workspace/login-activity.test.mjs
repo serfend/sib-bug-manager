@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
+import { parseEnv } from 'node:util'
 import { startService } from '../../api/service.mjs'
 import { sqliteLoginSchema } from '../../api/workspace/login-activity.mjs'
 import { isolated, temporaryCluster } from '../fixtures/postgres-cluster.mjs'
@@ -104,6 +106,36 @@ test('PostgreSQL: private devices, login history, paging and revocation', isolat
   const { url } = await temporaryCluster(t)
   await activity(url)
 })
+
+for (const [mode, tail] of [['direct', ''], ['signed', ''], ['web', ', 172.19.0.1']]) {
+  test(mode + ': login history keeps the entry IP while devices follow the latest trusted client', async t => {
+    const direct = mode === 'direct'
+    const proxyHops = direct ? 0 : Number(parseEnv(readFileSync(
+      new URL(`../../deploy/https-${mode}.env`, import.meta.url), 'utf8')).SIB_TRUST_PROXY_HOPS)
+    const service = await startService({ filename: ':memory:', port: 0, proxyHops })
+    t.after(() => service.close())
+    const headers = { 'content-type': 'application/json', 'x-real-ip': '192.0.2.99' }
+    async function request(path, ip, body, status = 200) {
+      const res = await fetch(service.url + '/team/api/auth/' + path, {
+        method: body ? 'POST' : 'GET', body: JSON.stringify(body),
+        headers: { ...headers, 'x-forwarded-for': '192.0.2.99, ' + ip + tail },
+      })
+      assert.equal(res.status, status)
+      if (res.headers.has('set-cookie')) headers.cookie = res.headers.get('set-cookie').split(';')[0]
+      return res.json()
+    }
+    const login = 'ip-test'
+    const { member } = await request('register', '203.0.113.41', { login, password, name: '周宁' })
+    await request('login', '[2001:db8::9]:55101', { login, password: 'wrong' }, 401)
+    const { rows: devices } = await request('devices?actor=' + member, '198.51.100.8:52000')
+    const { rows: history } = await request('login-history?actor=' + member, '198.51.100.8:52001')
+    assert.equal(devices[0].ip, direct ? '127.0.0.1' : '198.51.100.8')
+    assert.deepEqual(history.map(row => [row.result, row.ip]), [
+      ['failed', direct ? '127.0.0.1' : '2001:db8::9'],
+      ['success', direct ? '127.0.0.1' : '203.0.113.41'],
+    ])
+  })
+}
 
 test('SQLite: existing sessions receive stable public IDs without invented history', t => {
   const db = new DatabaseSync(':memory:')

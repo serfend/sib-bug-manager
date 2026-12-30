@@ -142,7 +142,7 @@ npm run desktop
 
 **多台电脑协作**：127.0.0.1 是当前电脑，不能把这个地址发给其他电脑。请指定一台主机运行构建后的服务（`npm start`），仅在受控网络中通过 HTTPS 反向代理接入，保留原始 Host、关闭 SSE 响应缓冲，并设置 `SIB_SETUP_KEY` 和 `SIB_SECURE_COOKIE=1`。浏览器从共享域名进入团队空间后再生成邀请，桌面端在完全退出后设置 `SIB_SERVER_URL` 为同一 HTTPS 根地址再启动。不要让多个服务直接读写共享磁盘上的数据库。开发服务仅供本机使用。
 
-**运维日志的发起 IP**：直连服务默认使用连接地址。仅当服务无法绕过代理直连、所有入口经过相同层数的可信代理时，才将 `SIB_TRUST_PROXY_HOPS` 设为该层数。入口代理应覆盖 `X-Forwarded-For` 为客户端 IP，后续代理逐层追加对端地址。普通 Compose 已计入内置 Nginx（默认 1），签名版和独立服务默认 0；外加一层 HTTPS 代理时分别设为 2 和 1。
+**登录设备、登录记录与运维日志的 IP**：直连使用连接地址。所有请求都经过同一个可信 HTTPS 入口时，签名版或独立服务设置 `SIB_TRUST_PROXY_HOPS=1`，普通 Compose 另有内置 Nginx，设为 `2`。仅设置 `SIB_SECURE_COOKIE=1` 不会信任代理。详见[客户端 IP 配置与验证](docs/operations/team-operations.md#客户端-ip)。
 
 ## Windows 快捷脚本
 

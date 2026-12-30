@@ -1,9 +1,27 @@
 import { isIP } from 'node:net'
 import Bowser from 'bowser'
 
+function forwardedAddress(value) {
+  if (value.includes('%')) return
+  if (isIP(value)) return value
+  // Some load balancers preserve the source port. Never split a bare IPv6 address.
+  const endpoint = /^(?:([\d.]+)|\[([\da-f:.]+)\]):(\d{1,5})$/i.exec(value)
+  if (!endpoint || Number(endpoint[3]) > 65535) return
+  const [, v4, v6] = endpoint
+  if (isIP(v4 || v6) === (v4 ? 4 : 6)) return v4 || v6
+}
+
 export function clientIp(req) {
-  const ip = req.ip
-  const address = isIP(ip) ? ip : req.socket.remoteAddress
+  const hops = req.app.get('trust proxy')
+  let address = req.socket.remoteAddress
+  if (hops) {
+    // Express bounds req.ips from the right. Do not accept a shorter or malformed chain.
+    const chain = req.ips
+    if (chain.length === hops) {
+      const addresses = chain.map(forwardedAddress)
+      if (addresses.every(Boolean)) address = addresses[0]
+    }
+  }
   return address?.replace(/^::ffff:(?=\d+\.)/i, '')
 }
 

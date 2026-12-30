@@ -12,6 +12,7 @@ services:
         SIB_SERVER_VERSION: ${SIB_SERVER_VERSION:?Set SIB_SERVER_VERSION to the full release version}
     image: sibtrack-server:${SIB_RELEASE:-local}
     environment:
+      # No internal proxy. For a single external HTTPS edge, use https-signed.env.
       SIB_TRUST_PROXY_HOPS: "${SIB_TRUST_PROXY_HOPS:-0}"
     ports:
       - target: 18423
