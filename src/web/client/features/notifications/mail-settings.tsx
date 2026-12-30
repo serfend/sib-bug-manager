@@ -1,16 +1,19 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { Check, CircleAlert, CircleCheck, RefreshCw, Send, Unlink } from 'lucide-react'
+import { Check, CircleAlert, CircleCheck, Mailbox, RefreshCw, Send, Unlink } from 'lucide-react'
+import { defaultPolicies, scenes, sceneNames, templateError, type MailPolicies } from '../../../../shared/mail-policies.mjs'
+import { activeMembers, defaultRouting, primaryId, routeTarget, routingError, type MailRouting, type SmtpFields as Connection } from '../../../../shared/mail-routing.mjs'
 import { apiFetch } from '../../core/api'
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
 import { Modal } from '../../ui/controls'
 import { request } from '../accounts/session'
+import { isScene, MailNavigation, SceneEditor, type Section } from './mail-scenes'
+import { MailAccounts, MailRoutes, SmtpFields, TargetOptions } from './mail-accounts'
 
 type Props = { actor: number; close: () => void }
 export type MailProps = Props & { title: '系统邮箱' | '邮件提醒' }
-type Server = {
-  enabled: boolean; host: string; port: number; secure: boolean; user: string; from: string
-  senderName: string; origin: string; hasPassword: boolean; revision: number; keyReady: boolean
-  password?: string
+type Server = Connection & {
+  enabled: boolean; origin: string; hasPassword: boolean; revision: number; keyReady: boolean
+  password?: string; policies?: MailPolicies; routing?: MailRouting
 }
 type Preferences = {
   available: boolean; email: string; assigned: boolean; mentioned: boolean; status: boolean
@@ -71,12 +74,15 @@ function useMailForm<T extends Server | Preferences>(path: string, { actor, clos
       try {
         const suffix = action === 'code' || action === 'test' ? '/' + action : ''
         const data = await request(path + suffix, { actor, ...payload }, AbortSignal.timeout(45000))
+        if ('policies' in payload && !data.policies) throw Error('当前服务不支持邮件策略，请先升级服务端。')
+        if ('routing' in payload && !data.routing) throw Error('当前服务不支持账号池，请先升级服务端。')
         if (!suffix) install(data)
-        notify(success)
+        notify(action === 'test' && data.account ? success + (data.fallback ? ' · 已回退至 ' : ' · ') + data.account : success)
         done?.()
       } catch (e) {
         const message = e instanceof Error && e.name === 'Error' ? e.message : ''
         const secrets = ['password' in payload && payload.password, 'code' in payload && payload.code]
+        if ('routing' in payload) secrets.push(...(payload.routing as MailRouting).accounts.map(a => a.password))
         report(message && !secrets.some(secret => typeof secret === 'string' && secret && message.includes(secret))
           ? message : '未收到服务端确认，请稍后重试')
       }
@@ -107,25 +113,75 @@ function SystemMail(props: Props) {
   const { saved, draft, edit, modified, busy, pending, post, feedback, clearFeedback, dismiss } =
     useMailForm<Server>('admin/mail', props)
   const form = useId()
+  const smtp = useRef<HTMLFormElement>(null)
+  const [scene, select] = useState<Section>('smtp')
+  const [target, setTarget] = useState('')
   const [to, setTo] = useState('')
   const locked = busy || !saved?.keyReady
-  const credentialsChanged = saved && draft && (saved.host !== draft.host.trim().toLowerCase() || saved.port !== draft.port ||
-    saved.user !== draft.user.trim() || saved.secure !== draft.secure)
-  const needsPassword = !saved?.hasPassword || credentialsChanged
+  const policies = draft?.policies ?? defaultPolicies
+  const routing = draft?.routing ?? defaultRouting
+  const routeError = routingError(routing)
+  const changedRouting = routing !== (saved?.routing ?? defaultRouting)
+  const defaultTarget = routeTarget(routing)
+  const channel = isScene(scene) ? routeTarget(routing, scene) : scene === 'smtp' ? primaryId :
+    scene === 'accounts' && target && activeMembers(routing, target).length ? target : defaultTarget
+  const candidates = activeMembers(routing, channel)
+  const sender = (id: string) => id === primaryId ? draft : routing.accounts.find(account => account.id === id)
+  const usable = candidates.find(id => sender(id)?.hasPassword || sender(id)?.password)
+  const preview = sender(usable ?? candidates[0]) ?? draft
+  const invalid = scenes.find(key => templateError(key, policies[key]))
+  const changed = policies !== (saved?.policies ?? defaultPolicies)
+  const templatesOnly = !saved?.host && changed && !!draft &&
+    (Object.keys(draft) as (keyof Server)[]).every(key => key === 'policies' || (draft[key] ?? '') === (saved?.[key] ?? ''))
+  function changePolicies(next: MailPolicies) {
+    edit({ policies: JSON.stringify(next) === JSON.stringify(saved?.policies ?? defaultPolicies) ? saved?.policies : next })
+  }
+  function changeRouting(next: MailRouting) {
+    edit({ routing: JSON.stringify(next) === JSON.stringify(saved?.routing ?? defaultRouting) ? saved?.routing : next })
+  }
+  function open(key: typeof scene) {
+    select(key)
+    clearFeedback()
+  }
   function save(event: FormEvent) {
     event.preventDefault()
     if (locked || !draft || !modified) return
+    if (invalid) return open(invalid)
+    if (routeError) return open('routes')
+    if (!templatesOnly && !smtp.current?.checkValidity()) {
+      open('smtp')
+      requestAnimationFrame(() => smtp.current?.reportValidity())
+      return
+    }
     const { enabled, host, port, secure, user, from, senderName, origin, revision, password } = draft
-    void post('save', { enabled, host: host.trim(), port, secure, user: user.trim(), from: from.trim(),
-      senderName: senderName.trim(), origin: origin.trim(), revision, password: password || undefined }, '系统邮箱配置已保存')
+    const connection = { enabled, host: host.trim(), port, secure, user: user.trim(), from: from.trim(),
+      senderName: senderName.trim(), origin: origin.trim(), password: password || undefined }
+    void post('save', { revision, ...(!templatesOnly && connection), ...(changed && { policies }),
+      ...(changedRouting && { routing }) }, '系统邮箱配置已保存')
   }
   function test(event: FormEvent) {
     event.preventDefault()
-    if (locked || modified || !saved?.hasPassword) return
-    void post('test', { to: to.trim(), revision: saved.revision }, '测试邮件已发送')
+    if (locked || modified || !saved || !usable) return
+    const selection = isScene(scene) ? { scene } : scene === 'accounts' || channel !== defaultTarget ? { target: channel } : {}
+    void post('test', { to: to.trim(), revision: saved.revision, ...selection }, '测试邮件已发送')
   }
-  return <Modal title="系统邮箱" close={dismiss} footer={<div className="mail-footer">
-    {feedback}
+  const state = draft?.enabled !== saved?.enabled ? (draft?.enabled ? '待启用' : '待停用') :
+    !saved?.host ? '未配置' : !saved.hasPassword ? '凭据失效' : saved.enabled ? '已启用' : '未启用'
+  const tip = modified ? '有未保存的更改，请先保存再测试。' :
+    !usable ? '当前通道没有可用账号，请检查发信配置。' :
+    scene === 'routes' ? '试发使用系统默认通道。' : isScene(scene) ? '仅向测试地址发送示例邮件。' : '测试邮件不受系统开关限制。'
+  return <Modal title={<span className="system-mail-title">
+    <span className="mail-brand"><Mailbox size={21} /></span>系统邮箱
+    {saved && <span aria-hidden="true" className="mail-state" data-live={state === '已启用'}>{state}</span>}
+    {draft && <label className="mail-toggle">
+      启用系统邮箱
+      <input type="checkbox" role="switch" aria-label="启用工作区邮件提醒和验证码登录" disabled={locked}
+        checked={draft.enabled} onChange={e => edit({ enabled: e.target.checked })} />
+    </label>}
+  </span>} close={dismiss} footer={<div className="mail-footer system-mail-footer">
+    {feedback || (routeError ? <span role="alert" className="mail-invalid">{routeError}</span> : invalid ? <button className="link" onClick={() => open(invalid)}>
+      <CircleAlert size={15} />{sceneNames[invalid]}模板有误
+    </button> : saved?.keyReady && <small data-modified={modified}>{tip}</small>)}
     <div>
       <button className="btn" disabled={busy} onClick={dismiss}>{modified ? '取消' : '完成'}</button>
       <button className="btn primary" form={form} disabled={locked || !modified} aria-busy={pending === 'save'}>
@@ -133,73 +189,45 @@ function SystemMail(props: Props) {
       </button>
     </div>
   </div>}>
-    {draft && <>
-      {!draft.keyReady && <div role="alert" className="warning">请先在服务端配置 SIB_MAIL_KEY，当前仅可查看。</div>}
-      {draft.keyReady && draft.revision > 0 && !draft.hasPassword && <div role="alert" className="warning">
-        无法解密已保存的授权码。请恢复原邮箱密钥，或重新输入密码或授权码后保存。
-      </div>}
-      <form id={form} onSubmit={save} autoComplete="off">
-        <fieldset className="mail-grid" disabled={locked}>
-          <label className="mail-check mail-wide">
-            <input type="checkbox" checked={draft.enabled} onChange={e => edit({ enabled: e.target.checked })} />
-            启用工作区邮件提醒和验证码登录
-          </label>
-          <label className="field">SMTP 服务器
-            <input required maxLength={253} placeholder="smtp.example.com" spellCheck={false} value={draft.host}
-              onChange={e => edit({ host: e.target.value })} />
-          </label>
-          <div className="mail-security">
-            <label className="field">端口
-              <input type="number" required min={1} max={65535} value={draft.port || ''}
-                onChange={e => edit({ port: Number(e.target.value) })} />
-            </label>
-            <label className="field">加密方式
-              <select value={draft.secure ? 'tls' : 'starttls'} onChange={e => {
-                const secure = e.target.value === 'tls'
-                const standard = draft.port === (draft.secure ? 465 : 587)
-                edit({ secure, port: standard ? (secure ? 465 : 587) : draft.port })
-              }}>
-                <option value="tls">TLS</option>
-                <option value="starttls">STARTTLS</option>
-              </select>
-            </label>
-          </div>
-          <label className="field">SMTP 账号
-            <input name="smtp-user" autoComplete="username" required maxLength={254} spellCheck={false} value={draft.user}
-              onChange={e => edit({ user: e.target.value })} />
-          </label>
-          <label className="field">密码或授权码
-            <input type="password" autoComplete="new-password" required={needsPassword} maxLength={1024}
-              placeholder={needsPassword ? (saved?.hasPassword ? '连接信息已变更，请重新输入' : '输入密码或授权码') : '已设置，留空保留'}
-              value={draft.password ?? ''} onChange={e => edit({ password: e.target.value })} />
-          </label>
-          <label className="field">发件邮箱
-            <input type="email" required maxLength={254} placeholder="alerts@example.com" value={draft.from}
-              onChange={e => edit({ from: e.target.value })} />
-          </label>
-          <label className="field">发件人名称
-            <input maxLength={64} placeholder="SibTrack" value={draft.senderName}
-              onChange={e => edit({ senderName: e.target.value })} />
-          </label>
-          <label className="field mail-wide">缺陷链接根地址（选填）
-            <input type="url" maxLength={512} placeholder="https://bugs.example.com" value={draft.origin}
-              onChange={e => edit({ origin: e.target.value })} />
-          </label>
-        </fieldset>
-      </form>
-      <form className="mail-test" onSubmit={test}>
-        <div className="mail-inline">
-          <label className="field">测试收件邮箱
-            <input type="email" required maxLength={254} disabled={locked} value={to}
-              onChange={e => { setTo(e.target.value); clearFeedback() }} />
-          </label>
-          <button className="btn" aria-busy={pending === 'test'} disabled={locked || modified || !saved?.hasPassword || !to.trim()}>
-            <Send size={15} />{pending === 'test' ? '发送中…' : '发送测试邮件'}
-          </button>
+    {draft && <div className="system-mail">
+      <MailNavigation scene={scene} policies={policies} open={open} busy={busy} />
+      <div className="mail-main" key={scene}>
+        <div className="mail-panel">
+          {!draft.keyReady && <div role="alert" className="warning">请先在服务端配置 SIB_MAIL_KEY，当前仅可查看。</div>}
+          {draft.keyReady && saved?.host && !draft.hasPassword && <div role="alert" className="warning">
+            无法解密已保存的授权码。请恢复原邮箱密钥，或重新输入密码或授权码后保存。
+          </div>}
+          <form id={form} ref={smtp} onSubmit={save} noValidate autoComplete="off" hidden={scene !== 'smtp'}>
+            <SmtpFields draft={draft} saved={saved} edit={edit} locked={locked}
+              origin={{ value: draft.origin, change: value => edit({ origin: value }) }} />
+          </form>
+          {scene === 'accounts' && <MailAccounts routing={routing} saved={saved?.routing} primary={draft} modified={modified}
+            editPrimary={() => open('smtp')} locked={locked} changeRouting={changeRouting} />}
+          {scene === 'routes' && <MailRoutes routing={routing} locked={locked} changeRouting={changeRouting} />}
+          {isScene(scene) && <SceneEditor scene={scene} policies={policies} locked={locked}
+            senderName={preview?.senderName.trim() || 'SibTrack'} from={preview?.from.trim() || ''} origin={draft.origin.trim().replace(/\/$/, '')}
+            change={changePolicies} routing={routing} changeRouting={changeRouting} />}
         </div>
-        {draft.keyReady && (modified || !saved?.hasPassword) && <small>保存配置后即可测试，无需启用邮件提醒。</small>}
-      </form>
-    </>}
+        <form className="mail-test" onSubmit={test}>
+          <div className="mail-inline">
+            {scene === 'accounts' && <label className="field mail-test-channel">
+              <select aria-label="测试通道" disabled={locked} value={channel}
+                onChange={e => { setTarget(e.target.value); clearFeedback() }}>
+                <TargetOptions routing={routing} />
+              </select>
+            </label>}
+            <label className="field"><span>测试收件邮箱</span>
+              <input type="email" required maxLength={254} disabled={locked} value={to}
+                placeholder="name@example.com"
+                onChange={e => { setTo(e.target.value); clearFeedback() }} />
+            </label>
+            <button className="btn" aria-busy={pending === 'test'} disabled={locked || modified || !usable || !to.trim()}>
+              <Send size={15} />{pending === 'test' ? '发送中…' : '发送测试邮件'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>}
   </Modal>
 }
 

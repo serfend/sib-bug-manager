@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { Workspace } from '../../shared/workspace-types'
+import { defaultPolicies } from '../../shared/mail-policies.mjs'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const server = {
@@ -48,7 +49,7 @@ async function start(page: Page, settings: object, admin = true, noProjects = fa
 }
 
 async function fits(dialog: Locator) {
-  expect(await dialog.evaluate(node => [node, ...node.querySelectorAll('.dialog-body, footer, .mail-footer > div')]
+  expect(await dialog.evaluate(node => [node, ...node.querySelectorAll('.dialog-body, footer, .mail-footer > div, .mail-main, .mail-nav')]
     .every(el => el.scrollWidth <= el.clientWidth + 1))).toBeTruthy()
 }
 
@@ -87,6 +88,75 @@ test('admin saves and tests a disabled SMTP account, then enables it without res
     { actor: 1, to: email, revision: 1 },
     { ...payload, actor: 1, enabled: true },
   ])
+  await fits(dialog)
+})
+
+test('admin edits and tests saved scenario templates without losing drafts or changing subscriptions', async ({ page }) => {
+  const settings = { ...configured, policies: defaultPolicies, origin: 'https://team.example.org' }
+  const dialog = await start(page, settings)
+  const writes: { policies: typeof defaultPolicies }[] = []
+  await page.route('**/team/api/admin/mail**', route => {
+    const body = route.request().postDataJSON()
+    writes.push(body)
+    return route.fulfill({ json: route.request().url().endsWith('/test') ? { ok: true }
+      : { ...settings, policies: body.policies, revision: 2 } })
+  })
+  await dialog.getByLabel('测试收件邮箱').fill(email)
+  await button(page, '评论提及').click()
+  await dialog.getByLabel('启用评论提及提醒').uncheck()
+  await button(page, '状态变更').click()
+  await dialog.getByLabel('触发条件').selectOption('accept')
+  const preview = dialog.getByRole('region', { name: '邮件预览' })
+  await expect(preview).toContainText('待验证 → 已关闭')
+  await expect(preview).toContainText('https://team.example.org/team#42')
+  await dialog.getByLabel('附带缺陷链接').uncheck()
+  await dialog.getByLabel('邮件主题').fill('处理结果：')
+  await button(page, '插入新状态').click()
+  await expect(preview).toContainText('处理结果：已关闭')
+  await expect(preview).not.toContainText('team#42')
+  await dialog.getByLabel('邮件正文').fill('{{错误变量}}')
+  await expect(dialog.getByRole('alert')).toContainText('模板变量')
+  await button(page, '登录验证码').click()
+  await expect(preview).toContainText('000000')
+  await dialog.getByLabel('邮件签名').fill('安全中心')
+  await button(page, '保存配置').click()
+  await expect(dialog.getByLabel('邮件主题')).toHaveValue('处理结果：{{新状态}}')
+  expect(writes).toHaveLength(0)
+  await dialog.getByLabel('邮件正文').fill('工单 {{缺陷编号}} 已处理')
+  await expect(button(page, '发送测试邮件')).toBeDisabled()
+  await button(page, '保存配置').click()
+  await expect(dialog.getByRole('status')).toContainText('配置已保存')
+  await button(page, '发送测试邮件').click()
+  await expect(dialog.getByRole('status')).toContainText('测试邮件已发送')
+  expect(writes[0].policies.mentioned.enabled).toBe(false)
+  expect(writes[0].policies.login.body).toBe('安全中心')
+  expect(writes[0].policies.status).toMatchObject({ trigger: 'accept', link: false, body: '工单 {{缺陷编号}} 已处理' })
+  expect(writes[1]).toEqual({ actor: 1, revision: 2, scene: 'status', to: email })
+  await button(page, '恢复默认模板').click()
+  await expect(dialog.getByLabel('邮件主题')).toHaveValue(defaultPolicies.status.subject)
+  await expect(dialog.getByLabel('触发条件')).toHaveValue('accept')
+  await fits(dialog)
+})
+
+test('mobile administrators can prepare templates before configuring SMTP', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  const dialog = await start(page, { ...server, policies: defaultPolicies })
+  const saved = page.waitForRequest(req => req.method() === 'POST' && req.url().endsWith('/admin/mail'))
+  await page.route('**/team/api/admin/mail', route =>
+    route.fulfill({ json: { ...server, policies: route.request().postDataJSON().policies, revision: 1 } }))
+  await button(page, '缺陷指派').click()
+  await dialog.getByLabel('触发条件').selectOption('create')
+  await button(page, '邮箱验证').click()
+  await dialog.getByLabel('邮件签名').fill('来自 {{发件人}}')
+  await expect(dialog.getByRole('region', { name: '邮件预览' })).toContainText('来自 SibTrack')
+  await fits(dialog)
+  await button(page, '保存配置').click()
+  await expect(dialog.getByRole('status')).toContainText('配置已保存')
+  expect(Object.keys((await saved).postDataJSON()).sort()).toEqual(['actor', 'policies', 'revision'])
+  await button(page, '缺陷指派').click()
+  await expect(dialog.getByLabel('触发条件')).toHaveValue('create')
+  await expect(button(page, '发送测试邮件')).toBeDisabled()
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
   await fits(dialog)
 })
 

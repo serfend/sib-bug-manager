@@ -1,0 +1,129 @@
+.mail-accounts .mail-heading { margin-bottom: 8px; }
+.mail-accounts .mail-heading:not(:first-child) { margin-top: 24px; }
+.mail-accounts .mail-heading .btn {
+  margin-left: auto;
+  min-height: 32px;
+  padding-inline: 11px;
+  gap: 5px;
+  color: var(--blue);
+}
+.mail-count {
+  font-weight: 500;
+  font-size: 12px;
+  padding-inline: 7px;
+  border-radius: 10px;
+  background: #eef2f7;
+  color: #586982;
+}
+.mail-account-row {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1.1fr) minmax(0, 1fr) 54px 32px 32px;
+  gap: 8px;
+  align-items: center;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.mail-account-icon, .mail-rank {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 7px;
+  color: #3165d8;
+  background: var(--soft);
+}
+.mail-identity, .mail-endpoint { min-width: 0; }
+.mail-endpoint { color: var(--body); }
+.mail-pool-row .mail-account-icon { color: #178069; background: #e1f6ef; }
+.mail-pool-row .mail-chain { grid-column: 3 / 5; }
+.mail-pool-empty {
+  padding: 32px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  color: var(--muted);
+  font-size: 13px;
+  border: 1px dashed var(--edge);
+  border-radius: 6px;
+}
+.mail-pool-member, .mail-pool-add {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-block: 9px;
+  border-bottom: 1px solid var(--line);
+}
+.mail-pool-member small { margin-right: 8px; }
+.mail-rank { width: 24px; height: 24px; font-size: 12px; margin-right: 4px; }
+.mail-pool-add { flex-wrap: wrap; margin-top: 10px; border: 0; }
+.mail-pool-add:empty { display: none; }
+.mail-pool-add button { color: var(--blue); max-width: 100%; }
+.mail-test .field.mail-test-channel { flex: 0 1 180px; }
+.mail-test-channel select { margin: 0; height: 40px; font-size: 13px; }
+.mail-route-row {
+  display: grid;
+  grid-template-columns: minmax(110px, .8fr) minmax(0, 1.2fr) minmax(0, 1.7fr);
+  align-items: center;
+  gap: 20px;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.mail-route-row[data-group=true] { background: #f7f9fc; font-weight: 600; }
+.mail-route-row[data-group=false] > span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-left: 12px;
+  color: var(--body);
+}
+.mail-route-row[data-group=false] > span::before {
+  content: '';
+  width: 8px;
+  height: 9px;
+  margin-top: -4px;
+  border: solid #b4c1d1;
+  border-width: 0 0 1px 1px;
+}
+.mail-route-legend { color: var(--muted); font-size: 12px; }
+.mail-route-row .field { min-width: 0; margin-bottom: 0; }
+.mail-route-row select { margin: 0; padding: 5px 8px; height: 33px; font-size: 13px; }
+.mail-chain, .mail-chain > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 400;
+  color: #43536b;
+  min-width: 0;
+}
+.mail-chain { flex-wrap: wrap; }
+.mail-chain > span > span { overflow-wrap: anywhere; }
+.mail-chain > span:first-child { color: #176859; font-weight: 500; }
+.mail-chain svg { color: var(--muted); }
+.mail-chain > span[data-disabled=true] > span { color: var(--muted); text-decoration: line-through; }
+.mail-accounts .warning { overflow-wrap: anywhere; }
+.mail-accounts .icon-btn:has(.lucide-trash-2):hover { color: #ba3737; background: #fff0f0; }
+.system-mail-footer .mail-invalid { font-size: 13px; }
+@media (max-width: 775px) {
+  .mail-test .mail-inline:has(.mail-test-channel) { flex-wrap: wrap; }
+  .mail-test .field.mail-test-channel { flex-basis: 100%; }
+  .mail-account-row { grid-template-columns: 32px minmax(0, 1fr) 40px 32px 32px; gap: 4px; padding-block: 8px; }
+  .mail-account-row .mail-endpoint { display: none; }
+  .mail-pool-row .mail-chain { grid-area: 2 / 2 / 3 / -1; }
+  .mail-pool-row .mail-identity { grid-column: 2 / 4; }
+  .mail-route-row { grid-template-columns: 106px minmax(0, 1fr); gap: 2px 8px; padding-inline: 7px; }
+  .mail-route-row .mail-chain { grid-column: 2; }
+  .mail-route-legend > :last-child { display: none; }
+  .mail-route-row[data-group=false] > span { padding-left: 5px; }
+}
+@media (max-width: 420px) {
+  .mail-account-icon { display: none; }
+  .mail-account-row { grid-template-columns: minmax(0, 1fr) 38px 32px 32px; padding-inline: 0; }
+  .mail-pool-row .mail-identity { grid-column: 1 / 3; }
+  .mail-pool-row .mail-chain { grid-column: 1 / -1; }
+  .mail-pool-member { gap: 2px; font-size: 13px; }
+  .mail-pool-member small { margin-right: 2px; }
+}
