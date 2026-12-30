@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useBrowse } from '../../core/journey'
+import { SearchForm } from '../../ui/search-form'
 import { CalendarDays, ChevronDown, ChevronRight, GitBranch } from 'lucide-react'
 import { issueKey, modules, prioritiesFor, statesFor } from '../../../../shared/workspace.mjs'
 import { useApp } from '../../core/workspace'
@@ -262,7 +263,7 @@ export function Analytics() {
   const { days, created, closed, reopened, rejected, meanClose, passRate, completionRate } = report
   return (
     <div className="sib-analytics">
-      <div className="sa-row sa-datespan">
+      <SearchForm className="sa-row sa-datespan" label="统计时间筛选" onReset={() => choose(14)}>
         <span>
           <CalendarDays size={16} />
           {dateLabel(days[0].time)} 至 {dateLabel(days[range - 1].time)}
@@ -279,7 +280,7 @@ export function Analytics() {
             </button>
           ))}
         </SelectionGroup>
-      </div>
+      </SearchForm>
       <dl className="sa-summary">
         {[
           ['新增缺陷', created],

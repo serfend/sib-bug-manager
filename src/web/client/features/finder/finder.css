@@ -29,8 +29,15 @@
   line-height: 1.45;
   overflow: hidden;
 }
-.finder-input {
+.finder-search {
   margin: 0 var(--pad) 5px;
+  flex-wrap: nowrap;
+}
+.finder-search .finder-input {
+  flex: 1;
+  min-width: 0;
+}
+.finder-input {
   padding: 0 4px 0 12px;
   border: 1px solid var(--edge);
   border-radius: 6px;

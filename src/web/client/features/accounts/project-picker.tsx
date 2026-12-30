@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { FolderKanban, RotateCw, Search, ShieldCheck, X } from 'lucide-react'
 import { hasAccess, roles } from '../../../../shared/permissions.mjs'
+import { FolderKanban, ShieldCheck, X } from 'lucide-react'
 import { useApp } from '../../core/workspace'
-import { IconButton } from '../../ui/controls'
-import { Level } from './role-picker'
+import { SearchForm, SearchInput } from '../../ui/search-form'
 import { request } from './session'
 import { useAdminList } from './use-admin-list'
 import { matchesUser, UserIdentity, type Account } from './user-identity'
@@ -67,17 +66,15 @@ export function useProjectPicker(active: boolean, busy: boolean) {
       <FolderKanban size={17} /><strong className="truncate grow" title={project.name}>{project.name}</strong>
       <span><ShieldCheck size={14} />沿用工作区角色</span>
     </div>
-    <div className="permission-tools picker-filters">
-      <label className="permission-search grow"><Search size={16} />
-        <input type="search" aria-label="搜索用户" placeholder="姓名、账号或编号"
-          value={query} onChange={(e) => search(e.target.value)} />
-      </label>
+    <SearchForm className="permission-tools picker-filters" label="用户筛选" onReset={() => { search(''); filter('') }}
+      onRefresh={retry} refreshLabel="刷新用户列表" loading={loading} disabled={busy}>
+      <SearchInput className="permission-search grow" aria-label="搜索用户" placeholder="姓名、账号或编号"
+        value={query} onChange={search} />
       <select aria-label="筛选用户角色" value={role} onChange={(e) => filter(e.target.value)}>
         <option value="">全部角色</option>
         {roles.map((r) => <option key={r}>{r}</option>)}
       </select>
-      <IconButton name="刷新用户列表" icon={RotateCw} disabled={loading || busy} onClick={retry} />
-    </div>
+    </SearchForm>
     <div className="picker-people" role="group" aria-label="用户管理" aria-busy={loading} key={term + ':' + role}
       style={{ maxHeight: Math.max(2, directory.length) * 64 + 2 }}>
       {loadError ? <div className="picker-empty" role="alert">用户列表{loadError}

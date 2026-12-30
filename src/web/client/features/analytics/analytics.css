@@ -49,6 +49,7 @@
 }
 .sib-analytics .sa-datespan > span {
   color: var(--muted);
+  margin-right: auto;
   font-size: 13px;
 }
 .sib-analytics .sa-summary {

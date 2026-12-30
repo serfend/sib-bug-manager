@@ -11,6 +11,7 @@ import type { FaultItem } from '../../../../shared/workspace-types'
 import { useBrowse } from '../../core/journey'
 import { useApp } from '../../core/workspace'
 import { IconButton } from '../../ui/controls'
+import { SearchForm } from '../../ui/search-form'
 import { FaultDialog, type FaultTask } from './fault-dialog'
 import './catalog-tools.css'
 import './fault-management.css'
@@ -74,7 +75,10 @@ export function FaultManagement() {
       <><ListTree />暂无故障大类</>}
   </div>
   return <section className="fault-management" aria-label="故障分类目录">
-    <div className="fault-toolbar">
+    <SearchForm className="fault-toolbar" label="故障分类筛选" onReset={() => search('')}
+      extra={writable && <button className="btn primary" onClick={() => edit({ type: 'apply' })}>
+        <FolderCheck size={16} />应用到项目
+      </button>}>
       <div className="fault-summary">
         <div className="fault-title">
           <h2 className="truncate" title={preset.name}>{preset.name}</h2>
@@ -100,10 +104,7 @@ export function FaultManagement() {
           onChange={(e) => search(e.target.value)} />
         {query && <IconButton name="清空搜索" icon={X} onClick={() => search('')} />}
       </div>
-      {writable && <button className="btn primary" onClick={() => edit({ type: 'apply' })}>
-        <FolderCheck size={16} />应用到项目
-      </button>}
-    </div>
+    </SearchForm>
     <div className="fault-browser">
       <div className="fault-presets">
         {heading('模板预设', presets.length, { type: 'newPreset' })}

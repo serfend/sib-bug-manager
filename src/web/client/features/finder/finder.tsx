@@ -8,6 +8,7 @@ import type { JumpTarget } from '../../core/navigation'
 import { relative, stamp } from '../../core/time'
 import { type Issue, useApp } from '../../core/workspace'
 import { IconButton, Modal } from '../../ui/controls'
+import { SearchForm } from '../../ui/search-form'
 import { reviewProgress } from '../issues/baseline-rules'
 import { finderIndex, finderTypes, searchFinder, type FinderItem, type Kind } from './search.mjs'
 import { useLibrarySearch } from './library-search'
@@ -51,7 +52,7 @@ export function Finder({ rows, jump, close }: {
   jump: (target: JumpTarget) => void
   close: () => void
 }) {
-  const { projects, project, user, directory } = useApp()
+  const { projects, project, user, directory, refresh } = useApp()
   const [query, setQuery] = useBrowse('query', '')
   const [filter, setFilter] = useBrowse<Kind | 'all'>('type', 'all')
   const [libraryPage, turnLibrary] = useBrowse('libraryPage', 1)
@@ -130,20 +131,24 @@ export function Finder({ rows, jump, close }: {
 
   return <div className="finder" ref={root}>
     <Modal title="全局搜索" close={close}>
-      <div className="finder-input">
-        <Search aria-hidden="true" size={18} />
-        <input ref={input} role="combobox" aria-label="全局搜索" placeholder="搜索编号、名称或关键词"
-          aria-expanded="true" aria-controls={listId} aria-autocomplete="list"
-          aria-activedescendant={total ? listId + '-' + active : undefined}
-          autoComplete="off" autoCapitalize="off" spellCheck={false} enterKeyHint="go" maxLength={160}
-          value={query} onChange={(event) => search(event.currentTarget.value)} onKeyDown={onKeyDown}
-          onCompositionStart={() => { composing.current = true }}
-          onCompositionEnd={() => { composing.current = false }} />
-        {query && <IconButton icon={CircleX} name="清空搜索" onClick={() => {
-          search('')
-          input.current?.focus()
-        }} />}
-      </div>
+      <SearchForm className="finder-search" label="全局搜索筛选" loading={library.pending}
+        onReset={() => { search(''); choose('all') }}
+        onRefresh={() => { library.retry(); return refresh() }}>
+        <div className="finder-input">
+          <Search aria-hidden="true" size={18} />
+          <input ref={input} role="combobox" aria-label="全局搜索" placeholder="搜索编号、名称或关键词"
+            aria-expanded="true" aria-controls={listId} aria-autocomplete="list"
+            aria-activedescendant={total ? listId + '-' + active : undefined}
+            autoComplete="off" autoCapitalize="off" spellCheck={false} enterKeyHint="go" maxLength={160}
+            value={query} onChange={(event) => search(event.currentTarget.value)} onKeyDown={onKeyDown}
+            onCompositionStart={() => { composing.current = true }}
+            onCompositionEnd={() => { composing.current = false }} />
+          {query && <IconButton icon={CircleX} name="清空搜索" onClick={() => {
+            search('')
+            input.current?.focus()
+          }} />}
+        </div>
+      </SearchForm>
       <div className="finder-types" role="group" aria-label="搜索类型">
         {filters.map((type) => {
           if (type === 'library' && !library.enabled && !libraryOnly) return null

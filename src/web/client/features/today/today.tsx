@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import {
   AlarmClock, Bug, CalendarClock, ChevronLeft, ChevronRight, CircleCheck, ClipboardCheck,
-  FlaskConical, FunnelX, Inbox, ListTodo, Search, ShieldCheck,
+  FlaskConical, Inbox, ListTodo, ShieldCheck,
 } from 'lucide-react'
 import { canCollaborate } from '../../../../shared/permissions.mjs'
 import { projectTree } from '../../../../shared/project-tree.mjs'
@@ -10,6 +10,7 @@ import { myWork, type JumpTarget } from '../../core/navigation'
 import { useApp, type Issue } from '../../core/workspace'
 import { IconButton, SelectionGroup } from '../../ui/controls'
 import { localDay, personalWork, taskPage, type Filters, type Task } from './tasks.mjs'
+import { SearchForm, SearchInput } from '../../ui/search-form'
 import './today.css'
 
 const categories = {
@@ -113,7 +114,6 @@ export function Today({ rows, jump, memory, active }: {
     return () => cancelAnimationFrame(frame)
   }, [memory, active])
   const { category, risk, query } = filters
-  const filtered = !!(scope || query || category !== 'all' || risk !== 'all')
   function filter(patch: Partial<Filters>) {
     const next = { ...filters, project: scope, page: 1, ...patch }
     if (memory) {
@@ -138,16 +138,13 @@ export function Today({ rows, jump, memory, active }: {
     <IconButton name="下一页" icon={ChevronRight} disabled={page === pages} onClick={() => filter({ page: page + 1 })} />
   </div>
   return <section className="today" aria-label={myWork}>
-    <div className="heading today-head" ref={start}>
+    <SearchForm className="heading today-head" label="待办筛选" ref={start} onReset={() => filter(initial)}>
       <h1>{myWork}</h1>
       <time dateTime={day}>{new Date(day + 'T12:00:00').toLocaleDateString('zh-CN', {
         month: 'long', day: 'numeric', weekday: 'short',
       })}</time>
-      <label className="today-search">
-        <Search size={16} />
-        <input type="search" aria-label="搜索待办" placeholder="搜索编号、标题或计划" autoComplete="off"
-          value={query} onChange={(e) => filter({ query: e.target.value })} />
-      </label>
+      <SearchInput className="today-search" aria-label="搜索待办" placeholder="搜索编号、标题或计划"
+        autoComplete="off" value={query} onChange={query => filter({ query })} />
       <select aria-label="筛选待办项目" value={scope} onChange={(e) => filter({ project: +e.target.value })}>
         <option value="0">全部项目</option>
         {options.map(({ project: p, depth }) =>
@@ -156,7 +153,7 @@ export function Today({ rows, jump, memory, active }: {
             {p.name}{p.id === project.id ? '（当前）' : ''}
           </option>)}
       </select>
-    </div>
+    </SearchForm>
     <SelectionGroup className="today-tabs" aria-label="待办类型">
       {(Object.keys(categories) as Filters['category'][]).map((key) => {
         const { name, icon: Icon } = categories[key]
@@ -179,7 +176,6 @@ export function Today({ rows, jump, memory, active }: {
           <CalendarClock size={15} />今日到期 <b>{risks.today}</b>
         </button>
       </div>
-      <IconButton name="清空筛选" icon={FunnelX} disabled={!filtered} onClick={() => filter(initial)} />
       <span className="today-total" role="status">共 {total} 项</span>
       {pager}
     </div>

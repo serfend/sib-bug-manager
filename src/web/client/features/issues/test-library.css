@@ -256,7 +256,7 @@
   }
   .library-tree { max-height: 146px; }
   .library-tools .grow { display: none; }
-  .plan-tools.library-tools input { flex-basis: calc(100% - 44px); }
+  .plan-tools.library-tools input { flex-basis: calc(100% - 86px); min-width: 0; }
   .library-tools small { margin-right: auto; }
   .library-tools .btn { padding-inline: 9px; }
   .library-summary { flex-basis: calc(100% - 30px); }

@@ -7,6 +7,7 @@ import { pages } from '../../core/navigation'
 import { useBrowse } from '../../core/journey'
 import { useApp } from '../../core/workspace'
 import { IconButton, MenuItem, Modal, Popup, SelectionGroup } from '../../ui/controls'
+import { SearchForm } from '../../ui/search-form'
 import { matchesModel, ModelGlyph, ModelOptions, modelLabel, visibleModels } from './product-model'
 import { ModelAction, type ModelTask } from './product-model-dialog'
 import './catalog-tools.css'
@@ -102,7 +103,8 @@ export function ProductModelManagement({ close, select, background, current, fro
   </button>
   const list = <section className="model-catalog" aria-label="型号目录">
     {close && <div className="catalog-project"><FolderKanban size={15} />{project.name}</div>}
-    <div className="catalog-tools">
+    <SearchForm className="catalog-tools" label="产品型号筛选" extra={add}
+      onReset={() => { search(''); filter(0); showState(0) }}>
       {!close && <SelectionGroup className="catalog-scopes" aria-label="型号来源">
         {scopes.map((label, index) => <button key={label} aria-pressed={index === scope}
           onClick={() => filter(index)}>{label}<small>{totals[index]}</small></button>)}
@@ -117,8 +119,7 @@ export function ProductModelManagement({ close, select, background, current, fro
         {(dismiss) => states.map((label, index) => <MenuItem key={label} selected={state === index}
           onClick={() => { showState(index); dismiss() }}>{label}</MenuItem>)}
       </Popup>
-      {add}
-    </div>
+    </SearchForm>
     <div className="catalog-list" role="table" aria-label="产品型号列表">
       <div className="catalog-row catalog-head" role="row">
         {['产品型号', '标签', '状态', '关联缺陷', '归档版本', '操作'].map((label) =>

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useBrowse } from '../../core/journey'
+import { SearchForm } from '../../ui/search-form'
 import { caseResults } from '../../../../shared/defect-fields.mjs'
 import { issueKey, priorities as casePriorities, prioritiesFor, statesFor } from '../../../../shared/workspace.mjs'
 import type { TestPlan } from '../../../../shared/workspace-types'
@@ -16,11 +17,12 @@ function ExecutionTrend({ plan }: { plan: TestPlan }) {
   const rows = dailyExecution(plan.cases, days)
   const max = Math.max(1, ...rows.map((row) => row.attempts))
   return <section className="execution-trend">
-    <h3>每日执行
+    <SearchForm className="compact" label="每日执行筛选" onReset={() => range(7)}>
+      <h3 className="grow">每日执行</h3>
       <select value={days} aria-label="每日执行范围" onChange={(e) => range(+e.target.value)}>
         {[7, 14, 30].map((n) => <option key={n} value={n}>近 {n} 天</option>)}
       </select>
-    </h3>
+    </SearchForm>
     <div className="execution-days">
       <div><span>日期</span><span>用例数</span><span>执行次数</span></div>
       {rows.slice().reverse().map(({ date, cases, attempts }) => <div key={date.getTime()}>

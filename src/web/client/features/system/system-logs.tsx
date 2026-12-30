@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, CircleX, ClipboardList, Copy,
-  FileSearch, Info, RefreshCw, RotateCcw, Search, SquareTerminal, TriangleAlert,
+  FileSearch, Info, SquareTerminal, TriangleAlert,
 } from 'lucide-react'
 import { systemLogs } from '../../core/navigation'
 import { stamp } from '../../core/time'
@@ -10,6 +10,7 @@ import { IconButton, Modal, SelectionGroup } from '../../ui/controls'
 import { MemberPicker } from '../../ui/member-picker'
 import { Avatar } from '../../ui/people'
 import { clock, date, defaults, fetchPage, levels, LogQueryError, type Entry, type Filters, type Level, type Result, type Stream } from './log-query'
+import { SearchForm, SearchInput } from '../../ui/search-form'
 import { LogTimeRange } from './log-time-range'
 import { logLine, LogActions, useLogCopy } from './log-output'
 import './system-logs.css'
@@ -165,14 +166,13 @@ export default function LogPage({ data, embedded }: { data: Workspace; embedded?
           setLive(e.target.checked)
         }} />自动刷新
       </label>
-      <IconButton name="刷新日志" icon={RefreshCw} disabled={loading}
-        onClick={() => current.anchor ? filter({}) : refresh()} />
     </div>
     <div role="tabpanel" id="logs-panel" aria-labelledby={'log-' + stream}>
-      <div className="log-filters">
-        <label><Search size={16} /><input type="search" aria-label="搜索日志" maxLength={100}
+      <SearchForm className="log-filters" label="日志筛选" resetLabel="清空筛选" refreshLabel="刷新日志"
+        onReset={() => filter(defaults)} onRefresh={() => current.anchor ? filter({}) : refresh()} loading={loading}>
+        <SearchInput aria-label="搜索日志" maxLength={100}
           placeholder={business ? '搜索操作、姓名、对象或请求编号' : '搜索日志内容、来源或请求编号'}
-          value={q} onChange={e => filter({ q: e.target.value })} /></label>
+          value={q} onChange={q => filter({ q })} />
         <LogTimeRange key={stream} value={range} change={range => filter({ range })} />
         {business && <MemberPicker name="操作人" compact value={actor ? +actor : -1}
           options={[{ id: -1, name: '全部操作人' }, ...data.members]}
@@ -185,8 +185,7 @@ export default function LogPage({ data, embedded }: { data: Workspace; embedded?
           <option value="">{business ? '全部结果' : '全部级别'}</option>
           {options.map(item => <option key={item} value={item}>{levels[item]}</option>)}
         </select>
-        <IconButton icon={RotateCcw} name="清空筛选" disabled={!filtered} onClick={() => filter(defaults)} />
-      </div>
+      </SearchForm>
       <div className="log-body" ref={body} aria-busy={loading}>
         <div className="log-grid log-head" aria-hidden>
           <span>记录时间</span>
@@ -197,7 +196,6 @@ export default function LogPage({ data, embedded }: { data: Workspace; embedded?
           <button className="link" onClick={refresh}>重新加载</button></div> :
           !result || !result.rows.length ? <div className="empty" role="status"><FileSearch />
             {loading ? '正在加载…' : filtered ? '没有符合条件的日志' : '暂无日志'}
-            {!loading && filtered && <button className="link" onClick={() => filter(defaults)}>清空筛选</button>}
           </div> : result.rows.map(row => <button type="button" key={row.id} className="log-grid log-row"
             onClick={() => select(row)} aria-haspopup="dialog">
             <time dateTime={new Date(row.time).toISOString()}><span>{date(row.time)}</span> {clock(row.time)}</time>

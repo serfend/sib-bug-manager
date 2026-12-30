@@ -1,0 +1,56 @@
+import { expect, test } from '@playwright/test'
+import { createIssue, login } from './account'
+
+test('issue refresh keeps the search scope and filters; reset clears both without leaving the board', async ({ page }) => {
+  await login(page)
+  const title = '搜索栏刷新验证'
+  await createIssue(page, title, { priority: 1 })
+  await page.goto('/team#project=1')
+  const form = page.getByRole('search', { name: '缺陷筛选' })
+  const button = (name: string) => form.getByRole('button', { name, exact: true })
+  const query = form.getByLabel('搜索缺陷', { exact: true })
+  await button('看板').click()
+  await button('搜索范围').click()
+  await page.locator('.popup').getByRole('button', { name: '标题', exact: true }).click()
+  await query.fill(title)
+  await button('优先级').click()
+  await page.locator('.popup .menu-item').filter({ hasText: 'P1' }).click()
+  await expect(page.locator('.applied')).toContainText('P1')
+
+  const synced = page.waitForResponse(r => r.url().includes('/api/sync?') && r.ok())
+  await button('刷新').click()
+  await synced
+  await expect(query).toHaveValue(title)
+  await expect(query).toHaveAttribute('placeholder', '搜索缺陷标题')
+  await expect(page.locator('.applied')).toContainText('P1')
+  await expect(page.locator('.board')).toContainText(title)
+  await page.setViewportSize({ width: 375, height: 812 })
+  await button('重置').click()
+  await expect(query).toHaveValue('')
+  await expect(query).toHaveAttribute('placeholder', '搜索缺陷标题或编号')
+  await expect(page.locator('.applied')).toHaveCount(0)
+  await expect(button('看板')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('account refresh reloads private data and reset only affects the current tab', async ({ page }) => {
+  await login(page)
+  await page.goto('/team#project=1')
+  await page.getByRole('button', { name: '业务管理', exact: true }).click()
+  await page.getByRole('button', { name: '用户管理', exact: true }).click()
+  const users = page.getByRole('search', { name: '用户筛选' })
+  await users.getByLabel('搜索用户').fill('吴丽')
+  await page.getByRole('tab', { name: /待接受邀请/ }).click()
+  const invites = page.getByRole('search', { name: '邀请筛选' })
+  await invites.getByLabel('搜索邀请').fill('邀请记录')
+  await invites.getByLabel('筛选授权范围').selectOption('1')
+  const loaded = page.waitForResponse(r => r.url().endsWith('/admin/invites') && r.ok())
+  await invites.getByRole('button', { name: '刷新用户和邀请' }).click()
+  await loaded
+  await expect(invites.getByLabel('搜索邀请')).toHaveValue('邀请记录')
+  await expect(invites.getByLabel('筛选授权范围')).toHaveValue('1')
+  await invites.getByRole('button', { name: '重置' }).click()
+  await expect(invites.getByLabel('搜索邀请')).toHaveValue('')
+  await expect(invites.getByLabel('筛选授权范围')).toHaveValue('')
+  await page.getByRole('tab', { name: /全部用户/ }).click()
+  await expect(users.getByLabel('搜索用户')).toHaveValue('吴丽')
+})

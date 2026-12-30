@@ -238,8 +238,10 @@
   .log-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 12px 0; }
   [data-stream=operations] .log-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .log-filters :is(select, .member-picker), [data-stream=operations] .log-filters select:first-of-type { width: 100%; }
-  .log-filters label { grid-area: 1 / 1 / 2 / -1; margin-right: 39px; max-width: none; }
-  .log-filters .icon-btn { grid-column: -2; grid-row: 1; justify-self: end; }
+  .log-filters label { grid-area: 1 / 1 / 2 / -1; margin-right: 82px; max-width: none; }
+  .log-filters .search-form-actions { grid-area: 1 / 1 / 2 / -1; justify-self: end; }
+  .log-filters .search-form-actions .btn { width: 34px; padding: 0; }
+  .log-filters .search-form-actions span { display: none; }
   .log-filters .log-range { min-width: 0; max-width: none; }
   .log-range.custom { grid-column: 1/-1; }
   .log-range.custom span { text-align: center; }

@@ -47,6 +47,7 @@ import { targets, useApp, type Filter, type FilterField, type Issue, type Field 
 import { IconButton, MenuItem, Popup, SelectionGroup } from '../../ui/controls'
 import { display, fields, Picker } from '../../ui/issue-fields'
 import { OwnerPicker } from '../../ui/owner-picker'
+import { SearchForm } from '../../ui/search-form'
 import { Metrics } from '../analytics/metrics'
 import { Board } from './board'
 import { DuplicateMark } from './duplicate-merge'
@@ -287,11 +288,12 @@ function IssueList({ model, issues, create }: {
     jump(1)
   }
   function reset() {
+    const cleared = { filters: {}, q: '', scope: undefined, query: '' }
     if (pageTag(page) >= 0) {
-      navigate({ ...view, page: '缺陷管理', filters: {}, q: '', query: '' }, activeId)
+      navigate({ ...view, page: '缺陷管理', ...cleared }, activeId)
       return
     }
-    patch({ filters: {}, q: '', query: '' })
+    patch(cleared)
     clearPage()
   }
   function filter(field: FilterField, value: number) {
@@ -395,7 +397,31 @@ function IssueList({ model, issues, create }: {
         history={personalIndex < 0}
       />
       <div className="issue-tools">
-        <div className="toolbar">
+        <SearchForm className="toolbar" label="缺陷筛选" onReset={reset} disabled={!!updating}
+          extra={<>
+            <div className="grow" />
+            <ViewMenu model={model} />
+            <SelectionGroup aria-label="缺陷视图">
+              {(['列表', '看板'] as const).map((m, i) => (
+                <button
+                  className={mode === m ? 'selected' : ''}
+                  aria-pressed={mode === m}
+                  aria-label={m}
+                  title={m}
+                  key={m}
+                  onClick={() => {
+                    if (mode === m) return
+                    patch({ mode: m })
+                    clearPage()
+                  }}
+                >
+                  {i ? <Columns3 size={16} /> : <List size={17} />}
+                  <span>{m}</span>
+                </button>
+              ))}
+            </SelectionGroup>
+            <ViewSettings model={model} reset={clearPage} />
+          </>}>
           <div className="search">
             <Search size={17} />
             <input
@@ -453,29 +479,7 @@ function IssueList({ model, issues, create }: {
               }} />}
             </Popup>
           </div>
-          <div className="grow" />
-          <ViewMenu model={model} />
-          <SelectionGroup aria-label="缺陷视图">
-            {(['列表', '看板'] as const).map((m, i) => (
-              <button
-                className={mode === m ? 'selected' : ''}
-                aria-pressed={mode === m}
-                aria-label={m}
-                title={m}
-                key={m}
-                onClick={() => {
-                  if (mode === m) return
-                  patch({ mode: m })
-                  clearPage()
-                }}
-              >
-                {i ? <Columns3 size={16} /> : <List size={17} />}
-                <span>{m}</span>
-              </button>
-            ))}
-          </SelectionGroup>
-          <ViewSettings model={model} reset={clearPage} />
-        </div>
+        </SearchForm>
       </div>
       {editing && <QueryDialog source={query} close={() => edit(undefined)}
         apply={(value) => { applyFilters(editing, value); edit(undefined) }} />}

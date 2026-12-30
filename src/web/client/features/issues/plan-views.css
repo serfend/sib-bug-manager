@@ -150,7 +150,8 @@
   border-bottom: 1px solid var(--line);
 }
 .plan-report h3 { margin-bottom: 14px; }
-.execution-trend h3 { display: flex; align-items: center; justify-content: space-between; }
+.execution-trend .search-form { margin-bottom: 14px; }
+.execution-trend h3 { margin-bottom: 0; }
 .execution-trend select {
   color: var(--body);
   border: 1px solid var(--edge);

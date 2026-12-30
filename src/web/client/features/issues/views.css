@@ -4,6 +4,7 @@
 }
 .issue-tools .toolbar {
   display: flex;
+  flex-wrap: nowrap;
 }
 .issue-tools .settings {
   display: inline-flex;
@@ -159,7 +160,11 @@
   cursor: grabbing;
 }
 
-@container (max-width: 1040px) {
+@container (460px < width < 1050px) {
+  .issue-tools .search-form-actions .btn { width: 34px; padding: 0; }
+  .issue-tools .search-form-actions span { display: none; }
+}
+@container (max-width: 1180px) {
   .issue-tools .toolbar,
   .issue-tools .filters {
     gap: 7px;
@@ -179,7 +184,7 @@
     padding: 0 9px;
   }
 }
-@container (max-width: 880px) {
+@container (max-width: 970px) {
   .issue-tools .toolbar,
   .issue-tools .filters {
     gap: 6px;
@@ -208,10 +213,10 @@
     gap: 5px;
   }
 }
-@container (max-width: 740px) {
+@container (max-width: 830px) {
   .issue-tools .toolbar {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto 36px;
+    grid-template-columns: minmax(0, 1fr) auto auto auto 36px;
     gap: 8px;
   }
   .issue-tools .toolbar > .grow {
@@ -226,7 +231,7 @@
     max-width: 135px;
   }
   .issue-tools .switcher {
-    grid-column: 3/-1;
+    grid-column: 4/-1;
     grid-row: 1;
   }
   .issue-tools .switcher button {
@@ -239,7 +244,7 @@
     display: inline;
   }
   .issue-tools .filters {
-    grid-column: 1/4;
+    grid-column: 1/5;
     min-width: 0;
     grid-row: 2;
     gap: 8px;
@@ -252,11 +257,11 @@
     padding: 0 5px;
   }
   .issue-tools .settings {
-    grid-column: 4;
+    grid-column: 5;
     grid-row: 2;
   }
 }
-@container (max-width: 480px) {
+@container (max-width: 580px) {
   .issue-tools .toolbar {
     column-gap: 6px;
   }
@@ -285,20 +290,26 @@
     display: none;
   }
 }
-@container (max-width: 380px) {
-  .issue-tools .view-toggle {
-    width: 36px;
-    padding: 0;
-  }
-  .issue-tools .view-toggle span,
-  .issue-tools .view-toggle > svg:last-child {
-    display: none;
-  }
+@container (max-width: 460px) {
   .issue-tools .view-toggle i {
     position: absolute;
     top: 5px;
     right: 5px;
   }
+  .issue-tools .toolbar {
+    grid-template-columns: minmax(0, 1fr) 90px 36px;
+  }
+  .issue-tools .search-form-actions {
+    grid-column: 2/-1;
+    justify-self: end;
+  }
+  .issue-tools .search-form-actions .btn { width: 63px; padding-inline: 6px; }
+  .issue-tools .search-form-actions span { display: inline; }
+  .issue-tools .filters { grid-column: 1/-1; }
+  .issue-tools .switcher { grid-row: 3; grid-column: 2; }
+  .issue-tools .switcher button { flex: 1; }
+  .issue-tools .settings { grid-row: 3; grid-column: 3; }
+  .issue-tools .view-toggle { width: auto; max-width: none; }
 }
 @container (max-width: 324px) {
   .issue-tools .filters .btn {

@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  Archive, ArchiveRestore, FolderKanban, GitBranch, LockKeyhole, Pencil, Plus, Search, SearchX, Star,
+  Archive, ArchiveRestore, FolderKanban, GitBranch, LockKeyhole, Pencil, Plus, SearchX, Star,
 } from 'lucide-react'
 import { canChange } from '../../../../shared/permissions.mjs'
 import {
@@ -9,6 +9,7 @@ import {
 import { useApp } from '../../core/workspace'
 import { usePageGuard, useSubmission } from '../../core/draft-guard'
 import { IconButton, Modal, SelectionGroup } from '../../ui/controls'
+import { SearchForm, SearchInput } from '../../ui/search-form'
 import '../issues/catalog-tools.css'
 import './version-management.css'
 
@@ -113,18 +114,17 @@ export function VersionManagement({ close }: { close: () => void }) {
             <FolderKanban size={16} /><span className="truncate" title={project.name}>{project.name}</span>
             {!writable && <><span className="grow" /><LockKeyhole size={14} />只读</>}
           </div>
-          <div className="catalog-tools">
+          <SearchForm className="catalog-tools" label="版本筛选" onReset={() => { select(false); search('') }} extra={<>
+              {writable && <button className="btn primary" disabled={full} title={full ? '版本数量已达上限' : undefined}
+                onClick={() => edit({ action: 'save' })}><Plus size={16} />新建版本</button>}
+            </>}>
             <SelectionGroup className="catalog-scopes" aria-label="版本状态">
               <button aria-pressed={!archived} onClick={() => select(false)}>使用中 <small>{active}</small></button>
               <button aria-pressed={archived} onClick={() => select(true)}>已归档 <small>{order.length - active}</small></button>
             </SelectionGroup>
-            <label className="catalog-search"><Search size={16} />
-              <input ref={input} type="search" aria-label="搜索版本" placeholder="搜索版本" value={query}
-                onChange={(e) => search(e.target.value)} />
-            </label>
-            {writable && <button className="btn primary" disabled={full} title={full ? '版本数量已达上限' : undefined}
-              onClick={() => edit({ action: 'save' })}><Plus size={16} />新建版本</button>}
-          </div>
+            <SearchInput className="catalog-search" ref={input} aria-label="搜索版本"
+              placeholder="搜索版本" value={query} onChange={search} />
+          </SearchForm>
           <div className="vc-list" ref={list} data-readonly={!writable}>
             <div className="vc-row vc-labels">
               <span>版本名称</span><span>关联缺陷</span><span>测试计划</span>{writable && <span>操作</span>}

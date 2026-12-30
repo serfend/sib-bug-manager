@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   BookOpen, ChevronDown, ChevronRight, Folder, FolderTree, GitCompareArrows, History,
-  ListPlus, Pencil, Plus, RefreshCw, X,
+  ListPlus, Pencil, Plus, X,
 } from 'lucide-react'
 import { canWriteTests, isAdmin, libraryAccess } from '../../../../shared/permissions.mjs'
 import { priorities } from '../../../../shared/workspace.mjs'
 import type { LibraryQuery, LibraryVersion, TestPlan } from '../../../../shared/workspace-types'
 import { Context, useApp } from '../../core/workspace'
 import { IconButton } from '../../ui/controls'
+import { SearchForm } from '../../ui/search-form'
 import { LibraryEditor } from './library-editor'
 import { LibrarySwitcher } from './library-access'
 import { libraryScopes, type LibraryScope } from './library-scope'
@@ -163,21 +164,26 @@ function ProjectLibrary({ plan, selectPlan, scopeInfo, history, clearArrival }: 
   }
 
   return <section className="test-library" aria-label="项目用例库">
-    <div className="plan-tools library-tools" ref={top}>
+    <SearchForm className="plan-tools library-tools" ref={top} label="用例库筛选"
+      onReset={() => { setSearch(''); setQuery({ ...start, size: query.size }); setSelection(undefined) }}
+      refreshLabel="刷新用例库" loading={!data && !error} onRefresh={() => {
+        if (search.trim() !== query.q) filter({ q: search.trim() })
+        refresh()
+      }} extra={<>
+        {data && <small role="status">{data.total} 个用例</small>}
+        <span className="grow" />
+        {editable && <>
+          {!scopeInfo.external && canWriteTests(user, project.id) && <button className="btn" disabled={!plan || !selected.length}
+            title={plan ? '规划到 ' + plan.name : '暂无测试计划'}
+            onClick={() => plan && showReview({ scope, plan, rows: selected })}>
+            <ListPlus size={16} />规划用例
+          </button>}
+          <button className="btn primary" onClick={() => edit({})}><Plus size={16} />新建库用例</button>
+        </>}
+      </>}>
       <input type="search" aria-label="搜索库用例" placeholder="搜索用例编号或标题" maxLength={256}
         value={search} onChange={(e) => setSearch(e.target.value)} />
-      <IconButton name="刷新用例库" icon={RefreshCw} onClick={refresh} />
-      {data && <small role="status">{data.total} 个用例</small>}
-      <span className="grow" />
-      {editable && <>
-        {!scopeInfo.external && canWriteTests(user, project.id) && <button className="btn" disabled={!plan || !selected.length}
-          title={plan ? '规划到 ' + plan.name : '暂无测试计划'}
-          onClick={() => plan && showReview({ scope, plan, rows: selected })}>
-          <ListPlus size={16} />规划用例
-        </button>}
-        <button className="btn primary" onClick={() => edit({})}><Plus size={16} />新建库用例</button>
-      </>}
-    </div>
+    </SearchForm>
     <div className="library-layout">
       <section className="library-modules" aria-label="用例模块树">
         <label className="library-checkbox"><input type="checkbox" checked={query.children}

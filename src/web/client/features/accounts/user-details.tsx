@@ -1,7 +1,7 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import {
   Activity, ArrowUpRight, Bug, ChevronRight, CircleCheck, CirclePlus, Copy, FolderKanban,
-  House, IdCard, Inbox, Layers, Search, ShieldCheck, UserRoundCog,
+  House, IdCard, Inbox, Layers, ShieldCheck, UserRoundCog,
 } from 'lucide-react'
 import { ownerIds } from '../../../../shared/issue-owners.mjs'
 import { hasAccess, hasWorkspaceAccess, isAdmin } from '../../../../shared/permissions.mjs'
@@ -11,6 +11,7 @@ import { useBrowse } from '../../core/journey'
 import { relative, stamp } from '../../core/time'
 import { useApp, type Issue, type Member, type Project } from '../../core/workspace'
 import { IconButton, Modal, SelectionGroup } from '../../ui/controls'
+import { SearchForm, SearchInput } from '../../ui/search-form'
 import { EditableAvatar } from './avatar-editor'
 import { localDay } from '../today/tasks.mjs'
 import { MemberPermissions } from './permission-management'
@@ -87,16 +88,14 @@ function Projects({ member, data, visit, issues, activity }: {
   const term = query.trim().toLowerCase()
   const visible = data.granted.filter((s) => (!pending || s.open) && s.project.name.toLowerCase().includes(term))
   return <>
-    <div className="detail-tools">
+    <SearchForm className="detail-tools" label="授权项目筛选" onReset={() => filter({ query: '', pending: false })}>
       <h3>授权项目 <small>{visible.length} / {data.granted.length}</small></h3>
       <span className="grow" />
       <label className="detail-check"><input type="checkbox" checked={pending}
         onChange={(e) => filter({ query, pending: e.target.checked })} />仅看有未关闭缺陷的项目</label>
-      <label className="permission-search"><Search size={15} />
-        <input type="search" aria-label="搜索项目" placeholder="搜索项目名称" value={query}
-          onChange={(e) => filter({ pending, query: e.target.value })} />
-      </label>
-    </div>
+      <SearchInput className="permission-search" aria-label="搜索项目" placeholder="搜索项目名称"
+        value={query} onChange={query => filter({ pending, query })} />
+    </SearchForm>
     <div className="detail-projects" role="table" aria-label="项目工作量">
       <div role="row" className="detail-columns">
         {['项目名称', ...metrics.map((m) => m.label), '最近动态'].map((name) =>
@@ -145,21 +144,18 @@ function Timeline({ data, today, feed, update }: {
     (!term || [issueKey(issue.id), issue.title, event.action, event.text].some((s) => s?.toLowerCase().includes(term))))
   const filtered = !!(project || term || kind || day)
   return <>
-    <div className="detail-tools detail-filters">
-      <label className="permission-search"><Search size={15} />
-        <input type="search" aria-label="搜索缺陷动态" placeholder="搜索编号、标题或评论" value={query}
-          onChange={(e) => update({ query: e.target.value })} />
-      </label>
+    <SearchForm className="detail-tools detail-filters" label="缺陷动态筛选" onReset={() => update(initialFeed)}>
+      <SearchInput className="permission-search" aria-label="搜索缺陷动态" placeholder="搜索编号、标题或评论"
+        value={query} onChange={query => update({ query })} />
       <ProjectFilter data={data} value={project} select={(id) => update({ project: id })} />
       <select value={kind} aria-label="动态类型" onChange={(e) => update({ kind: e.target.value })}>
         <option value="">全部类型</option><option value="create">创建</option><option value="move">状态流转</option>
         <option value="comment">评论</option><option value="edit">其他更新</option>
       </select>
       <input type="date" aria-label="动态日期" max={today} value={day} onChange={(e) => update({ day: e.target.value })} />
-    </div>
+    </SearchForm>
     <div className="detail-results">
       <h3>缺陷动态 <small aria-live="polite">{matches.length} 条</small></h3>
-      {filtered && <button className="link" onClick={() => update(initialFeed)}>清空筛选</button>}
     </div>
     <div className="profile-feed">
       <ActivityList entries={matches} limit={limit} today={today}
@@ -256,10 +252,11 @@ export function UserDetails({ member, account, accountError, rows, tab, navigate
           </div>
           <div className="detail-overview">
             <div className="detail-list">
-              <div className="detail-tools">
+              <SearchForm className="detail-tools compact" label="用户缺陷筛选"
+                onReset={() => setWork({ list: 'open', project: 0, limit: preview })}>
                 <h3>{metrics.find((m) => m.id === work.list)!.title} <small>{list.length}</small></h3>
                 <ProjectFilter data={data} value={work.project} select={(project) => setWork({ ...work, project, limit: preview })} />
-              </div>
+              </SearchForm>
               {list.slice(0, work.limit).map((issue) => <ProfileIssue key={issue.id} issue={issue}
                 source={data.index.get(issue.project)!.project} open={() => open(issue.id)} />)}
               <More total={list.length} limit={work.limit} next={() => setWork({ ...work, limit: work.limit + batch })} />

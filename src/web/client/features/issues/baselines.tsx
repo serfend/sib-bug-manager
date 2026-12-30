@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useBrowse } from '../../core/journey'
+import { SearchForm } from '../../ui/search-form'
 import { Archive, ArchiveRestore, ClipboardCheck, FilePlus2, MessageSquareText, Snowflake } from 'lucide-react'
 import { canWriteTests } from '../../../../shared/permissions.mjs'
 import type { LibraryVersion, TestBaseline, TestPlan } from '../../../../shared/workspace-types'
@@ -48,7 +49,13 @@ function ProjectBaselines({ plan, selectPlan, initialBaseline }: Props) {
     close()
   }
   return <section aria-label="测试基线" className="baselines">
-    <div className="plan-tools baseline-tools">
+    <SearchForm className="plan-tools baseline-tools" label="基线筛选"
+      onReset={() => { setSearch(''); setFilter(''); setOldest(false) }} extra={<>
+        <small>{rows.length} 条基线</small>
+        <span className="grow" />
+        {editable && <button className="btn primary" title={error || undefined} disabled={!!error}
+          onClick={() => plan && show({ kind: 'freeze', plan })}><Snowflake size={16} />冻结基线</button>}
+      </>}>
       <input type="search" aria-label="搜索基线" placeholder="基线名称或来源计划" value={search}
         onChange={(e) => setSearch(e.target.value)} />
       <select aria-label="筛选基线" value={filter} onChange={(e) => setFilter(e.target.value)}>
@@ -59,11 +66,7 @@ function ProjectBaselines({ plan, selectPlan, initialBaseline }: Props) {
       <select aria-label="基线排序" value={oldest ? 'asc' : 'desc'} onChange={(e) => setOldest(e.target.value === 'asc')}>
         <option value="desc">最新冻结</option><option value="asc">最早冻结</option>
       </select>
-      <small>{rows.length} 条基线</small>
-      <span className="grow" />
-      {editable && <button className="btn primary" title={error || undefined} disabled={!!error}
-        onClick={() => plan && show({ kind: 'freeze', plan })}><Snowflake size={16} />冻结基线</button>}
-    </div>
+    </SearchForm>
     {editable && error && <div className="baseline-hint" role="status">{error}</div>}
     {!active ? <div className="empty"><Archive />{all.length ? '无匹配基线' : '项目暂无测试基线'}</div> :
       <div className="baseline-layout">
@@ -126,15 +129,15 @@ function BaselineDetail({ baseline, show, selectPlan }: {
       <progress aria-label="评审进度" value={reviewed} max={total || 1} />
       <span data-status="通过">通过 {passed}</span><span data-status="驳回">驳回 {rejected}</span>
     </div>
-    <div className="plan-tools baseline-filters">
+    <SearchForm className="plan-tools baseline-filters" label="基线用例筛选"
+      onReset={() => { setSearch(''); setFilter('') }} extra={<small>{items.length} 个用例</small>}>
       <input type="search" aria-label="搜索基线用例" placeholder="用例编号、标题或模块"
         value={search} onChange={(e) => setSearch(e.target.value)} />
       <select aria-label="筛选评审结论" value={filter} onChange={(e) => setFilter(e.target.value)}>
         <option value="">全部结论</option>
         {['待评审', '通过', '驳回'].map((value) => <option key={value}>{value}</option>)}
       </select>
-      <small>{items.length} 个用例</small>
-    </div>
+    </SearchForm>
     {!items.length && <div className="empty"><ArchiveRestore />无匹配用例</div>}
     {items.map((item) => {
       const decision = decisions.get(item.id)

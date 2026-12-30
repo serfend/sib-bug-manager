@@ -37,7 +37,6 @@
 .picker-person + .picker-person { border-top: 1px solid var(--line); }
 .picker-person:hover { background: #f7f9fd; }
 .picker-person:has(:checked) { background: var(--soft); }
-.picker-person:has(:checked) .access-level[data-level='协作'] { background: #dbe7ff; }
 .picker-person input[type=checkbox] { cursor: inherit; }
 .picker-person[data-unavailable=true] input { background: #eef1f5; border-color: var(--edge); }
 .picker-person .user-role { gap: 12px; }

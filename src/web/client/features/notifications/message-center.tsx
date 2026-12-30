@@ -6,6 +6,7 @@ import { relative, stamp } from '../../core/time'
 import { useApp, type Activity, type Issue } from '../../core/workspace'
 import { IconButton, Modal, SelectionGroup } from '../../ui/controls'
 import { Avatar } from '../../ui/people'
+import { SearchForm } from '../../ui/search-form'
 import { DesktopSettings } from './desktop'
 
 export type Message = { issue: Issue; historyIndex: number; event: Activity; mentioned: boolean }
@@ -92,7 +93,8 @@ export function MessageCenter({
   return (
     <Modal drawer title={title} close={close}>
       <DesktopSettings />
-      <div className="message-head">
+      <SearchForm className="message-head compact" label="消息筛选"
+        onReset={() => { setSearch(''); setFilter(filters[0]) }}>
         <div className="search">
           <Search size={17} />
           <input
@@ -136,7 +138,7 @@ export function MessageCenter({
           <CheckCheck size={16} />
           {marking ? '标记中…' : '全部已读'}
         </button>
-      </div>
+      </SearchForm>
       {!visible.length && (
         <div className="empty" role="status">
           {q ? <Search /> : <filter.icon />}

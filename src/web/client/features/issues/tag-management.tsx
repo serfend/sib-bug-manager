@@ -12,6 +12,7 @@ import { useApp } from '../../core/workspace'
 import { useBrowse } from '../../core/journey'
 import { useSubmission } from '../../core/draft-guard'
 import { IconButton, Modal, SelectionGroup } from '../../ui/controls'
+import { SearchForm } from '../../ui/search-form'
 import './catalog-tools.css'
 import './tag-management.css'
 
@@ -204,7 +205,8 @@ export function TagManagement({ embedded = false }: { embedded?: boolean }) {
     </div>
   }
   return <section className={'tag-management' + (embedded ? ' embedded' : '')}>
-    <div className="catalog-tools">
+    <SearchForm className="catalog-tools" label="标签筛选" extra={create}
+      onReset={() => { search(''); showArchived(false) }}>
       <SelectionGroup className="catalog-scopes" aria-label="标签状态">
         {[false, true].map((flag) => <button key={String(flag)} aria-pressed={archived === flag}
           onClick={() => { showArchived(flag); search('') }}>
@@ -216,8 +218,7 @@ export function TagManagement({ embedded = false }: { embedded?: boolean }) {
         <input placeholder="搜索标签名称或说明" aria-label="搜索标签" value={query} onChange={(e) => search(e.target.value)} />
         {query && <IconButton name="清空搜索" icon={X} onClick={() => search('')} />}
       </div>
-      {create}
-    </div>
+    </SearchForm>
     <div role="table" className="tag-table" aria-label="项目标签">
       <div role="row" className="tag-row tag-head">
         <span role="columnheader">标签名称</span>
