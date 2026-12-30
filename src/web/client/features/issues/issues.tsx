@@ -37,7 +37,7 @@ import { sampleChangeValues } from '../../../../shared/sample-change.mjs'
 import { traceCsvValues, traceLabels } from '../../../../shared/product-trace.mjs'
 import { defectKeys, defectLabels, testLinksOf } from '../../../../shared/defect-fields.mjs'
 import type { TestLink } from '../../../../shared/workspace-types'
-import { canAssignOwners, canWriteIssues } from '../../../../shared/permissions.mjs'
+import { canAssignOwners, canCreateIssue, canIssue, canWriteIssues, issueFieldAction } from '../../../../shared/permissions.mjs'
 import { ownerFields, ownerIds, sameOwners } from '../../../../shared/issue-owners.mjs'
 import { pages, personal, personalFilters, planPages, responsePage, type PlanArrival } from '../../core/navigation'
 import { downloadCsv } from '../../core/csv'
@@ -214,6 +214,7 @@ function IssueList({ model, issues, create }: {
   const { user, change, toast, go, directory, project, open } = useApp()
   const editable = canWriteIssues(user, project.id)
   const { view, patch, navigate, activeId } = model
+  const creatable = canCreateIssue(user, project, !!view.planId)
   const { page, mode, filters, q, sort, asc, size, hidden, compact, scope = '全部', query = '' } = view
   const [editing, edit] = useState<Filter>()
   const tags = useMemo(() => tagsFor(project.tagCatalog), [project.tagCatalog])
@@ -265,6 +266,7 @@ function IssueList({ model, issues, create }: {
   const visible = found.slice((current - 1) * size, current * size)
   // Live workspace updates can change revisions, move rows off this page or remove them from scope.
   const selection = visible.filter((i) => selectedIds.includes(i.id))
+  const batchPriority = selection.every((i) => canIssue(user, 'priority', i))
   const all = visible.length > 0 && selection.length === visible.length
   const exportLabel = selection.length ? '导出所选' : '导出'
   const batchStates = statesFor(project.workflow)
@@ -331,6 +333,7 @@ function IssueList({ model, issues, create }: {
   async function batch(...[key, value]: ['owner', number[]] | ['priority' | 'state', number]) {
     if (!editable || updating || !selection.length) return
     if (key === 'state' && !batchStates.includes(value)) return
+    if (key === 'priority' && !batchPriority) return
     if (key === 'owner' && !selection.every((i) => canAssignOwners(user, i))) return
     const count = selection.filter((issue) =>
       key === 'owner' ? !sameOwners(ownerIds(issue), value) : issue[key] !== value).length
@@ -367,12 +370,12 @@ function IssueList({ model, issues, create }: {
           <Download size={16} />
           <span>{exportLabel}</span>
         </button>
-        {editable ? (
+        {creatable ? (
           <button className="btn primary" onClick={create}>
             <Plus size={18} />
             新建缺陷
           </button>
-        ) : <span className="access-level">只读</span>}
+        ) : !editable && <span className="access-level">只读</span>}
       </div>
       {!view.planId && <IssueScopes page={page}>
         <Popup name="标签筛选" className="issue-tags" wide={230} align="right" trigger={<>标签<ChevronDown size={14} /></>}>
@@ -504,7 +507,7 @@ function IssueList({ model, issues, create }: {
           <strong>已选 {selection.length} 条</strong>
           <OwnerPicker selection={selection} onChange={(ids) => batch('owner', ids)} />
           {editable && (['priority', 'state'] as const).map((k) =>
-            k === 'state' && !batchStates.length ? null : (
+            (k === 'state' ? !batchStates.length : !batchPriority) ? null : (
               <Picker
                 key={k}
                 field={k}
@@ -602,7 +605,7 @@ function IssueList({ model, issues, create }: {
               ) : (
                 <>
                   {view.planId ? '当前计划暂无缺陷' : '当前项目暂无缺陷'}
-                  {editable && <button className="link" onClick={create}>
+                  {creatable && <button className="link" onClick={create}>
                     创建首条缺陷
                   </button>}
                 </>
@@ -768,6 +771,7 @@ function Row({
             <td className={className} key={k}>
               <Picker
                 field={k}
+                readOnly={k !== 'state' && !canIssue(user, issueFieldAction(k), i)}
                 value={i[k]}
                 className="quick"
                 onChange={(v) => update(k, v)}

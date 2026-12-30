@@ -23,7 +23,9 @@ import { tagsFor } from '../../../../shared/issue-tags.mjs'
 import { TagField } from './tag-management'
 import { canSelectModel, productModelError, productModelText } from '../../../../shared/product-model.mjs'
 import { versionsFor } from '../../../../shared/project-versions.mjs'
-import { canManageProductModels, canWriteIssues } from '../../../../shared/permissions.mjs'
+import {
+  canCreateIssue, canEditIssueForm, canIssue, canManageProductModels, canWriteIssues, issueFieldAction,
+} from '../../../../shared/permissions.mjs'
 import { ownerFields, ownerIds, sameOwners } from '../../../../shared/issue-owners.mjs'
 import { stamp } from '../../core/time'
 import { targets, useApp, type Draft, type Issue } from '../../core/workspace'
@@ -177,7 +179,13 @@ export function Editor({
   background?: DraftStatus
 }) {
   const { change, open, issues, project, user, members, directory, toast } = useApp()
-  const editable = canWriteIssues(user, project.id)
+  const latest = existing ? issues.find((i) => i.id === existing.id) : undefined
+  const target = latest ?? existing ?? { project: project.id, reporter: user.id }
+  const editable = existing ? canEditIssueForm(user, target) : canCreateIssue(user, project, !!link)
+  const allowed = (key: DraftKey) => {
+    const action = issueFieldAction(key)
+    return (!existing && action === 'edit') || canIssue(user, action, target)
+  }
   const versions = versionsFor(project.versionCatalog)
   // Resolve once, never from a later retry or a fallback project with overlapping plan and case IDs.
   const [origin, setOrigin] = useState(() => ({
@@ -191,7 +199,7 @@ export function Editor({
     return () => { writable.current = false }
   }, [editable, projectChanged])
   const gsx = project.defectProfile === 'gsx'
-  const [draft, set] = useState<Draft>(() => ({
+  const [storedDraft, set] = useState<Draft>(() => ({
     ...initialDraft(origin.defaultId, existing, origin.link), ...origin.evidence?.fields,
   }))
   const [again, setAgain] = useState(false)
@@ -203,7 +211,7 @@ export function Editor({
   const [copyProblem, setCopyProblem] = useState('')
   const [created, setCreated] = useState<number>()
   const [base, rebase] = useState(existing)
-  const latest = existing ? issues.find((i) => i.id === existing.id) : undefined
+  const draft = storedDraft
   const conflict = base && latest && latest.rev !== base.rev
   const query = useMemo(() => titleProfile(draft.title), [draft.title])
   const suggest = !existing && !projectChanged && editable && created === undefined && !!query
@@ -221,6 +229,7 @@ export function Editor({
     advance((n) => n + 1)
   })
   const saving = submitting || drafts.busy
+  const contentDisabled = saving || !allowed('title')
   const filesPath = evidence && !evidence.legacy ? evidencePath(origin.project, evidence.link) : undefined
   const combined = [...selectedFiles, ...queue.pending.map(({ file }) => file)]
   const overQuota = combined.length > attachmentLimits.count ||
@@ -231,6 +240,9 @@ export function Editor({
   const nextLink = origin.evidence ? undefined : origin.link
   const initial = initialDraft(origin.defaultId, undefined, origin.link)
   const changed = changedKeys(draft, base ?? initial)
+  const denied = changed.filter((key) => !allowed(key))
+  if (!base && links.length && !allowed('testLinks') && !denied.includes('testLinks')) denied.push('testLinks')
+  const uploadBlocked = combined.length > 0 && !queue.editable
   const untouched = evidence && !changedKeys(draft, { ...initial, ...evidence.fields, testLinks: [evidence.link] }).length
   const modified = drafts.active
     ? changedKeys(draft, drafts.active.draft).length > 0 || !sameTestLink(origin.link, drafts.active.link)
@@ -259,7 +271,8 @@ export function Editor({
     sampleContentMissing(draft.sampleChange) ||
     !!unavailable.length ||
     traceKeys.some((key) => traceError(key, draft[key] ?? '')) ||
-    saving || overQuota || conflict || !!dateError(draft) || (!!linkError && (!base || changed.includes('testLinks'))) ||
+    saving || overQuota || uploadBlocked || !!denied.length || conflict || !!dateError(draft) ||
+    (!!linkError && (!base || changed.includes('testLinks'))) ||
     (!!base && !status.modified)
   const guard = {
     ...status,
@@ -384,7 +397,7 @@ export function Editor({
             <button className="btn" disabled={saving} onClick={dismiss}>
               查看缺陷
             </button>
-            <button className="btn primary" disabled={saving || !queue.pending.length} onClick={submit}>
+            <button className="btn primary" disabled={saving || !queue.pending.length || !queue.editable} onClick={submit}>
               重试上传
             </button>
           </>
@@ -426,6 +439,16 @@ export function Editor({
       }
     >
       {!existing && <DraftNotice drafts={drafts} status={status} />}
+      {!!denied.length && <div className="warning" role="alert">
+        部分字段已无修改权限。
+        <button className="link" disabled={saving} onClick={() => {
+          const original = initialDraft(origin.defaultId, base)
+          const restored = Object.fromEntries(denied.map((key) => [key, original[key]]))
+          if (denied.includes('owner')) restored.owners = original.owners
+          set({ ...draft, ...restored })
+        }}>还原受限字段</button>
+      </div>}
+      {uploadBlocked && <p className="warning" role="alert">当前无权上传附件，请移除待上传文件。</p>}
       {!saving && conflict && (
         <Reconcile
           key={latest.rev}
@@ -463,7 +486,7 @@ export function Editor({
               </button>
             </div>
           )}
-          {filesPath && <EvidenceSelection path={filesPath} files={selectedFiles} disabled={saving}
+          {filesPath && (queue.editable || !!selectedFiles.length) && <EvidenceSelection path={filesPath} files={selectedFiles} disabled={saving}
             change={(next) => { selectFiles(next); setCopyProblem('') }} />}
           {copyProblem && <div role="alert" className="step-file-error">{copyProblem}</div>}
           {overQuota && <div role="alert" className="step-file-error">缺陷附件合计最多 10 份、20 MB，请减少选择。</div>}
@@ -477,7 +500,7 @@ export function Editor({
               autoFocus
               required
               aria-label="缺陷标题"
-              disabled={saving}
+              disabled={contentDisabled}
               maxLength={gsx ? 255 : 120}
               placeholder="简要描述遇到的问题"
               value={draft.title}
@@ -501,7 +524,7 @@ export function Editor({
               rows={5}
               required={gsx}
               aria-label="缺陷描述"
-              disabled={saving}
+              disabled={contentDisabled}
               value={draft.description}
               maxLength={5000}
               onChange={(e) => set({ ...draft, description: e.target.value })}
@@ -510,9 +533,10 @@ export function Editor({
           </label>
           {evidence && <DefectLongField name="steps" value={draft} disabled={saving}
             patch={(next) => set({ ...draft, ...next })} />}
-          <TagField tags={tags} value={draft.tags} original={base?.tags} unavailable={unavailable} disabled={saving}
+          <TagField tags={tags} value={draft.tags} original={base?.tags} unavailable={unavailable} disabled={saving || !allowed('tags')}
             onChange={(tags) => set({ ...draft, tags })} />
-          {!existing && <AttachmentPicker measurements queue={queue} disabled={saving} stored={selectedFiles} />}
+          {!existing && (queue.editable || !!queue.pending.length) &&
+            <AttachmentPicker measurements queue={queue} disabled={saving} stored={selectedFiles} />}
         </div>
         <div className="issue-attributes">
           <fieldset
@@ -527,7 +551,7 @@ export function Editor({
                   <OwnerPicker draft={draft} issue={latest ?? base}
                     onChange={(ids) => !saving && set({ ...draft, ...ownerFields(ids) })} />
                 ) : (
-                  <Picker field={k} value={draft[k]}
+                  <Picker field={k} value={draft[k]} readOnly={!allowed(k)}
                     onChange={(v) => !saving && set({ ...draft, [k]: v })} />
                 )}
                 {k === 'owner' && ownerUnavailable &&
@@ -536,19 +560,20 @@ export function Editor({
                   <small className="owner-error" role="alert">版本已归档或不可用，请重新选择</small>}
               </div>
             ))}
-            <ProductModelInput
+            {!allowed('productModel') ? <div className="field">产品型号<span>{modelLabel(model)}</span></div> : <ProductModelInput
               value={draft.productModel ?? ''}
               error={modelError}
               manage={canManageProductModels(user) ? () => manageModels(true) : undefined}
               onChange={(productModel) => set({ ...draft, productModel })}
-            />
+            />}
           </fieldset>
-          <ProductTraceFields value={draft} disabled={saving} patch={(next) => set({ ...draft, ...next })} />
-          <DefectEditor value={draft} disabled={saving} linkError={linkError} inlineSteps={!!evidence}
+          <ProductTraceFields value={draft} disabled={contentDisabled} patch={(next) => set({ ...draft, ...next })} />
+          <DefectEditor value={draft} disabled={contentDisabled} linksDisabled={saving || !allowed('testLinks')}
+            linkError={linkError} inlineSteps={!!evidence}
             patch={(next) => set({ ...draft, ...next })} />
           <SampleChangeFields
             value={draft.sampleChange}
-            disabled={saving}
+            disabled={saving || !allowed('sampleChange')}
             onChange={(sampleChange) => set({ ...draft, sampleChange })}
           />
         </div>

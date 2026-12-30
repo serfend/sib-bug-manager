@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
 import { CircleCheck, Ban } from 'lucide-react'
-import { issueKey, modules, moveBlocker, moveMessages, statesFor } from '../../../../shared/workspace.mjs'
+import { issueKey, modules, moveBlocker, moveMessages, statesFor, transitionsFor } from '../../../../shared/workspace.mjs'
 import { canWriteIssues } from '../../../../shared/permissions.mjs'
 import { targets, useApp, type Filter, type Issue } from '../../core/workspace'
 import { Priority, Status } from '../../ui/issue-fields'
@@ -130,9 +130,12 @@ export function Board({
             {blocker === 'plan' && <small>{moveMessages.plan}</small>}
             {rows.map((i) => (
               <button
-                draggable={editable}
+                draggable={editable && transitionsFor(i.workflow)[i.state].some((next) => {
+                  const blocker = moveBlocker(i, next, user)
+                  return !blocker || blocker === 'plan'
+                })}
                 onDragStart={(e) => {
-                  if (!editable) return e.preventDefault()
+                  if (!e.currentTarget.draggable) return e.preventDefault()
                   e.dataTransfer.effectAllowed = 'move'
                   e.dataTransfer.setData('text/plain', String(i.id))
                   mark(undefined)

@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { ChevronRight, FolderKanban, FolderPlus, Plus, Settings2, UserPlus } from 'lucide-react'
 import { issueKey } from '../../../shared/workspace.mjs'
-import { canWriteIssues, isAdmin } from '../../../shared/permissions.mjs'
+import { canCreateIssue, isAdmin } from '../../../shared/permissions.mjs'
 import type { ReleaseNavigation } from '../features/release/quality-check'
 import { useApp, type Issue } from '../core/workspace'
 import { pages, pageTitle } from '../core/navigation'
@@ -94,7 +94,7 @@ export function ProjectPages({ page, show, rows, switchProject, jump, position }
           />
           <Subprojects rows={rows} switchProject={switchProject} />
           <div className="overview-links">
-            {!issues.length && canWriteIssues(user, project.id) &&
+            {!issues.length && canCreateIssue(user, project) &&
               <button className="link" onClick={() => show('新建缺陷')}><Plus size={14} />新建缺陷</button>}
             <button className="link" onClick={() => go(pages[5])}>测试计划 · {project.testPlans?.length ?? 0}</button>
             <button className="link" onClick={() => go(pages[2])}>查看版本风险<ChevronRight size={14} /></button>

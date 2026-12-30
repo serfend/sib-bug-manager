@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Download, Inbox, Plus } from 'lucide-react'
-import { canWriteIssues } from '../../../../shared/permissions.mjs'
+import { canCreateIssue, canWriteIssues } from '../../../../shared/permissions.mjs'
 import { storageKey } from '../../core/api'
 import { useBrowse } from '../../core/journey'
 import { useApp } from '../../core/workspace'
@@ -90,9 +90,9 @@ export default function ResponseReport({ create, children }: { create: () => voi
         disabled={!(drill ? details : rows).length} onClick={download}>
         <Download size={16} /><span>{label}</span>
       </button>
-      {canWriteIssues(user, project.id) ? <button className="btn primary" onClick={create}>
+      {canCreateIssue(user, project) ? <button className="btn primary" onClick={create}>
         <Plus size={18} />新建缺陷
-      </button> : <span className="access-level">只读</span>}
+      </button> : !canWriteIssues(user, project.id) && <span className="access-level">只读</span>}
     </div>
     {children}
     <div className="re-report">

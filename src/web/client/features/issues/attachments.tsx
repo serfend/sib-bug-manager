@@ -22,7 +22,7 @@ import {
   isAttachmentImage,
 } from '../../../../shared/attachments.mjs'
 import { apiFetch, apiPath } from '../../core/api'
-import { canWriteIssues, canDeleteAttachment } from '../../../../shared/permissions.mjs'
+import { canIssue, canDeleteAttachment, issueScope } from '../../../../shared/permissions.mjs'
 import { useSubmission } from '../../core/draft-guard'
 import { relative, stamp } from '../../core/time'
 import { useApp, type Issue } from '../../core/workspace'
@@ -130,15 +130,16 @@ async function readTextPreview(res: Response, bytes: number) {
 }
 
 // Staged files and failures stay local to the current dialog, never in a workspace change.
-export function useAttachmentQueue() {
+export function useAttachmentQueue(target?: Issue) {
   const { user, toast, project } = useApp()
+  const editable = canIssue(user, 'upload', target ?? { project: project.id, reporter: user.id })
   const [pending, setPending] = useState<Pending[]>([])
   const [progress, setProgress] = useState('')
   const writable = useRef(false)
   useLayoutEffect(() => {
-    writable.current = canWriteIssues(user, project.id)
+    writable.current = editable
     return () => { writable.current = false }
-  }, [user, project.id])
+  }, [editable])
   async function upload(issue: number, added?: Pending[], copies: File[] = []) {
     const batch = added ?? [...pending, ...copies.map((file): Pending => ({ file, kind: generalAttachment }))]
     const failed: Pending[] = []
@@ -160,7 +161,7 @@ export function useAttachmentQueue() {
     else if (batch.length) toast(`已上传 ${batch.length} 个附件`)
     return !failed.length
   }
-  return { pending, setPending, progress, upload }
+  return { pending, setPending, progress, upload, editable }
 }
 
 export function AttachmentPicker({
@@ -182,9 +183,8 @@ export function AttachmentPicker({
   refresh?: () => void
   children?: ReactNode
 }) {
-  const { pending, setPending, progress, upload } = queue
-  const { toast, user, project } = useApp()
-  const editable = canWriteIssues(user, project.id)
+  const { pending, setPending, progress, upload, editable } = queue
+  const { toast } = useApp()
   const [problem, report] = useState('')
   const busy = !editable || disabled || !!progress
   const count = pending.length + stored.length
@@ -265,7 +265,7 @@ export function AttachmentPicker({
           <IconButton
             icon={X}
             name={'移除 ' + file.name}
-            disabled={busy}
+            disabled={disabled || !!progress}
             onClick={() => setPending(pending.filter((_, j) => j !== index))}
           />
         </div>
@@ -611,14 +611,14 @@ function AttachmentRow({
         </small>
       </div>
       <IconButton name={'下载 ' + file.name} icon={Download} onClick={download} />
-      {file.canDelete && canWriteIssues(user, project.id) && canDeleteAttachment(user, file) && <DeleteAttachment file={file} remove={remove} />}
+      {file.canDelete && canDeleteAttachment(user, file, project.id) && <DeleteAttachment file={file} remove={remove} />}
     </div>
   )
 }
 
 export function useIssueAttachments(issue: Issue) {
   const { user, toast } = useApp()
-  const writable = canWriteIssues(user, issue.project)
+  const writable = issueScope(user, 'deleteAttachment', issue.project) !== 'none'
   const [data, setData] = useState<AttachmentList>()
   const [problem, report] = useState('')
   const [generation, reload] = useState(0)

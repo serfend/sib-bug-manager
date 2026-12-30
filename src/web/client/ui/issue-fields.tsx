@@ -110,6 +110,7 @@ export function display(field: FilterField, v: number, full = false): ReactNode 
 }
 export function Picker({
   field,
+  readOnly,
   value,
   onChange,
   filter = false,
@@ -121,6 +122,7 @@ export function Picker({
   align,
 }: {
   value?: number
+  readOnly?: boolean
   onChange: (v: number) => void
   trigger?: ReactNode
   className?: string
@@ -130,7 +132,7 @@ export function Picker({
   align?: 'left' | 'right'
 } & ({ field: Exclude<Field, 'owner'>; filter?: boolean } | { field: FilterField; filter: true })) {
   const { members, directory, issues, user, project } = useApp()
-  if (!filter && !canWriteIssues(user, project.id)) {
+  if (!filter && (readOnly || !canWriteIssues(user, project.id))) {
     return <span className="read-value">{trigger ?? (value !== undefined && display(field, value))}</span>
   }
   const button = {

@@ -102,9 +102,10 @@ export function DefectLongField({ name, value, disabled, patch }: {
   </label>
 }
 
-export function DefectEditor({ value, disabled, patch, linkError, inlineSteps }: {
+export function DefectEditor({ value, disabled, linksDisabled, patch, linkError, inlineSteps }: {
   value: DefectFields
   disabled: boolean
+  linksDisabled: boolean
   patch: (changes: DefectFields) => void
   linkError: string
   inlineSteps?: boolean
@@ -161,7 +162,7 @@ export function DefectEditor({ value, disabled, patch, linkError, inlineSteps }:
         })}
       </fieldset>}
       {(plans.length > 0 || links.length > 0) && <TestLinkFields plans={plans} links={links}
-        disabled={disabled} error={linkError} update={(testLinks) => patch({ testLinks })} />}
+        disabled={linksDisabled} error={linkError} update={(testLinks) => patch({ testLinks })} />}
       <details className="defect-extra" open={expanded || !!error} onToggle={(e) => expand(e.currentTarget.open)}>
         <summary>缺陷分析与排期</summary>
         {(expanded || error) && <fieldset className="form-grid sample-fields" disabled={disabled}>

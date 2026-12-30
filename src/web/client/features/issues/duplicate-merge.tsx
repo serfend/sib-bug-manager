@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowLeft, ChevronRight, GitMerge, RotateCcw, Search, Undo2 } from 'lucide-react'
 import { linkedTest, testLinksOf } from '../../../../shared/defect-fields.mjs'
-import { canAccept, canManageDuplicate } from '../../../../shared/permissions.mjs'
+import { canIssue, canManageDuplicate } from '../../../../shared/permissions.mjs'
 import { ownerIds } from '../../../../shared/issue-owners.mjs'
 import { issueKey, modules, statesFor } from '../../../../shared/workspace.mjs'
 import { versionsFor } from '../../../../shared/project-versions.mjs'
@@ -90,7 +90,7 @@ function Candidates({ source, query, search, select, close }: {
         <ChevronRight size={16} />
       </button>)}
     {choices.length > limit && <button className="link" onClick={() => more(limit + 8)}>更多候选</button>}
-    {!choices.length && <p>{query.trim() ? '未找到有验收权限的主缺陷。' : '暂无相似候选，可按编号或标题查找。'}</p>}
+    {!choices.length && <p>{query.trim() ? '未找到有归并权限的主缺陷。' : '暂无相似候选，可按编号或标题查找。'}</p>}
   </Modal>
 }
 
@@ -183,7 +183,7 @@ export function DuplicateLinks({ issue, busy, submit, leave }: {
   const primary = issue.duplicateOf && byId?.get(issue.duplicateOf)
   const selected = draft?.primary && byId?.get(draft.primary)
   const sources = issue.duplicateSources ?? []
-  const available = !sources.length && canAccept(user, issue) && (!issue.duplicateOf ||
+  const available = !sources.length && canIssue(user, 'duplicate', issue) && (!issue.duplicateOf ||
     (primary && primary.duplicateSources?.includes(issue.id) && canManageDuplicate(user, issue, primary)))
   useLayoutEffect(() => {
     if (draft || busy || !restore.current) return

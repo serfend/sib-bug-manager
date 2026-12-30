@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { Archive, CheckCircle2, ChevronDown, CopyPlus, FileText, LockKeyhole, Plus } from 'lucide-react'
 import { hasSubmittedPlan, planFields } from '../../../../shared/verification-plan.mjs'
 import { canSelectModel, productModelText } from '../../../../shared/product-model.mjs'
-import { canChange, canManageProductModels } from '../../../../shared/permissions.mjs'
+import { canChange, canIssue, canManageProductModels } from '../../../../shared/permissions.mjs'
 import { acceptanceState, issueKey } from '../../../../shared/workspace.mjs'
 import type { ArchivedPlan, PlanFields } from '../../../../shared/workspace-types'
 import { canDiscard, usePageGuard, useSubmission, type DraftStatus } from '../../core/draft-guard'
@@ -231,7 +231,7 @@ function PlanForm({ issue, draft, background, canEdit, latest, close }: FormProp
   const [rev, rebase] = useState(draft.rev)
   const [rejected, reject] = useState(false)
   const [busy, save] = useSubmission()
-  const media = usePlanEvidence(source?.evidence ?? '', busy || !canEdit, canEdit)
+  const media = usePlanEvidence(source?.evidence ?? '', busy || !canEdit, canIssue(user, 'upload', issue))
   const modified = media.modified || initialModel !== plan.productModel ||
     planFields.some(({ key }) => plan[key] !== (source?.[key] ?? ''))
   const conflict = rev !== issue.rev || rejected

@@ -5,7 +5,7 @@ import {
   acceptanceState, actions, canMove, issueKey, moveBlocker, moveMessages, statesFor, transitionsFor,
 } from '../../../../shared/workspace.mjs'
 import { productModelText } from '../../../../shared/product-model.mjs'
-import { canWriteIssues } from '../../../../shared/permissions.mjs'
+import { canEditIssueForm, canIssue, canWriteIssues, issueFieldAction } from '../../../../shared/permissions.mjs'
 import { ownerFields } from '../../../../shared/issue-owners.mjs'
 import { OwnerPicker } from '../../ui/owner-picker'
 import { relative, stamp } from '../../core/time'
@@ -61,6 +61,7 @@ function Neighbors({ id, review, busy, leave }: {
 export function Detail({ issue: i, close, review }: { issue: Issue; close: () => void; review?: Review }) {
   const { project, members, directory, user, change, toast } = useApp()
   const editable = canWriteIssues(user, project.id)
+  const commenting = canIssue(user, 'comment', i)
   const [edit, start] = useState<Issue>()
   const [plan, setPlan] = useState<PlanDraft>()
   const [tab, switchTo] = useState('全部动态')
@@ -69,7 +70,7 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
   const [moving, move] = useSubmission()
   const [merging, merge] = useSubmission()
   const content = useRef<HTMLTextAreaElement>(null)
-  const queue = useAttachmentQueue()
+  const queue = useAttachmentQueue(i)
   const attachments = useIssueAttachments(i)
   const hasComment = !!text.trim()
   const status = {
@@ -115,7 +116,7 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
     input.setSelectionRange(prefix.length, prefix.length)
   }
   function comment() {
-    if (!editable || !hasComment) return
+    if (!commenting || !hasComment) return
     return send(async () => {
       const result = await change({ kind: 'comment', targets: targets([i]), text }, '评论已发送')
       if (result === undefined) return
@@ -159,7 +160,7 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
               }
             }}
           />
-          {editable && (
+          {canEditIssueForm(user, i) && (
             <IconButton
               icon={Pencil}
               name="编辑缺陷"
@@ -172,7 +173,7 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
       close={() => {
         if (canDiscard(status)) close()
       }}
-      footer={editable ? (
+      footer={commenting ? (
         <div className="comment-box">
           <textarea
             ref={content}
@@ -240,7 +241,7 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
         </div>
       </div>
       {editable && acceptanceBlocker === 'permission' && <small>{moveMessages.permission}</small>}
-      <PlanArchive issue={i} draft={plan} setDraft={setPlan} background={status} canEdit={editable}
+      <PlanArchive issue={i} draft={plan} setDraft={setPlan} background={status} canEdit={canIssue(user, 'archivePlan', i)}
         attachments={attachments} />
       <div className="properties">
         {(['priority', 'owner', 'module', 'version', 'environment'] as const).map((k) => (
@@ -251,6 +252,7 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
                 change({ kind: 'edit', targets: targets([i]), fields: ownerFields(ids) }, '已更新负责人')} />
             ) : (
               <Picker field={k} value={i[k]} className="quick"
+                readOnly={!canIssue(user, issueFieldAction(k), i)}
                 trigger={k === 'priority' ? <Priority value={i.priority} full /> : display(k, i[k])}
                 onChange={(v) =>
                   change({ kind: 'edit', targets: targets([i]), fields: { [k]: v } }, '已更新' + fields[k])
