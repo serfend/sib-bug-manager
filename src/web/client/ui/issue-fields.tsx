@@ -42,8 +42,9 @@ const badges: Record<string, { icon: LucideIcon; tone: string }> = {
   挂起: { icon: CirclePause, tone: 'suspended' },
 }
 
-export function Status({ value }: { value: number }) {
-  const label = statesFor(useApp()?.project.workflow)[value]
+export function Status({ value, workflow }: { value: number; workflow?: Issue['workflow'] }) {
+  const current = useApp()?.project.workflow
+  const label = statesFor(workflow ?? current)[value]
   const badge = badges[label]
   const Icon = badge?.icon ?? [CircleDashed, CircleDot, Clock3, CircleCheck][value] ?? CircleStar
   return (

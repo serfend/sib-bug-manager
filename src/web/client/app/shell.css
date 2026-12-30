@@ -44,8 +44,7 @@ aside {
   box-shadow: 0 1px 3px #16253605;
   flex: none;
 }
-.project > svg,
-.account > svg {
+.project > svg {
   margin-left: auto;
   color: var(--muted);
 }
@@ -93,7 +92,7 @@ nav button > svg {
   color: #65738a;
 }
 nav button:hover,
-.account:hover {
+.account-home:hover {
   background: #edf1f7;
 }
 nav button.active {
@@ -159,10 +158,22 @@ nav .tag-link {
   height: 78px;
   flex: none;
   border-top: 1px solid #e3e8f0;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.account-home {
+  min-width: 0;
+  flex: 1;
   justify-content: flex-start;
   gap: 11px;
-  padding: 0 10px;
+  padding: 7px 8px 7px 10px;
+  border-radius: 7px;
   text-align: left;
+}
+.account-home[aria-current] {
+  color: var(--blue);
+  background: #e6eeff;
 }
 .account small {
   margin-top: 3px;
@@ -171,6 +182,18 @@ nav .tag-link {
 }
 .profile {
   position: relative;
+  display: inline-flex;
+}
+.profile i[data-online=false] {
+  background: var(--light);
+}
+.self-avatar {
+  border-radius: 50%;
+  flex: none;
+}
+.self-avatar:hover,
+.account-home:hover .avatar {
+  box-shadow: 0 0 0 2px white, 0 0 0 4px #acc8ff;
 }
 .profile i,
 .bell i {
@@ -222,13 +245,25 @@ nav .tag-link {
   color: var(--blue);
 }
 .group {
+  display: flex;
   margin-left: 8px;
+}
+.group button {
   gap: 0;
+  border-radius: 16px;
+}
+.group button:not(:first-child) {
+  margin-left: -6px;
   padding-left: 6px;
 }
-.group > * {
-  border: 2px solid white;
+.group button:not(:first-child) span {
   margin-left: -6px;
+}
+.group button:is(:hover, :focus-visible) {
+  z-index: 1;
+}
+.group span {
+  border: 2px solid white;
   transition: translate var(--enter) var(--ease-out);
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {

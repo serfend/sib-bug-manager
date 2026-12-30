@@ -1,13 +1,24 @@
 import { CircleUserRound } from 'lucide-react'
+import { profilePage } from '../core/navigation'
 import { useApp, type Member } from '../core/workspace'
 
-export function Avatar({ member, size = 24 }: { member?: Member; size?: number }) {
+export function Avatar({ member, size = 24, title = member?.name }: { member?: Member; size?: number; title?: string }) {
   const style = { width: size, height: size }
   return (
-    <span className="avatar initials" style={style} data-tone={member && member.id % 5} title={member?.name}>
-      {member ? member.name[0] : <CircleUserRound size={size - 2} />}
+    <span className="avatar initials" style={style} data-tone={member && member.id % 5} title={title || undefined}>
+      {member ? Array.from(member.name)[0] : <CircleUserRound size={size - 2} />}
     </span>
   )
+}
+
+// Standalone avatars can navigate. Avatars inside pickers and other buttons stay presentational.
+export function MemberAvatar({ member, size }: { member?: Member; size: number }) {
+  const { user, go } = useApp()
+  if (member?.id !== user.id) return <Avatar member={member} size={size} />
+  return <button type="button" className="self-avatar" title={profilePage} aria-label={'查看我的' + profilePage}
+    onClick={(event) => { event.stopPropagation(); go(profilePage) }}>
+    <Avatar member={member} size={size} title="" />
+  </button>
 }
 export function Person({
   id,

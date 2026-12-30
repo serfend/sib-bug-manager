@@ -10,7 +10,7 @@ import { relative, stamp } from '../../core/time'
 import { targets, useApp, type Issue, type Review } from '../../core/workspace'
 import { IconButton, MenuItem, Modal, Popup, SelectionGroup } from '../../ui/controls'
 import { display, fields, Picker, Priority, Status } from '../../ui/issue-fields'
-import { Avatar } from '../../ui/people'
+import { Avatar, MemberAvatar } from '../../ui/people'
 import { appendMention } from '../notifications/notifications.mjs'
 import { Attachments, useAttachmentQueue, useIssueAttachments } from './attachments'
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
@@ -218,7 +218,7 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
       <div className="detail-project truncate" title={project.name}>{project.name}</div>
       <h2 className="issue-title">{i.title}</h2>
       <div className="byline">
-        <Avatar member={reporter} size={20} />
+        <MemberAvatar member={reporter} size={20} />
         {reporter?.name ?? '成员 #' + i.reporter} 创建于 {stamp(i.created)}
       </div>
       <DuplicateLinks issue={i} busy={status.busy} submit={merge} leave={() => canDiscard(status)} />
@@ -292,7 +292,7 @@ export function Detail({ issue: i, close, review }: { issue: Issue; close: () =>
         const member = directory.find((m) => m.id === h.user)
         return (
           <div className="activity" key={j}>
-            <Avatar member={member} size={29} />
+            <MemberAvatar member={member} size={29} />
             <div>
               <strong>{member?.name ?? '成员 #' + h.user}</strong> {h.action}
               <small title={stamp(h.time)}>{relative(h.time)}</small>

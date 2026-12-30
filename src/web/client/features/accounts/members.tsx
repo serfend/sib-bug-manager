@@ -10,7 +10,7 @@ import { userManagement } from '../../core/navigation'
 import { issueKey } from '../../../../shared/workspace.mjs'
 import { projectTree } from '../../../../shared/project-tree.mjs'
 import { IconButton, Modal } from '../../ui/controls'
-import { Avatar } from '../../ui/people'
+import { MemberAvatar } from '../../ui/people'
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
 import { request } from './session'
 import { AccessGuide, Level, RolePicker } from './role-picker'
@@ -309,7 +309,7 @@ export function MemberAccess({ rows }: { rows: Issue[] }) {
       </div>}
       {members.map((m) => (
         <div key={m.id} className="access-row">
-          <Avatar member={m} size={35} />
+          <MemberAvatar member={m} size={35} />
           <strong className="truncate">{m.name}</strong>
           <span className="access-role">{m.role} <Level role={m.role} /></span>
           {canCollaborate(m) && m.readOnly?.[project.id] && <span className="access-level">

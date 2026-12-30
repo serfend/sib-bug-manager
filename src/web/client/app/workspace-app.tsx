@@ -22,6 +22,7 @@ import {
   Search,
   Share2,
   type LucideIcon,
+  UserRound,
   UserRoundCog,
   WifiOff,
   LogOut,
@@ -38,10 +39,11 @@ import type { TestLink } from '../../../shared/workspace-types'
 import { projectTree } from '../../../shared/project-tree.mjs'
 import { canChange, canManageProductModels, canWriteIssues, canWriteTests, hasAccess, isAdmin } from '../../../shared/permissions.mjs'
 import { apiFetch, storageKey } from '../core/api'
-import { myWork, userManagement, pages, pageTitle, personal, libraryPage, baselinePage, type JumpTarget, type PlanArrival } from '../core/navigation'
+import { myWork, profileHash, profilePage, userManagement, pages, pageTitle, personal, libraryPage, baselinePage, type JumpTarget, type PlanArrival } from '../core/navigation'
 import { BrowseMemory, destination, useJourney } from '../core/journey'
 import { Context, useApp, type Filter, type Review, type Workspace } from '../core/workspace'
 import { signOut } from '../features/accounts/session'
+import { PersonalProfile } from '../features/accounts/personal-profile'
 import { Detail } from '../features/issues/detail'
 import { Editor } from '../features/issues/editor'
 import { Issues } from '../features/issues/issues'
@@ -50,7 +52,7 @@ import { useDesktop } from '../features/notifications/desktop'
 import type { Message } from '../features/notifications/message-center'
 import { relevance } from '../features/notifications/notifications.mjs'
 import { IconButton, Popup, MenuItem, useLayer } from '../ui/controls'
-import { Avatar } from '../ui/people'
+import { Avatar, MemberAvatar } from '../ui/people'
 import { ProjectPages } from './project-pages'
 import type { ReleasePosition } from '../features/release/quality-check'
 import { WorkspaceDialog } from './workspace-dialog'
@@ -156,7 +158,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   const { visit, enter, write, back, recent, recentProjects, changePlanTab, ownsHash } = useJourney(() => {
     const id = Number(location.hash.slice(1))
     const home = data.issues.find((i) => i.id === id)?.project ?? +sessionStorage[projectKey]
-    return { screen: destination(visibleProject(home).id, pinned && !location.hash ? myWork : pages[1]),
+    const first = location.hash === profileHash ? profilePage : pinned && !location.hash ? myWork : pages[1]
+    return { screen: destination(visibleProject(home).id, first),
       selected: id || undefined }
   }, main, canLeaveDialog, (v) => visibleIds.has(v.screen.project) && (!v.selected || issueIds.has(v.selected)) &&
     canVisit(v.screen.project, v.screen.page),
@@ -217,6 +220,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       }
       if (location.hash.startsWith('#invite=')) return location.reload()
       if (location.hash.startsWith('#project=')) return followProject()
+      if (location.hash === profileHash) return write({ screen: destination(project.id, profilePage) }, false, true)
       const id = Number(location.hash.slice(1))
       pendingLink.current = id
       const owner = data.issues.find((i) => i.id === id)?.project
@@ -249,8 +253,9 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
       toast('内容已变更或当前账号没有访问权限')
     }
   }, [accessible, projectId, project.id, selected, current?.project, modal])
-  const workspacePage = page === myWork || page === userManagement
+  const workspacePage = page === myWork || page === userManagement || page === profilePage
   const members = data.members.filter((m) => hasAccess(m, project.id))
+  const teammates = members.filter((m) => m.id !== actor)
   const issues = useMemo(() => rows.filter((i) => i.project === project.id), [rows, project.id])
   const messages = useMemo(() => {
     const result: Message[] = []
@@ -271,6 +276,12 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
   }
   function go(name: string, filter: Filter = {}) {
     if (!canVisit(project.id, name)) return toast('当前账号没有访问权限')
+    if (name === profilePage) {
+      if (canLeaveDialog.current?.() === false) return
+      expand(false)
+      if (page === profilePage) return selected ? back() : undefined
+      return enter(destination(project.id, name), true)
+    }
     enter(destination(project.id, name, filter), page !== name && pages.includes(page) && page !== pages[1])
   }
   function changeProject(id: number, target = pages[1]) {
@@ -442,26 +453,32 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
             )}
           </Popup>
           <ProjectNavigation section={section} navigate={navigate} settings={() => showDialog('项目设置')} />
+          <div className="account">
+            <button className="account-home" aria-label={profilePage} title={profilePage}
+              aria-current={page === profilePage ? 'page' : undefined} onClick={() => go(profilePage)}>
+              <span className="profile">
+                <Avatar member={user} size={36} />
+                <i data-online={online} />
+              </span>
+              <span className="truncate">
+                <strong>{user.name}</strong>
+                <small>{user.role}</small>
+              </span>
+            </button>
           <Popup
             name="账号菜单"
-            className="account"
+            className="icon-btn account-menu"
+            tip="账号菜单"
+            align="right"
             wide={212}
-            trigger={
-              <>
-                <span className="profile">
-                  <Avatar member={user} size={36} />
-                  <i />
-                </span>
-                <span className="truncate">
-                  <strong>{user.name}</strong>
-                  <small>{user.role}</small>
-                </span>
-                <ChevronsUpDown size={16} />
-              </>
-            }
+            trigger={<ChevronsUpDown size={16} />}
           >
             {(close) => (
               <>
+                <MenuItem onClick={() => { close(); go(profilePage) }}>
+                  <UserRound size={16} />
+                  {profilePage}
+                </MenuItem>
                 <MenuItem
                   onClick={() => {
                     close()
@@ -510,6 +527,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               </>
             )}
           </Popup>
+          </div>
         </aside>
         <div className="stage" inert={mobile}>
           <header className="topbar">
@@ -531,6 +549,7 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
             {detailProject && detailProject !== project ?
               <div className="crumbs"><FolderKanban size={17} /><span className="truncate">{detailProject.name}</span></div> :
               page === myWork ? <div className="crumbs"><ListTodo size={17} /><strong>{myWork}</strong></div> :
+              page === profilePage ? <div className="crumbs"><UserRound size={17} /><strong>{profilePage}</strong></div> :
               page === userManagement ? <div className="crumbs"><Layers size={17} />工作区<ChevronRight size={14} />
                 <strong>{userManagement}</strong></div> :
             <div className={parent ? 'crumbs has-parent' : 'crumbs'}>
@@ -560,12 +579,13 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
               aria-keyshortcuts="Control+k Meta+k" onClick={() => showDialog(searchPage)}>
               <Search size={17} /><span>{searchPage}</span>
             </button>
-            {!workspacePage && <><button className="group" title="查看项目成员" onClick={() => navigate(pages[4])}>
-              {members.slice(0, 4).map((m) => (
-                <Avatar key={m.id} member={m} size={30} />
-              ))}
-              {members.length > 4 && <span>+{members.length - 4}</span>}
-            </button>
+            {!workspacePage && <><div className="group">
+              <MemberAvatar member={user} size={30} />
+              {!!teammates.length && <button title="查看项目成员" aria-label="查看项目成员" onClick={() => navigate(pages[4])}>
+                {teammates.slice(0, 3).map((m) => <Avatar key={m.id} member={m} size={30} />)}
+                {teammates.length > 3 && <span>+{teammates.length - 3}</span>}
+              </button>}
+            </div>
             <span className="divide" />
             <IconButton icon={Share2} name="分享" title={'分享项目：' + project.name} onClick={() => showDialog('分享')} /></>}
             <IconButton className="icon-btn bell" name="消息中心" icon={Bell} onClick={() => showDialog('消息中心')}>
@@ -577,6 +597,8 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
           <BrowseMemory.Provider value={screen.memory}>
           <main key={screen.id} ref={main}>
             {page === myWork ? <Today key={screen.id} rows={rows} jump={jump} active={!current} memory={workMemory.get(screen)} /> :
+              page === profilePage ? <PersonalProfile rows={rows} jump={jump} show={showDialog} online={online}
+                pinned={pinned} savingHome={savingHome} toggleHome={toggleHome} /> :
               page === tagManagement ? <TagManagement /> :
               page === modelManagement ? <ProductModelManagement /> :
               page === userManagement && isAdmin(user) ? (

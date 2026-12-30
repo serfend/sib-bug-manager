@@ -1,5 +1,5 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { pageTitle, type PlanArrival } from './navigation'
+import { pageTitle, profileHash, profilePage, type PlanArrival } from './navigation'
 import type { Filter, Review } from './workspace'
 
 type Memory = Map<string, unknown>
@@ -65,7 +65,8 @@ export function useJourney(start: () => Visit, main: RefObject<HTMLElement | nul
     saveScroll()
     const index = replace ? cursor.current : ++cursor.current
     const data = { journey: session.current, index }
-    const url = next.selected ? '#' + next.selected : location.pathname + location.search
+    const url = next.selected ? '#' + next.selected :
+      next.screen.page === profilePage ? profileHash : location.pathname + location.search
     if (replace || existingHash) history.replaceState(data, '', url)
     else history.pushState(data, '', url)
     entries.current.set(index, next)

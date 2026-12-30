@@ -1,0 +1,143 @@
+import { expect, test, type Page } from '@playwright/test'
+import type { Activity, Issue, Workspace } from '../../shared/workspace-types'
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+
+async function setup(page: Page, empty = false) {
+  const now = new Date()
+  now.setHours(16, 30, 0, 0)
+  await page.clock.setFixedTime(now)
+  function time(days: number, hour: number, minute: number) {
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate() - days, hour, minute).getTime()
+  }
+  function issue(id: number, project: number, title: string, days: number, updates: Activity[] = []): Issue {
+    const created = time(days, 9, 25)
+    const reporter = id % 2 ? 1 : 2
+    return {
+      id, project, title, created, reporter, updated: updates.at(-1)?.time ?? created,
+      owner: id % 3 ? 1 : 2, followers: id % 3 ? [] : [1], state: id % 4, priority: 1, description: '',
+      module: 0, version: 0, environment: 0, rev: 1, tags: [],
+      history: [{ user: reporter, time: created, action: '创建了缺陷' }, ...updates],
+    }
+  }
+  const data: Workspace = {
+    actor: 1, seen: { 1: now.getTime() },
+    projects: [{ id: 1, name: '移动客户端' }, { id: 2, name: '订单中心', workflow: 'kanban' },
+      { id: 3, name: '运营管理平台' }, { id: 4, name: '未授权项目' }],
+    members: [
+      { id: 2, name: '陈良', role: '开发工程师', projects: [1, 2] },
+      { id: 1, name: '林晓', role: '测试工程师', projects: [1, 2, 3] },
+    ],
+    issues: empty ? [] : [
+      issue(139, 2, '取消订单后优惠券未自动退回', 2, [
+        { user: 2, time: time(1, 14, 30), text: '其他人的评论' },
+        { user: 1, time: time(0, 15, 42), text: '已在预发布环境复测，优惠券余额恢复正常。' },
+      ]),
+      issue(137, 1, '切换网络后消息列表未刷新', 1, [
+        { user: 1, time: time(0, 13, 18), action: '将状态从待处理改为处理中', fromState: 0, toState: 1 },
+      ]),
+      issue(135, 3, '导出报表时日期范围偏移一天', 0),
+      issue(132, 1, '搜索结果页返回时滚动位置丢失', 3, [
+        { user: 1, time: time(1, 16, 28), action: '修改了优先级' },
+      ]),
+      issue(131, 2, '订单详情中收货地址显示不完整', 4, [
+        { user: 1, time: time(3, 11, 30), text: '已补充复现步骤。' },
+        { user: 1, time: time(1, 11, 15), action: '归档了验证方案 V1' },
+      ]),
+      issue(129, 3, '成员列表筛选条件未保留', 6),
+      issue(128, 1, '消息中心未读数量更新不及时', 5),
+      issue(127, 4, '不应出现在个人主页', 0),
+    ],
+  }
+  await page.route('**/team/api/**', (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/status')) return route.fulfill({ json: { member: 1 } })
+    if (path.endsWith('/sync')) return route.fulfill({ json: { type: 'reset', cursor: 'profile', ...data } })
+    if (path.endsWith('/events')) return route.fulfill({ status: 204 })
+    if (path.endsWith('/attachments')) return route.fulfill({ json: { attachments: [] } })
+    if (path.endsWith('/shared-views') && route.request().method() === 'POST')
+      return route.fulfill({ json: { actor: 1, project: 0, home: { home: 'today', rev: 1 } } })
+    return route.abort()
+  })
+  await page.goto('/')
+  await expect(page.locator('h1')).toHaveText('缺陷管理')
+}
+
+test('own avatar opens the personal profile, filters authorized work and restores the return path', async ({ page }, info) => {
+  await setup(page)
+  const profile = page.getByRole('region', { name: '个人主页' })
+  await page.locator('.account .avatar').click()
+  await expect(page).toHaveURL(/#profile$/)
+  await expect(profile).toContainText('林晓')
+  await expect(profile).not.toContainText(/未授权项目|不应出现在个人主页|其他人的评论/)
+  await expect(page.locator('.profile-event')).toHaveCount(10)
+  await page.screenshot({ path: info.outputPath('profile.png') })
+  await button(page, '今天 · 3 条动态').click()
+  await expect(page.locator('.profile-event')).toHaveCount(3)
+  await page.locator('.profile-event').first().click()
+  await expect(page.locator('.detail-project')).toHaveText('订单中心')
+  await page.keyboard.press('Escape')
+  await expect(button(page, '今天 · 3 条动态')).toHaveAttribute('aria-pressed', 'true')
+  await button(page, '清除日期筛选').click()
+  await profile.getByRole('button', { name: /我负责的/ }).click()
+  await expect(page.locator('.profile-issue')).toHaveCount(4)
+  await expect(page.locator('.profile-issue').first()).toContainText('已发布')
+  await page.screenshot({ path: info.outputPath('owned.png') })
+  await profile.getByRole('button', { name: /我负责的/ }).press('ArrowRight')
+  await expect(page.locator('.profile-issue')).toHaveCount(5)
+  await profile.getByRole('button', { name: /我关注的/ }).click()
+  await expect(page.locator('.profile-issue')).toHaveCount(3)
+  await button(page, '订单中心').click()
+  await expect(page.locator('.crumbs')).toContainText('订单中心')
+  await button(page, '返回个人主页').click()
+  await expect(page.locator('.profile-issue')).toHaveCount(3)
+  await button(page, '返回缺陷管理').click()
+  await expect(page.locator('.crumbs')).toContainText('移动客户端')
+  await page.locator('.group .self-avatar').click()
+  await page.reload()
+  await expect(profile).toBeVisible()
+  await button(page, '修改密码').click()
+  await expect(page.getByRole('dialog', { name: '修改密码' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await profile.getByRole('button', { name: '我的工作台' }).click()
+  await expect(profile.getByRole('button', { name: '我的工作台' })).toHaveAttribute('aria-pressed', 'true')
+  await page.reload()
+  await expect(profile).toBeVisible()
+})
+
+test('mobile navigation, project member shortcut and draft guard work independently', async ({ page }, info) => {
+  await setup(page)
+  await button(page, '查看项目成员').click()
+  await page.locator('.access-row .self-avatar').click()
+  await page.locator('.profile-event').first().click()
+  await page.getByPlaceholder('添加评论…').fill('未完成的评论')
+  page.once('dialog', (dialog) => dialog.dismiss())
+  await page.locator('.byline .avatar').click()
+  await expect(page.getByPlaceholder('添加评论…')).toHaveValue('未完成的评论')
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.locator('.byline .avatar').click()
+  await expect(page.locator('.drawer')).toHaveCount(0)
+  await button(page, '返回项目成员').click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await button(page, '展开导航').click()
+  await button(page, '个人主页').press('Enter')
+  await expect(page.locator('.stage')).toHaveJSProperty('inert', false)
+  await expect(page.locator('.crumbs')).toContainText('个人主页')
+  await page.screenshot({ path: info.outputPath('mobile.png') })
+  for (const width of [320, 390, 768, 921, 1001, 1280]) {
+    await page.setViewportSize({ width, height: 844 })
+    for (const item of ['main', '.topbar'])
+      expect(await page.locator(item).evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+  }
+})
+
+test('the menu remains accessible and an empty account can reach its settings', async ({ page }) => {
+  await setup(page, true)
+  await button(page, '账号菜单').click()
+  const menu = page.getByRole('dialog', { name: '账号菜单' })
+  await expect(menu.getByRole('button', { name: '退出登录' })).toBeVisible()
+  await menu.getByRole('button', { name: '个人主页' }).click()
+  await expect(page.getByText('暂无缺陷动态')).toBeVisible()
+  await button(page, '邮件提醒').click()
+  await expect(page.getByRole('dialog', { name: '邮件提醒' })).toBeVisible()
+})
