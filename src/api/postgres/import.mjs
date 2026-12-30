@@ -6,7 +6,20 @@ import { issueSchemaVersion, migrateIssues } from '../sqlite/issue-migration.mjs
 import { issueCodec } from '../workspace/issue-codec.mjs'
 import { directorySources, table, transfer } from './transfer.mjs'
 import { attachmentSource, stepEvidenceSource } from './import-attachments.mjs'
+import { checkToolFile } from '../workspace/team-tools.mjs'
 import { openPostgres } from './connection.mjs'
+
+function toolSource(sqlite) {
+  const exists = sqlite.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='team_tools'").get()
+  function* rows() {
+    if (!exists) return
+    for (const row of sqlite.prepare('SELECT * FROM team_tools ORDER BY id').iterate()) {
+      checkToolFile(row.filename, Buffer.from(row.data))
+      yield row
+    }
+  }
+  return table('team_tools', 'id rev title version description filename size publisher updated data', rows, 'id COLLATE "C"')
+}
 
 function sources(sqlite) {
   const sql = (name, columns, order = 'issue_id,position', start) =>
@@ -19,6 +32,7 @@ function sources(sqlite) {
     sql('issue_tags', 'issue_id position tag'),
     attachmentSource(sqlite),
     stepEvidenceSource(sqlite),
+    toolSource(sqlite),
   ]
 }
 

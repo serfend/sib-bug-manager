@@ -7,6 +7,7 @@ import { ProfileField, WorkflowField, WorkflowRules } from '../ui/workflow-field
 import { useApp } from '../core/workspace'
 import { PasswordDialog } from '../features/accounts/login'
 import { SystemUpdate } from '../features/updates/system-update'
+import { TeamTools } from '../features/issues/team-tools'
 import { InviteDialog } from '../features/accounts/members'
 import { useSubmission } from '../core/draft-guard'
 import { MessageCenter, type Message } from '../features/notifications/message-center'
@@ -34,6 +35,7 @@ export function WorkspaceDialog({
   if (title === '分享' || (title === '邀请成员' && isAdmin(user)))
     return <InviteDialog key={project.id + user.role} close={close} share={title === '分享'} />
   if (title === '修改密码') return <PasswordDialog close={close} />
+  if (title === '工具管理' || title === '工具下载') return <TeamTools key={user.id + user.role} close={close} />
   if (title === '邮件提醒' || title === '系统邮箱')
     return title === '系统邮箱' && !isAdmin(user) ? null : <MailDialog title={title} actor={user.id} close={close} />
   if (title === '系统更新' && isAdmin(user)) return <SystemUpdate actor={user.id} close={close} />

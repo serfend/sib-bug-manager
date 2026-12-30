@@ -13,6 +13,7 @@ import { eventTransport, founder, members, projects, requireSession, teamWriter 
 import { postgresAccounts } from './accounts.mjs'
 import { postgresMail } from './mail.mjs'
 import { postgresSharedViews } from './shared-views.mjs'
+import { postgresTools } from './team-tools.mjs'
 import { postgresAttachments } from './attachments.mjs'
 import { postgresStepEvidence } from './step-evidence.mjs'
 import { loadIssues, saveChanges } from './issues.mjs'
@@ -172,6 +173,7 @@ export async function openTeamPostgres(url) {
       accounts: postgresAccounts(db),
       mail: postgresMail(db),
       sharedViews: postgresSharedViews(db),
+      teamTools: postgresTools(db),
       attachments: await postgresAttachments(db),
       stepEvidence: postgresStepEvidence(db),
       eventTransport: eventTransport(db),

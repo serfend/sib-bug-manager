@@ -11,6 +11,7 @@ import { createMailNotifier } from '../notifications/mail-notifier.mjs'
 import { mountAdminMail } from './mail.mjs'
 import { mountMailPreferences } from './mail-preferences.mjs'
 import { mountSharedViews } from './shared-views.mjs'
+import { mountTeamTools } from './team-tools.mjs'
 import { mountAttachments } from './attachments.mjs'
 import { mountStepEvidence } from './step-evidence.mjs'
 import { createEventStreams } from './event-streams.mjs'
@@ -29,6 +30,7 @@ export async function mountWorkspace(app, store, transport, issueNotifications, 
   mountAdminMail(router, mail, accounts)
   mountMailPreferences(router, { storage, mail, key })
   mountSharedViews(router, store, accounts)
+  mountTeamTools(router, store, accounts)
   const streams = createEventStreams(accounts, store.eventTransport?.audience)
   router.get('/api/sync', async (req, res) => {
     res.json(store.sync

@@ -39,6 +39,7 @@ import {
   Mail,
   Mailbox,
   PackageOpen,
+  Wrench,
 } from 'lucide-react'
 import { pageTag, tagTitle } from '../../../shared/issue-tags.mjs'
 import { TagManagement, tagManagement } from '../features/issues/tag-management'
@@ -507,6 +508,13 @@ export function App({ data, online, refresh }: { data: Workspace; online: boolea
                     系统更新
                   </MenuItem>
                 )}
+                <MenuItem onClick={() => {
+                  close()
+                  showDialog(isAdmin(user) ? '工具管理' : '工具下载')
+                }}>
+                  <Wrench size={16} />
+                  {isAdmin(user) ? '工具管理' : '工具下载'}
+                </MenuItem>
                 <MenuItem onClick={() => void signOut().catch((error) => toast(error.message))}>
                   <LogOut size={16} />
                   退出登录
