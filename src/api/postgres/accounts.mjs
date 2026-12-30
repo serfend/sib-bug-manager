@@ -1,11 +1,19 @@
 import { roles } from '../../shared/workspace.mjs'
-import { inviteAccess } from '../workspace/invites.mjs'
+import { checkIdentityAvailable, inviteAccess } from '../workspace/invites.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 import { current, members, projects, requireSession, teamWriter } from './team.mjs'
 
 const initialized = async (tx) => !!await tx.one('SELECT 1 FROM accounts LIMIT 1')
 const invite = (tx, digest) =>
   tx.one('SELECT * FROM invites WHERE digest=$1 AND expires>$2', [digest, Date.now()])
+
+async function checkIdentity(tx, name, login, except = 0) {
+  checkIdentityAvailable(await tx.one(`SELECT
+    EXISTS(SELECT 1 FROM members WHERE name=$1) AS "usedName",
+    EXISTS(SELECT 1 FROM accounts WHERE login=$2) AS "usedLogin",
+    bool_or(invitee=$1) AS "heldName", bool_or(login=$2) AS "heldLogin"
+    FROM invites WHERE expires>$3 AND id<>$4`, [name, login, Date.now(), except]))
+}
 
 async function replaceSession(tx, member, { previous, digest, expires }) {
   await tx.query('DELETE FROM sessions WHERE expires<=$1 OR digest=$2', [Date.now(), previous])
@@ -34,7 +42,7 @@ export function postgresAccounts(db) {
     initialized: () => db.read(initialized),
     current: (digest) => db.read((tx) => current(tx, digest)),
     invite: (digest) => db.read((tx) => invite(tx, digest)),
-    preview: (digest) => db.read((tx) => tx.one(`SELECT i.project,i.role,i.expires,p.name
+    preview: (digest) => db.read((tx) => tx.one(`SELECT i.project,i.role,i.expires,i.invitee,i.login,p.name
       FROM invites i LEFT JOIN projects p ON p.id=i.project
       WHERE i.digest=$1 AND i.expires>$2`, [digest, Date.now()])),
     byLogin: (login) => db.read((tx) => tx.one('SELECT * FROM accounts WHERE login=$1', [login])),
@@ -44,9 +52,8 @@ export function postgresAccounts(db) {
       return write(async (tx) => {
         if (first) check(!await initialized(tx), '团队已初始化，请登录', 409)
         const row = first ? null : await invite(tx, code)
-        const access = first ? null : inviteAccess(row)
-        check(!await tx.one(`SELECT 1 FROM members WHERE name=$1
-          UNION ALL SELECT 1 FROM accounts WHERE login=$2`, [name, login]), '姓名或账号已使用', 409)
+        const access = first ? null : inviteAccess(row, null, { name, login })
+        await checkIdentity(tx, name, login, row?.id)
         if (first && project) await tx.query('INSERT INTO projects(name) VALUES ($1)', [project])
         const { id } = await tx.one('INSERT INTO members(name,role) VALUES ($1,$2) RETURNING id',
           [name, row?.role ?? roles[0]])
@@ -109,15 +116,17 @@ export function postgresAccounts(db) {
     invites(digest) {
       return db.read(async (tx) => {
         check((await requireSession(tx, digest)).role === roles[0], '需要管理员权限', 403)
-        return tx.all('SELECT id,project,role,expires FROM invites WHERE expires>$1 ORDER BY expires DESC', [Date.now()])
+        return tx.all(`SELECT id,project,role,expires,invitee,login FROM invites
+          WHERE expires>$1 ORDER BY expires DESC`, [Date.now()])
       })
     },
-    createInvite(digest, { code, project, role, expires }) {
+    createInvite(digest, { code, project, role, expires, invitee = null, login = null }) {
       return admin(digest, async (tx) => {
         check(project === null || (await projects(tx)).some((p) => p.id === project))
         await tx.query('DELETE FROM invites WHERE expires<=$1', [Date.now()])
-        const { id } = await tx.one(`INSERT INTO invites(digest,project,role,expires)
-          VALUES ($1,$2,$3,$4) RETURNING id`, [code, project, role, expires])
+        if (invitee || login) await checkIdentity(tx, invitee, login)
+        const { id } = await tx.one(`INSERT INTO invites(digest,project,role,expires,invitee,login)
+          VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`, [code, project, role, expires, invitee, login])
         return id
       })
     },

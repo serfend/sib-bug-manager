@@ -62,7 +62,9 @@ test('legacy invites retain their IDs and the highest ID survives immediate revo
   try {
     const accounts = sqliteAccounts(reopened)
     assert.ok(create(accounts, 'later') > 42)
-    assert.deepEqual({ ...accounts.invite('keep') }, { id: 7, digest: 'keep', project: 1, role: roles[1], expires })
+    assert.deepEqual({ ...accounts.invite('keep') }, {
+      id: 7, digest: 'keep', project: 1, role: roles[1], expires, invitee: null, login: null,
+    })
   } finally {
     reopened.close()
   }
@@ -72,7 +74,7 @@ test('allocation includes expired rows before cleanup and never recycles accepte
   const store = fixtureStore()
   t.after(() => store.close())
   const accounts = sqliteAccounts(store)
-  store.db.prepare("INSERT INTO invites VALUES (50,'expired',1,?,0)").run(roles[1])
+  store.db.prepare("INSERT INTO invites(id,digest,project,role,expires) VALUES (50,'expired',1,?,0)").run(roles[1])
   const accepted = create(accounts, 'join')
   assert.ok(accepted > 50)
   assert.equal(store.db.prepare('SELECT 1 FROM invites WHERE id=50').get(), undefined)
@@ -99,10 +101,26 @@ test('SQLite invite IDs stop at the PostgreSQL integer limit even after revocati
   t.after(() => store.close())
   const accounts = sqliteAccounts(store)
   const limit = 2_147_483_647
-  store.db.prepare("INSERT INTO invites VALUES (?,'high',1,?,?)").run(limit - 1, roles[1], Date.now() + 60000)
+  store.db.prepare("INSERT INTO invites(id,digest,project,role,expires) VALUES (?,'high',1,?,?)")
+    .run(limit - 1, roles[1], Date.now() + 60000)
   assert.equal(create(accounts, 'last'), limit)
   accounts.revoke('admin', limit)
   assert.throws(() => create(accounts, 'overflow'), { status: 409 })
   assert.equal(accounts.invite('overflow'), undefined)
   assert.equal(accounts.invite('high').id, limit - 1)
+})
+
+test('an expired preset releases both fields before the next invite cleanup', (t) => {
+  const store = fixtureStore()
+  t.after(() => store.close())
+  const accounts = sqliteAccounts(store)
+  create(accounts, 'ordinary')
+  accounts.createInvite('admin', {
+    code: 'expired', project: 1, role: roles[1], expires: 0, invitee: '新同事', login: 'reserved',
+  })
+  assert.equal(accounts.preview('expired'), undefined)
+  accounts.register({
+    code: 'ordinary', name: '新同事', login: 'reserved', salt: 'test', hash: Buffer.from('test'),
+  }, { digest: 'registered', previous: '', expires: Date.now() + 60000 })
+  assert.equal(accounts.current('registered').name, '新同事')
 })

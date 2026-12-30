@@ -121,6 +121,7 @@ const migrations = [
   sharedViewsSchema,
   `ALTER TABLE accounts ADD COLUMN disabled boolean NOT NULL DEFAULT false;`,
   `ALTER TABLE settings ADD COLUMN mail jsonb; ${mailPreferencesTable};`,
+  `ALTER TABLE invites ADD COLUMN invitee text, ADD COLUMN login text;`,
 ]
 
 /** @param {import('./transaction.js').Transaction} tx @param {boolean} migrate */

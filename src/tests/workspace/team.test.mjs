@@ -225,6 +225,59 @@ test('PostgreSQL: scoped shares follow the same HTTP and concurrency rules', iso
   }
 })
 
+async function presetInvites(client) {
+  const admin = client(), guest = client(), peer = client()
+  const role = '观察员'
+  await admin('auth/register', owner)
+  const create = (fields, status) => admin('admin/invites', { role, project: 1, ...fields }, status)
+  for (const invalid of [{ name: 3 }, { name: '长'.repeat(19) }, { login: 'aa' }, { login: 'bad login' }, { login: [] }])
+    await create(invalid, 400)
+  await create({ name: owner.name }, 409)
+  await create({ login: ' OWNER ' }, 409)
+  const { code: ordinary } = await create({ name: ' ', login: ' ' })
+  const preset = { name: '林晓', login: 'lin@example.com' }
+  const { id, code, expires } = await create({ name: ' 林晓 ', login: ' Lin@Example.COM ' })
+  assert.deepEqual(await guest('auth/invite', { code }), { project: 1, name: owner.project, role, expires, preset })
+  assert.deepEqual((await admin('admin/invites')).find((i) => i.id === id), { id, project: 1, role, expires, preset })
+  assert.ok(!JSON.stringify(await admin('sync')).includes(preset.login))
+  await create({ name: preset.name }, 409)
+  await admin('admin/invites', { scope: 'workspace', role, login: preset.login }, 409)
+  for (const fields of [{ name: '另一位' }, { login: 'another' }]) {
+    await guest('auth/register', { code, password, ...preset, ...fields }, 409)
+    await guest('auth/register', { code: ordinary, password, ...preset, ...fields }, 409)
+  }
+  const { member: actor } = await peer('auth/register', { code: ordinary, password, name: '陈卓', login: 'chen' })
+  const partial = await admin('admin/invites', { scope: 'workspace', role, login: 'third' })
+  await peer('auth/accept', { actor, code: partial.code }, 409)
+  await peer('admin/invites', undefined, 403)
+  await admin('admin/revoke', { id: partial.id })
+  const replacement = await create({ login: 'third' })
+  assert.deepEqual((await guest('auth/invite', { code: replacement.code })).preset, { login: 'third' })
+  await guest('auth/register', { code: replacement.code, password }, 400)
+  await client()('auth/register', { code: replacement.code, password, name: '许然' })
+  await guest('auth/register', { code, password })
+  await guest('auth/invite', { code }, 403)
+  assert.equal((await guest('workspace')).members.find((m) => m.name === preset.name).role, role)
+  assert.ok((await admin('admin/users')).some((a) => a.login === preset.login))
+  await create({ name: preset.name }, 409)
+  const race = await Promise.all([1, 2].map(() => create({ name: '夏天' }, null)))
+  assert.deepEqual(race.map((r) => r.status).sort(), [200, 409])
+}
+
+test('SQLite: invite presets reserve new identities and cannot be overridden', async (t) => {
+  await presetInvites(await fixture(t))
+})
+
+test('PostgreSQL: invite presets reserve new identities and cannot be overridden', isolated, async (t) => {
+  const { url } = await temporaryCluster(t)
+  const service = await startService({ teamPostgresUrl: url, port: 0 })
+  try {
+    await presetInvites(clients(service))
+  } finally {
+    await service.close()
+  }
+})
+
 async function manageUsers(client) {
   const admin = client(), dev = client(), other = client()
   const { member: actor } = await admin('auth/register', owner)

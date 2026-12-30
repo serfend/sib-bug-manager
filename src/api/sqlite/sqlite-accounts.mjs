@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { roles } from '../../shared/workspace.mjs'
 import { isAdmin } from '../../shared/permissions.mjs'
-import { inviteAccess } from '../workspace/invites.mjs'
+import { checkIdentityAvailable, inviteAccess } from '../workspace/invites.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 
 // All callbacks passed to the SQLite transaction must finish synchronously.
@@ -33,6 +33,9 @@ export function sqliteAccounts({ db, getMembers, transaction, get, set, snapshot
       INSERT INTO invites SELECT id,digest,project,role,expires FROM project_invites;
       DROP TABLE project_invites;
     `)
+    if (!db.prepare('PRAGMA table_info(invites)').all().some((c) => c.name === 'invitee')) {
+      db.exec('ALTER TABLE invites ADD COLUMN invitee TEXT; ALTER TABLE invites ADD COLUMN login TEXT')
+    }
     // Remember legacy IDs before the highest invite can be revoked or accepted.
     const id = maxInviteId()
     if (!db.prepare("SELECT 1 FROM workspace WHERE key='lastInviteId'").get() || get('lastInviteId') < id) {
@@ -41,6 +44,15 @@ export function sqliteAccounts({ db, getMembers, transaction, get, set, snapshot
   })
   const initialized = () => !!db.prepare('SELECT 1 FROM accounts LIMIT 1').get()
   const invite = (digest) => db.prepare('SELECT * FROM invites WHERE digest=? AND expires>?').get(digest, Date.now())
+  function checkIdentity(members, name, login, except = 0) {
+    const held = db.prepare(`SELECT max(invitee=?) AS heldName, max(login=?) AS heldLogin
+      FROM invites WHERE expires>? AND id<>?`).get(name, login, Date.now(), except)
+    checkIdentityAvailable({
+      usedName: members.some((m) => m.name === name),
+      usedLogin: db.prepare('SELECT 1 FROM accounts WHERE login=?').get(login),
+      ...held,
+    })
+  }
   function current(digest) {
     const session = db.prepare('SELECT member FROM sessions WHERE digest=? AND expires>?').get(digest, Date.now())
     if (session) return getMembers().find((m) => m.id === session.member)
@@ -56,9 +68,9 @@ export function sqliteAccounts({ db, getMembers, transaction, get, set, snapshot
     preview(code) {
       const row = invite(code)
       if (!row) return
-      const { project, role, expires } = row
+      const { project, role, expires, invitee, login } = row
       const name = project === null ? null : get('projects').find((p) => p.id === project)?.name
-      return { project, role, expires, name }
+      return { project, role, expires, name, invitee, login }
     },
     byLogin: (login) => db.prepare('SELECT * FROM accounts WHERE login=?').get(login),
     byMember: (id) => db.prepare('SELECT * FROM accounts WHERE member=?').get(id),
@@ -66,13 +78,9 @@ export function sqliteAccounts({ db, getMembers, transaction, get, set, snapshot
       return transaction(() => {
         if (first) check(!initialized(), '团队已初始化，请登录', 409)
         const row = first ? null : invite(code)
-        const access = first ? { workspace: false, projects: [] } : inviteAccess(row)
+        const access = first ? { workspace: false, projects: [] } : inviteAccess(row, null, { name, login })
         const members = getMembers()
-        check(
-          !members.some((m) => m.name === name) && !db.prepare('SELECT 1 FROM accounts WHERE login=?').get(login),
-          '姓名或账号已使用',
-          409,
-        )
+        checkIdentity(members, name, login, row?.id)
         const id = 100001 + members.length
         set('members', [
           ...members,
@@ -134,16 +142,18 @@ export function sqliteAccounts({ db, getMembers, transaction, get, set, snapshot
       })
     },
     invites() {
-      return db.prepare('SELECT id,project,role,expires FROM invites WHERE expires>? ORDER BY expires DESC').all(Date.now())
+      return db.prepare(`SELECT id,project,role,expires,invitee,login FROM invites
+        WHERE expires>? ORDER BY expires DESC`).all(Date.now())
     },
-    createInvite(_digest, { code, project, role, expires }) {
+    createInvite(_digest, { code, project, role, expires, invitee = null, login = null }) {
       return transaction(() => {
         check(project === null || get('projects').some((p) => p.id === project))
         const id = Math.max(0, get('lastInviteId'), maxInviteId()) + 1
         check(Number.isInteger(id) && id <= 2_147_483_647, '邀请编号已用尽', 409)
         db.prepare('DELETE FROM invites WHERE expires<=?').run(Date.now())
-        db.prepare('INSERT INTO invites(id,digest,project,role,expires) VALUES (?,?,?,?,?)')
-          .run(id, code, project, role, expires)
+        if (invitee || login) checkIdentity(getMembers(), invitee, login)
+        db.prepare('INSERT INTO invites(id,digest,project,role,expires,invitee,login) VALUES (?,?,?,?,?,?,?)')
+          .run(id, code, project, role, expires, invitee, login)
         set('lastInviteId', id)
         return id
       })

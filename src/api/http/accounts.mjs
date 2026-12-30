@@ -2,6 +2,7 @@ import { randomBytes, scrypt, timingSafeEqual, createHash } from 'node:crypto'
 import { promisify } from 'node:util'
 import express from 'express'
 import { maxUpload } from '../hot-package.mjs'
+import { loginId, validLogin, validName, loginHint, nameHint } from '../../shared/account-identity.mjs'
 import { assignableRoles, hasAccess, hasWorkspaceAccess, isAdmin } from '../../shared/permissions.mjs'
 import { check } from '../workspace/workspace-rules.mjs'
 import { sqliteAccounts } from '../sqlite/sqlite-accounts.mjs'
@@ -12,8 +13,11 @@ const digest = (text) => createHash('sha256').update(text).digest('hex')
 const hashPassword = (password, salt) =>
   derive(password, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 })
 const ttl = 7 * 86400000
-const loginId = (v) => (typeof v === 'string' ? v.trim().toLowerCase() : '')
-const label = (s) => typeof s === 'string' && s.trim().length > 0 && s.trim().length <= 18
+
+// "name" on an invite preview is the project name, not the recipient.
+function preset({ invitee, login }) {
+  if (invitee || login) return { name: invitee || undefined, login: login || undefined }
+}
 
 export function installAccounts(router, store, broadcast, updates) {
   const accounts = store.accounts ?? sqliteAccounts(store)
@@ -78,29 +82,36 @@ export function installAccounts(router, store, broadcast, updates) {
     next()
   })
   router.post('/api/auth/invite', async (req, res) => {
+    res.set('Cache-Control', 'no-store')
     const { code } = req.body
     const row = typeof code === 'string' && await accounts.preview(digest(code))
     check(row, '邀请无效、已使用或已过期', 403)
     const { project, role, name, expires } = row
     const actor = await current(req)
-    res.json({ project, role, name, expires, account: actor && {
+    res.json({ project, role, name, expires, preset: preset(row), account: actor && {
       id: actor.id, name: actor.name, role: actor.role,
       authorized: project === null ? hasWorkspaceAccess(actor) : hasAccess(actor, project),
     } })
   })
   router.post('/api/auth/register', async (req, res) => {
-    const { name, password, code, project, key } = req.body
-    const login = loginId(req.body.login)
+    const { password, code, project, key } = req.body
     const first = !await accounts.initialized()
     let firstProject = null
+    let invitation
     if (first) {
       check(!process.env.SIB_SETUP_KEY || key === process.env.SIB_SETUP_KEY, '初始化密钥不正确', 403)
       if (project != null) {
         check(typeof project === 'string' && project.trim().length <= 18, '项目名称无效，最多 18 个字符')
         firstProject = project.trim() || null
       }
-    } else check(typeof code === 'string' && await accounts.invite(digest(code)), '邀请无效、已使用或已过期', 403)
-    check(label(name) && /^[a-z0-9_.@-]{3,80}$/.test(login), '账号请使用 3 到 80 位字母、数字或 . _ - @')
+    } else {
+      invitation = typeof code === 'string' && await accounts.invite(digest(code))
+      check(invitation, '邀请无效、已使用或已过期', 403)
+    }
+    const { name = invitation?.invitee, login: rawLogin = invitation?.login } = req.body
+    const login = loginId(rawLogin)
+    check(validName(name), nameHint)
+    check(validLogin(login), loginHint)
     check(
       typeof password === 'string' && password.length >= 12 && password.length <= 128,
       '密码需为 12 到 128 个字符',
@@ -218,19 +229,27 @@ export function installAccounts(router, store, broadcast, updates) {
     broadcast()
   })
   router.get('/api/admin/invites', async (req, res) => {
-    res.json(await accounts.invites(req.sibSession))
+    res.set('Cache-Control', 'no-store')
+    const rows = await accounts.invites(req.sibSession)
+    res.json(rows.map(({ id, role, project, expires, invitee, login }) =>
+      ({ id, role, project, expires, preset: preset({ invitee, login }) })))
   })
   router.post('/api/admin/invites', async (req, res) => {
-    const { project, role, scope = 'project' } = req.body
+    res.set('Cache-Control', 'no-store')
+    const { project, role, scope = 'project', name = '', login: rawLogin = '' } = req.body
     check(assignableRoles.includes(role), '请选择可邀请的成员角色')
     check(scope === 'workspace' ? project === undefined : scope === 'project' && Number.isSafeInteger(project),
       '请选择有效的分享范围')
+    const login = loginId(rawLogin)
+    check(typeof name === 'string' && (!name.trim() || validName(name)), nameHint)
+    check(typeof rawLogin === 'string' && (!login || validLogin(login)), loginHint)
+    const invitee = name.trim() || null
     const code = token()
     const expires = Date.now() + 86400000
     const id = await accounts.createInvite(req.sibSession, {
-      code: digest(code), project: scope === 'workspace' ? null : project, role, expires,
+      code: digest(code), project: scope === 'workspace' ? null : project, role, expires, invitee, login: login || null,
     })
-    res.json({ id, code, expires })
+    res.json({ id, code, expires, preset: preset({ invitee, login }) })
   })
   router.post('/api/admin/revoke', async (req, res) => {
     check(Number.isSafeInteger(req.body.id))

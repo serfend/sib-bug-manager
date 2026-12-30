@@ -275,7 +275,11 @@ export function directorySources(sqlite) {
         yield { ...row, disabled: !!row.disabled }
       }
     }),
-    table('invites', 'id digest project role expires', () => sqlite.prepare('SELECT * FROM invites ORDER BY id').iterate(), 'id', 1),
+    table('invites', 'id digest project role expires invitee login', function* () {
+      for (const row of sqlite.prepare('SELECT * FROM invites ORDER BY id').iterate()) {
+        yield { invitee: null, login: null, ...row }
+      }
+    }, 'id', 1),
     table('seen', 'member time', () => sqlite.prepare('SELECT * FROM seen ORDER BY member').iterate()),
     viewSource(sqlite, byId, members),
   ]

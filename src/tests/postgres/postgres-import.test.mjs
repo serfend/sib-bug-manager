@@ -217,7 +217,7 @@ test('offline import verifies content, retains ids and rejects merges, broken fi
     const invite = { role: '开发工程师', project: 1 }
     const { code } = await call('admin/invites', invite)
     await request(source)('auth/register', { ...owner, code, name: '成员乙', login: 'second' })
-    pending = await call('admin/invites', invite)
+    pending = await call('admin/invites', { ...invite, name: '成员丙', login: 'third' })
     const { result: parentId } = await call('changes', { kind: 'project', name: '上级' })
     await call('changes', { kind: 'rename', project: 1, name: owner.project, parentId })
     await call('changes', { kind: 'testPlan', project: 1, action: 'create', name: '迁移计划' })
@@ -280,7 +280,9 @@ test('offline import verifies content, retains ids and rejects merges, broken fi
       await control.close()
     }
     assert.equal((await call('changes', create)).result, 2)
-    const registration = { ...owner, code: pending.code, name: '成员丙', login: 'third' }
+    const preview = await request(target)('auth/invite', { code: pending.code })
+    assert.deepEqual(preview.preset, { name: '成员丙', login: 'third' })
+    const registration = { password: owner.password, code: pending.code }
     assert.equal((await request(target)('auth/register', registration)).member, 100003)
   } finally {
     await target.close()
