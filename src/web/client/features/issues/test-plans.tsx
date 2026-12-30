@@ -4,7 +4,7 @@ import { BrowseMemory, useBrowse } from '../../core/journey'
 import { baselinePage, libraryPage } from '../../core/navigation'
 import { isProblemResult } from './run-evidence.mjs'
 import { caseHistory, caseResults, testLinksOf } from '../../../../shared/defect-fields.mjs'
-import { canWriteIssues, canWriteTests } from '../../../../shared/permissions.mjs'
+import { canCreateIssue, canWriteTests, issueScope } from '../../../../shared/permissions.mjs'
 import { issueKey, priorities } from '../../../../shared/workspace.mjs'
 import { planProgress } from './plan-metrics.mjs'
 import { PlanReport } from './plan-report'
@@ -129,7 +129,7 @@ function Runs({ plan, issues, edit, create, focusCase, clearFocus, arrival, repo
 }) {
   const { user, change, directory, members, open, visitPlan, project } = useApp()
   const editable = canWriteTests(user, project.id)
-  const issueWriter = canWriteIssues(user, project.id)
+  const issueWriter = canCreateIssue(user, project, true)
   const key = 'execution:' + plan.id + ':'
   const [q, search] = useBrowse(key + 'query', '')
   const [result, filter] = useBrowse(key + 'result', arrival?.result == null ? '' : String(arrival.result))
@@ -222,7 +222,8 @@ function Runs({ plan, issues, edit, create, focusCase, clearFocus, arrival, repo
               onClick={() => open(i.id)}>已关联 {issueKey(i.id)}</button>) :
               issueWriter && <button className="btn primary" onClick={() => create({ planId: plan.id, caseId: last.id, run: receipt.run })}>
                 <Bug size={15} />为本轮提缺陷</button>}
-            {issueWriter && <button className="btn" onClick={() => { chooseRun(receipt.run); link(last.id) }}>
+            {issueScope(user, 'linkTests', project.id) !== 'none' &&
+              <button className="btn" onClick={() => { chooseRun(receipt.run); link(last.id) }}>
               <Link2 size={15} />关联已有缺陷</button>}
           </> : <button className="link" onClick={() => visitPlan({ project: project.id, plan: plan.id, caseId: last.id, run: receipt.run })}>
             核对执行历史</button>}

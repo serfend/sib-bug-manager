@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Bug, CheckCheck } from 'lucide-react'
 import { caseHistory, caseResults } from '../../../../shared/defect-fields.mjs'
-import { canWriteTests, canWriteIssues } from '../../../../shared/permissions.mjs'
+import { canWriteTests, canCreateIssue } from '../../../../shared/permissions.mjs'
 import { priorities } from '../../../../shared/workspace.mjs'
 import type { CaseRun, CaseStep, LibraryVersion, Member, StepResult, TestCase, TestPlan } from '../../../../shared/workspace-types'
 import { canDiscard, usePageGuard, useSubmission } from '../../core/draft-guard'
@@ -59,7 +59,7 @@ export function CaseHistory({ code, history, source, createDefect, execution }: 
   execution?: { planId: number; caseId: number }
 }) {
   const { user, project } = useApp()
-  const create = canWriteIssues(user, project.id) ? createDefect : undefined
+  const create = canCreateIssue(user, project, true) ? createDefect : undefined
   return <section className="case-history" aria-label={code + ' 执行历史'}>
     {source && <details className="case-source-history">
       <summary>计划版本 v{source.version} · {source.steps.length} 步</summary>

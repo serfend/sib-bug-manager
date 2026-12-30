@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Bug, Link2, Unlink } from 'lucide-react'
 import { caseHistory, caseResults, sameTestLink, testLinkKey, testLinksOf } from '../../../../shared/defect-fields.mjs'
-import { canWriteIssues } from '../../../../shared/permissions.mjs'
+import { canCreateIssue, canIssue, issueScope } from '../../../../shared/permissions.mjs'
 import { issueKey, statesFor } from '../../../../shared/workspace.mjs'
 import type { Issue, TestCase, TestLink, TestPlan } from '../../../../shared/workspace-types'
 import { useApp } from '../../core/workspace'
@@ -19,7 +19,7 @@ export function CaseDefects({ plan, item, close, create, initialRun = 0 }: {
   usePageGuard(busy ? { busy } : undefined)
   const [query, search] = useState('')
   const [run, choose] = useState(initialRun)
-  const editable = canWriteIssues(user, project.id)
+  const editable = issueScope(user, 'linkTests', project.id) !== 'none'
   const link = { planId: plan.id, caseId: item.id, ...(run && { run }) }
   const history = caseHistory(item)
   const stale = run > 0 && !history[run - 1]?.result
@@ -27,7 +27,7 @@ export function CaseDefects({ plan, item, close, create, initialRun = 0 }: {
   const linked = local.flatMap((issue) => testLinksOf(issue)
     .filter((l) => l.planId === plan.id && l.caseId === item.id).map((target) => ({ issue, target })))
   const q = query.toLowerCase().trim()
-  const results = q ? local.filter((i) =>
+  const results = q ? local.filter((i) => canIssue(user, 'linkTests', i) &&
     (issueKey(i.id) + ' ' + i.title).toLowerCase().includes(q) &&
     !testLinksOf(i).some((l) => sameTestLink(l, link))).slice(0, 20) : []
   function update(issue: Issue, unlink?: TestLink) {
@@ -53,9 +53,9 @@ export function CaseDefects({ plan, item, close, create, initialRun = 0 }: {
                 </option>)}
             </select>
           </label>
-          <button className="btn" disabled={busy || stale} onClick={() => { close(); create(link) }}>
+          {canCreateIssue(user, project, true) && <button className="btn" disabled={busy || stale} onClick={() => { close(); create(link) }}>
             <Bug size={16} />新建缺陷
-          </button>
+          </button>}
         </div>
         <label className="field">关联已有缺陷
           <input type="search" value={query} placeholder="搜索本项目编号或标题" disabled={busy}
@@ -78,7 +78,7 @@ export function CaseDefects({ plan, item, close, create, initialRun = 0 }: {
             </button>
             <small>{states[issue.state]} · {scope}{record && ' · ' + caseResults[record.result]}</small>
           </div>
-          {editable && <IconButton icon={Unlink} name={'解除关联 ' + issueKey(issue.id) + ' ' + scope}
+          {canIssue(user, 'linkTests', issue) && <IconButton icon={Unlink} name={'解除关联 ' + issueKey(issue.id) + ' ' + scope}
             disabled={busy} onClick={() => update(issue, target)} />}
         </div>
       })}
