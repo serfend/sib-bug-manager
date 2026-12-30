@@ -1,9 +1,11 @@
 import { useState } from 'react'
-import { Building2, CalendarDays, ChevronDown, CircleHelp, Network, Target } from 'lucide-react'
+import { CalendarDays, ChevronDown, CircleHelp, Network, Target } from 'lucide-react'
 import { prioritiesFor } from '../../../../shared/workspace.mjs'
 import { ownerIds } from '../../../../shared/issue-owners.mjs'
 import { useApp } from '../../core/workspace'
 import { MenuItem, Modal, Popup } from '../../ui/controls'
+import { DepartmentInput, DepartmentPicker } from '../../ui/department-picker'
+import { departmentOptions, useTransfers } from '../issues/use-transfers'
 import { SearchForm } from '../../ui/search-form'
 import { Person } from '../../ui/people'
 import { departmentName, duration } from './response-display'
@@ -23,14 +25,16 @@ export function DepartmentEditor({ value, save, close }: {
   value: Assignments; save: (map: Assignments) => void; close: () => void
 }) {
   const { members, issues, directory } = useApp()
+  const { departmentSource } = useTransfers(true, true)
   const [draft, change] = useState(value)
   const [search, type] = useState('')
   const owners = new Set([...members.map((m) => m.id), ...issues.flatMap(ownerIds)])
-  const choices = new Set([...issues.map((i) => i.department), ...Object.values(draft)].filter(Boolean))
-  const visible = [...owners].filter((id) => {
-    const name = directory.find((m) => m.id === id)?.name ?? '前成员 #' + id
-    return (name + ' ' + (draft[id] ?? '')).toLowerCase().includes(search.trim().toLowerCase())
-  })
+  const names = new Map(directory.map(m => [m.id, m.name]))
+  const choices = departmentOptions(departmentSource,
+    [...issues.map(i => i.department || i.transferDepartment || ''), ...Object.values(value)].filter(Boolean))
+  const term = search.trim().toLowerCase()
+  const visible = [...owners].map(id => ({ id, name: names.get(id) ?? '前成员 #' + id }))
+    .filter(({ id, name }) => (name + ' ' + (draft[id] ?? '')).toLowerCase().includes(term))
   return <Modal title="部门设置" close={close} footer={<>
     <button className="btn" onClick={close}>取消</button>
     <button className="btn primary" onClick={() => save(assignments(draft))}>保存设置</button>
@@ -39,12 +43,12 @@ export function DepartmentEditor({ value, save, close }: {
       <p>优先使用缺陷的处理部门，未填写时按当前负责人归类。设置仅保存在本机，限当前账号和项目使用，不修改缺陷。</p>
       <input type="search" aria-label="搜索成员或部门" placeholder="搜索成员或部门" value={search}
         onChange={(e) => type(e.target.value)} />
-      <datalist id="re-options">{[...choices].map((name) => <option key={name} value={name} />)}</datalist>
-      {visible.map((id) => <label key={id}>
+      {visible.map(({ id, name }) => <div key={id} className="re-member">
         <Person id={id} source="directory" />
-        <input placeholder="未设置部门" maxLength={64} list="re-options" value={draft[id] ?? ''}
-          onChange={(e) => change({ ...draft, [id]: e.target.value })} />
-      </label>)}
+        <DepartmentInput label={name + '的部门'}
+          compact placeholder="未设置部门" maxLength={64} value={draft[id] ?? ''} {...choices}
+          onChange={name => change({ ...draft, [id]: name })} />
+      </div>)}
       {!visible.length && <div className="empty">没有匹配的成员</div>}
     </div>
   </Modal>
@@ -102,14 +106,10 @@ export function Filters({ value, update, names, target, setTarget, edit, finish 
       trigger={<><CalendarDays size={15} /><span className="truncate">{periodText(value)}</span><ChevronDown size={14} /></>}>
       {(close) => <Period value={value} apply={(patch) => { update({ ...value, ...patch }); close() }} />}
     </Popup>
-    <Popup name="处理部门" className="btn" wide={235} trigger={<>
-      <Building2 size={15} /><span className="truncate">{department === undefined ? '全部部门' : departmentName(department)}</span>
-      <ChevronDown size={14} /></>}>
-      {(close) => [undefined, ...names].map((name) => <MenuItem key={name === undefined ? 'all' : 'd:' + name} selected={department === name}
-        onClick={() => { update({ ...value, department: name }); close() }}>
-        <span className="truncate" title={name}>{name === undefined ? '全部部门' : departmentName(name)}</span>
-      </MenuItem>)}
-    </Popup>
+    <DepartmentPicker<string | undefined> label="处理部门" compact value={department}
+      onChange={department => update({ ...value, department })}
+      options={[{ value: undefined, name: '全部部门', kind: 'all' },
+        ...names.map(name => ({ value: name, name: departmentName(name), kind: name ? undefined : 'unassigned' as const }))]} />
     <Popup name="筛选优先级" className="btn"
       trigger={<>{priority === undefined ? '全部优先级' : 'P' + priority + ' ' + priorities[priority]}<ChevronDown size={14} /></>}>
       {(close) => ['全部优先级', ...priorities.map((name, i) => 'P' + i + ' ' + name)].map((name, i) =>

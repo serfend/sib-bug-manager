@@ -13,13 +13,13 @@
 }
 .re-filters { flex-wrap: wrap; }
 .re-filters .btn { max-width: 100%; padding: 0 12px; }
-.re-filters .btn:nth-child(2) { max-width: 195px; }
+.re-filters .department-picker { width: min(158px, 100%); }
 .re-filters .btn svg { color: #6b7b92; }
 .re-help, .re-assign, .re-dates { color: var(--body); font-size: 13px; }
 .re-help { padding: 10px 12px; line-height: 1.7; }
 .re-help p { margin-top: 8px; }
 .re-dates { padding: 8px; display: grid; gap: 10px; }
-.re-dates label, .re-assign label {
+.re-dates label, .re-assign .re-member {
   display: grid;
   grid-template-columns: auto 1fr;
   align-items: center;
@@ -33,7 +33,7 @@
   border: 1px solid var(--edge);
 }
 .re-dates input:focus, .re-assign input:focus { border-color: var(--blue); }
-.re-assign label { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); margin-top: 12px; }
+.re-assign .re-member { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); margin-top: 12px; }
 .re-assign p { margin: 0 0 14px; }
 .re-indicators {
   display: grid;
