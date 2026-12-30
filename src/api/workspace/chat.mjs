@@ -30,6 +30,15 @@ export function chatTables(engine) {
   `
 }
 
+export const chatAttachmentTable = `
+  CREATE TABLE IF NOT EXISTS chat_attachments (
+    message bigint NOT NULL REFERENCES chat_messages(id) ON DELETE CASCADE,
+    position integer NOT NULL, text_offset integer NOT NULL,
+    filename text NOT NULL, size integer NOT NULL, type text NOT NULL,
+    width integer NOT NULL, height integer NOT NULL, data bytea NOT NULL,
+    PRIMARY KEY(message,position)
+  );`
+
 /** @typedef {{actor: number, project: number} & (
  *   {action: 'list'} |
  *   {action: 'create', name: string, members: number[]} |

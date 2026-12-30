@@ -1,13 +1,17 @@
 // @ts-check
 /** @import { ChatInput } from '../workspace/chat.mjs' */
-import { chatTables, chatTransaction, checkChatAccess } from '../workspace/chat.mjs'
+import { chatAttachmentTable, chatTables, chatTransaction, checkChatAccess } from '../workspace/chat.mjs'
 import { hasAccess } from '../workspace/workspace-rules.mjs'
 
 /** @param {ReturnType<typeof import('../store.mjs').openStore>} store
  * @param {{current: (req: unknown) => import('../../shared/workspace-types.js').Member|undefined}} accounts */
 export function sqliteChat(store, accounts) {
   const { db } = store
-  store.transaction(() => db.exec(chatTables('sqlite')))
+  store.transaction(() => {
+    if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='chat_images'").get())
+      db.exec('ALTER TABLE chat_images RENAME TO chat_attachments')
+    db.exec(chatTables('sqlite') + chatAttachmentTable)
+  })
   const enabled = db.prepare('SELECT member FROM accounts WHERE disabled=0')
   /** @param {ChatInput} input @param {unknown} req */
   return (input, req) => store.transaction(() => {

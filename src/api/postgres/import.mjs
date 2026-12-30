@@ -27,9 +27,11 @@ function toolSource(sqlite) {
 }
 
 function chatSources(sqlite) {
-  const exists = sqlite.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='chat_rooms'").get()
+  const hasTable = sqlite.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?")
   function source(name, columns, order, pgOrder, start) {
-    const rows = () => exists ? sqlite.prepare('SELECT * FROM ' + name + ' ORDER BY ' + order).iterate() : []
+    const from = name === 'chat_attachments' && !hasTable.get(name) ? 'chat_images' : name
+    const exists = hasTable.get(from)
+    const rows = () => exists ? sqlite.prepare('SELECT * FROM ' + from + ' ORDER BY ' + order).iterate() : []
     return table(name, columns, rows, pgOrder, start)
   }
   return [
@@ -37,6 +39,8 @@ function chatSources(sqlite) {
     source('chat_members', 'project room member seen', 'project,room,member', 'project,room COLLATE "C",member'),
     source('chat_messages', 'id project room sender client_id created text issue reply recalled filename size type data',
       'id', 'id', 1),
+    source('chat_attachments', 'message position text_offset filename size type width height data',
+      'message,position', 'message,position'),
   ]
 }
 

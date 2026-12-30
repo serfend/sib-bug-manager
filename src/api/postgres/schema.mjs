@@ -4,7 +4,7 @@ import { mailPreferencesTable } from '../notifications/mail-storage.mjs'
 import { stepEvidenceSchema } from './step-evidence.mjs'
 import { sharedViewsSchema } from './shared-views.mjs'
 import { toolSourceCheck } from '../workspace/team-tools.mjs'
-import { chatTables } from '../workspace/chat.mjs'
+import { chatAttachmentTable, chatTables } from '../workspace/chat.mjs'
 import { momentTables } from '../workspace/moments.mjs'
 import { postgresLogsSchema } from '../logs/storage.mjs'
 import { resourceHistorySchema } from '../monitor/history.mjs'
@@ -157,6 +157,7 @@ const migrations = [
   'CREATE TABLE department_catalog (singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton), data text NOT NULL);',
   `CREATE UNIQUE INDEX login_email ON mail_preferences ((data::jsonb->>'loginEmail'))`,
   'ALTER TABLE projects ADD COLUMN "defectSources" text;',
+  chatAttachmentTable,
 ]
 
 /** @param {import('./transaction.js').Transaction} tx */
