@@ -15,7 +15,7 @@ const methods = {
   agent: { label: '下载 Agent', icon: PackageOpen },
 }
 type Mode = keyof typeof methods
-type ServerInfo = { kind: Mode; address: string; port: number; platform?: string; automatic?: boolean }
+type ServerInfo = { kind: Mode; address: string; port: number; platform?: keyof typeof platforms; automatic?: boolean }
 type Settings = {
   revision: number; active: ServerInfo; pending: ServerInfo | null; autoIP: string
   running: boolean; error?: string; external: boolean
@@ -135,7 +135,9 @@ export default function TurnSettings({ actor, embedded }: { actor: number; embed
       {notice && <p role={notice.error ? 'alert' : 'status'}>{notice.error ? <CircleAlert size={16} /> : <CircleCheck size={16} />}{notice.text}</p>}
       {external ? null : <>
         {pending && <div className="turn-pending">
-          <div className="grow"><h3>待启用节点</h3><small>{pending.address}:{pending.port} · {pending.platform}</small></div>
+          <div className="grow"><h3>待启用节点</h3>
+            <small>{pending.address}:{pending.port} · {pending.platform && platforms[pending.platform]}</small>
+          </div>
           <button className="btn" onClick={() => submit('cancel')}>取消</button>
           <button className="btn primary" onClick={() => submit('activate')}>
             {busy && operation === 'activate' ? spinner : <Check size={16} />}检测并启用</button>

@@ -36,6 +36,30 @@ PrivateTmp=yes
 WantedBy=multi-user.target
 `
 
+const commonNotes = `SibTrack TURN Agent
+
+Keep this archive and turn.json private. Extract all files on the target host.
+Allow the configured port for UDP and TCP, and 49160-49259 for UDP.
+Start the relay and keep it running. After READY, verify and activate it in
+System Settings > Remote Relay. Remove extra copies of the archive.
+
+`
+const linuxNotes = `Run in the foreground:
+chmod 700 sibtrack-turn
+chmod 600 turn.json
+./sibtrack-turn
+
+Alternatively, install as a systemd service on a dedicated host.
+These commands replace the existing SibTrack TURN configuration:
+sudo install -d -m 0755 /opt/sibtrack-turn
+sudo install -m 0755 sibtrack-turn /opt/sibtrack-turn/
+sudo install -m 0600 turn.json /opt/sibtrack-turn/
+sudo install -m 0644 sibtrack-turn.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable sibtrack-turn.service
+sudo systemctl restart sibtrack-turn.service
+`
+
 // No remote command or file name comes from the request. Only a fixed archive
 // is streamed over the authenticated SSH session.
 const install = `set -eu
@@ -77,12 +101,18 @@ func distribute(mode string) error {
 	}
 	if mode == "package" {
 		name := "sibtrack-turn"
+		files := map[string][]byte{}
 		if bytes.HasPrefix(binary, []byte("MZ")) {
 			name += ".exe"
+			files["README.txt"] = []byte(commonNotes + "Windows: run sibtrack-turn.exe and keep its console open.\n")
+		} else {
+			files["sibtrack-turn.service"] = []byte(unit)
+			files["README.txt"] = []byte(commonNotes + linuxNotes)
 		}
-		config, _ := json.MarshalIndent(job.Config, "", "  ")
+		files[name] = binary
+		files["turn.json"], _ = json.MarshalIndent(job.Config, "", "  ")
 		z := zip.NewWriter(os.Stdout)
-		for file, content := range map[string][]byte{name: binary, "turn.json": config} {
+		for file, content := range files {
 			header := &zip.FileHeader{Name: file, Method: zip.Deflate}
 			if file == name {
 				header.SetMode(0700)

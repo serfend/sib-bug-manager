@@ -18,14 +18,14 @@ env.PATH = process.env.PATH
 
 // Exercise the release script without writing into the workspace's release/ or .data/.
 function build(dir) {
-  for (const item of ['package.json', 'src/api', 'src/shared']) {
+  for (const item of ['package.json', 'src/api', 'src/shared', 'src/tools/build-turn.mjs', 'src/turn']) {
     cpSync(join(root, item), join(dir, item), { recursive: true })
   }
   // TypeScript needs the installed dependencies, but the deployed bundle must run without them.
   const modules = join(dir, 'node_modules')
   symlinkSync(join(root, 'node_modules'), modules, 'junction')
   try {
-    execSync('npm run build:backend', { cwd: dir, env, stdio: 'pipe', timeout: 30000 })
+    execSync('npm run build:backend', { cwd: dir, env, stdio: 'pipe', timeout: 180000 })
   } finally {
     unlinkSync(modules)
   }
